@@ -38,6 +38,145 @@ namespace mikoto::physics {
     // Inverse masses closer than this are the same mass.
     static constexpr core::f32 kInverseMassEpsilon{ 0.0000001f };
 
+    // A kinematic body moved farther than this in one edit is placed there, not swept: a sweep
+    // that long would fling whatever it touches.
+    static constexpr core::f64 kKinematicSweepLimit{ 2.0 };
+
+    /** A tile map's solid cells as few rectangles: each takes the widest free run of a row, then
+     * grows upward while the rows above hold the same run. Merged floors have no inner seams for
+     * a sliding body to catch on ( Box2D's ghost collisions:
+     * https://box2d.org/posts/2020/06/ghost-collisions/ ).
+     * @returns Pairs of points in the actor's space: lower left, then upper right.
+     */
+    static auto MergeSolidCells( const scene::TilemapComponent &tilemap ) -> eastl::vector<core::float2> {
+        const auto width{ tilemap.GetWidth() };
+        const auto height{ tilemap.GetHeight() };
+        const auto cell{ tilemap.mCellSize };
+        eastl::vector<bool> used( static_cast<core::usize>( width * height ), false );
+        eastl::vector<core::float2> rectangles{};
+
+        const auto isFree = [&]( const core::i32 x, const core::i32 y ) {
+            const auto *entry{ tilemap.FindLegend( tilemap.GetTile( x, y ) ) };
+            return entry != nullptr && entry->mSolid && !used[static_cast<core::usize>( y * width + x )];
+        };
+
+        for ( core::i32 y{}; y < height; ++y ) {
+            for ( core::i32 x{}; x < width; ++x ) {
+                if ( !isFree( x, y ) ) {
+                    continue;
+                }
+
+                core::i32 right{ x };
+
+                while ( right + 1 < width && isFree( right + 1, y ) ) {
+                    ++right;
+                }
+
+                core::i32 top{ y };
+
+                const auto rowFree = [&]( const core::i32 row ) {
+                    for ( core::i32 column{ x }; column <= right; ++column ) {
+                        if ( !isFree( column, row ) ) {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                };
+
+                while ( top + 1 < height && rowFree( top + 1 ) ) {
+                    ++top;
+                }
+
+                for ( core::i32 row{ y }; row <= top; ++row ) {
+                    for ( core::i32 column{ x }; column <= right; ++column ) {
+                        used[static_cast<core::usize>( row * width + column )] = true;
+                    }
+                }
+
+                rectangles.push_back( core::float2{ static_cast<core::f32>( x ), static_cast<core::f32>( y ) } * cell );
+                rectangles.push_back( core::float2{ static_cast<core::f32>( right + 1 ), static_cast<core::f32>( top + 1 ) } * cell );
+            }
+        }
+
+        return rectangles;
+    }
+
+    auto PhysicsSceneBridge::ReadCollider2DDescription( const entt::entity entity, ColliderShapeDescription &desc, bool &trigger ) -> bool {
+        auto &registry{ mScene.GetRegistry() };
+
+        // Every 2D collider needs a 2D world; a 3D scene keeps the component with a warning.
+        const auto require = [&]<typename T>( const char *name ) {
+            if ( !CheckSupported<T>( name ) ) {
+                MKT_THROW_RUNTIME_ERROR( "2D colliders need a 2D scene ( Simulation Settings: dimension 2D, Box2D )." );
+            }
+        };
+
+        const auto offset = []( const core::float2 &value ) {
+            return core::float3{ value, 0.0f };
+        };
+
+        if ( const auto *collider{ registry.try_get<scene::BoxCollider2DComponent>( entity ) } ) {
+            require.template operator()<scene::BoxCollider2DComponent>( "BoxCollider2DComponent" );
+            desc.mKind = ColliderShapeKind::eBox;
+            desc.mDimensions = core::float3{ collider->GetSize() * 0.5f, 0.0f };
+            desc.mOffset = offset( collider->GetOffset() );
+            trigger = collider->IsTrigger();
+        }
+        else if ( const auto *collider{ registry.try_get<scene::CircleCollider2DComponent>( entity ) } ) {
+            require.template operator()<scene::CircleCollider2DComponent>( "CircleCollider2DComponent" );
+            desc.mKind = ColliderShapeKind::eSphere;
+            desc.mDimensions.x = collider->GetRadius();
+            desc.mOffset = offset( collider->GetOffset() );
+            trigger = collider->IsTrigger();
+        }
+        else if ( const auto *collider{ registry.try_get<scene::CapsuleCollider2DComponent>( entity ) } ) {
+            require.template operator()<scene::CapsuleCollider2DComponent>( "CapsuleCollider2DComponent" );
+            // The 3D capsule's radius and half height between the caps' centres; lying down
+            // when wider than tall, which the description marks with a negative half height.
+            const auto size{ collider->GetSize() };
+            const bool upright{ size.y >= size.x };
+            const auto radius{ ( upright ? size.x : size.y ) * 0.5f };
+            const auto halfLength{ glm::max( 0.0f, ( upright ? size.y : size.x ) * 0.5f - radius ) };
+            desc.mKind = ColliderShapeKind::eCapsule;
+            desc.mDimensions = { radius, upright ? halfLength : -halfLength, 0.0f };
+            desc.mOffset = offset( collider->GetOffset() );
+            trigger = collider->IsTrigger();
+        }
+        else if ( const auto *collider{ registry.try_get<scene::PolygonCollider2DComponent>( entity ) } ) {
+            require.template operator()<scene::PolygonCollider2DComponent>( "PolygonCollider2DComponent" );
+            desc.mKind = ColliderShapeKind::ePolygon2D;
+            desc.mPoints2D = collider->GetPoints();
+            desc.mOffset = offset( collider->GetOffset() );
+            trigger = collider->IsTrigger();
+        }
+        else if ( const auto *collider{ registry.try_get<scene::EdgeCollider2DComponent>( entity ) } ) {
+            require.template operator()<scene::EdgeCollider2DComponent>( "EdgeCollider2DComponent" );
+            desc.mKind = ColliderShapeKind::eEdge2D;
+            desc.mPoints2D = collider->GetPoints();
+            desc.mLoop = collider->IsLoop();
+            desc.mOffset = offset( collider->GetOffset() );
+            trigger = collider->IsTrigger();
+        }
+        else if ( const auto *collider{ registry.try_get<scene::TilemapCollider2DComponent>( entity ) } ) {
+            require.template operator()<scene::TilemapCollider2DComponent>( "TilemapCollider2DComponent" );
+            const auto *tilemap{ registry.try_get<scene::TilemapComponent>( entity ) };
+
+            if ( tilemap == nullptr ) {
+                MKT_THROW_RUNTIME_ERROR( "A tile map collider needs a Tilemap on the same actor." );
+            }
+
+            desc.mKind = ColliderShapeKind::eRectangles2D;
+            desc.mPoints2D = MergeSolidCells( *tilemap );
+            trigger = collider->IsTrigger();
+        }
+        else {
+            return false;
+        }
+
+        return true;
+    }
+
     auto PhysicsSceneBridge::ReadColliderDescription( const entt::entity entity, bool &trigger, eastl::vector<entt::entity> *ancestry ) -> ColliderShapeDescription {
         auto &registry{ mScene.GetRegistry() };
         auto &state{ mEntityBodies[entity] };
@@ -46,6 +185,17 @@ namespace mikoto::physics {
         if ( const auto *vehicle{ registry.try_get<scene::VehicleComponent>( entity ) } ) {
             desc.mCenterOfMassOffset.y = vehicle->mCenterOfMassOffsetY;
         }
+
+        if ( ReadCollider2DDescription( entity, desc, trigger ) ) {
+            return desc;
+        }
+
+        // The 3D primitives need a 3D world; a 2D scene keeps them with a warning.
+        const auto require3D = [&]<typename T>( const char *name ) {
+            if ( !CheckSupported<T>( name ) ) {
+                MKT_THROW_RUNTIME_ERROR( "This scene's physics is 2D: use the 2D colliders ( Box Collider 2D, Circle Collider 2D, ... )." );
+            }
+        };
 
         if ( const auto *collider{ registry.try_get<scene::CompoundColliderComponent>( entity ) } ) {
             desc.mKind = ColliderShapeKind::eCompound;
@@ -65,6 +215,7 @@ namespace mikoto::physics {
             ReadHeightField( entity, desc );
         }
         else if ( const auto *collider{ registry.try_get<scene::PlaneColliderComponent>( entity ) } ) {
+            require3D.template operator()<scene::PlaneColliderComponent>( "PlaneColliderComponent" );
             desc.mKind = ColliderShapeKind::ePlane;
             desc.mDimensions = collider->GetNormal();
             desc.mPlaneDistance = collider->GetDistance();
@@ -72,18 +223,21 @@ namespace mikoto::physics {
             trigger = collider->IsTrigger();
         }
         else if ( const auto *collider{ registry.try_get<scene::CylinderColliderComponent>( entity ) } ) {
+            require3D.template operator()<scene::CylinderColliderComponent>( "CylinderColliderComponent" );
             desc.mKind = ColliderShapeKind::eCylinder;
             desc.mDimensions = { collider->GetRadius(), collider->GetHalfHeight(), 0 };
             desc.mOffset = collider->GetOffset();
             trigger = collider->IsTrigger();
         }
         else if ( const auto *collider{ registry.try_get<scene::TaperedCapsuleColliderComponent>( entity ) } ) {
+            require3D.template operator()<scene::TaperedCapsuleColliderComponent>( "TaperedCapsuleColliderComponent" );
             desc.mKind = ColliderShapeKind::eTaperedCapsule;
             desc.mDimensions = { collider->GetTopRadius(), collider->GetHalfHeight(), collider->GetBottomRadius() };
             desc.mOffset = collider->GetOffset();
             trigger = collider->IsTrigger();
         }
         else if ( const auto *collider{ registry.try_get<scene::TaperedCylinderColliderComponent>( entity ) } ) {
+            require3D.template operator()<scene::TaperedCylinderColliderComponent>( "TaperedCylinderColliderComponent" );
             desc.mKind = ColliderShapeKind::eTaperedCylinder;
             desc.mDimensions = { collider->GetTopRadius(), collider->GetHalfHeight(), collider->GetBottomRadius() };
             desc.mOffset = collider->GetOffset();
@@ -106,18 +260,21 @@ namespace mikoto::physics {
             }
         }
         else if ( const auto *collider{ registry.try_get<scene::CapsuleColliderComponent>( entity ) } ) {
+            require3D.template operator()<scene::CapsuleColliderComponent>( "CapsuleColliderComponent" );
             desc.mKind = ColliderShapeKind::eCapsule;
             desc.mDimensions = { collider->GetRadius(), collider->GetHalfHeight(), 0 };
             desc.mOffset = collider->GetOffset();
             trigger = collider->IsTrigger();
         }
         else if ( const auto *collider{ registry.try_get<scene::SphereColliderComponent>( entity ) } ) {
+            require3D.template operator()<scene::SphereColliderComponent>( "SphereColliderComponent" );
             desc.mKind = ColliderShapeKind::eSphere;
             desc.mDimensions.x = collider->GetRadius();
             desc.mOffset = collider->GetOffset();
             trigger = collider->IsTrigger();
         }
         else if ( const auto *collider{ registry.try_get<scene::BoxColliderComponent>( entity ) } ) {
+            require3D.template operator()<scene::BoxColliderComponent>( "BoxColliderComponent" );
             desc.mDimensions = collider->GetHalfExtents();
             desc.mOffset = collider->GetOffset();
             trigger = collider->IsTrigger();
@@ -144,6 +301,7 @@ namespace mikoto::physics {
             description.mLinearVelocity = rb->GetLinearVelocity();
             description.mAngularVelocity = rb->GetAngularVelocity();
             description.mMass = rb->GetMass();
+            description.mFreezeRotation = rb->IsRotationFrozen();
         }
 
         if ( const auto *tag{ registry.try_get<scene::TagComponent>( entity ) } ) {
@@ -154,7 +312,7 @@ namespace mikoto::physics {
     }
 
     // One insert for every body this synchronization created, instead of one each
-    // ( phase 31a; Jolt: AddBodiesPrepare / AddBodiesFinalize ).
+    // ( Jolt: AddBodiesPrepare / AddBodiesFinalize ).
     auto PhysicsSceneBridge::AddPendingBodies() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -400,7 +558,7 @@ namespace mikoto::physics {
 
         rotation = glm::normalize( rotation );
 
-        // While the world partition streams, height fields load per tile ( 30d ).
+        // While the world partition streams, height fields load per tile.
         if ( desc.mKind == ColliderShapeKind::eHeightField && IsTerrainStreaming() ) {
             SynchronizeTerrainTiles( entity, desc, position, rotation, trigger );
             return;
@@ -530,8 +688,22 @@ namespace mikoto::physics {
         const bool poseEdited{ glm::length2( position - state.mPosition ) > kPoseEpsilonSquared ||
                                glm::abs( glm::dot( rotation, state.mRotation ) ) < kRotationEpsilonDot };
 
-        if ( motion == PhysicsMotionType::eStatic || poseEdited || motionChanged ) {
+        // A kinematic body the scene moves travels there over the next step, as a velocity, so
+        // what stands on it rides along ( a teleport leaves riders behind ).
+        const bool sweep{ motion == PhysicsMotionType::eKinematic && poseEdited && !motionChanged && !shapeChanged &&
+                          glm::length( position - state.mPosition ) < kKinematicSweepLimit };
+
+        if ( sweep ) {
+            state.mKinematicTarget = PhysicsPose{ position, rotation };
+
+            if ( !state.mKinematicMoving ) {
+                state.mKinematicMoving = true;
+                mKinematicMoves.push_back( entity );
+            }
+        }
+        else if ( motion == PhysicsMotionType::eStatic || poseEdited || motionChanged ) {
             mWorld->SetActorPose( state.mActor, PhysicsPose{ position, rotation }, activation );
+            state.mKinematicTarget.reset();
 
             // A moved body restarts from its new pose instead of blending from the old one.
             state.mPreviousPose = state.mSimulatedPose = PhysicsPose{ position, rotation };
@@ -554,6 +726,11 @@ namespace mikoto::physics {
                 if ( current.mGravityFactor != gravityFactor ) {
                     mWorld->SetActorGravityFactor( state.mActor, gravityFactor );
                     propertiesEdited = true;
+                }
+
+                // Asked every synchronization; a backend without locks keeps reporting false.
+                if ( current.mFreezeRotation != rb->IsRotationFrozen() ) {
+                    mWorld->SetActorFreezeRotation( state.mActor, rb->IsRotationFrozen() );
                 }
             }
 
@@ -578,6 +755,30 @@ namespace mikoto::physics {
         state.mTrigger = trigger;
     }
 
+    // A target is reached in one step; a step that finds none stops the body, since a kinematic
+    // velocity otherwise carries on.
+    auto PhysicsSceneBridge::MoveKinematicBodies( const core::f32 step ) -> void {
+        eastl::erase_if( mKinematicMoves, [&]( const entt::entity entity ) {
+            const auto found{ mEntityBodies.find( entity ) };
+
+            if ( found == mEntityBodies.end() || !found->second.mActor.IsValid() ) {
+                return true;
+            }
+
+            auto &state{ found->second };
+
+            if ( state.mKinematicTarget ) {
+                mWorld->MoveActorKinematic( state.mActor, *state.mKinematicTarget, step );
+                state.mKinematicTarget.reset();
+                return false;
+            }
+
+            mWorld->SetActorVelocity( state.mActor, {}, {} );
+            state.mKinematicMoving = false;
+            return true;
+        } );
+    }
+
     auto PhysicsSceneBridge::ReadBodyInputs( const entt::entity entity ) const -> eastl::optional<BodyInputs> {
         const auto &registry{ mScene.GetRegistry() };
 
@@ -600,6 +801,11 @@ namespace mikoto::physics {
                 }
             }
         } );
+
+        // A tile map collider follows the tile map's edits.
+        if ( const auto *tilemap{ registry.try_get<scene::TilemapComponent>( entity ) }; tilemap && registry.all_of<scene::TilemapCollider2DComponent>( entity ) ) {
+            inputs.mCollider += tilemap->GetRevision();
+        }
 
         return inputs;
     }

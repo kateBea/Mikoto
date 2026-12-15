@@ -80,7 +80,7 @@ namespace mikoto::editor {
         ImGui::End();
     }
 
-    // The scene's physics choice ( phase 31i-i ): saved with the scene, undoable, and applied by
+    // The scene's physics choice: saved with the scene, undoable, and applied by
     // rebuilding the scene's physics world at the next update.
     auto SimulationSettingsPanel::DrawPhysicsEngine( scene::World &scene, const PhysicsSceneBridge *physics ) -> void {
         ImGui::SeparatorText( MKT_LOC( "simulation_settings_physics_engine" ).c_str() );

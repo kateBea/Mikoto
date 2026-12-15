@@ -1,20 +1,12 @@
-local RotateY = {}
-RotateY.Properties = {
-    Speed = { Type = "Float", Default = 90.0 }
+-- Turns the actor about its up axis.
+local RotateY = {
+    Properties = {
+        Speed = { Default = 90.0, Tooltip = "Degrees per second." },
+    },
 }
 
-function RotateY:OnCreate()
-end
-
-function RotateY:OnUpdate(timeStep)
-    -- Speed is an editor property, applied before the first callback.
-    local transform = self.Entity:GetComponent("TransformComponent")
-    local rotation = transform:GetRotation()
-    rotation.y = (rotation.y + self.Speed * timeStep) % 360.0
-    transform:SetRotation(rotation)
-end
-
-function RotateY:OnDestroy()
+function RotateY:Update()
+    self.Transform:Rotate( Vector3( 0, self.Speed * Time.DeltaTime, 0 ) )
 end
 
 return RotateY

@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Stone",
+  "Material": {
+    "BaseColorFactor": [
+      0.62,
+      0.6,
+      0.56,
+      1
+    ],
+    "RoughnessFactor": 0.8,
+    "MetallicFactor": 0.0
+  }
+}

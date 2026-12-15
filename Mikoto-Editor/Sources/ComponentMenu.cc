@@ -30,7 +30,9 @@
 
 #include <Panels/ComponentMenu.hh>
 
+#include <Application/BehaviourInspector.hh>
 #include <Application/EditorState.hh>
+#include <Application/ScriptClassCatalog.hh>
 #include <Application/SceneUndo.hh>
 
 namespace mikoto::editor {
@@ -50,7 +52,7 @@ namespace mikoto::editor {
             } );
         }
 
-        // Physics components the scene's engine cannot simulate are greyed out ( phase 31i-j ).
+        // Physics components the scene's engine cannot simulate are greyed out.
         if constexpr ( static_cast<bool>( physics::GetComponentCapability<Component>() ) ) {
             const auto *bridge{ state.mActiveScene ? state.mActiveScene->GetPhysics() : nullptr };
             available &= !bridge || physics::IsComponentSupported<Component>( bridge->GetCapabilities() );
@@ -115,6 +117,8 @@ namespace mikoto::editor {
             ComponentMenuItem<scene::TextureRenderComponent>( state, *entity, filter, "Texture Render", "component_menu_texture_render" );
             ComponentMenuItem<scene::ParticleSimulatorComponent>( state, *entity, filter, "Particle effect", "particle_effect_asset" );
             ComponentMenuItem<scene::GroomComponent>( state, *entity, filter, "Hair and fur", "component_menu_groom" );
+            ComponentMenuItem<scene::SpriteRendererComponent>( state, *entity, filter, "Sprite renderer", "inspector_sprite_renderer" );
+            ComponentMenuItem<scene::TilemapComponent>( state, *entity, filter, "Tilemap", "inspector_tilemap" );
 
             if ( !filter.IsActive() ) {
                 ImGui::EndMenu();
@@ -149,8 +153,18 @@ namespace mikoto::editor {
             }
         }
 
+        // The project's behaviour classes ( Unity lists scripts with the components ).
         if ( filter.IsActive() || ImGui::BeginMenu( "Scripting" ) ) {
-            ComponentMenuItem<scene::ScriptComponent>( state, *entity, filter, "Script", "component_menu_script" );
+            if ( const auto* entry{ BehaviourInspector::DrawAddMenu( *entity, filter ) } ) {
+                eastl::string undoLabel{ MKT_LOC( "undo_add_component" ) };
+                undoLabel += " ";
+                undoLabel += entry->mSchema.mClassName;
+
+                const core::u64 id{ entity->GetComponent<scene::TagComponent>().GetGuid() };
+                const ScopedActorEdit edit{ state, undoLabel, eastl::span<const core::u64>{ &id, 1 } };
+                BehaviourInspector::AddBehaviour( *entity, *entry );
+                ImGui::CloseCurrentPopup();
+            }
 
             if ( !filter.IsActive() ) {
                 ImGui::EndMenu();

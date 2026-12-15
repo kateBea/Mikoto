@@ -709,6 +709,14 @@ namespace mikoto::material::graph {
             }
         }
 
+        // An input that failed to evaluate ( a node that emitted nothing, a link that does not
+        // convert ) is kInvalidIRValue, and its diagnostic is already recorded: it stays invalid.
+        const auto markLive{ [&live]( const IRValue value ) {
+            if ( value < live.size() ) {
+                live[value] = true;
+            }
+        } };
+
         // Arguments always precede their users, so one backward sweep finds every live value.
         for ( core::usize i{ instructions.size() }; i-- > 0; ) {
             if ( !live[i] ) {
@@ -716,15 +724,16 @@ namespace mikoto::material::graph {
             }
 
             for ( const auto argument: instructions[i].mArguments ) {
-                live[argument] = true;
+                markLive( argument );
             }
 
             for ( const auto argument: instructions[i].mExtra ) {
-                live[argument] = true;
+                markLive( argument );
             }
         }
 
         eastl::vector<IRValue> remap( instructions.size(), kInvalidIRValue );
+        const auto remapped{ [&remap]( const IRValue value ) { return value < remap.size() ? remap[value] : kInvalidIRValue; } };
         eastl::vector<IRInstruction> kept{};
 
         for ( core::usize i{}; i < instructions.size(); ++i ) {
@@ -735,11 +744,11 @@ namespace mikoto::material::graph {
             auto instruction{ instructions[i] };
 
             for ( auto &argument: instruction.mArguments ) {
-                argument = remap[argument];
+                argument = remapped( argument );
             }
 
             for ( auto &argument: instruction.mExtra ) {
-                argument = remap[argument];
+                argument = remapped( argument );
             }
 
             remap[i] = core::as<IRValue>( kept.size() );
@@ -747,7 +756,7 @@ namespace mikoto::material::graph {
         }
 
         for ( auto &output: mIR.mOutputs ) {
-            output.mValue = output.mValue < remap.size() ? remap[output.mValue] : kInvalidIRValue;
+            output.mValue = remapped( output.mValue );
         }
 
         instructions = eastl::move( kept );

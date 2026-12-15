@@ -1,4 +1,4 @@
-# GPU particles ( phase 33 ): module stacks, GPU and CPU simulation side by side, depth-buffer collision, curves
+# GPU particles: module stacks, GPU and CPU simulation side by side, depth-buffer collision, curves
 # over life, bursts and counts, particles in order-independent transparency.
 {
   "Version": 5,
@@ -217,7 +217,7 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "GPU PARTICLES  ·  PHASE 33",
+        "Contents": "GPU PARTICLES",
         "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
         "Size": 0.24,
@@ -2825,7 +2825,7 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "Alpha-blended particles splat into the order-independent\ntransparency grid ( phase 36 ) together with glass. Here steam\nrises behind and through two tinted panes.\n\nSwitch Renderer panel > Transparency > Method to Sorted: the\npanes then hide the steam as whole objects.",
+        "Contents": "Alpha-blended particles splat into the order-independent\ntransparency grid together with glass. Here steam\nrises behind and through two tinted panes.\n\nSwitch Renderer panel > Transparency > Method to Sorted: the\npanes then hide the steam as whole objects.",
         "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
         "IsWorldText": true,
         "Size": 0.11,
@@ -3433,8 +3433,8 @@
       "ScriptComponent": {
         "Language": "CSharp",
         "ScriptPath": "../Assets/Scripts/CSharp/DemoPlayer.cs",
-        "ClassName": "ParticlesLabPlayer",
-        "Properties": "{}"
+        "ClassName": "ThirdPersonPlayer",
+        "Properties": "{\"Pitch\":-22.0,\"Distance\":4.2,\"MinDistance\":1.4,\"MaxDistance\":12.0,\"FootIkKey\":\"I\"}"
       }
     }
   ],

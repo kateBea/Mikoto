@@ -77,7 +77,7 @@ namespace mikoto::renderer {
         auto SetCamera( const scene::Camera* camera ) -> void;
 
         /** Physics draws absolute positions; lines are kept relative to the world's origin, like
-         * the cameras that draw them ( phase 30b ).
+         * the cameras that draw them.
          */
         auto SetOrigin( const core::double3& origin ) -> void;
 

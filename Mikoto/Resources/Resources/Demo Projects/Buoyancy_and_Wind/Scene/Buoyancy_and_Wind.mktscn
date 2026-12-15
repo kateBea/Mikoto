@@ -1,4 +1,4 @@
-# Buoyancy on the simulated water surface and the FFT spectrum from the world wind ( phase 20 ): Gerstner, sines
+# Buoyancy on the simulated water surface and the FFT spectrum from the world wind: Gerstner, sines
 # with a current, FFT with world wind. Black walls explain each pool.
 {
   "Version": 5,
@@ -217,7 +217,7 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "BUOYANCY AND WIND  ·  PHASE 20",
+        "Contents": "BUOYANCY AND WIND",
         "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
         "IsWorldText": true,
         "Size": 0.24,
@@ -2381,7 +2381,7 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "An FFT ocean ( JONSWAP spectrum ) with Use world wind on: the\nspeed and direction come from the prevailing wind at the water\n( the Prevailing wind entity ), quantised so a steady wind keeps\none spectrum. Change the wind's velocity and the sea follows.\n\nBodies on FFT water still float on its plane: CPU access to the\nFFT displacement is the open part of phase 20.",
+        "Contents": "An FFT ocean ( JONSWAP spectrum ) with Use world wind on: the\nspeed and direction come from the prevailing wind at the water\n( the Prevailing wind entity ), quantised so a steady wind keeps\none spectrum. Change the wind's velocity and the sea follows.\n\nBodies on FFT water still float on its plane: CPU access to the\nFFT displacement is still open.",
         "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
         "IsWorldText": true,
         "Size": 0.11,
@@ -3371,8 +3371,8 @@
       "ScriptComponent": {
         "Language": "CSharp",
         "ScriptPath": "../Assets/Scripts/CSharp/DemoPlayer.cs",
-        "ClassName": "BuoyancyWindPlayer",
-        "Properties": "{}"
+        "ClassName": "ThirdPersonPlayer",
+        "Properties": "{\"Pitch\":-22.0,\"Distance\":4.2,\"MinDistance\":1.4,\"MaxDistance\":12.0,\"FootIkKey\":\"I\"}"
       }
     }
   ],

@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Lamp",
+  "Material": {
+    "BaseColorFactor": [
+      0.85,
+      0.85,
+      0.85,
+      1
+    ],
+    "RoughnessFactor": 0.35,
+    "MetallicFactor": 0.0
+  }
+}

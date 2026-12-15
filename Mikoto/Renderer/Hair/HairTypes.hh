@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// GPU records of strand hair ( phase 35 ). base/Hair_Types.slang mirrors every struct and
+// GPU records of strand hair. base/Hair_Types.slang mirrors every struct and
 // constant here; keep the two in step.
 
 #ifndef MIKOTO_RENDERER_HAIR_HAIR_TYPES_HH

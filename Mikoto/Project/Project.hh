@@ -27,6 +27,13 @@
 
 #include <Physics/PhysicsStep.hh>
 
+#include <Platform/InputActions.hh>
+
+#include <EASTL/vector.h>
+
+#include <Scripting/Behaviour/ExecutionOrder.hh>
+#include <Scripting/Game/GameClasses.hh>
+
 #include <Assets/Utility.hh>
 
 #include <Renderer/Core/SceneRenderer.hh>
@@ -65,6 +72,22 @@ namespace mikoto::project {
         auto SetEnableSaveInterval( bool enable ) -> void;
         auto SetAutoSaveInterval( core::f32 milliseconds ) -> void;
         auto SetPhysicsStepRate( core::u32 stepsPerSecond ) -> void;
+
+        /** The input actions scripts and the game UI read ( Project Settings ). */
+        auto SetInputActions( platform::InputActionMap actions ) -> void;
+        MKT_NODISCARD auto GetInputActions() const -> const platform::InputActionMap &;
+
+        /** The script execution order table ( Project Settings ); it overrides the classes'
+         * ExecutionOrder attributes.
+         */
+        auto SetExecutionOrder( eastl::vector<scripting::ExecutionOrderEntry> entries ) -> void;
+        MKT_NODISCARD auto GetExecutionOrder() const -> eastl::span<const scripting::ExecutionOrderEntry>;
+
+        /** The Game Instance class and the default GameMode and GameState ( Project Settings >
+         * Game classes ).
+         */
+        auto SetGameClasses( const scripting::GameClasses &classes ) -> void;
+        MKT_NODISCARD auto GetGameClasses() const -> const scripting::GameClasses &;
 
         auto SetLocation( const filesystem::Path &file ) -> void;
         auto SetScenePath( const filesystem::Path &file ) -> void;
@@ -115,6 +138,9 @@ namespace mikoto::project {
 
         core::f32 mAutoSaveInterval{ 2000 };// In milliseconds
         core::u32 mPhysicsStepRate{ physics::kDefaultFixedStepRate };// Fixed simulation steps per second
+        platform::InputActionMap mInputActions{ platform::InputActionMap::CreateDefault() };
+        eastl::vector<scripting::ExecutionOrderEntry> mExecutionOrder{};
+        scripting::GameClasses mGameClasses{};
 
         scene::WorldHandle mCurrentScene{};
         const scene::Camera* mMainCamera{};

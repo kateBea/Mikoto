@@ -69,7 +69,7 @@ namespace mikoto::renderer {
         eastl::array<FGTextureHandle, kMaxCloudVolumes> mSunMaps{};
         eastl::array<eastl::array<FGTextureHandle, kCloudCubeFaces>, kMaxCloudLocalLights> mLocalMaps{};
 
-        // The cloud shadow map for receivers ( 38a ).
+        // The cloud shadow map for receivers.
         FGTextureHandle mShadowOpticalDepth{};
         FGTextureHandle mShadowDepth{};
 
@@ -192,7 +192,7 @@ namespace mikoto::renderer {
             bool mValid{};
         };
 
-        // A convex hull for a hull interaction ( 38j ), cached per entity until its mesh changes.
+        // A convex hull for a hull interaction, cached per entity until its mesh changes.
         struct CloudHull {
             const void *mSource{};
             core::usize mVertexCount{};

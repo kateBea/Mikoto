@@ -1,0 +1,21 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Laser",
+  "Material": {
+    "BaseColorFactor": [
+      1.0,
+      0.1,
+      0.08,
+      1
+    ],
+    "RoughnessFactor": 0.3,
+    "MetallicFactor": 0.0,
+    "EmissiveFactor": [
+      1.0,
+      0.1,
+      0.08
+    ],
+    "EmissiveStrength": 1.0
+  }
+}

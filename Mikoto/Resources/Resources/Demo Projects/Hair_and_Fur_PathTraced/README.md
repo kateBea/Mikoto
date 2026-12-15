@@ -11,6 +11,6 @@ Stations, left to right ( a black wall explains each one ):
 4. Fur on meshes: a simulated ginger ball, a short dark block with simulation off, and a long white ball.
 5. Traced strands: how the strips are built from the simulated points and how h, the offset across the fibre, comes from the hit. Strand counts are lower than in the raster twin, since every traced strand costs two strips of ray-tracing memory.
 
-Press Play and focus Game. WASD walks relative to the camera, Shift runs, Space jumps, RMB orbits, the wheel zooms, R resets. The character controller, orbit camera and foot placement are Basic Video's ( renamed HairShowcase ).
+Press Play and focus Game. WASD walks relative to the camera, Shift runs, Space jumps, RMB orbits, the wheel zooms, R resets. The character controller, orbit camera and foot placement are the demos' shared ThirdPersonPlayer behaviour.
 
 Every groom is a Hair and fur component; select one to change its shape, appearance, simulation and level of detail live. Character model attribution is in Assets/Models/Character/license.txt.

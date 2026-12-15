@@ -114,8 +114,9 @@
 #include <Scene/World.hh>
 #include <Scene/SceneManager.hh>
 
-#include <Scripting/Dotnet/DotnetScriptingService.hh>
 #include <Scripting/ScriptingService.hh>
+#include <Scripting/Behaviour/BehaviourWorldSystem.hh>
+#include <Scripting/Behaviour/ExecutionOrder.hh>
 #if defined( MIKOTO_EDITOR_TRACY_VIEWER )
 #include <Panels/InstrumentationPanel.hh>
 #endif
@@ -178,6 +179,9 @@ namespace mikoto::editor {
         InitEditorCamera();
         mContext.mWorkspace->InitEmptyScene();
         InitEditorPanels();
+
+        // Scripts edited while they run are reloaded with their fields.
+        scripting::BehaviourWorldSystem::SetHotReloadEnabled( true );
     }
 
     auto EditorLayer::OnDestroy() -> void {
@@ -355,8 +359,10 @@ namespace mikoto::editor {
             mContext.mWorkspace->ApplyTextureCompression( mContext.mProject->GetCompressTextures() );
         }
 
-        mContext.mPanelRegistry.Get<CompilerStatusPanel>()->UpdateBuilds( mContext.mProject ? mContext.mProject->GetAssetsDirectory() : filesystem::Path{ "Assets" }.ToAbsolute(),
-            mContext.mEditorState->mScriptProject );
+        // C# and C++ scripts rebuild when they change; running behaviours pick the new build up.
+        if ( mContext.mProject ) {
+            mContext.mPanelRegistry.Get<CompilerStatusPanel>()->UpdateBuilds();
+        }
     }
 
     auto EditorLayer::DrawEmptyWorkspace() -> void {
@@ -638,6 +644,45 @@ namespace mikoto::editor {
             if ( mContext.mProject ) {
                 mContext.mProject->SetPhysicsStepRate( stepsPerSecond );
                 physics::PhysicSystem::Get()->SetFixedStepRate( mContext.mProject->GetPhysicsStepRate() );
+            }
+        };
+
+        mContext.mEditorState->mCommands.mGetInputActions = [this]() -> const platform::InputActionMap * {
+            return mContext.mProject ? &mContext.mProject->GetInputActions() : nullptr;
+        };
+
+        mContext.mEditorState->mCommands.mSetInputActions = [this]( platform::InputActionMap actions ) {
+            if ( !mContext.mProject ) {
+                return;
+            }
+
+            mContext.mProject->SetInputActions( eastl::move( actions ) );
+
+            if ( auto *input{ platform::InputSystem::GetPtr() } ) {
+                input->SetActionMap( mContext.mProject->GetInputActions() );
+            }
+        };
+
+        mContext.mEditorState->mCommands.mGetExecutionOrder = [this]() -> eastl::span<const scripting::ExecutionOrderEntry> {
+            return mContext.mProject ? mContext.mProject->GetExecutionOrder() : eastl::span<const scripting::ExecutionOrderEntry>{};
+        };
+
+        mContext.mEditorState->mCommands.mSetExecutionOrder = [this]( eastl::vector<scripting::ExecutionOrderEntry> entries ) {
+            if ( !mContext.mProject ) {
+                return;
+            }
+
+            mContext.mProject->SetExecutionOrder( eastl::move( entries ) );
+            scripting::ExecutionOrderTable::Set( mContext.mProject->GetExecutionOrder() );
+        };
+
+        mContext.mEditorState->mCommands.mGetGameClasses = [this]() -> const scripting::GameClasses * {
+            return mContext.mProject ? &mContext.mProject->GetGameClasses() : nullptr;
+        };
+
+        mContext.mEditorState->mCommands.mSetGameClasses = [this]( const scripting::GameClasses &classes ) {
+            if ( mContext.mProject ) {
+                mContext.mProject->SetGameClasses( classes );
             }
         };
 
@@ -1186,7 +1231,7 @@ namespace mikoto::editor {
         scene::SceneManager::Get()->CollectRetiredScenes();
         auto *scene{ mContext.mEditorState->mActiveScene };
 
-        // Camera-relative rendering ( phase 30b ): the origin stays near the camera that draws.
+        // Camera-relative rendering: the origin stays near the camera that draws.
         // The editor camera lives relative to the origin, so it moves back by the shift and
         // stays where it was in absolute terms; game cameras follow their entities.
         if ( const auto *camera{ mContext.mEditorState->mActiveCamera } ) {

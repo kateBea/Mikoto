@@ -99,8 +99,6 @@
 #include <Scene/World.hh>
 #include <Scene/SceneManager.hh>
 
-#include <Scripting/Dotnet/DotnetScriptingService.hh>
-#include <Scripting/ScriptingService.hh>
 #if defined( MIKOTO_EDITOR_TRACY_VIEWER )
 #endif
 #include <Application/RenderOutputViews.hh>

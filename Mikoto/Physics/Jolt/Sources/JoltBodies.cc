@@ -221,6 +221,13 @@ namespace mikoto::physics::jolt {
         }
     }
 
+    // Jolt sets the velocity that reaches the pose in one step; CharacterVirtual reads it as ground velocity.
+    auto JoltPhysicsWorld::MoveActorKinematic( const PhysicsActorID actor, const PhysicsPose &pose, const core::f32 step ) -> void {
+        if ( GetBody( actor ) && step > 0.0f ) {
+            GetBodyInterface().MoveKinematic( ToBodyID( actor ), ToJolt( pose.mPosition ), ToJolt( pose.mRotation ), step );
+        }
+    }
+
     auto JoltPhysicsWorld::SetActorMotion( const PhysicsActorID actor, const PhysicsMotionType motion, const PhysicsActivation activation ) -> void {
         if ( auto *body{ GetBody( actor ) } ) {
             GetBodyInterface().SetMotionType( body->GetID(), GetJoltMotionType( motion ), ToJolt( activation ) );
@@ -284,6 +291,50 @@ namespace mikoto::physics::jolt {
         if ( GetBody( actor ) ) {
             GetBodyInterface().SetFriction( ToBodyID( actor ), friction );
             GetBodyInterface().SetRestitution( ToBodyID( actor ), restitution );
+        }
+    }
+
+    // Acceleration and VelocityChange are a force and an impulse per unit mass ( per unit inertia
+    // for torques ), so all four modes become Jolt's force or impulse. Each wakes the body.
+    auto JoltPhysicsWorld::AddActorForce( const PhysicsActorID actor, const core::float3 &force, const PhysicsForceMode mode ) -> void {
+        const auto *body{ GetBody( actor ) };
+
+        if ( !body || !body->IsDynamic() || body->GetMotionProperties()->GetInverseMass() <= 0.0f ) {
+            return;
+        }
+
+        auto &bodies{ GetBodyInterface() };
+        const auto id{ ToBodyID( actor ) };
+        const auto mass{ 1.0f / body->GetMotionProperties()->GetInverseMass() };
+        const auto value{ ToJolt( force ) };
+
+        switch ( mode ) {
+            case PhysicsForceMode::eForce: bodies.AddForce( id, value ); break;
+            case PhysicsForceMode::eAcceleration: bodies.AddForce( id, value * mass ); break;
+            case PhysicsForceMode::eImpulse: bodies.AddImpulse( id, value ); break;
+            case PhysicsForceMode::eVelocityChange: bodies.AddImpulse( id, value * mass ); break;
+        }
+    }
+
+    auto JoltPhysicsWorld::AddActorTorque( const PhysicsActorID actor, const core::float3 &torque, const PhysicsForceMode mode ) -> void {
+        const auto *body{ GetBody( actor ) };
+
+        if ( !body || !body->IsDynamic() ) {
+            return;
+        }
+
+        auto &bodies{ GetBodyInterface() };
+        const auto id{ ToBodyID( actor ) };
+        const auto value{ ToJolt( torque ) };
+
+        // The world-space inertia turns an angular acceleration into a torque: tau = I * alpha.
+        const auto scaledByInertia{ [&] { return body->GetInverseInertia().Inversed3x3().Multiply3x3( value ); } };
+
+        switch ( mode ) {
+            case PhysicsForceMode::eForce: bodies.AddTorque( id, value ); break;
+            case PhysicsForceMode::eAcceleration: bodies.AddTorque( id, scaledByInertia() ); break;
+            case PhysicsForceMode::eImpulse: bodies.AddAngularImpulse( id, value ); break;
+            case PhysicsForceMode::eVelocityChange: bodies.AddAngularImpulse( id, scaledByInertia() ); break;
         }
     }
 

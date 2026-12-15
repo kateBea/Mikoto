@@ -409,7 +409,7 @@ namespace mikoto::editor {
             return;
         }
 
-        // The editor renderer's settings are saved with the project ( phase 43j ). Tone mapping
+        // The editor renderer's settings are saved with the project. Tone mapping
         // belongs to the scene and records its own step, which ends this gesture unrecorded.
         const auto capture = [this]() -> eastl::optional<eastl::string> { return CaptureProjectSettings( *mEditorState ); };
         mUndoGesture.Begin( mEditorState->mUndo, capture );

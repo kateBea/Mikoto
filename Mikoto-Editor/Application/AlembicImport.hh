@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Alembic grooms ( phase 35a ): the curves of an .abc archive become a cooked .mkgroom that a
+// Alembic grooms: the curves of an .abc archive become a cooked .mkgroom that a
 // GroomComponent ( source: file ) reads. Editor only; the runtime reads the cooked file.
 
 #ifndef MIKOTO_EDITOR_APPLICATION_ALEMBIC_IMPORT_HH

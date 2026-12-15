@@ -43,8 +43,6 @@
 #include <Scene/Actor.hh>
 #include <Scene/World.hh>
 
-#include <Scripting/ScriptingService.hh>
-
 namespace mikoto::scene {
 
     // Gamma that leaves colour linear: captures feed materials, and the consuming view applies display gamma.

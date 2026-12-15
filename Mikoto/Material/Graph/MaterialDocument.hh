@@ -108,7 +108,7 @@ namespace mikoto::material::graph {
         }
         MKT_NODISCARD auto IsFunction() const -> bool { return mFunction; }
 
-        /** Compiled materials also run as generated shader code ( phase 23e ). */
+        /** Compiled materials also run as generated shader code. */
         MKT_NODISCARD auto IsCompiled() const -> bool { return mCompiled; }
         auto SetCompiled( bool compiled ) -> void { mCompiled = compiled; }
         auto SetFunction( bool function ) -> void { mFunction = function; }

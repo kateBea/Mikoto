@@ -1,4 +1,4 @@
-# GPU particles ( phase 33 ): module stacks, GPU and CPU simulation side by side, depth-buffer collision, curves
+# GPU particles: module stacks, GPU and CPU simulation side by side, depth-buffer collision, curves
 {
   "Version": 1,
   "Project": "GPU_Particles_Lab",

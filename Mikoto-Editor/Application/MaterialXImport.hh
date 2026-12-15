@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // =================================================
-// MaterialX import ( phase 34 ). A .mtlx document is translated into Mikoto's own material
+// MaterialX import. A .mtlx document is translated into Mikoto's own material
 // graph, so the result works everywhere a Mikoto material does: the raster interpreter, the
 // compiled path, the path tracer and the compatibility renderer.
 //

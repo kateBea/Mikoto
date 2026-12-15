@@ -28,7 +28,7 @@
 static const float kCloudMaxRadiance = 60000.0;// Keeps the half-float history finite.
 static const float kCloudMinimumExtinction = 1e-7;
 
-// Jitter ( 38e ). Golden-ratio rotation: each pixel's random offset advances by 0.618 per frame,
+// Jitter. Golden-ratio rotation: each pixel's random offset advances by 0.618 per frame,
 // a low-discrepancy sequence in time. Interleaved gradient noise ( Jimenez, "Next Generation
 // Post Processing in Call of Duty: Advanced Warfare", SIGGRAPH 2014 ) is blue-noise-like in
 // space and shifts by 5.588238 pixels per frame, which the 3x3 temporal filter resolves faster.
@@ -47,7 +47,7 @@ static const uint2 kCloudPixelSeed = uint2( 1973u, 9277u );
 static const float kCloudSkipThresholdSteps = 2.0;
 static const float kCloudSkipMargin = 0.8;
 
-// Past the split distance ( 38e ) segments are twice as long: distant clouds cover few pixels.
+// Past the split distance segments are twice as long: distant clouds cover few pixels.
 static const float kCloudFarSpacingScale = 2.0;
 
 // Debug views.
@@ -180,7 +180,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         float3 scattered = source * ( 1 - segment ) / max( sigmaT, kCloudMinimumExtinction );
         float middle = distance + segmentLength * 0.5;
 
-        // Aerial perspective per segment ( 38d ): the air in front of the segment dims its light
+        // Aerial perspective per segment: the air in front of the segment dims its light
         // and adds its own in-scattering where the segment hides the background.
         if ( aerialPerSegment ) {
             float3 air;

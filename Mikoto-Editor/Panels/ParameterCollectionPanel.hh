@@ -51,7 +51,7 @@ namespace mikoto::editor {
         auto Open( const filesystem::Path &path ) -> void;
         auto Save( bool choosePath ) -> void;
 
-        // The collection with its file: one undo step per finished edit ( phase 43g ).
+        // The collection with its file: one undo step per finished edit.
         struct UndoState {
             filesystem::Path mPath{};
             material::graph::ParameterCollection mCollection{};

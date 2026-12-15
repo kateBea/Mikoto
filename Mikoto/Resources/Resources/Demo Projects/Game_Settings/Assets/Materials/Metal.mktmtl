@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Metal",
+  "Material": {
+    "BaseColorFactor": [
+      0.8,
+      0.82,
+      0.86,
+      1
+    ],
+    "RoughnessFactor": 0.25,
+    "MetallicFactor": 0.0
+  }
+}

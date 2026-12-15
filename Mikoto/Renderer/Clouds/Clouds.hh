@@ -279,7 +279,7 @@ namespace mikoto::renderer {
         core::uint4 mGraphSampler{};
     };
 
-    /** The cloud shadow map record ( 38a ), first in the frame buffer so receivers load only it. */
+    /** The cloud shadow map record, first in the frame buffer so receivers load only it. */
     struct CloudShadowRecord {
         core::float4 mCascades[kCloudShadowCascades]{};// xyz centre, w half extent in metres.
         core::float4 mRight{};
@@ -380,7 +380,7 @@ namespace mikoto::renderer {
         core::u64 mPaths{};// Cloud path points ( xyz in cloud-local units ), 38j.
     };
 
-    /** Sky and ground light for the ambient term ( 38c ), written on the GPU. */
+    /** Sky and ground light for the ambient term, written on the GPU. */
     struct CloudAmbientLight {
         core::float4 mSky{};
         core::float4 mGround{};

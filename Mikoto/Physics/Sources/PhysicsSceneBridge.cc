@@ -56,7 +56,7 @@ namespace mikoto::physics {
         auto &registry{ mScene.GetRegistry() };
         mScene.UpdateWorldTransformations();
 
-        // Loader jobs that finished are committed here, between steps ( 31i-e ).
+        // Loader jobs that finished are committed here, between steps.
         FinishBackgroundBatches();
 
         // Cooking a compound also caches its child shapes; keep references stable during that traversal.
@@ -166,7 +166,9 @@ namespace mikoto::physics {
             return;
         }
 
-        // The scene's side of the step, before the solver locks every body.
+        // The scene's side of the step, before the solver locks every body. Platforms move
+        // first, so characters standing on them inherit this step's ground velocity.
+        MoveKinematicBodies( mStepDelta );
         MoveCharacters( mStepDelta );
         ApplyBuoyancy( mStepDelta );
         PrepareSoftBodies();
@@ -211,7 +213,8 @@ namespace mikoto::physics {
         ankerl::unordered_dense::map<entt::entity, scene::TransformPose> poses{};
 
         for ( auto &[entity, state]: mEntityBodies ) {
-            if ( !state.mActor.IsValid() || !registry.all_of<scene::RigidBodyComponent, scene::TransformComponent>( entity ) ) {
+            // A kinematic body the scene is moving trails it by up to a step; the scene keeps its pose.
+            if ( !state.mActor.IsValid() || state.mKinematicMoving || !registry.all_of<scene::RigidBodyComponent, scene::TransformComponent>( entity ) ) {
                 continue;
             }
 
@@ -437,6 +440,11 @@ namespace mikoto::physics {
         return mWorld->GetCapabilities();
     }
 
+    auto PhysicsSceneBridge::Serves( const PhysicsSceneSettings &settings ) const -> bool {
+        const auto dimension{ settings.mDimension == PhysicsDimension::e2D ? PhysicsCapabilityFlagsBits::Simulation2D : PhysicsCapabilityFlagsBits::Simulation3D };
+        return HasCapabilities( GetCapabilities(), dimension ) && ( !settings.mBackend || *settings.mBackend == mEngine.GetBackend() );
+    }
+
     auto PhysicsSceneBridge::GetEngine() const -> IPhysicsEngine & {
         return mEngine;
     }
@@ -474,6 +482,10 @@ namespace mikoto::physics {
         auto *entity{ guid ? mScene.FindByID( guid ) : nullptr };
 
         return entity ? entity->Get() : entt::entity{ entt::null };
+    }
+
+    auto PhysicsSceneBridge::FindActorBody( const core::u64 guid ) const -> PhysicsActorID {
+        return FindEntityActor( guid );
     }
 
     auto PhysicsSceneBridge::FindEntityActor( const core::u64 guid ) const -> PhysicsActorID {

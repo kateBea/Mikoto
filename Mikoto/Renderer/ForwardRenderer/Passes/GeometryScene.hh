@@ -131,7 +131,7 @@ namespace mikoto::renderer {
         /** Re-extracts every instance at the next preparation ( external world reset ). */
         auto Invalidate() -> void;
 
-        /** World graph work ( phase 12 ): imports every world storage, prepares the world and
+        /** World graph work: imports every world storage, prepares the world and
          * uploads its tables once a frame. Views import the same storages and only read them.
          */
         auto RegisterWorldGraph( FrameGraph &graph ) -> void;

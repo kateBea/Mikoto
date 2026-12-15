@@ -42,7 +42,7 @@ vcpkg_cmake_configure(
         -DENABLE_ALL_WARNINGS=OFF
         -DOVERRIDE_CXX_FLAGS=OFF
         -DCPP_EXCEPTIONS_ENABLED=ON
-        # Large worlds ( phase 30 ): positions in double. Jolt exports JPH_DOUBLE_PRECISION to
+        # Large worlds: positions in double. Jolt exports JPH_DOUBLE_PRECISION to
         # its consumers, so Mikoto compiles against the same layout.
         -DDOUBLE_PRECISION=ON
         # Mikoto uses no Jolt compute ( GPU hair, compute tests ). Off, so the build needs no

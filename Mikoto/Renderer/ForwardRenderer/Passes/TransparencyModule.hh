@@ -113,7 +113,7 @@ namespace mikoto::renderer {
     inline constexpr rhi::Format kTransparencyAccumulationFormat{ rhi::Format::eRGBA32_FLOAT };
 
     /**
-     * Order-independent transparency of one view ( phase 36 ): adaptive voxel-based OIT ( Michał
+     * Order-independent transparency of one view: adaptive voxel-based OIT ( Michał
      * Drobot, "Adaptive Voxel-Based Order-Independent Transparency", SIGGRAPH 2025 Advances in
      * Real-Time Rendering; Unreal 5.9's r.OIT.Method 1 ). Clients are blended meshes, particles
      * and strand hair. A frame runs:
@@ -132,7 +132,7 @@ namespace mikoto::renderer {
      * weight ( Hair_Frag ). Under MSAA and in the compatibility renderer transparency stays sorted.
      * The grid's memory is cells x slices x channels x 4 bytes for the extinction plus cells x
      * slices x 4 bytes of transmittance; the slice budget bounds it ( a sparse store is future
-     * work, see the phase 36 plan ).
+     * work, see avboit-transparency-plan.md ).
      */
     class TransparencyModule {
     public:

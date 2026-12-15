@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// One step of a guide strand ( HairWorld, phase 35b ), one thread per guide.
+// One step of a guide strand ( HairWorld ), one thread per guide.
 //
 // The pose of point i is its rest position in the strand's root frame F ( the groom's transform,
 // or its skinned root ): t_i = F r_i. The first kPinnedPoints follow the pose exactly, which keeps

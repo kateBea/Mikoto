@@ -21215,8 +21215,8 @@
       "ScriptComponent": {
         "Language": "CSharp",
         "ScriptPath": "../Assets/Scripts/CSharp/DemoPlayer.cs",
-        "ClassName": "MaterialXGuidePlayer",
-        "Properties": "{}"
+        "ClassName": "ThirdPersonPlayer",
+        "Properties": "{\"Pitch\":-22.0,\"Distance\":4.2,\"MinDistance\":1.4,\"MaxDistance\":12.0,\"FootIkKey\":\"I\"}"
       }
     }
   ],

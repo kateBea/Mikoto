@@ -12,30 +12,140 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <Core/Core.hh>
-#include <Core/Types.hh>
+
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <string_view>
+#include <system_error>
+
+#include <fmt/format.h>
+
 #include <Core/Profiler.hh>
 
 #include <Logging/Logger.hh>
 
-#include <Filesystem/FileSystem.hh>
-
-#if MIKOTO_MODULE_PHYSICS
-#include <Physics/PhysicSystem.hh>
-#include <Scene/World.hh>
-#endif
-
-#include <Scripting/ScriptWorldSystem.hh>
+#include <Scripting/Behaviour/BehaviourRuntime.hh>
+#include <Scripting/Behaviour/BehaviourWorldSystem.hh>
+#include <Scripting/Behaviour/DotnetBehaviourRuntime.hh>
+#include <Scripting/Behaviour/LuaBehaviourRuntime.hh>
+#include <Scripting/Behaviour/NativeBehaviourRuntime.hh>
+#include <Scripting/Behaviour/ProjectScripts.hh>
+#include <Scripting/Game/GameFlow.hh>
 #include <Scripting/ScriptingService.hh>
-#include <Scripting/Dotnet/DotnetScriptingService.hh>
 
 namespace mikoto::scripting {
-    using namespace core;
-    using namespace filesystem;
 
-    ScriptingService::ScriptingService( const ScriptingServiceDescription& config )
-        : mBasePath{ config.mScriptBasePath } {
+    // The name a new script takes; a taken name gets a number ( Behaviour1, Behaviour2, ... ).
+    static constexpr std::string_view kDefaultScriptName{ "Behaviour" };
+
+    // The templates spell the class name as {0}. Each shows the messages and a field, so a new
+    // script already does something visible: it turns its actor.
+    static constexpr std::string_view kCSharpTemplate{ R"cs(using Mikoto;
+
+/// <summary>A behaviour ( Unity's MonoBehaviour ): add it to an actor in the Inspector.</summary>
+public sealed class {0} : Behaviour
+{{
+    [Tooltip("Degrees per second about the actor's up axis.")]
+    public float Speed = 90f;
+
+    private void Start()
+    {{
+    }}
+
+    private void Update()
+    {{
+        Transform.Rotate(new Vector3(0f, Speed * Time.DeltaTime, 0f));
+    }}
+}}
+)cs" };
+
+    static constexpr std::string_view kLuaTemplate{ R"lua(-- A behaviour ( Unity's MonoBehaviour ): the table this file returns is its class. Add it to
+-- an actor in the Inspector; Properties are its fields there.
+local {0} = {{
+    Properties = {{
+        Speed = {{ Default = 90, Tooltip = "Degrees per second about the actor's up axis." }},
+    }},
+}}
+
+function {0}:Start()
+end
+
+function {0}:Update()
+    self.Transform:Rotate( Vector3( 0, self.Speed * Time.DeltaTime, 0 ) )
+end
+
+return {0}
+)lua" };
+
+    // {1} is the include guard.
+    static constexpr std::string_view kNativeHeaderTemplate{ R"cpp(#ifndef {1}
+#define {1}
+
+#include <MikotoScript.hh>
+
+// A behaviour ( Unreal's UCLASS on a Unity-style component ): MikotoHeaderTool reflects it,
+// so it shows in the Inspector's Add Behaviour menu once the scripts build.
+MKT_CLASS()
+class {0} final : public mikoto::script::Behaviour {{
+    MKT_GENERATED_BODY()
+
+public:
+    auto Start() -> void override;
+    auto Update() -> void override;
+
+    MKT_PROPERTY( Tooltip = "Degrees per second about the actor's up axis." )
+    float Speed{{ 90.0f }};
+}};
+
+#endif// {1}
+)cpp" };
+
+    static constexpr std::string_view kNativeSourceTemplate{ R"cpp(#include "{0}.hh"
+
+using namespace mikoto::script;
+
+auto {0}::Start() -> void {{
+}}
+
+auto {0}::Update() -> void {{
+    GetTransform().Rotate( Vector3{{ 0.0f, Speed * Time::GetDeltaTime(), 0.0f }} );
+}}
+)cpp" };
+
+    static auto GetExtension( ScriptLanguage language ) -> std::string_view {
+        switch ( language ) {
+            case ScriptLanguage::eCSharp: return ".cs";
+            case ScriptLanguage::eLua: return ".lua";
+            case ScriptLanguage::eNative: return ".hh";
+            default: return {};
+        }
     }
+
+    // C# and C++ name the class after the file, so the file's name must be an identifier.
+    static auto IsIdentifier( std::string_view name ) -> bool {
+        const auto letter{ []( char character ) { return std::isalpha( static_cast<unsigned char>( character ) ) || character == '_'; } };
+        const auto digit{ []( char character ) { return std::isdigit( static_cast<unsigned char>( character ) ) != 0; } };
+        return !name.empty() && letter( name.front() ) && std::all_of( name.begin() + 1, name.end(), [&]( char character ) { return letter( character ) || digit( character ); } );
+    }
+
+    // Never over an existing file: a template only starts a script.
+    static auto WriteNew( const std::filesystem::path &path, std::string_view text ) -> bool {
+        std::error_code error{};
+
+        if ( std::filesystem::exists( path, error ) ) {
+            return false;
+        }
+
+        std::filesystem::create_directories( path.parent_path(), error );
+        std::ofstream stream{ path, std::ios::binary };
+        stream << text;
+        return static_cast<bool>( stream );
+    }
+
+    ScriptingService::ScriptingService() = default;
 
     ScriptingService::~ScriptingService() {
         Shutdown();
@@ -50,16 +160,15 @@ namespace mikoto::scripting {
 
         MKT_CORE_LOGGER_INFO( "Initializing ScriptingService..." );
 
-        // Keep ownership local until all services initialize successfully.
-        mLuaService = eastl::make_unique<LuaScriptingService>();
-        mDotnetService = eastl::make_unique<DotnetScriptingService>();
-        mNativeService = eastl::make_unique<NativeScriptingService>();
-
-        mLuaService->Initialize();
-        mDotnetService->Initialize();
-        mNativeService->Initialize();
-
-        ScriptWorldSystem::Register();
+        mLuaBehaviours = eastl::make_unique<LuaBehaviourRuntime>();
+        mDotnetBehaviours = eastl::make_unique<DotnetBehaviourRuntime>();
+        mNativeBehaviours = eastl::make_unique<NativeBehaviourRuntime>();
+        BehaviourRuntimes::Register( *mLuaBehaviours );
+        BehaviourRuntimes::Register( *mDotnetBehaviours );
+        BehaviourRuntimes::Register( *mNativeBehaviours );
+        // First, so a playing world's game layer exists before its behaviours start ( GameFlow.hh ).
+        GameFlowWorldSystem::Register();
+        BehaviourWorldSystem::Register();
 
         mIsInitialized = true;
     }
@@ -73,24 +182,27 @@ namespace mikoto::scripting {
 
         MKT_CORE_LOGGER_INFO( "Shutting down ScriptingService..." );
 
-        ScriptWorldSystem::Unregister();
+        // Every world's behaviours end with its system; the runtimes go last.
+        BehaviourWorldSystem::Unregister();
+        GameFlowWorldSystem::Unregister();
+        BehaviourRuntimes::Unregister( *mLuaBehaviours );
+        BehaviourRuntimes::Unregister( *mDotnetBehaviours );
+        BehaviourRuntimes::Unregister( *mNativeBehaviours );
 
-        if ( mNativeService ) {
-            mNativeService->Shutdown();
-            mNativeService.reset();
-        }
-
-        if ( mDotnetService ) {
-            mDotnetService->Shutdown();
-            mDotnetService.reset();
-        }
-
-        if ( mLuaService ) {
-            mLuaService->Shutdown();
-            mLuaService.reset();
-        }
+        mNativeBehaviours.reset();
+        mDotnetBehaviours.reset();
+        mLuaBehaviours.reset();
 
         mIsInitialized = false;
+    }
+
+    // Behaviours run in each world's systems ( BehaviourWorldSystem ), not here.
+    auto ScriptingService::Update( [[maybe_unused]] float timeStep ) -> void {
+    }
+
+    auto ScriptingService::SetProject( const filesystem::Path &directory, const filesystem::Path &assets, const filesystem::Path &cache, bool editor ) -> void {
+        ProjectScripts::SetProject( directory, assets, cache );
+        ProjectScripts::SetEditor( editor );
     }
 
     auto ScriptingService::SetInputFocus( bool focused, bool pointerOver ) -> void {
@@ -106,130 +218,64 @@ namespace mikoto::scripting {
         return mPointerOverInput;
     }
 
-    auto ScriptingService::Update( float timeStep ) -> void {
-        if ( mLuaService ) {
-            mLuaService->Update( timeStep );
-        }
-
-        if ( mNativeService ) {
-            mNativeService->Update( timeStep );
+    auto ScriptingService::GetScriptDirectory( ScriptLanguage language ) const -> filesystem::Path {
+        switch ( language ) {
+            case ScriptLanguage::eCSharp: return ProjectScripts::GetCSharpProject().GetDirectory();
+            case ScriptLanguage::eLua: return ProjectScripts::GetLuaScriptsDirectory();
+            case ScriptLanguage::eNative: return ProjectScripts::GetNativeScriptsDirectory();
+            default: return {};
         }
     }
 
-    auto ScriptingService::CreateScript( ScriptLanguage language, const filesystem::Path& path ) -> bool {
-        if ( !mIsInitialized ) {
+    auto ScriptingService::CreateScript( ScriptLanguage language, const filesystem::Path &path ) -> bool {
+        const auto file{ path.GetPathTyped<std::filesystem::path>() };
+        const auto name{ file.stem().string() };
+
+        if ( language != ScriptLanguage::eLua && !IsIdentifier( name ) ) {
             return false;
         }
 
         switch ( language ) {
-            case ScriptLanguage::eNative:
-                return mNativeService->CreateScript( path );
-            case ScriptLanguage::eLua:
-                return mLuaService->CreateScript( path );
-            case ScriptLanguage::eCSharp:
-                return mDotnetService->CreateScript( path );
+            case ScriptLanguage::eCSharp: return WriteNew( file, fmt::format( fmt::runtime( kCSharpTemplate ), name ) );
+            case ScriptLanguage::eLua: return WriteNew( file, fmt::format( fmt::runtime( kLuaTemplate ), name ) );
+            case ScriptLanguage::eNative: {
+                // A header and its source, whichever of the two the path names.
+                auto header{ file };
+                auto source{ file };
+                header.replace_extension( ".hh" );
+                source.replace_extension( ".cpp" );
+
+                auto guard{ name + "_HH" };
+                std::transform( guard.begin(), guard.end(), guard.begin(), []( unsigned char character ) { return static_cast<char>( std::toupper( character ) ); } );
+
+                // Both or neither: a header without its source would not build.
+                if ( std::filesystem::exists( source ) || !WriteNew( header, fmt::format( fmt::runtime( kNativeHeaderTemplate ), name, guard ) ) ) {
+                    return false;
+                }
+
+                return WriteNew( source, fmt::format( fmt::runtime( kNativeSourceTemplate ), name ) );
+            }
+            default: return false;
         }
-
-        return false;
     }
 
-    auto ScriptingService::SetScriptBasePath( const filesystem::Path& path ) -> void {
-        mBasePath = path.ToAbsolute();
-    }
+    auto ScriptingService::CreateScript( ScriptLanguage language, eastl::string_view name ) -> filesystem::Path {
+        const auto directory{ GetScriptDirectory( language ).GetPathTyped<std::filesystem::path>() };
+        const auto extension{ GetExtension( language ) };
 
-    auto ScriptingService::GetScriptBasePath() const -> const filesystem::Path& {
-        return mBasePath;
-    }
-
-    auto ScriptingService::GetScriptDirectory( ScriptLanguage language ) const -> filesystem::Path {
-        const char* folder{};
-
-        switch ( language ) {
-            case ScriptLanguage::eNative:
-                folder = "Native";
-                break;
-            case ScriptLanguage::eLua:
-                folder = "Lua";
-                break;
-            case ScriptLanguage::eCSharp:
-                folder = "CSharp";
-                break;
-            default:
-                return {};
-        }
-
-        return Path{ string::Format( "{}/{}", mBasePath.GetPath(), folder ) };
-    }
-
-    auto ScriptingService::CreateScript( ScriptLanguage language ) -> filesystem::Path {
-        if ( !mIsInitialized ) {
+        if ( directory.empty() || extension.empty() ) {
             return {};
         }
 
-        const char* extension{};
+        const std::string stem{ name.empty() ? std::string{ kDefaultScriptName } : std::string{ name.data(), name.size() } };
+        auto path{ directory / ( stem + std::string{ extension } ) };
 
-        switch ( language ) {
-            case ScriptLanguage::eNative:
-                extension = "cpp";
-                break;
-            case ScriptLanguage::eLua:
-                extension = "lua";
-                break;
-            case ScriptLanguage::eCSharp:
-                extension = "cs";
-                break;
-            default:
-                return {};
+        // A taken name gets the first free number; C++ checks its source too.
+        for ( core::u32 suffix{ 1 }; std::filesystem::exists( path ) || std::filesystem::exists( std::filesystem::path{ path }.replace_extension( ".cpp" ) ); ++suffix ) {
+            path = directory / fmt::format( "{}{}{}", stem, suffix, extension );
         }
 
-        const auto directory{ GetScriptDirectory( language ) };
-        ( void )filesystem::CreateIfNotExistsDirectory( directory );
-        Path path{ string::Format( "{}/Script.{}", directory.GetPath(), extension ) };
-
-        // Keep existing sources intact when generating another default script.
-        for ( core::u32 suffix{ 1 }; path.Exists(); ++suffix ) {
-            path = Path{ string::Format( "{}/Script{}.{}", directory.GetPath(), suffix, extension ) };
-        }
-
-        return CreateScript( language, path ) ? path : filesystem::Path{};
-    }
-
-    auto ScriptingService::CreateScript( ScriptLanguage language, scene::Actor* entity, bool watch ) -> ScriptHandle {
-        if ( !entity ) {
-            return {};
-        }
-
-        const auto path{ CreateScript( language ) };
-        return path.IsEmpty() ? ScriptHandle{} : LoadScript( language, path, entity, watch );
-    }
-
-    auto ScriptingService::LoadScript( ScriptLanguage language, const filesystem::Path& path, scene::Actor* entity, bool watch ) -> ScriptHandle {
-        if ( !mIsInitialized ) {
-            return {};
-        }
-
-        switch ( language ) {
-            case ScriptLanguage::eNative:
-                return mNativeService->LoadScript( path, entity );
-            case ScriptLanguage::eLua:
-                return mLuaService->LoadScript( path, entity, watch );
-            case ScriptLanguage::eCSharp:
-                return mDotnetService->LoadScript( path, entity );
-        }
-
-        return {};
-    }
-
-    auto ScriptingService::GetNativeScriptingService() const -> NativeScriptingService* {
-        return mNativeService.get();
-    }
-
-    auto ScriptingService::GetLuaScriptingService() const -> LuaScriptingService* {
-        return mLuaService.get();
-    }
-
-    auto ScriptingService::GetDotnetScriptingService() const -> DotnetScriptingService* {
-        return mDotnetService.get();
+        return CreateScript( language, filesystem::Path{ path } ) ? filesystem::Path{ path } : filesystem::Path{};
     }
 
 }// namespace mikoto::scripting

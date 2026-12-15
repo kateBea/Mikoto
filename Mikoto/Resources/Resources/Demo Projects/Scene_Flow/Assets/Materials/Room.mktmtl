@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Room",
+  "Material": {
+    "BaseColorFactor": [
+      0.35,
+      0.3,
+      0.5,
+      1
+    ],
+    "RoughnessFactor": 0.7,
+    "MetallicFactor": 0.0
+  }
+}

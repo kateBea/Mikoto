@@ -1,113 +1,86 @@
-using System;
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 using Mikoto;
 
 /// <summary>
-/// First-person camera: WASD walks on the horizontal plane, arrow keys look
-/// around, Shift sprints and R restores the starting position and view.
-/// Looking up or down does not change movement speed or height.
+/// A first-person camera that walks at a fixed height: WASD walks, the arrow keys look,
+/// Shift sprints and R returns to the start. It moves the transform directly, without
+/// collisions; a CharacterController gives collisions and jumping ( see ThirdPersonPlayer ).
 /// </summary>
-/// <remarks>
-/// Attach to an unparented entity with a Camera component marked as the main
-/// camera. Set its starting Y position to the desired eye height, choose C# and
-/// this file, then press Play. Keep the class and filename the same.
-/// Tune the constants below and restart Play to apply changes.
-/// This example keeps eye height fixed and uses arrow keys for keyboard look.
-/// Use CharacterControllerComponent for movement with collisions and jumping,
-/// as demonstrated by the Sandbox project's character controls.
-/// Naming follows https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/identifier-names.
-/// </remarks>
-public sealed class FirstPersonCamera : EntityScript
+/// <remarks>Put it on a root actor with the main Camera. A camera looks down its -Z axis.</remarks>
+public sealed class FirstPersonCamera : Behaviour
 {
-    private const float WalkSpeed = 3.5f;         // World units per second.
-    private const float SprintMultiplier = 1.8f;
-    private const float LookSpeed = 90.0f;        // Degrees per second.
     private const float PitchLimit = 89.0f;
-    private const float DegreesToRadians = MathF.PI / 180.0f;
+    private const float MaxStep = 0.1f;
+
+    [Tooltip("Metres per second.")]
+    public float WalkSpeed = 3.5f;
+    public float SprintMultiplier = 1.8f;
+
+    [Tooltip("Degrees per second.")]
+    public float LookSpeed = 90.0f;
 
     private Vector3 _startPosition;
-    private Vector3 _startRotation;
+    private Vector3 _startAngles;
     private float _pitch;
     private float _yaw;
-    private bool _resetWasPressed;
 
-    public override void OnCreate()
+    private void Start()
     {
-        _startPosition = Position;
-        _startRotation = Rotation;
+        _startPosition = Transform.LocalPosition;
+        _startAngles = Transform.LocalEulerAngles;
         ResetView();
-
-        Log.Info("First-person camera: WASD walk, arrows look, Shift sprint, R reset.");
+        Debug.Log("First-person camera: WASD walk, arrows look, Shift sprint, R reset.");
     }
 
-    public override void OnUpdate(float timeStep)
+    private void Update()
     {
-        if (timeStep <= 0.0f)
-        {
-            return;
-        }
+        // A stalled frame must not throw the camera far away.
+        float dt = MathF.Min(Time.DeltaTime, MaxStep);
 
-        // Avoid a large camera jump after a debugger pause or a stalled frame.
-        float deltaTime = MathF.Min(timeStep, 0.1f);
-        bool resetPressed = Input.IsKeyPressed(KeyCode.R);
-
-        if (resetPressed && !_resetWasPressed)
+        if (Input.GetKeyDown(Key.R))
         {
             ResetView();
         }
 
-        _resetWasPressed = resetPressed;
+        _yaw = Mathf.Repeat(_yaw - Axis(Key.LeftArrow, Key.RightArrow) * LookSpeed * dt + 180.0f, 360.0f) - 180.0f;
+        _pitch = Mathf.Clamp(_pitch + Axis(Key.DownArrow, Key.UpArrow) * LookSpeed * dt, -PitchLimit, PitchLimit);
+        Transform.LocalEulerAngles = new Vector3(_pitch, _yaw, 0.0f);
 
-        float lookHorizontal = ReadAxis(KeyCode.Left, KeyCode.Right);
-        float lookVertical = ReadAxis(KeyCode.Down, KeyCode.Up);
+        // Walking follows the yaw only: looking down must not slow the walk or sink the camera.
+        float yaw = _yaw * Mathf.Deg2Rad;
+        Vector3 forward = new(-MathF.Sin(yaw), 0.0f, -MathF.Cos(yaw));
+        Vector3 right = new(MathF.Cos(yaw), 0.0f, -MathF.Sin(yaw));
+        Vector3 movement = forward * Axis(Key.S, Key.W) + right * Axis(Key.A, Key.D);
 
-        // Match Mikoto's Y * X * Z rotation, in degrees, with forward along -Z.
-        _yaw = WrapAngle(_yaw - lookHorizontal * LookSpeed * deltaTime);
-        _pitch = Math.Clamp(_pitch + lookVertical * LookSpeed * deltaTime, -PitchLimit, PitchLimit);
-        Rotation = new Vector3(_pitch, _yaw, 0.0f);
-
-        float yaw = _yaw * DegreesToRadians;
-        float sinYaw = MathF.Sin(yaw);
-        float cosYaw = MathF.Cos(yaw);
-
-        // Walking uses yaw only. Including pitch would make looking down slow
-        // the player or move the camera into the ground.
-        Vector3 forward = new(-sinYaw, 0.0f, -cosYaw);
-        Vector3 right = new(cosYaw, 0.0f, -sinYaw);
-        float forwardInput = ReadAxis(KeyCode.S, KeyCode.W);
-        float rightInput = ReadAxis(KeyCode.A, KeyCode.D);
-        float length = new Vector2(forwardInput, rightInput).Length();
-
-        if (length > 0.0f)
+        if (movement.SqrMagnitude > 0.0f)
         {
-            float speed = WalkSpeed;
-            if (Input.IsKeyPressed(KeyCode.LeftShift) || Input.IsKeyPressed(KeyCode.RightShift))
-            {
-                speed *= SprintMultiplier;
-            }
-
-            Vector3 movement = forward * forwardInput + right * rightInput;
-            Vector3 position = Position + movement * (speed * deltaTime / length);
+            float speed = Input.GetKey(Key.LeftShift) || Input.GetKey(Key.RightShift) ? WalkSpeed * SprintMultiplier : WalkSpeed;
+            Vector3 position = Transform.LocalPosition + movement.Normalized * (speed * dt);
             position.Y = _startPosition.Y;
-            Position = position;
+            Transform.LocalPosition = position;
         }
     }
 
     private void ResetView()
     {
-        Position = _startPosition;
-        _pitch = Math.Clamp(WrapAngle(_startRotation.X), -PitchLimit, PitchLimit);
-        _yaw = WrapAngle(_startRotation.Y);
-        Rotation = new Vector3(_pitch, _yaw, 0.0f);
+        Transform.LocalPosition = _startPosition;
+        _pitch = Mathf.Clamp(Mathf.DeltaAngle(0.0f, _startAngles.X), -PitchLimit, PitchLimit);
+        _yaw = Mathf.DeltaAngle(0.0f, _startAngles.Y);
+        Transform.LocalEulerAngles = new Vector3(_pitch, _yaw, 0.0f);
     }
 
-    private static float ReadAxis(KeyCode negative, KeyCode positive)
-    {
-        return (Input.IsKeyPressed(positive) ? 1.0f : 0.0f)
-             - (Input.IsKeyPressed(negative) ? 1.0f : 0.0f);
-    }
-
-    private static float WrapAngle(float degrees)
-    {
-        return MathF.IEEERemainder(degrees, 360.0f);
-    }
+    private static float Axis(Key negative, Key positive) => (Input.GetKey(positive) ? 1.0f : 0.0f) - (Input.GetKey(negative) ? 1.0f : 0.0f);
 }

@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Turret",
+  "Material": {
+    "BaseColorFactor": [
+      0.2,
+      0.22,
+      0.26,
+      1
+    ],
+    "RoughnessFactor": 0.4,
+    "MetallicFactor": 0.0
+  }
+}

@@ -124,7 +124,7 @@ struct BaseInputs {
     float3 mDiffuseColor;
     float3 mSpecularColor;
 
-    // OpenPBR lobes ( phase 34i ): EON diffuse roughness; anisotropy along mTangent ( mBitangent
+    // OpenPBR lobes: EON diffuse roughness; anisotropy along mTangent ( mBitangent
     // completes the frame ); the coat's tint and darkening over the base, and its F0.
     float mDiffuseRoughness;
     float mAnisotropy;
@@ -1048,7 +1048,7 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
     inputs.mDiffuseColor = diffuseColor;
     inputs.mSpecularColor = specularColor;
 
-    // OpenPBR lobes ( phase 34i ). EON roughens the opaque models' diffuse lobe.
+    // OpenPBR lobes. EON roughens the opaque models' diffuse lobe.
     inputs.mDiffuseRoughness = shadingModel == SURFACE_PBR || shadingModel == SURFACE_CLEAR_COAT ? material.mLobeShading.x : 0.0;
     inputs.mAnisotropy = material.mLobeShading.y;
     inputs.mTangent = float3( 1.0, 0.0, 0.0 );

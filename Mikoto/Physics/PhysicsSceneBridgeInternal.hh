@@ -63,7 +63,7 @@ namespace mikoto::physics {
     inline constexpr core::f32 kRotationEpsilonDot{ 0.999999f };
 
     // A synchronization that creates this many bodies or more cooks, creates and prepares
-    // them on a loader job and commits them at a later synchronization ( 31i-e ). Smaller sets,
+    // them on a loader job and commits them at a later synchronization. Smaller sets,
     // such as gameplay spawns, are inserted in the same frame.
     inline constexpr core::usize kBackgroundBatchThreshold{ 64 };
 

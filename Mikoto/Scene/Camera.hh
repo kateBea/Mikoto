@@ -61,10 +61,15 @@ namespace mikoto::scene {
         eCount,
     };
 
+    // The tonemap encodes pow( colour * exposure, 1 / gamma ). A sunlit scene under the default
+    // sun and sky sits near mid grey at this exposure instead of washing out to white.
+    inline constexpr core::f32 kDefaultCameraGamma{ 2.0f };
+    inline constexpr core::f32 kDefaultCameraExposure{ 0.4f };
+
     /** How a camera presents the scene; renderers read it from the view camera. */
     struct CameraLook {
-        core::f32 mGamma{ 2.0f };
-        core::f32 mExposure{ 2.0f };
+        core::f32 mGamma{ kDefaultCameraGamma };
+        core::f32 mExposure{ kDefaultCameraExposure };
 
         // Environment blur for CameraClearFlags::eBlurredSkybox, from 0 ( sharp ) to 1.
         core::f32 mSkyboxBlur{ 0.3f };

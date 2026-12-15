@@ -26,7 +26,7 @@
 
 namespace mikoto::editor {
     /**
-     * @brief Where removed Content Browser items go instead of being deleted ( phase 43k ).
+     * @brief Where removed Content Browser items go instead of being deleted.
      *
      * A new folder per removal under the asset folder's reserved cache folder, which the
      * Content Browser never shows: <assets>/.cache/Trash/<id>/<path relative to assets>.

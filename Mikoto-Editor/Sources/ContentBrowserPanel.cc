@@ -60,6 +60,7 @@
 #include <Application/MaterialXImport.hh>
 #include <Application/ParameterCollectionFile.hh>
 #include <Application/EditorState.hh>
+#include <Application/BehaviourFieldsEditor.hh>
 
 namespace mikoto::editor {
 
@@ -83,7 +84,7 @@ namespace mikoto::editor {
     static constexpr ImVec4 kCardAccent{ 232.0f / 255.0f, 191.0f / 255.0f, 124.0f / 255.0f, 1.0f };
     static constexpr ImVec4 kCardBadgeText{ 47.0f / 255.0f, 41.0f / 255.0f, 32.0f / 255.0f, 1.0f };
 
-    // MaterialX documents import on double-click ( phase 34 ).
+    // MaterialX documents import on double-click.
     static auto IsMaterialXDocument( const filesystem::Path &path ) -> bool {
         auto extension{ path.GetNormalizedExtension() };
         eastl::transform( extension.begin(), extension.end(), extension.begin(), []( char character ) {
@@ -120,7 +121,7 @@ namespace mikoto::editor {
         return extension == expected;
     }
 
-    // Alembic archives import on double-click as cooked grooms ( phase 35a ); grooms drag onto a
+    // Alembic archives import on double-click as cooked grooms; grooms drag onto a
     // GroomComponent's file.
     static auto IsAlembicArchive( const filesystem::Path &path ) -> bool {
         return HasExtension( path, "abc" );
@@ -938,6 +939,9 @@ namespace mikoto::editor {
     auto ContentBrowserPanel::OnRender( float timeStep ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
+        // A window of its own, open even while the browser is hidden.
+        mScriptableAssets.Draw();
+
         if ( !mPanelIsVisible ) {
             return;
         }
@@ -1100,6 +1104,7 @@ namespace mikoto::editor {
 
         ImGui::PushID( entry.mPath.GetC_Str() );
         const bool audio{ asset::IsFileAudio( entry.mPath ) };
+        const bool scriptableAsset{ entry.mPath.IsExtension( scripting::kScriptableAssetExtension ) };
         const bool prefabAsset{ entry.mType == filesystem::FileType::eMikoto_Prefab };
         const bool scriptGraph{ entry.mType == filesystem::FileType::eMikoto_ScriptGraph };
         const bool csharp{ scriptGraph || entry.mType == filesystem::FileType::eCSharp || entry.mType == filesystem::FileType::eCSharpProject };
@@ -1259,6 +1264,9 @@ namespace mikoto::editor {
             else if ( entry.mType == filesystem::FileType::eMikoto_ParameterCollection && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mEditorState->mOpen.mParameterCollection.Request( entry.mPath );
             }
+            else if ( scriptableAsset && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mScriptableAssets.Open( entry.mPath );
+            }
             else if ( audio && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mEditorState->mOpen.mAudio.Request( asset::AssetRef<asset::AudioClip>{ entry.mPath } );
             }
@@ -1306,7 +1314,7 @@ namespace mikoto::editor {
         const bool groom{ IsGroomFile( entry.mPath ) };
         const bool animation{ animationSource || entry.mType == filesystem::FileType::eMikoto_Animation };
 
-        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video || groom ) && ImGui::BeginDragDropSource() ) {
+        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video || groom || audio || scriptableAsset ) && ImGui::BeginDragDropSource() ) {
             // ImGui copies bytes, not C++ objects. Payloads own UTF-8 text rather
             // than shallow-copying Path's strings and native filesystem storage.
             const auto path{ entry.mPath.GetPath() };
@@ -1319,7 +1327,9 @@ namespace mikoto::editor {
                 prefab ? "CONTENT_BROWSER_TEXT_PREFAB" :
                 scene ? "CONTENT_BROWSER_TEXT_SCENE" :
                 video ? "CONTENT_BROWSER_VIDEO" :
-                groom ? "CONTENT_BROWSER_GROOM" : "CONTENT_BROWSER_TEXT_PROJECT"
+                groom ? "CONTENT_BROWSER_GROOM" :
+                audio ? kAudioDragPayload :
+                scriptableAsset ? kScriptableAssetDragPayload : "CONTENT_BROWSER_TEXT_PROJECT"
             };
             ImGui::SetDragDropPayload( payloadType, path.data(), path.size() + 1 );
 
@@ -1458,6 +1468,10 @@ namespace mikoto::editor {
         }
 
         fileItem( MKT_LOC( "content_browser_text_file" ).c_str(), NewFileType::eText );
+
+        if ( mScriptableAssets.DrawCreateMenu( mCurrentDirectory ) ) {
+            mDirectoryRefreshElapsed = 1.0f;
+        }
     }
 
     auto ContentBrowserPanel::BeginFileOperation( FileOperation operation ) -> void {
@@ -1582,7 +1596,7 @@ namespace mikoto::editor {
             if ( !mSelectedItem.IsEmpty() ) {
                 ImGui::Separator();
 
-                // OpenPBR first: Mikoto's lobes are OpenPBR's ( phase 34i ).
+                // OpenPBR first: Mikoto's lobes are OpenPBR's.
                 if ( mSelectedItem.IsFile() && IsMaterialFile( mSelectedItem ) ) {
                     static constexpr eastl::array<eastl::pair<core::cstr, MaterialXTarget>, 2> kTargets{ {
                         { "content_browser_export_materialx", MaterialXTarget::eOpenPbr },
@@ -1649,7 +1663,7 @@ namespace mikoto::editor {
         const bool remove{ mFileOperation == FileOperation::eRemove };
         const auto source{ mOperationTarget.GetPathTyped<std::filesystem::path>() };
 
-        // Every operation is one undo step ( phase 43k ): an item moved between two paths.
+        // Every operation is one undo step: an item moved between two paths.
         const auto assets{ mProjectBasePath.GetPathTyped<std::filesystem::path>() };
         const auto refresh = [this]() {
             mSelectedItem = filesystem::Path{};

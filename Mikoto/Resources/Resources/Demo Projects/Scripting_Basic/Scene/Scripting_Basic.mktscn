@@ -1,0 +1,3964 @@
+# Scripting Basic: a first script, in C#, Lua and C++ side by side.
+# Five stations: the lifecycle, Transform and Time, Input, Debug and Inspector fields.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Scripting Basic",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 5,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          -0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          20.0,
+          0.1,
+          8.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.96,
+            0.9
+          ],
+          "Direction": [
+            -0.35,
+            -0.75,
+            -0.55
+          ],
+          "Intensity": 3.0,
+          "CastShadows": true,
+          "AngularRadius": 0.266
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Sky light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyLightComponent": {
+        "Enabled": true,
+        "Source": 0,
+        "Intensity": 0.5,
+        "OcclusionEnabled": true,
+        "OcclusionDistance": 45,
+        "OcclusionSamplesPerFrame": 2
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Daylight HDR skybox ( Animation Playground )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyboxMaterialComponent": {
+        "MaterialPath": "../../Animation_Playground/Assets/Materials/Playground_Environment.mktmtl"
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "1 Lifecycle / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14,
+          1.7,
+          -4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.8,
+          1.4,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "1 Lifecycle / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -16.55,
+          2.7499999999999996,
+          -3.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "1  THE LIFECYCLE",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 7,
+      "TagComponent": {
+        "Name": "1 Lifecycle / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -16.55,
+          2.3999999999999995,
+          -3.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "A behaviour is a class on an actor. The engine calls its messages\nby name, in Unity's order: Awake and OnEnable when it is created,\nStart before its first frame, then FixedUpdate ( physics steps ),\nUpdate and LateUpdate every frame, OnDisable and OnDestroy at the end.\n\nEach log below is the same class in C#, Lua and C++ ( LifecycleLog ).\nPress Z: each disables itself for two seconds ( OnDisable, OnEnable ).",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 8,
+      "TagComponent": {
+        "Name": "1 Lifecycle / pedestal C#",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15.7,
+          0.15,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.15,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "1 Lifecycle / C# label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15.819999999999999,
+          0.165,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "C#",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.55,
+          0.3,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 10,
+      "TagComponent": {
+        "Name": "1 Lifecycle / pedestal Lua",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.0,
+          0.15,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.15,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 11,
+      "TagComponent": {
+        "Name": "1 Lifecycle / Lua label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.12,
+          0.165,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Lua",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.2,
+          0.45,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 12,
+      "TagComponent": {
+        "Name": "1 Lifecycle / pedestal C++",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.3,
+          0.15,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.15,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "1 Lifecycle / C++ label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -12.42,
+          0.165,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "C++",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.15,
+          0.75,
+          0.65,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 14,
+      "TagComponent": {
+        "Name": "1 Lifecycle / log C#",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -16.45,
+          2.05,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "C#",
+        "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.85,
+          0.95,
+          0.9,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "LifecycleLog",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 4,
+      "ID": 15,
+      "TagComponent": {
+        "Name": "1 Lifecycle / log Lua",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -14.75,
+          2.05,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Lua",
+        "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.85,
+          0.95,
+          0.9,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Lua",
+          "Source": "Assets/Scripts/Lua/LifecycleLog.lua",
+          "Class": "",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 4,
+      "ID": 16,
+      "TagComponent": {
+        "Name": "1 Lifecycle / log C++",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -13.05,
+          2.05,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "C++",
+        "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.85,
+          0.95,
+          0.9,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Cpp",
+          "Source": "Assets/Scripts/Cpp",
+          "Class": "LifecycleLog",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 17,
+      "TagComponent": {
+        "Name": "2 Transform and Time / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7,
+          1.7,
+          -4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.8,
+          1.4,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 18,
+      "TagComponent": {
+        "Name": "2 Transform and Time / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -9.55,
+          2.7499999999999996,
+          -3.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "2  TRANSFORM AND TIME",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 19,
+      "TagComponent": {
+        "Name": "2 Transform and Time / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -9.55,
+          2.3999999999999995,
+          -3.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Transform holds where an actor is: LocalPosition, LocalEulerAngles,\nLocalScale, their world forms, and Rotate, Translate and LookAt.\n\nUpdate runs once a frame, and frames vary: multiply speeds by\nTime.DeltaTime ( seconds since the last frame ) so motion is per\nsecond. Time.Elapsed is the time since Play started.\n\nEach cube runs Spinner: Rotate plus a sine of Time.Elapsed.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 20,
+      "TagComponent": {
+        "Name": "2 Transform and Time / pedestal C#",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.7,
+          0.4,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 21,
+      "TagComponent": {
+        "Name": "2 Transform and Time / C# label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.819999999999999,
+          0.44000000000000006,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "C#",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.55,
+          0.3,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 22,
+      "TagComponent": {
+        "Name": "2 Transform and Time / pedestal Lua",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.0,
+          0.4,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 23,
+      "TagComponent": {
+        "Name": "2 Transform and Time / Lua label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.12,
+          0.44000000000000006,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Lua",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.2,
+          0.45,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 24,
+      "TagComponent": {
+        "Name": "2 Transform and Time / pedestal C++",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.3,
+          0.4,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 25,
+      "TagComponent": {
+        "Name": "2 Transform and Time / C++ label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.42,
+          0.44000000000000006,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "C++",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.15,
+          0.75,
+          0.65,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 26,
+      "TagComponent": {
+        "Name": "2 Spinner C#",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.7,
+          1.35,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.25,
+          0.25,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Spinner",
+          "Enabled": true,
+          "Fields": "{\"DegreesPerSecond\":60.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 27,
+      "TagComponent": {
+        "Name": "2 Spinner Lua",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.0,
+          1.35,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.25,
+          0.25,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Lua",
+          "Source": "Assets/Scripts/Lua/Spinner.lua",
+          "Class": "",
+          "Enabled": true,
+          "Fields": "{\"DegreesPerSecond\":90.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 28,
+      "TagComponent": {
+        "Name": "2 Spinner C++",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.3,
+          1.35,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.25,
+          0.25,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Cpp",
+          "Source": "Assets/Scripts/Cpp",
+          "Class": "Spinner",
+          "Enabled": true,
+          "Fields": "{\"DegreesPerSecond\":120.0}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 29,
+      "TagComponent": {
+        "Name": "3 Input / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          1.7,
+          -4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.8,
+          1.4,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 30,
+      "TagComponent": {
+        "Name": "3 Input / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.55,
+          2.7499999999999996,
+          -3.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "3  INPUT",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 31,
+      "TagComponent": {
+        "Name": "3 Input / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.55,
+          2.3999999999999995,
+          -3.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Input reads the keyboard, mouse and gamepads while the game view\nhas focus: GetKey while held, GetKeyDown and GetKeyUp for the one\nframe a key goes down or up, MousePosition, GetMouseButton.\n\nHold J, K or L: the C#, Lua or C++ cube hops ( KeyHopper ),\nand the readout above it shows what Input sees.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 32,
+      "TagComponent": {
+        "Name": "3 Input / pedestal C#",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.7,
+          0.4,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 33,
+      "TagComponent": {
+        "Name": "3 Input / C# label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.8199999999999998,
+          0.44000000000000006,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "C#",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.55,
+          0.3,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 34,
+      "TagComponent": {
+        "Name": "3 Input / pedestal Lua",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.4,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 35,
+      "TagComponent": {
+        "Name": "3 Input / Lua label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.12,
+          0.44000000000000006,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Lua",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.2,
+          0.45,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 36,
+      "TagComponent": {
+        "Name": "3 Input / pedestal C++",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.7,
+          0.4,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 37,
+      "TagComponent": {
+        "Name": "3 Input / C++ label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.58,
+          0.44000000000000006,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "C++",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.15,
+          0.75,
+          0.65,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 38,
+      "TagComponent": {
+        "Name": "3 Hopper C#",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.7,
+          1.1,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.25,
+          0.25,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "KeyHopper",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 4,
+      "ID": 39,
+      "TagComponent": {
+        "Name": "Input readout / C#",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.45,
+          2.55,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "C#",
+        "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.85,
+          0.95,
+          0.9,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 40,
+      "TagComponent": {
+        "Name": "3 Hopper Lua",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          1.1,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.25,
+          0.25,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Lua",
+          "Source": "Assets/Scripts/Lua/KeyHopper.lua",
+          "Class": "",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 4,
+      "ID": 41,
+      "TagComponent": {
+        "Name": "Input readout / Lua",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.75,
+          2.55,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Lua",
+        "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.85,
+          0.95,
+          0.9,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 42,
+      "TagComponent": {
+        "Name": "3 Hopper C++",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.7,
+          1.1,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.25,
+          0.25,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Cpp",
+          "Source": "Assets/Scripts/Cpp",
+          "Class": "KeyHopper",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 4,
+      "ID": 43,
+      "TagComponent": {
+        "Name": "Input readout / C++",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.95,
+          2.55,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "C++",
+        "FontPath": "../../../Fonts/JetBrainsMono/fonts/ttf/JetBrainsMono-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.07,
+        "WorldSize": 0.07,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.85,
+          0.95,
+          0.9,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 44,
+      "TagComponent": {
+        "Name": "4 Debug / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          7,
+          1.7,
+          -4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.8,
+          1.4,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 45,
+      "TagComponent": {
+        "Name": "4 Debug / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          4.45,
+          2.7499999999999996,
+          -3.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "4  DEBUG AND THE CONSOLE",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 46,
+      "TagComponent": {
+        "Name": "4 Debug / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          4.45,
+          2.3999999999999995,
+          -3.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Debug.Log, Debug.LogWarning and Debug.LogError write to the\nConsole, with the level's colour; Lua's print does too. Errors a\nscript makes show there once, with the line that threw.\n\nPress N: each sphere's Greeter logs at every level.\nOpen the Console ( Window > Console ) to read them.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 47,
+      "TagComponent": {
+        "Name": "4 Debug / pedestal C#",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.3,
+          0.4,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 48,
+      "TagComponent": {
+        "Name": "4 Debug / C# label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.18,
+          0.44000000000000006,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "C#",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.55,
+          0.3,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 49,
+      "TagComponent": {
+        "Name": "4 Debug / pedestal Lua",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          7.0,
+          0.4,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 50,
+      "TagComponent": {
+        "Name": "4 Debug / Lua label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6.88,
+          0.44000000000000006,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Lua",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.2,
+          0.45,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 51,
+      "TagComponent": {
+        "Name": "4 Debug / pedestal C++",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.7,
+          0.4,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 52,
+      "TagComponent": {
+        "Name": "4 Debug / C++ label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.58,
+          0.44000000000000006,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "C++",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.15,
+          0.75,
+          0.65,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 53,
+      "TagComponent": {
+        "Name": "4 Greeter C#",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.3,
+          1.15,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.3,
+          0.3,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Greeter",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 54,
+      "TagComponent": {
+        "Name": "4 Greeter Lua",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          7.0,
+          1.15,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.3,
+          0.3,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Lua",
+          "Source": "Assets/Scripts/Lua/Greeter.lua",
+          "Class": "",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 55,
+      "TagComponent": {
+        "Name": "4 Greeter C++",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8.7,
+          1.15,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.3,
+          0.3,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Cpp",
+          "Source": "Assets/Scripts/Cpp",
+          "Class": "Greeter",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 56,
+      "TagComponent": {
+        "Name": "5 Inspector fields / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          14,
+          1.7,
+          -4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.8,
+          1.4,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 57,
+      "TagComponent": {
+        "Name": "5 Inspector fields / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          11.45,
+          2.7499999999999996,
+          -3.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "5  FIELDS IN THE INSPECTOR",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 58,
+      "TagComponent": {
+        "Name": "5 Inspector fields / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          11.45,
+          2.3999999999999995,
+          -3.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "A behaviour's fields show in the Inspector: public fields in C#,\nProperties in Lua, MKT_PROPERTY members in C++, with Header,\nTooltip and Range. Their saved values come back in Play.\n\nSelect a cube during Play and change its Tint, Speed, Amplitude\nor Label: the running behaviour takes the new value at once.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 59,
+      "TagComponent": {
+        "Name": "5 Inspector fields / pedestal C#",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.3,
+          0.4,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 60,
+      "TagComponent": {
+        "Name": "5 Inspector fields / C# label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.180000000000001,
+          0.44000000000000006,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "C#",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.55,
+          0.3,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 61,
+      "TagComponent": {
+        "Name": "5 Inspector fields / pedestal Lua",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          14.0,
+          0.4,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 62,
+      "TagComponent": {
+        "Name": "5 Inspector fields / Lua label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          13.88,
+          0.44000000000000006,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Lua",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.2,
+          0.45,
+          0.95,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 63,
+      "TagComponent": {
+        "Name": "5 Inspector fields / pedestal C++",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.7,
+          0.4,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.45,
+          0.4,
+          0.45
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 64,
+      "TagComponent": {
+        "Name": "5 Inspector fields / C++ label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.58,
+          0.44000000000000006,
+          -0.9299999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "C++",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.16,
+        "WorldSize": 0.16,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.15,
+          0.75,
+          0.65,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 65,
+      "TagComponent": {
+        "Name": "5 Pulse C#",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.3,
+          1.25,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.25,
+          0.25,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 4,
+          "ID": 66,
+          "TagComponent": {
+            "Name": "Label",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.6,
+              1.2,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              4,
+              4,
+              4
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "C#",
+            "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+            "IsWorldText": true,
+            "Size": 0.25,
+            "WorldSize": 0.25,
+            "ScreenSize": 32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "ScreenSpacing": 0,
+            "LineSpacing": 1.3,
+            "Alignment": 0,
+            "Backend": 1,
+            "Color": [
+              1,
+              1,
+              1,
+              1.0
+            ],
+            "OutlineWidth": 0.0,
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        }
+      ],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Pulse",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 67,
+      "TagComponent": {
+        "Name": "5 Pulse Lua",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          14.0,
+          1.25,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.25,
+          0.25,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 4,
+          "ID": 68,
+          "TagComponent": {
+            "Name": "Label",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.6,
+              1.2,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              4,
+              4,
+              4
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "Lua",
+            "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+            "IsWorldText": true,
+            "Size": 0.25,
+            "WorldSize": 0.25,
+            "ScreenSize": 32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "ScreenSpacing": 0,
+            "LineSpacing": 1.3,
+            "Alignment": 0,
+            "Backend": 1,
+            "Color": [
+              1,
+              1,
+              1,
+              1.0
+            ],
+            "OutlineWidth": 0.0,
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        }
+      ],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Lua",
+          "Source": "Assets/Scripts/Lua/Pulse.lua",
+          "Class": "",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 69,
+      "TagComponent": {
+        "Name": "5 Pulse C++",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.7,
+          1.25,
+          -1.4
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.25,
+          0.25,
+          0.25
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 4,
+          "ID": 70,
+          "TagComponent": {
+            "Name": "Label",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -0.6,
+              1.2,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              4,
+              4,
+              4
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "TextComponent": {
+            "Contents": "C++",
+            "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+            "IsWorldText": true,
+            "Size": 0.25,
+            "WorldSize": 0.25,
+            "ScreenSize": 32,
+            "Spacing": 0,
+            "WorldSpacing": 0,
+            "ScreenSpacing": 0,
+            "LineSpacing": 1.3,
+            "Alignment": 0,
+            "Backend": 1,
+            "Color": [
+              1,
+              1,
+              1,
+              1.0
+            ],
+            "OutlineWidth": 0.0,
+            "OutlineColor": [
+              0,
+              0,
+              0,
+              1
+            ]
+          }
+        }
+      ],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "Cpp",
+          "Source": "Assets/Scripts/Cpp",
+          "Class": "Pulse",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 71,
+      "TagComponent": {
+        "Name": "Player / WASD walk, Shift run, Space jump",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.15,
+          4.5
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 72,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 73,
+              "TagComponent": {
+                "Name": "Player / joints",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 72
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 74,
+              "TagComponent": {
+                "Name": "Player / body",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 72
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 72,
+            "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true,
+            "ControllerPlaying": false
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 6,
+      "ID": 75,
+      "TagComponent": {
+        "Name": "Orbit camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          3.15,
+          10
+        ],
+        "Rotation": [
+          -12,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 400,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.025,
+          0.035,
+          0.05,
+          1
+        ],
+        "Gamma": 2.0,
+        "Exposure": 0.4,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 76,
+      "TagComponent": {
+        "Name": "Screen controls",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "SCRIPTING BASIC   |   WASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset   |   Z lifecycle · J K L input · N Console",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": false,
+        "Size": 18,
+        "WorldSize": 1,
+        "ScreenSize": 18,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.25,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1,
+          1
+        ],
+        "OutlineWidth": 0.02,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Floor.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Wall.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pedestal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/CSharp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Lua.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Cpp.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  }
+}

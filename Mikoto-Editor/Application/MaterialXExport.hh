@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // =================================================
-// MaterialX export and validation ( phase 34d ).
+// MaterialX export and validation.
 //
 // Export writes a Mikoto surface material as a .mtlx document for Blender, Houdini and USD
 // tools: the Principled node becomes a Standard Surface shader, the graph feeding it a node

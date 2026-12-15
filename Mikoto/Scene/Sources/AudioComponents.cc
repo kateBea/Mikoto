@@ -34,8 +34,6 @@
 #include <Scene/Components/AudioComponents.hh>
 #include <Scene/Actor.hh>
 
-#include <Scripting/ScriptingService.hh>
-
 namespace mikoto::scene {
 
     auto AudioListenerComponent::operator=( const AudioListenerComponent &other ) -> AudioListenerComponent & {

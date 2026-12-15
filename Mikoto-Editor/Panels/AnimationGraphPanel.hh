@@ -63,7 +63,7 @@ namespace mikoto::editor {
         auto Changed( DocumentView& document, animation::Animator* animator ) -> void;
 
         // The selected actor's controller as JSON. It lives in the scene, so a step is a scene
-        // step and finds its animator again through the actor ( phase 43g ).
+        // step and finds its animator again through the actor.
         struct UndoState {
             core::u64 mActor{};
             eastl::string mJson{};

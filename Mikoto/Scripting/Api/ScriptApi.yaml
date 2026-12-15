@@ -1,0 +1,1047 @@
+#    Copyright 2026 ケイト
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Mikoto's scripting API, described once. MikotoScriptApiGen turns it into:
+#   - the C ABI table every language calls ( ScriptApi.g.hh ) and the engine thunks that fill
+#     it ( ScriptApi.g.cc ), which call the hand-written functions in Scripting/Api/Sources;
+#   - the C# layer of Mikoto.ScriptCore ( ScriptApi.g.cs );
+#   - the Lua usertypes ( LuaScriptApi.g.cc );
+#   - the header native script modules include ( MikotoScriptApi.g.hh );
+#   - the API reference ( ScriptingApi.md ).
+#
+# Names follow Unity's scripting API in .NET casing ( the user's decision, 2026-12-15 ):
+# https://docs.unity3d.com/ScriptReference/
+#
+# Format:
+#   types: a list, in declaration order. Each type has a name, a kind and a doc line:
+#     kind: value   blittable struct, the same layout in every language ( fields: name, type ).
+#                   Fields are f32, other value types, or objects ( held as an ActorRef ). Types
+#                   of f32 fields only get arithmetic, written natively in each language.
+#     kind: enum    values, numbered from zero in order ( a u32 across the ABI ).
+#     kind: static  a static class: members need no object.
+#     kind: object  a class bound to an actor ( Actor itself, Transform, components ). Every
+#                   object crosses the ABI as an ActorRef; component: true marks the classes
+#                   GetComponent can return. instanced: true marks a class an actor can hold
+#                   several of: the reference carries which one ( ActorRef's instance ), so only
+#                   the script runtimes make such references and no member takes or returns one.
+#                   inheritable: true marks the class scripts derive from ( an instanced
+#                   component ); it lists messages.
+#   messages of inheritable types: what the engine calls on a script ( Unity's Awake, Update,
+#     OnTriggerEnter ): message: name, with doc and params ( at most one, of an object type ).
+#     Each language finds them its own way: C# and Lua by name, native code as virtuals.
+#   members of static and object types:
+#     property: name, with type, doc, and readonly: true when there is no setter.
+#     method:   name, with params ( name, type, default; out: true for a value the call
+#               fills ), returns ( void when absent; "Actor[]" for a list of objects ), doc,
+#               and static: true on an object type for a member that takes no object.
+#   Types: bool, i32, u32, f32, f64, string, the value, enum and object types above. Objects
+#   may be null where a doc says so.
+
+types:
+  # ---------------------------------------------------------------- values
+  - name: Vector2
+    kind: value
+    doc: A 2D vector or point.
+    fields: [ { name: X, type: f32 }, { name: Y, type: f32 } ]
+
+  - name: Vector3
+    kind: value
+    doc: A 3D vector or point, in metres where it is a position.
+    fields: [ { name: X, type: f32 }, { name: Y, type: f32 }, { name: Z, type: f32 } ]
+
+  - name: Vector4
+    kind: value
+    doc: A 4D vector.
+    fields: [ { name: X, type: f32 }, { name: Y, type: f32 }, { name: Z, type: f32 }, { name: W, type: f32 } ]
+
+  - name: Quaternion
+    kind: value
+    doc: A rotation, as a unit quaternion ( X, Y, Z imaginary, W real ).
+    fields: [ { name: X, type: f32 }, { name: Y, type: f32 }, { name: Z, type: f32 }, { name: W, type: f32 } ]
+
+  - name: Color
+    kind: value
+    doc: A linear RGBA colour.
+    fields: [ { name: R, type: f32 }, { name: G, type: f32 }, { name: B, type: f32 }, { name: A, type: f32 } ]
+
+  # ---------------------------------------------------------------- enums
+  - name: Space
+    kind: enum
+    doc: The space a transform operation works in.
+    values: [ Self, World ]
+
+  - name: Key
+    kind: enum
+    doc: A keyboard key, by Unity's KeyCode names ( Alpha1 is the 1 above the letters, Return is Enter ).
+    values: [ A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, Alpha0, Alpha1, Alpha2, Alpha3, Alpha4, Alpha5, Alpha6, Alpha7, Alpha8, Alpha9, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12, Space, Return, Escape, Tab, Backspace, Insert, Delete, LeftArrow, RightArrow, UpArrow, DownArrow, PageUp, PageDown, Home, End, LeftShift, RightShift, LeftControl, RightControl, LeftAlt, RightAlt, CapsLock, Minus, Equals, LeftBracket, RightBracket, Backslash, Semicolon, Quote, Comma, Period, Slash, BackQuote, Keypad0, Keypad1, Keypad2, Keypad3, Keypad4, Keypad5, Keypad6, Keypad7, Keypad8, Keypad9, KeypadEnter, KeypadPlus, KeypadMinus, KeypadMultiply, KeypadDivide, KeypadPeriod, Pause, PrintScreen ]
+
+  - name: MouseButton
+    kind: enum
+    doc: A mouse button.
+    values: [ Left, Right, Middle, Back, Forward ]
+
+  - name: GamepadButton
+    kind: enum
+    doc: A gamepad button, by position ( South is A on Xbox pads, Cross on PlayStation ones ).
+    values: [ South, East, West, North, Back, Guide, Start, LeftStick, RightStick, LeftShoulder, RightShoulder, DpadUp, DpadDown, DpadLeft, DpadRight ]
+
+  - name: GamepadAxis
+    kind: enum
+    doc: A gamepad stick axis ( -1 to 1, +Y up ) or trigger ( 0 to 1 ).
+    values: [ LeftX, LeftY, RightX, RightY, LeftTrigger, RightTrigger ]
+
+  - name: WindEmitterKind
+    kind: enum
+    doc: The shape of a short-lived wind gust. Radial pushes outward from its centre ( blasts, footsteps ); Vortex swirls about its direction ( dust devils, rotor wash ); Directional blows along its direction inside its radius.
+    values: [ Radial, Vortex, Directional ]
+
+  - name: ComponentType
+    kind: enum
+    generated: components
+    doc: The engine component types GetComponent finds, listed by the generator ( behaviours are found by class instead ).
+
+  - name: LightType
+    kind: enum
+    doc: What kind of light a Light is.
+    values: [ Directional, Point, Spot, Area ]
+
+  - name: WindowMode
+    kind: enum
+    doc: How the game's window shows ( GameSettings.WindowMode ).
+    values: [ Windowed, Fullscreen, Borderless ]
+
+  - name: CanvasElementType
+    kind: enum
+    doc: A canvas element's kind ( Canvas.AddElement ). Dropdown and List choose from options, the text's lines.
+    values: [ Panel, Outline, Image, Text, Line, Button, Toggle, Slider, Dropdown, List ]
+
+  - name: QualityPreset
+    kind: enum
+    doc: A set of quality values ( GameSettings.QualityPreset ); Custom once a value is changed by itself.
+    values: [ Low, Medium, High, Ultra, Custom ]
+
+  - name: ShadowQuality
+    kind: enum
+    doc: The shadow maps' size.
+    values: [ Low, Medium, High ]
+
+  - name: AntiAliasing
+    kind: enum
+    doc: Multisample anti-aliasing.
+    values: [ Off, Msaa2x, Msaa4x, Msaa8x ]
+
+  - name: RenderResolution
+    kind: enum
+    doc: The resolution the game renders at before it is scaled to the window.
+    values: [ Resolution720p, Resolution1080p, Resolution1440p, Resolution2160p ]
+
+  - name: ForceMode
+    kind: enum
+    doc: How AddForce applies ( Unity's ForceMode ). Force and Acceleration act over a physics step, Impulse and VelocityChange at once; Acceleration and VelocityChange ignore mass.
+    values: [ Force, Acceleration, Impulse, VelocityChange ]
+
+  # ---------------------------------------------------------------- records
+  - name: RaycastHit
+    kind: value
+    doc: What a ray or sphere cast hit.
+    fields: [ { name: Point, type: Vector3 }, { name: Normal, type: Vector3 }, { name: Distance, type: f32 }, { name: Actor, type: Actor } ]
+
+  - name: Collision
+    kind: value
+    doc: A contact between two bodies, as OnCollisionEnter, Stay and Exit see it. Actor is the other body's actor; Normal points from this actor toward it; RelativeVelocity is how fast the other moves relative to this one at Point.
+    fields: [ { name: Actor, type: Actor }, { name: Point, type: Vector3 }, { name: Normal, type: Vector3 }, { name: RelativeVelocity, type: Vector3 } ]
+
+  # ---------------------------------------------------------------- statics
+  - name: Application
+    kind: static
+    doc: The running game and its project, its scenes and quitting.
+    members:
+      - property: ProjectPath
+        type: string
+        readonly: true
+        doc: The project's folder; paths that scripts and saved fields hold are relative to it.
+      - property: IsEditor
+        type: bool
+        readonly: true
+        doc: Whether the game runs in the editor rather than as a built game.
+      - method: Quit
+        doc: Closes the built game after this frame; Play in the editor logs it and keeps running, as in Unity.
+
+  - name: SceneManager
+    kind: static
+    doc: Opens levels and streams sub-scenes during Play, as Unreal's OpenLevel and level streaming do. Paths are relative to the project; the Game Instance and its subsystems live on across levels.
+    members:
+      - method: LoadScene
+        params: [ { name: path, type: string }, { name: fadeSeconds, type: f32, default: 0 } ]
+        doc: Opens the scene as the level, replacing the level and its sub-scenes, fading out and in over fadeSeconds. The file reads in the background; the switch happens at a later frame.
+      - method: LoadSceneWithLoadingScreen
+        params: [ { name: path, type: string }, { name: loadingScene, type: string }, { name: fadeSeconds, type: f32, default: 0 } ]
+        doc: As LoadScene, showing loadingScene while path loads; that scene's scripts can read LoadingProgress.
+      - method: LoadSceneAdditive
+        params: [ { name: path, type: string } ]
+        doc: Streams a scene in under the level ( a sub-scene ); it stays until UnloadScene or the next LoadScene. Two scenes loaded together need different actor ids.
+      - method: UnloadScene
+        params: [ { name: path, type: string } ]
+        doc: Streams a sub-scene out again.
+      - method: IsSceneLoaded
+        params: [ { name: path, type: string } ]
+        returns: bool
+        doc: Whether the scene is the level or a loaded sub-scene.
+      - property: ActiveScene
+        type: string
+        readonly: true
+        doc: The level's path.
+      - property: IsLoading
+        type: bool
+        readonly: true
+        doc: Whether a LoadScene or LoadSceneAdditive is still under way.
+      - property: LoadingProgress
+        type: f32
+        readonly: true
+        doc: The running LoadScene's progress, from 0 to 1 ( coarse, by stage, read, parsed and loaded ).
+      - method: FadeOut
+        params: [ { name: seconds, type: f32 }, { name: color, type: Color, default: "0, 0, 0, 1" } ]
+        doc: Covers the screen with color over seconds ( unscaled time ), above every canvas.
+      - method: FadeIn
+        params: [ { name: seconds, type: f32 } ]
+        doc: Uncovers the screen over seconds.
+      - property: FadeAmount
+        type: f32
+        readonly: true
+        doc: How covered the screen is, from 0 to 1.
+
+  - name: Game
+    kind: static
+    doc: The game layer that outlives levels ( Unreal's gameplay framework ). Its objects are behaviours of the game kinds, on these actors.
+    members:
+      - property: InstanceActor
+        type: Actor
+        readonly: true
+        doc: The actor holding the Game Instance and every game instance subsystem; null outside Play.
+      - property: LevelActor
+        type: Actor
+        readonly: true
+        doc: The actor holding the level's GameMode, GameState and world subsystems; rebuilt with each level.
+
+  - name: GameSettings
+    kind: static
+    doc: The player's graphics and audio settings ( Unity's Screen and QualitySettings ). Changes apply at once; Save keeps them for the next start, per user and per project. In the editor the window, VSync and frame cap are kept but not applied.
+    members:
+      - property: WindowMode
+        type: WindowMode
+        doc: Windowed, fullscreen at the desktop's resolution, or a borderless window over the screen.
+      - property: Width
+        type: i32
+        readonly: true
+        doc: The window's width in Windowed mode, in pixels.
+      - property: Height
+        type: i32
+        readonly: true
+        doc: The window's height in Windowed mode, in pixels.
+      - method: SetResolution
+        params: [ { name: width, type: i32 }, { name: height, type: i32 } ]
+        doc: Sets the window's size in Windowed mode.
+      - property: ResolutionCount
+        type: i32
+        readonly: true
+        doc: How many window sizes a settings menu can offer ( GetResolutionWidth and GetResolutionHeight ).
+      - method: GetResolutionWidth
+        params: [ { name: index, type: i32 } ]
+        returns: i32
+        doc: The width of the offered size at index.
+      - method: GetResolutionHeight
+        params: [ { name: index, type: i32 } ]
+        returns: i32
+        doc: The height of the offered size at index.
+      - property: VSync
+        type: bool
+        doc: Whether frames wait for the display's refresh.
+      - property: FrameCap
+        type: i32
+        doc: Frames per second at most; 0 is no cap.
+      - property: QualityPreset
+        type: QualityPreset
+        doc: Setting a preset sets every quality value below; changing one of them makes the preset Custom.
+      - property: ShadowQuality
+        type: ShadowQuality
+        doc: The shadow maps' size.
+      - property: Shadows
+        type: bool
+        doc: Whether the sun casts shadows.
+      - property: AmbientOcclusion
+        type: bool
+        doc: Whether ambient occlusion darkens creases ( the project's method, or CORTAO ).
+      - property: AntiAliasing
+        type: AntiAliasing
+        doc: Multisample anti-aliasing.
+      - property: RenderResolution
+        type: RenderResolution
+        doc: The resolution the game renders at.
+      - property: Bloom
+        type: bool
+        doc: Whether bright areas glow.
+      - property: RayTracedShadows
+        type: bool
+        doc: Whether shadows are ray traced; only where IsRayTracingSupported.
+      - property: IsRayTracingSupported
+        type: bool
+        readonly: true
+        doc: Whether the GPU can trace rays.
+      - property: MasterVolume
+        type: f32
+        doc: The volume of everything, from 0 to 1.
+      - method: GetVolume
+        params: [ { name: name, type: string } ]
+        returns: f32
+        doc: A volume the game keeps for its own sources ( music, effects ); 1 until set.
+      - method: SetVolume
+        params: [ { name: name, type: string }, { name: value, type: f32 } ]
+        doc: Sets a named volume, from 0 to 1; the game applies it to its sources.
+      - method: Save
+        returns: bool
+        doc: Writes the settings to the user's settings file; false when it cannot.
+      - method: Load
+        doc: Reads the saved settings again and applies them, dropping unsaved changes.
+      - method: ResetToDefaults
+        doc: Puts every setting back to its default and applies it ( Save keeps that ).
+
+  - name: Time
+    kind: static
+    doc: Time as gameplay sees it. Scaled values follow TimeScale; unscaled ones run on during a pause.
+    members:
+      - property: DeltaTime
+        type: f32
+        readonly: true
+        doc: Seconds since the last Update, times TimeScale. In FixedUpdate, the fixed step.
+      - property: UnscaledDeltaTime
+        type: f32
+        readonly: true
+        doc: Seconds since the last Update, ignoring TimeScale.
+      - property: FixedDeltaTime
+        type: f32
+        readonly: true
+        doc: The physics step, in scaled seconds; FixedUpdate runs once per step, so a lower TimeScale runs it less often.
+      - property: Elapsed
+        type: f64
+        readonly: true
+        doc: Scaled seconds since Play started ( Unity's Time.time ).
+      - property: UnscaledElapsed
+        type: f64
+        readonly: true
+        doc: Seconds since Play started, ignoring TimeScale ( Unity's Time.unscaledTime ).
+      - property: TimeScale
+        type: f32
+        doc: How fast gameplay time runs; 0 pauses Update's DeltaTime and physics, 1 is real time.
+      - property: FrameCount
+        type: u32
+        readonly: true
+        doc: Frames updated since Play started.
+
+  - name: Debug
+    kind: static
+    doc: Messages to the Console.
+    members:
+      - method: Log
+        params: [ { name: message, type: string } ]
+        doc: Logs a message.
+      - method: LogWarning
+        params: [ { name: message, type: string } ]
+        doc: Logs a warning.
+      - method: LogError
+        params: [ { name: message, type: string } ]
+        doc: Logs an error.
+
+  - name: Input
+    kind: static
+    doc: Keyboard, mouse, gamepads and the project's input actions ( Project Settings ). Down and Up are true for exactly one frame. Everything reads as released while the game view does not have focus.
+    members:
+      - method: GetKey
+        params: [ { name: key, type: Key } ]
+        returns: bool
+        doc: Whether the key is held.
+      - method: GetKeyDown
+        params: [ { name: key, type: Key } ]
+        returns: bool
+        doc: Whether the key was pressed this frame.
+      - method: GetKeyUp
+        params: [ { name: key, type: Key } ]
+        returns: bool
+        doc: Whether the key was released this frame.
+      - method: GetMouseButton
+        params: [ { name: button, type: MouseButton } ]
+        returns: bool
+        doc: Whether the mouse button is held.
+      - method: GetMouseButtonDown
+        params: [ { name: button, type: MouseButton } ]
+        returns: bool
+        doc: Whether the mouse button was pressed this frame.
+      - method: GetMouseButtonUp
+        params: [ { name: button, type: MouseButton } ]
+        returns: bool
+        doc: Whether the mouse button was released this frame.
+      - property: MousePosition
+        type: Vector2
+        readonly: true
+        doc: The pointer in window pixels, from the top left.
+      - property: MouseDelta
+        type: Vector2
+        readonly: true
+        doc: How far the pointer moved this frame, in pixels.
+      - property: MouseScrollDelta
+        type: Vector2
+        readonly: true
+        doc: The scroll wheel's movement this frame ( Y is the usual wheel ).
+      - property: HasFocus
+        type: bool
+        readonly: true
+        doc: Whether the game receives input ( in the editor, the game view has focus ).
+      - property: IsPointerOver
+        type: bool
+        readonly: true
+        doc: Whether the pointer is over the game ( in the editor, over the game view ).
+      - method: GetGamepadButton
+        params: [ { name: button, type: GamepadButton }, { name: gamepad, type: i32, default: 0 } ]
+        returns: bool
+        doc: Whether a gamepad's button is held. Gamepads are numbered from 0 in the order they connected.
+      - method: GetGamepadButtonDown
+        params: [ { name: button, type: GamepadButton }, { name: gamepad, type: i32, default: 0 } ]
+        returns: bool
+        doc: Whether a gamepad's button was pressed this frame.
+      - method: GetGamepadButtonUp
+        params: [ { name: button, type: GamepadButton }, { name: gamepad, type: i32, default: 0 } ]
+        returns: bool
+        doc: Whether a gamepad's button was released this frame.
+      - method: GetGamepadAxis
+        params: [ { name: axis, type: GamepadAxis }, { name: gamepad, type: i32, default: 0 } ]
+        returns: f32
+        doc: A stick axis ( -1 to 1, +Y up ) or trigger ( 0 to 1 ), without a dead zone.
+      - method: IsGamepadConnected
+        params: [ { name: gamepad, type: i32, default: 0 } ]
+        returns: bool
+        doc: Whether the gamepad with this number is connected.
+      - method: GetAction
+        params: [ { name: action, type: string } ]
+        returns: bool
+        doc: Whether the named action is held ( half way along its range or more ).
+      - method: GetActionDown
+        params: [ { name: action, type: string } ]
+        returns: bool
+        doc: Whether the named action was pressed this frame.
+      - method: GetActionUp
+        params: [ { name: action, type: string } ]
+        returns: bool
+        doc: Whether the named action was released this frame.
+      - method: GetAxis
+        params: [ { name: action, type: string } ]
+        returns: f32
+        doc: The named action's value from -1 to 1 ( Horizontal, Vertical ), with stick dead zones applied.
+
+  - name: Physics
+    kind: static
+    doc: Queries against the world's physics bodies. Triggers are never hit.
+    members:
+      - property: Gravity
+        type: Vector3
+        doc: The world's gravity, in metres per second squared.
+      - method: Raycast
+        params: [ { name: origin, type: Vector3 }, { name: direction, type: Vector3 }, { name: hit, type: RaycastHit, out: true }, { name: maxDistance, type: f32, default: 1000000 } ]
+        returns: bool
+        doc: Casts a ray up to maxDistance metres along direction; true with the nearest hit.
+      - method: RaycastStatic
+        params: [ { name: origin, type: Vector3 }, { name: direction, type: Vector3 }, { name: hit, type: RaycastHit, out: true }, { name: maxDistance, type: f32, default: 1000000 } ]
+        returns: bool
+        doc: Raycast against static bodies only ( the level ), so moving bodies and characters never block it; for cameras and foot placement.
+      - method: SphereCast
+        params: [ { name: origin, type: Vector3 }, { name: radius, type: f32 }, { name: direction, type: Vector3 }, { name: hit, type: RaycastHit, out: true }, { name: maxDistance, type: f32, default: 1000000 } ]
+        returns: bool
+        doc: Sweeps a sphere up to maxDistance metres along direction; true with the first body it touches.
+      - method: OverlapSphere
+        params: [ { name: center, type: Vector3 }, { name: radius, type: f32 } ]
+        returns: Actor[]
+        doc: The actors whose bodies touch the sphere, each once.
+
+  - name: Wind
+    kind: static
+    doc: The world's wind ( grass, hair, cloth and particles follow it ).
+    members:
+      - method: AddEmitter
+        params: [ { name: kind, type: WindEmitterKind }, { name: position, type: Vector3 }, { name: radius, type: f32 }, { name: direction, type: Vector3 }, { name: strength, type: f32 }, { name: duration, type: f32 } ]
+        doc: Adds a gust of radius metres for duration seconds; it fades out on its own.
+
+  - name: MaterialParameters
+    kind: static
+    doc: Material parameter collections ( shared values every material graph reads ), changed for this Play only.
+    members:
+      - method: SetFloat
+        params: [ { name: collection, type: string }, { name: entry, type: string }, { name: value, type: f32 } ]
+        doc: Sets a scalar entry of a collection.
+      - method: SetVector
+        params: [ { name: collection, type: string }, { name: entry, type: string }, { name: value, type: Vector4 } ]
+        doc: Sets a vector or colour entry of a collection.
+      - method: ClearValues
+        doc: Puts every collection back to its saved values.
+
+  # ---------------------------------------------------------------- objects
+  - name: Actor
+    kind: object
+    doc: Anything in a scene ( Unity's GameObject ). Behaviours and components hang off an actor.
+    members:
+      - property: Name
+        type: string
+        doc: The actor's name, as the Hierarchy shows it.
+      - property: ActiveSelf
+        type: bool
+        readonly: true
+        doc: Whether this actor itself is active, whatever its parents are.
+      - property: ActiveInHierarchy
+        type: bool
+        readonly: true
+        doc: Whether the actor and every parent are active; inactive actors do not update.
+      - property: Transform
+        type: Transform
+        readonly: true
+        doc: The actor's transform; every actor has one.
+      - method: SetActive
+        params: [ { name: value, type: bool } ]
+        doc: Activates or deactivates the actor and, through the hierarchy, its children.
+      - method: Find
+        static: true
+        params: [ { name: name, type: string } ]
+        returns: Actor
+        doc: The first actor with this name in the current world, or null.
+      - method: Destroy
+        static: true
+        params: [ { name: actor, type: Actor }, { name: delay, type: f32, default: 0 } ]
+        doc: Removes the actor and its children after delay seconds, at the end of the frame.
+
+      - method: HasComponent
+        params: [ { name: type, type: ComponentType } ]
+        returns: bool
+        doc: Whether the actor has an engine component of this type; scripts usually call GetComponent instead.
+      - method: Instantiate
+        static: true
+        params: [ { name: original, type: Actor }, { name: position, type: Vector3 }, { name: rotation, type: Quaternion }, { name: parent, type: Transform, default: null } ]
+        returns: Actor
+        doc: A copy of original with its children, components and behaviours, placed at position and rotation ( world space ) under parent; its behaviours wake at the next frame.
+      - method: InstantiatePrefab
+        static: true
+        params: [ { name: path, type: string }, { name: position, type: Vector3 }, { name: rotation, type: Quaternion }, { name: parent, type: Transform, default: null } ]
+        returns: Actor
+        doc: A new copy of the prefab file at path ( relative to the project ), placed at position and rotation ( world space ) under parent. The file is read once and kept while it is unchanged.
+
+  - name: Transform
+    kind: object
+    component: true
+    doc: Position, rotation and scale, and the parent-child hierarchy.
+    members:
+      - property: Position
+        type: Vector3
+        doc: The position in the world.
+      - property: LocalPosition
+        type: Vector3
+        doc: The position relative to the parent.
+      - property: Rotation
+        type: Quaternion
+        doc: The rotation in the world.
+      - property: LocalRotation
+        type: Quaternion
+        doc: The rotation relative to the parent.
+      - property: EulerAngles
+        type: Vector3
+        doc: The rotation in the world as Euler angles, in degrees.
+      - property: LocalEulerAngles
+        type: Vector3
+        doc: The rotation relative to the parent as Euler angles, in degrees.
+      - property: LocalScale
+        type: Vector3
+        doc: The scale relative to the parent.
+      - property: Forward
+        type: Vector3
+        readonly: true
+        doc: The actor's forward direction ( +Z ) in the world.
+      - property: Right
+        type: Vector3
+        readonly: true
+        doc: The actor's right direction ( +X ) in the world.
+      - property: Up
+        type: Vector3
+        readonly: true
+        doc: The actor's up direction ( +Y ) in the world.
+      - property: Parent
+        type: Transform
+        readonly: true
+        doc: The parent transform, or null at the root. SetParent changes it.
+      - property: ChildCount
+        type: i32
+        readonly: true
+        doc: The number of direct children.
+      - method: GetChild
+        params: [ { name: index, type: i32 } ]
+        returns: Transform
+        doc: The child at index, or null when out of range. Children are ordered by actor id, so the order is the same on every run.
+      - method: Find
+        params: [ { name: name, type: string } ]
+        returns: Transform
+        doc: The child with this name, or a deeper one by path ( "Arm/Hand" ); null when there is none.
+      - method: SetParent
+        params: [ { name: parent, type: Transform }, { name: worldPositionStays, type: bool, default: true } ]
+        doc: Reparents the transform; with worldPositionStays it keeps its world pose, otherwise its local one.
+      - method: Translate
+        params: [ { name: translation, type: Vector3 }, { name: relativeTo, type: Space, default: Self } ]
+        doc: Moves by translation, along the actor's own axes ( Self ) or the world's.
+      - method: Rotate
+        params: [ { name: eulerAngles, type: Vector3 }, { name: relativeTo, type: Space, default: Self } ]
+        doc: Rotates by Euler angles in degrees, about the actor's own axes ( Self ) or the world's.
+      - method: LookAt
+        params: [ { name: target, type: Vector3 }, { name: worldUp, type: Vector3, default: "0, 1, 0" } ]
+        doc: Turns the forward axis toward target, keeping up as close to worldUp as it can.
+      - method: TransformPoint
+        params: [ { name: position, type: Vector3 } ]
+        returns: Vector3
+        doc: A point from this transform's space to the world.
+      - method: InverseTransformPoint
+        params: [ { name: position, type: Vector3 } ]
+        returns: Vector3
+        doc: A point from the world to this transform's space.
+      - method: TransformDirection
+        params: [ { name: direction, type: Vector3 } ]
+        returns: Vector3
+        doc: A direction from this transform's space to the world, unaffected by scale.
+      - method: InverseTransformDirection
+        params: [ { name: direction, type: Vector3 } ]
+        returns: Vector3
+        doc: A direction from the world to this transform's space, unaffected by scale.
+
+  - name: Rigidbody
+    kind: object
+    component: true
+    doc: The actor's physics body. Its settings are the component's ( the Inspector's ); velocities and forces act on the running body.
+    members:
+      - property: Velocity
+        type: Vector3
+        doc: The body's velocity, in metres per second.
+      - property: AngularVelocity
+        type: Vector3
+        doc: The body's spin, in radians per second about each world axis.
+      - property: Mass
+        type: f32
+        doc: The body's mass, in kilograms.
+      - property: IsKinematic
+        type: bool
+        doc: A kinematic body moves only where scripts put it, and pushes dynamic bodies without being pushed.
+      - property: UseGravity
+        type: bool
+        doc: Whether gravity pulls the body.
+      - property: FreezeRotation
+        type: bool
+        doc: Keeps the body from turning, as a 2D character's must ( Unity's Rigidbody2D.freezeRotation ). Box2D scenes only for now.
+      - property: IsSleeping
+        type: bool
+        readonly: true
+        doc: Whether the body has come to rest and stopped simulating until something wakes it.
+      - method: AddForce
+        params: [ { name: force, type: Vector3 }, { name: mode, type: ForceMode, default: Force } ]
+        doc: Pushes the body through its centre of mass; call it from FixedUpdate for steady forces.
+      - method: AddTorque
+        params: [ { name: torque, type: Vector3 }, { name: mode, type: ForceMode, default: Force } ]
+        doc: Twists the body about its centre of mass.
+      - method: MovePosition
+        params: [ { name: position, type: Vector3 } ]
+        doc: Moves the body to a world position, for kinematic bodies.
+      - method: MoveRotation
+        params: [ { name: rotation, type: Quaternion } ]
+        doc: Turns the body to a world rotation, for kinematic bodies.
+      - method: WakeUp
+        doc: Wakes a sleeping body.
+
+  - name: Collider
+    kind: object
+    component: true
+    doc: The actor's collision shapes ( box, sphere, capsule, mesh ); what OnTriggerEnter, Stay and Exit receive.
+    members:
+      - property: IsTrigger
+        type: bool
+        readonly: true
+        doc: Whether the shapes are triggers, which report overlaps instead of colliding.
+      - property: AttachedRigidbody
+        type: Rigidbody
+        readonly: true
+        doc: The body the shapes belong to, on this actor or a parent; null for static shapes.
+
+  - name: Light
+    kind: object
+    component: true
+    doc: The actor's light ( directional, point, spot or area ).
+    members:
+      - property: Intensity
+        type: f32
+        doc: The light's brightness; 0 switches it off. Never negative.
+      - property: Color
+        type: Color
+        doc: The light's colour ( linear RGB; alpha is ignored ).
+      - property: Type
+        type: LightType
+        readonly: true
+        doc: The kind of light; Range and Direction apply to some kinds only.
+      - property: Range
+        type: f32
+        doc: How far a point or spot light reaches ( its falloff radius ), or an area light from its shape, in metres; directional lights have none.
+      - property: Direction
+        type: Vector3
+        doc: Where a spot or directional light points, before the actor's rotation; set values are normalised.
+
+  - name: Camera
+    kind: object
+    component: true
+    doc: The actor's camera.
+    members:
+      - property: FieldOfView
+        type: f32
+        doc: The vertical field of view, in degrees.
+      - property: NearClipPlane
+        type: f32
+        doc: The nearest distance drawn, in metres.
+      - property: FarClipPlane
+        type: f32
+        doc: The farthest distance drawn, in metres.
+      - property: IsMain
+        type: bool
+        readonly: true
+        doc: Whether the game renders through this camera.
+
+  - name: AudioSource
+    kind: object
+    component: true
+    doc: The actor's sound source.
+    members:
+      - property: Volume
+        type: f32
+        doc: Linear gain; 1 is the clip as recorded.
+      - property: Pitch
+        type: f32
+        doc: Playback speed and pitch; 1 is normal, 2 an octave up.
+      - property: IsPlaying
+        type: bool
+        readonly: true
+        doc: Whether the source is playing.
+      - method: Play
+        doc: Plays the source's clip from where it is ( or the start ).
+      - method: Stop
+        doc: Stops playing.
+      - method: PlayClip
+        params: [ { name: path, type: string } ]
+        doc: Loads the audio file at path ( relative to the project ) as the source's clip and plays it.
+
+  - name: Animator
+    kind: object
+    component: true
+    doc: The actor's skeletal animation, with inverse kinematics layered on top. Joints are numbered per rig; a model with one skeleton has rig 0.
+    members:
+      - method: CrossFade
+        params: [ { name: clip, type: string }, { name: seconds, type: f32, default: 0.2 } ]
+        returns: bool
+        doc: Blends to the named clip over seconds; false when the animator has no such clip.
+      - method: FindJoint
+        params: [ { name: name, type: string }, { name: rig, type: u32, default: 0 } ]
+        returns: i32
+        doc: The number of the joint with this name, or -1.
+      - method: GetJointPosition
+        params: [ { name: joint, type: i32 }, { name: rig, type: u32, default: 0 } ]
+        returns: Vector3
+        doc: Where the joint is this frame in world space, as animated before inverse kinematics.
+      - method: SetTwoBoneIK
+        params: [ { name: slot, type: i32 }, { name: start, type: i32 }, { name: middle, type: i32 }, { name: end, type: i32 }, { name: target, type: Vector3 }, { name: pole, type: Vector3 }, { name: weight, type: f32, default: 1 }, { name: middleAxis, type: Vector3, default: "0, 0, 0" }, { name: rig, type: u32, default: 0 } ]
+        doc: Bends a three-joint chain ( shoulder, elbow, hand ) so end reaches target, the middle joint bending toward pole ( world space ). middleAxis is the elbow's hinge in the middle joint's own space; zero finds it from the animated bend. Slots 0 to 31 hold separate chains; weight 0 turns the slot off.
+      - method: SetAimIK
+        params: [ { name: slot, type: i32 }, { name: joint, type: i32 }, { name: target, type: Vector3 }, { name: pole, type: Vector3 }, { name: forward, type: Vector3 }, { name: up, type: Vector3 }, { name: weight, type: f32, default: 1 }, { name: rig, type: u32, default: 0 } ]
+        doc: Turns joint so its forward axis ( in the joint's space ) points at target and its up axis toward pole. Slots 0 to 31; weight 0 turns the slot off.
+
+  - name: CharacterController
+    kind: object
+    component: true
+    doc: The actor's character body, which moves by velocity, climbs steps and slopes, and stands on what it lands on.
+    members:
+      - property: IsGrounded
+        type: bool
+        readonly: true
+        doc: Whether the character stands on something.
+      - method: Move
+        params: [ { name: velocity, type: Vector3 }, { name: jumpSpeed, type: f32, default: 0 } ]
+        doc: The velocity to walk at ( metres per second, gravity added by the controller ); a positive jumpSpeed jumps at the next physics step if grounded. Call it every frame.
+
+  - name: Vehicle
+    kind: object
+    component: true
+    doc: The actor's wheeled vehicle.
+    members:
+      - property: ForwardSpeed
+        type: f32
+        readonly: true
+        doc: Speed along the vehicle's forward axis, in metres per second; negative in reverse.
+      - property: Velocity
+        type: Vector3
+        readonly: true
+        doc: The body's velocity, in metres per second.
+      - method: SetInputs
+        params: [ { name: throttle, type: f32 }, { name: steering, type: f32 }, { name: brake, type: f32 }, { name: handBrake, type: f32, default: 0 } ]
+        doc: The driver's controls; throttle and steering from -1 to 1, brakes from 0 to 1.
+      - method: ResetPose
+        params: [ { name: position, type: Vector3 }, { name: eulerAngles, type: Vector3 } ]
+        doc: Teleports the vehicle, stops it and releases the controls ( after a crash or a fall ).
+
+  - name: Canvas
+    kind: object
+    component: true
+    doc: The actor's screen canvas ( HUD ); elements are found by the names given in the editor.
+    members:
+      - method: HasElement
+        params: [ { name: element, type: string } ]
+        returns: bool
+        doc: Whether the canvas has an element with this name.
+      - method: SetText
+        params: [ { name: element, type: string }, { name: text, type: string } ]
+        doc: Replaces a text element's text.
+      - method: GetValue
+        params: [ { name: element, type: string } ]
+        returns: f32
+        doc: A bar or slider element's value.
+      - method: SetValue
+        params: [ { name: element, type: string }, { name: value, type: f32 } ]
+        doc: Sets a bar or slider element's value.
+      - method: SetRotation
+        params: [ { name: element, type: string }, { name: degrees, type: f32 } ]
+        doc: Turns an element about its centre ( a compass needle, a dial ).
+      - method: SetVisible
+        params: [ { name: element, type: string }, { name: visible, type: bool } ]
+        doc: Shows or hides the element with its children; hidden elements are neither drawn nor clicked.
+      - method: IsVisible
+        params: [ { name: element, type: string } ]
+        returns: bool
+        doc: Whether the element is shown.
+      - method: SetInteractable
+        params: [ { name: element, type: string }, { name: interactable, type: bool } ]
+        doc: Lets the element, with its children, take clicks and focus or not; a disabled element still draws.
+      - method: WasClicked
+        params: [ { name: element, type: string } ]
+        returns: bool
+        doc: Whether a button, toggle or other element was activated since the last call; each activation is reported once.
+      - method: WasValueChanged
+        params: [ { name: element, type: string } ]
+        returns: bool
+        doc: Whether a toggle, slider, dropdown or list changed value since the last call; each change is reported once.
+      - method: GetText
+        params: [ { name: element, type: string } ]
+        returns: string
+        doc: An element's text; a dropdown's or list's options, one per line.
+      - method: SetOptions
+        params: [ { name: element, type: string }, { name: options, type: string } ]
+        doc: A dropdown's or list's options, one per line; the choice stays where it was, within the new count.
+      - method: GetOptionCount
+        params: [ { name: element, type: string } ]
+        returns: i32
+        doc: How many options a dropdown or list has.
+      - method: GetOption
+        params: [ { name: element, type: string }, { name: index, type: i32 } ]
+        returns: string
+        doc: A dropdown's or list's option; empty past the end.
+      - method: GetSelected
+        params: [ { name: element, type: string } ]
+        returns: i32
+        doc: The chosen option of a dropdown or list.
+      - method: SetSelected
+        params: [ { name: element, type: string }, { name: index, type: i32 } ]
+        doc: Chooses an option ( clamped to the options ); reported by WasValueChanged when it changes.
+      - method: Focus
+        params: [ { name: element, type: string } ]
+        doc: Gives a control the focus arrows and the gamepad move from, with its outline; a menu calls it when it opens.
+      - method: GetFocused
+        returns: string
+        doc: The name of the control with the focus; empty for none.
+      - method: WasCancelled
+        returns: bool
+        doc: Whether Escape or the gamepad's back button ( East ) was pressed on this canvas since the last call; a menu goes back on it.
+      - method: AddElement
+        params: [ { name: name, type: string }, { name: type, type: CanvasElementType }, { name: position, type: Vector2 }, { name: size, type: Vector2 }, { name: text, type: string } ]
+        doc: Adds an element to the canvas root, anchored at the top left; position and size in reference pixels ( 1920 by 1080 by default ). Names must be unique for scripts to find them.
+      - method: RemoveElement
+        params: [ { name: element, type: string } ]
+        doc: Removes an element and its children.
+      - method: SetParent
+        params: [ { name: element, type: string }, { name: parent, type: string } ]
+        doc: Moves an element under another, keeping its layout values, which become relative to the parent; an empty parent means the canvas root.
+      - method: SetPosition
+        params: [ { name: element, type: string }, { name: position, type: Vector2 } ]
+        doc: Moves an element; reference pixels from its anchor.
+      - method: SetSize
+        params: [ { name: element, type: string }, { name: size, type: Vector2 } ]
+        doc: Resizes an element; reference pixels.
+      - method: SetColor
+        params: [ { name: element, type: string }, { name: color, type: Color } ]
+        doc: An element's colour; for text the text's, for controls their fill.
+      - method: SetFontSize
+        params: [ { name: element, type: string }, { name: size, type: f32 } ]
+        doc: The text size in reference pixels; for dropdowns and lists it sets the row height too.
+
+  - name: ParticleSystem
+    kind: object
+    component: true
+    doc: The actor's particle effect; each call applies to every emitter of the effect.
+    members:
+      - method: Play
+        doc: Starts or resumes emitting.
+      - method: Pause
+        doc: Freezes the particles where they are.
+      - method: Stop
+        params: [ { name: clear, type: bool, default: true } ]
+        doc: Stops emitting; with clear, removes the live particles too.
+      - method: Restart
+        doc: Clears the particles and starts again from the beginning.
+
+  - name: Text
+    kind: object
+    component: true
+    doc: The actor's text, in the world or on the screen.
+    members:
+      - property: Value
+        type: string
+        doc: What the text says; a newline starts a new line.
+      - property: Color
+        type: Color
+        doc: The text's colour.
+
+  - name: Renderer
+    kind: object
+    component: true
+    doc: The actor's surface material, as its mesh draws it. Setting a colour gives the actor its own copy of the material first, so other actors that share it keep theirs ( Unity's Renderer.material ).
+    members:
+      - property: Color
+        type: Color
+        doc: The base colour, multiplied with the base colour texture.
+      - property: EmissionColor
+        type: Color
+        doc: The light the surface gives off ( linear RGB, in multiples of white ); black for none.
+
+  - name: SpriteRenderer
+    kind: object
+    component: true
+    doc: A 2D sprite in the world ( Unity's SpriteRenderer ), cut from a sprite sheet, with frame animations.
+    members:
+      - property: Frame
+        type: string
+        doc: The sheet frame shown when no animation plays.
+      - property: Color
+        type: Color
+        doc: The tint, multiplied with the sprite.
+      - property: FlipX
+        type: bool
+        doc: Mirrors the sprite left to right ( a character facing the other way ).
+      - property: FlipY
+        type: bool
+        doc: Mirrors the sprite top to bottom.
+      - property: SortingOrder
+        type: i32
+        doc: Higher draws over lower; equal orders draw far to near.
+      - method: Play
+        params: [ { name: animation, type: string } ]
+        returns: bool
+        doc: Plays the named animation from its first frame ( the running one keeps going ); false when the sprite has none of that name.
+      - method: Stop
+        doc: Stops the animation on its current frame.
+      - property: IsPlaying
+        type: bool
+        readonly: true
+        doc: Whether an animation plays.
+      - property: Animation
+        type: string
+        readonly: true
+        doc: The animation playing or last played.
+
+  - name: Tilemap
+    kind: object
+    component: true
+    doc: A grid of tiles from one sprite sheet ( Unity's Tilemap ), typed as rows of characters with a legend. Cells count from the bottom left.
+    members:
+      - property: Width
+        type: i32
+        readonly: true
+        doc: Cells across.
+      - property: Height
+        type: i32
+        readonly: true
+        doc: Cells up.
+      - property: CellSize
+        type: f32
+        readonly: true
+        doc: A cell's side, in metres.
+      - method: GetTile
+        params: [ { name: x, type: i32 }, { name: y, type: i32 } ]
+        returns: string
+        doc: The cell's symbol, or a space when it is empty or outside the grid.
+      - method: SetTile
+        params: [ { name: x, type: i32 }, { name: y, type: i32 }, { name: symbol, type: string } ]
+        doc: Sets a cell to the legend's symbol ( a space empties it ); 2D colliders follow.
+      - method: WorldToCell
+        params: [ { name: position, type: Vector3 } ]
+        returns: Vector2
+        doc: The cell under a world position, as whole numbers.
+
+  - name: Behaviour
+    kind: object
+    component: true
+    instanced: true
+    inheritable: true
+    doc: A script on an actor ( Unity's MonoBehaviour ). An actor can hold several; each runs its messages in execution order.
+    members:
+      - property: Enabled
+        type: bool
+        doc: Whether the behaviour runs. Disabling sends OnDisable and stops Update; enabling sends OnEnable.
+      - property: IsActiveAndEnabled
+        type: bool
+        readonly: true
+        doc: Enabled, and its actor active in the hierarchy.
+    messages:
+      - message: Awake
+        doc: Once, when the behaviour is created in an active actor, even when it is disabled. Other behaviours may not have had theirs yet.
+      - message: OnEnable
+        doc: Each time the behaviour becomes enabled and its actor active, right after Awake the first time.
+      - message: Start
+        doc: Once, before the behaviour's first Update, after every behaviour created with it has had Awake.
+      - message: FixedUpdate
+        doc: On every physics step, before the step; can run several times in a frame, or none. Time.DeltaTime is the fixed step here.
+      - message: Update
+        doc: Once a frame.
+      - message: LateUpdate
+        doc: Once a frame after every Update, animation and physics; for cameras that follow what moved.
+      - message: OnDisable
+        doc: Each time the behaviour stops running ( disabled, its actor deactivated, or before OnDestroy ).
+      - message: OnDestroy
+        doc: Once, when the behaviour or its actor is destroyed, or Play ends; only after Awake.
+      - message: OnCollisionEnter
+        params: [ { name: collision, type: Collision } ]
+        doc: A body of this actor started touching another; collision says which, where and how fast.
+      - message: OnCollisionStay
+        params: [ { name: collision, type: Collision } ]
+        doc: A body of this actor is still touching another ( once per frame ), with the newest contact.
+      - message: OnCollisionExit
+        params: [ { name: collision, type: Collision } ]
+        doc: A body of this actor stopped touching another; collision holds the last contact.
+      - message: OnTriggerEnter
+        params: [ { name: other, type: Collider } ]
+        doc: other's collider entered a trigger of this actor, or this actor entered a trigger of other.
+      - message: OnTriggerStay
+        params: [ { name: other, type: Collider } ]
+        doc: other is still inside the trigger.
+      - message: OnTriggerExit
+        params: [ { name: other, type: Collider } ]
+        doc: other left the trigger.

@@ -717,7 +717,7 @@ namespace mikoto::editor {
         ImGui::SetItemTooltip( "Shading language of the generated code" );
         ImGui::SameLine();
 
-        // What a compiled material would run ( phase 23e's generated code ), beside the canvas.
+        // What a compiled material would run ( its generated code ), beside the canvas.
         imgui::CheckBox( "Code", mShowCode );
         ImGui::SetItemTooltip( "Show the code a compiled version of this material runs" );
 
@@ -1011,7 +1011,7 @@ namespace mikoto::editor {
                 changed = true;
             }
 
-            // MaterialX's address modes per axis and its nearest filter ( phase 34k ).
+            // MaterialX's address modes per axis and its nearest filter.
             static constexpr core::cstr kAddressModes{ "Periodic\0Clamp\0Mirror\0Constant\0" };
 
             for ( const auto &[label, shift]: { std::pair{ "U address", kSampleAddressUShift }, std::pair{ "V address", kSampleAddressVShift } } ) {

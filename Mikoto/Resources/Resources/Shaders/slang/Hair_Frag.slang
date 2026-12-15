@@ -29,7 +29,7 @@
 // the product of every fragment's 1 - alpha_i. The weight ( the paper's equation 7 ) favours
 // near fragments, standing in for sorting. Summing logarithms keeps both targets additive.
 //
-// With the scene's order-independent transparency on ( TransparencyModule, phase 36 ), strands
+// With the scene's order-independent transparency on ( TransparencyModule ), strands
 // share its targets and its grid: the occupancy and splat stages put their coverage into the
 // grid, and the weight becomes coverage times the grid's transmittance in front of the
 // fragment ( base/Transparency_Helpers ), so hair, glass and smoke order correctly together.

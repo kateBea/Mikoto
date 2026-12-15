@@ -27,7 +27,7 @@
 
 namespace mikoto::scene {
 
-    /** World partition ( phase 30c ): splits the world into cells when it starts playing,
+    /** World partition: splits the world into cells when it starts playing,
      * then loads the cells near the streaming sources and unloads the far ones every update.
      * It runs first, so scripts, animation and physics see this frame's cells. The editor's
      * scene is never split: Play runs on a copy, and Simulate does not stream.

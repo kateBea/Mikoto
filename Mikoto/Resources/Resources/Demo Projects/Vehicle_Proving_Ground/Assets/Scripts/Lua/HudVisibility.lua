@@ -1,30 +1,28 @@
-local HudVisibility = {}
-HudVisibility.Properties = {}
+-- H shows or hides the driving HUD. Hiding a root element hides its children from drawing and
+-- clicks; the behaviour keeps running, so H brings the HUD back while driving goes on.
+local HudVisibility = {
+    RequireComponent = { "Canvas" },
+}
 
-function HudVisibility:OnCreate()
-    self.mCanvas = Entity:GetCanvas()
-    self.mRoots = {}
-    self.mVisible = true
-    self.mToggleWasDown = false
-    -- Root visibility also hides child widgets from rendering and hit testing.
-    -- Keep this script alive so H can restore the HUD while driving continues.
-    for _, name in ipairs({ "Speedometer", "Drive settings", "Readable driving footer", "Readable pedal panel" }) do
-        local id = self.mCanvas:FindElement(name)
-        table.insert(self.mRoots, id)
-        self.mCanvas:SetElementVisible(id, true)
+local kRoots = { "Speedometer", "Drive settings", "Readable driving footer", "Readable pedal panel" }
+
+function HudVisibility:Start()
+    self.canvas = self.Actor:GetComponent( "Canvas" )
+    self.visible = true
+    self:Apply()
+end
+
+function HudVisibility:Update()
+    if Input.GetKeyDown( Key.H ) then
+        self.visible = not self.visible
+        self:Apply()
     end
 end
 
-function HudVisibility:OnUpdate(dt)
-    -- Input is focus-gated by the engine binding. Hold H without retriggering.
-    local isToggleDown = Input.IsKeyPressed(KeyCode.H)
-    if isToggleDown and not self.mToggleWasDown then
-        self.mVisible = not self.mVisible
-        for _, id in ipairs(self.mRoots) do
-            self.mCanvas:SetElementVisible(id, self.mVisible)
-        end
+function HudVisibility:Apply()
+    for _, name in ipairs( kRoots ) do
+        self.canvas:SetVisible( name, self.visible )
     end
-    self.mToggleWasDown = isToggleDown
 end
 
 return HudVisibility

@@ -25,12 +25,12 @@ cycles focus within a canvas, Enter/Space activates, and Left/Right or Home/End
 adjust a focused slider. A focused canvas owns keyboard navigation; otherwise the
 foremost eligible canvas receives it. Hover, pressed and keyboard focus are shown.
 
-Attach `CanvasControls.lua` to the canvas entity and create the four named widgets
-listed at the top of the script. Give script-facing widgets unique names. IDs are
-local to the canvas and saved with the hierarchy; clicks/value changes are latched
-until consumed, and interaction state resets when a scene is copied or loaded.
-Legacy Lua methods using one-based command indices remain available, but IDs are
-preferred because hierarchy reordering does not change their target.
+Add `CanvasControls.lua` as a behaviour of the canvas actor and create the four named
+widgets listed at the top of the script. Scripts reach widgets by name, in every
+language: `SetText`, `GetValue`/`SetValue`, `SetVisible`, `SetInteractable`, `SetRotation`,
+`WasClicked` and `WasValueChanged`, so give script-facing widgets unique names. Clicks and
+value changes wait until a script reads them, and interaction state resets when a scene
+is copied or loaded.
 
 C++ can construct widgets with `Canvas::AddElement`, retain the returned ID, and
 use `FindElement`, `SetParent`, `RemoveElement`, `ConsumeElementClick` and

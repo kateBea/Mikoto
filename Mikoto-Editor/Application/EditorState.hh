@@ -49,6 +49,10 @@
 
 #include <Platform/ActionManager.hh>
 #include <Platform/Event.hh>
+#include <Platform/InputActions.hh>
+
+#include <Scripting/Behaviour/ExecutionOrder.hh>
+#include <Scripting/Game/GameClasses.hh>
 #include <Platform/Window.hh>
 
 #include <Project/Project.hh>
@@ -136,6 +140,12 @@ namespace mikoto::editor {
         eastl::function<void( bool )> mSetTextureCompression{};
         eastl::function<core::u32()> mGetPhysicsStepRate{};
         eastl::function<void( core::u32 )> mSetPhysicsStepRate{};
+        eastl::function<const platform::InputActionMap *()> mGetInputActions{};
+        eastl::function<void( platform::InputActionMap )> mSetInputActions{};
+        eastl::function<eastl::span<const scripting::ExecutionOrderEntry>()> mGetExecutionOrder{};
+        eastl::function<void( eastl::vector<scripting::ExecutionOrderEntry> )> mSetExecutionOrder{};
+        eastl::function<const scripting::GameClasses *()> mGetGameClasses{};
+        eastl::function<void( const scripting::GameClasses & )> mSetGameClasses{};
     };
 
     // The inherited revision tracks selection identity for picking and gizmo consumers.
@@ -211,7 +221,7 @@ namespace mikoto::editor {
 
         TerrainToolState mTerrainTool{};
 
-        // The one undo history of the editor ( phase 43 ): scene, assets, settings and files.
+        // The one undo history of the editor: scene, assets, settings and files.
         UndoHistory mUndo{};
 
         bool mHasProject{};

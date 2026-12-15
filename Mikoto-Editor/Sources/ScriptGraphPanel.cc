@@ -32,7 +32,9 @@
 
 #include <Application/EditorState.hh>
 #include <Scene/Component.hh>
-#include <Scripting/ScriptingService.hh>
+#include <Scripting/Behaviour/ProjectScripts.hh>
+
+#include "MikotoScriptAbi.g.hh"
 
 #include <Panels/ScriptGraphPanel.hh>
 
@@ -160,14 +162,20 @@ namespace mikoto::editor {
         if ( mPath.IsEmpty() || mDirty ) {
             return;
         }
+        // A graph is a Lua behaviour: the slot names the graph file, which the Lua runtime compiles.
         try {
             auto& actor{ *mState->mSelectedEntity };
-            auto script{ scripting::ScriptingService::Get()->LoadScript( scripting::ScriptLanguage::eLua, mPath, &actor ) };
-            if ( !script ) {
-                mMessage = "Could not load the compiled graph.";
-                return;
+            auto& behaviours{ actor.HasComponent<scene::BehaviourComponent>() ? actor.GetComponent<scene::BehaviourComponent>() : actor.AddComponent<scene::BehaviourComponent>() };
+            const filesystem::Path source{ scripting::ProjectScripts::MakeRelative( mPath ).c_str() };
+
+            const bool assigned{ eastl::any_of( behaviours.GetSlots().begin(), behaviours.GetSlots().end(), [&]( const scene::BehaviourSlot& slot ) {
+                return slot.mLanguage == scripting::ScriptLanguage::eLua && slot.mSource == source;
+            } ) };
+
+            if ( !assigned ) {
+                ( void )behaviours.Add( { .mLanguage = scripting::ScriptLanguage::eLua, .mSource = source } );
             }
-            actor.GetOrEmplace<scene::ScriptComponent>().SetScript( script );
+
             mMessage = "Graph assigned. Press Play to run it on the selected actor.";
         }
         catch ( const std::exception& error ) {
@@ -526,16 +534,13 @@ namespace mikoto::editor {
                             edited |= ImGui::DragFloat3( "##Value", &pin.mVector.x, .01f );
                         }
 
+                        // A key of the scripting API's Key enum, by its name.
                         if ( pin.mType == scripting::ScriptGraphValueType::eKeyCode ) {
                             int key{ static_cast<int>( pin.mNumber ) };
 
-                            if ( ImGui::InputInt( "##Key", &key ) ) {
-                                pin.mNumber = static_cast<float>( glm::clamp( key, 0, 511 ) );
+                            if ( ImGui::Combo( "##Key", &key, scripting::abi::kKeyNames, static_cast<int>( eastl::size( scripting::abi::kKeyNames ) ) ) ) {
+                                pin.mNumber = static_cast<float>( key );
                                 edited = true;
-                            }
-
-                            if ( ImGui::IsItemHovered() ) {
-                                mikoto::imgui::widget::ItemTooltip( "Mikoto.KeyCode: I=73, J=74, K=75, L=76, Space=32" );
                             }
                         }
 

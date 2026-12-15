@@ -1,0 +1,4418 @@
+# Kenney Platformer 2D, level 1: Grassland. Runs from the left; the flag is at the right.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Level 1",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 0,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Background",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4,
+          -2,
+          -1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TilemapComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-backgrounds-default.xml",
+        "CellSize": 8.0,
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "SortingOrder": -100,
+        "Legend": [
+          {
+            "Symbol": "s",
+            "Frame": "background_solid_sky",
+            "Solid": false
+          },
+          {
+            "Symbol": "c",
+            "Frame": "background_clouds",
+            "Solid": false
+          },
+          {
+            "Symbol": "h",
+            "Frame": "background_color_hills",
+            "Solid": false
+          }
+        ],
+        "Rows": [
+          "cccccccccccc",
+          "hhhhhhhhhhhh"
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Level tiles",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TilemapComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+        "CellSize": 1.0,
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "SortingOrder": 0,
+        "Legend": [
+          {
+            "Symbol": "G",
+            "Frame": "terrain_grass_block_top",
+            "Solid": true
+          },
+          {
+            "Symbol": "D",
+            "Frame": "terrain_grass_block_center",
+            "Solid": true
+          },
+          {
+            "Symbol": "L",
+            "Frame": "terrain_grass_block_top_left",
+            "Solid": true
+          },
+          {
+            "Symbol": "R",
+            "Frame": "terrain_grass_block_top_right",
+            "Solid": true
+          },
+          {
+            "Symbol": "W",
+            "Frame": "terrain_grass_block_left",
+            "Solid": true
+          },
+          {
+            "Symbol": "E",
+            "Frame": "terrain_grass_block_right",
+            "Solid": true
+          },
+          {
+            "Symbol": "l",
+            "Frame": "terrain_grass_horizontal_left",
+            "Solid": true
+          },
+          {
+            "Symbol": "m",
+            "Frame": "terrain_grass_horizontal_middle",
+            "Solid": true
+          },
+          {
+            "Symbol": "r",
+            "Frame": "terrain_grass_horizontal_right",
+            "Solid": true
+          },
+          {
+            "Symbol": "<",
+            "Frame": "terrain_grass_cloud_left",
+            "Solid": true
+          },
+          {
+            "Symbol": "=",
+            "Frame": "terrain_grass_cloud_middle",
+            "Solid": true
+          },
+          {
+            "Symbol": ">",
+            "Frame": "terrain_grass_cloud_right",
+            "Solid": true
+          },
+          {
+            "Symbol": "X",
+            "Frame": "bricks_brown",
+            "Solid": true
+          },
+          {
+            "Symbol": "C",
+            "Frame": "block_planks",
+            "Solid": true
+          },
+          {
+            "Symbol": "b",
+            "Frame": "bush",
+            "Solid": false
+          },
+          {
+            "Symbol": "g",
+            "Frame": "grass",
+            "Solid": false
+          },
+          {
+            "Symbol": "s",
+            "Frame": "sign_right",
+            "Solid": false
+          },
+          {
+            "Symbol": "f",
+            "Frame": "fence",
+            "Solid": false
+          },
+          {
+            "Symbol": "x",
+            "Frame": "sign_exit",
+            "Solid": false
+          }
+        ],
+        "Rows": [
+          "                                                                        ",
+          "                                                                        ",
+          "                                                                        ",
+          "                                                                        ",
+          "                                         lmr                            ",
+          "                                                                        ",
+          "                      lmmr                                              ",
+          "        lmr                          lmr               lmmr             ",
+          "                           X                                            ",
+          "  s  g     b       g      XX       b                ff        g       x ",
+          "LGGGGGGGGGGGGR   LGGGGGGGGGGGR   LGGGGGGGGGGGR   LGGGGGGGGGGGGGGGGGGGGGR",
+          "WDDDDDDDDDDDDE   WDDDDDDDDDDDE   WDDDDDDDDDDDE   WDDDDDDDDDDDDDDDDDDDDDE"
+        ]
+      },
+      "TilemapCollider2DComponent": {
+        "Trigger": false
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Left wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "EdgeCollider2DComponent": {
+        "Points": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            30
+          ]
+        ],
+        "Loop": false,
+        "Offset": [
+          0,
+          0
+        ],
+        "Trigger": false
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Right wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "EdgeCollider2DComponent": {
+        "Points": [
+          [
+            72,
+            0
+          ],
+          [
+            72,
+            30
+          ]
+        ],
+        "Loop": false,
+        "Offset": [
+          0,
+          0
+        ],
+        "Trigger": false
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Player",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          2.5,
+          2.05,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-characters-default.xml",
+        "Frame": "character_green_idle",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 80,
+        "Pivot": [
+          0.5,
+          0.0
+        ],
+        "SortingOrder": 10,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "idle",
+        "Animations": [
+          {
+            "Name": "idle",
+            "Frames": [
+              "character_green_idle"
+            ],
+            "FramesPerSecond": 1,
+            "Looping": true
+          },
+          {
+            "Name": "walk",
+            "Frames": [
+              "character_green_walk_a",
+              "character_green_walk_b"
+            ],
+            "FramesPerSecond": 10,
+            "Looping": true
+          },
+          {
+            "Name": "jump",
+            "Frames": [
+              "character_green_jump"
+            ],
+            "FramesPerSecond": 1,
+            "Looping": true
+          }
+        ]
+      },
+      "RigidBodyComponent": {
+        "BodyType": 2,
+        "Mass": 1.0,
+        "Friction": 0.0,
+        "Restitution": 0.0,
+        "UseGravity": true,
+        "FreezeRotation": true,
+        "LinearVelocity": [
+          0,
+          0,
+          0
+        ],
+        "AngularVelocity": [
+          0,
+          0,
+          0
+        ]
+      },
+      "CapsuleCollider2DComponent": {
+        "Size": [
+          0.7,
+          1.15
+        ],
+        "Offset": [
+          0,
+          0.6
+        ],
+        "Trigger": false
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Player2D",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "Pickups",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 7,
+          "TagComponent": {
+            "Name": "Coin 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              9.5,
+              5.6,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.3,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup2D",
+              "Enabled": true,
+              "Fields": "{\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 8,
+          "TagComponent": {
+            "Name": "Coin 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              10.5,
+              5.6,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.3,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup2D",
+              "Enabled": true,
+              "Fields": "{\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 9,
+          "TagComponent": {
+            "Name": "Coin 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              15.5,
+              3.6,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.3,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup2D",
+              "Enabled": true,
+              "Fields": "{\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 10,
+          "TagComponent": {
+            "Name": "Coin 4",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              23.5,
+              6.6,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.3,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup2D",
+              "Enabled": true,
+              "Fields": "{\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 11,
+          "TagComponent": {
+            "Name": "Coin 5",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              24.5,
+              6.6,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.3,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup2D",
+              "Enabled": true,
+              "Fields": "{\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 12,
+          "TagComponent": {
+            "Name": "Coin 6",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              31.5,
+              3.6,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.3,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup2D",
+              "Enabled": true,
+              "Fields": "{\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 13,
+          "TagComponent": {
+            "Name": "Coin 7",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              38.5,
+              5.6,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.3,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup2D",
+              "Enabled": true,
+              "Fields": "{\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 14,
+          "TagComponent": {
+            "Name": "Coin 8",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              42.5,
+              8.6,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.3,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup2D",
+              "Enabled": true,
+              "Fields": "{\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 15,
+          "TagComponent": {
+            "Name": "Coin 9",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              47.5,
+              3.6,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.3,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup2D",
+              "Enabled": true,
+              "Fields": "{\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 16,
+          "TagComponent": {
+            "Name": "Coin 10",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              56.5,
+              5.6,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.3,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup2D",
+              "Enabled": true,
+              "Fields": "{\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 17,
+          "TagComponent": {
+            "Name": "Coin 11",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              57.5,
+              5.6,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.3,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup2D",
+              "Enabled": true,
+              "Fields": "{\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 18,
+          "TagComponent": {
+            "Name": "Coin 12",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              65.5,
+              2.7,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.3,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup2D",
+              "Enabled": true,
+              "Fields": "{\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 19,
+          "TagComponent": {
+            "Name": "Gem 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              43.5,
+              8.6,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "gem_blue",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.3,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup2D",
+              "Enabled": true,
+              "Fields": "{\"Value\":5,\"IsGem\":true}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 20,
+          "TagComponent": {
+            "Name": "Gem 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              60.5,
+              2.7,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "gem_red",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "CircleCollider2DComponent": {
+            "Radius": 0.3,
+            "Offset": [
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup2D",
+              "Enabled": true,
+              "Fields": "{\"Value\":5,\"IsGem\":true}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 21,
+      "TagComponent": {
+        "Name": "Spikes",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 22,
+          "TagComponent": {
+            "Name": "Spikes 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              20.5,
+              2.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "spikes",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 3,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              0.8,
+              0.45
+            ],
+            "Offset": [
+              0,
+              -0.2
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Hazard2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 23,
+          "TagComponent": {
+            "Name": "Spikes 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              21.5,
+              2.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "spikes",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 3,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              0.8,
+              0.45
+            ],
+            "Offset": [
+              0,
+              -0.2
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Hazard2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 24,
+          "TagComponent": {
+            "Name": "Spikes 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              44.5,
+              2.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "spikes",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 3,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              0.8,
+              0.45
+            ],
+            "Offset": [
+              0,
+              -0.2
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Hazard2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 25,
+          "TagComponent": {
+            "Name": "Spikes 4",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              64.5,
+              2.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "spikes",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 3,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              0.8,
+              0.45
+            ],
+            "Offset": [
+              0,
+              -0.2
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Hazard2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 26,
+          "TagComponent": {
+            "Name": "Spikes 5",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              66.5,
+              2.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "spikes",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 3,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "",
+            "Animations": []
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              0.8,
+              0.45
+            ],
+            "Offset": [
+              0,
+              -0.2
+            ],
+            "Trigger": true
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Hazard2D",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 27,
+      "TagComponent": {
+        "Name": "Enemies",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 28,
+          "TagComponent": {
+            "Name": "Slime 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              24.0,
+              2.05,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-enemies-default.xml",
+            "Frame": "slime_normal_walk_a",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.0
+            ],
+            "SortingOrder": 8,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "move",
+            "Animations": [
+              {
+                "Name": "move",
+                "Frames": [
+                  "slime_normal_walk_a",
+                  "slime_normal_walk_b"
+                ],
+                "FramesPerSecond": 6,
+                "Looping": true
+              }
+            ]
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.0,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": true,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              0.8,
+              0.55
+            ],
+            "Offset": [
+              0,
+              0.28
+            ],
+            "Trigger": false
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Enemy2D",
+              "Enabled": true,
+              "Fields": "{\"Speed\":1.5,\"FlatFrame\":\"slime_normal_flat\",\"TurnAtLedges\":true}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 29,
+          "TagComponent": {
+            "Name": "Snail 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              39.0,
+              2.05,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-enemies-default.xml",
+            "Frame": "snail_walk_a",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.0
+            ],
+            "SortingOrder": 8,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "move",
+            "Animations": [
+              {
+                "Name": "move",
+                "Frames": [
+                  "snail_walk_a",
+                  "snail_walk_b"
+                ],
+                "FramesPerSecond": 6,
+                "Looping": true
+              }
+            ]
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.0,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": true,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              0.8,
+              0.55
+            ],
+            "Offset": [
+              0,
+              0.28
+            ],
+            "Trigger": false
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Enemy2D",
+              "Enabled": true,
+              "Fields": "{\"Speed\":1.0,\"FlatFrame\":\"snail_shell\",\"TurnAtLedges\":true}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 30,
+          "TagComponent": {
+            "Name": "Slime 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              58.0,
+              2.05,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-enemies-default.xml",
+            "Frame": "slime_normal_walk_a",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.0
+            ],
+            "SortingOrder": 8,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "move",
+            "Animations": [
+              {
+                "Name": "move",
+                "Frames": [
+                  "slime_normal_walk_a",
+                  "slime_normal_walk_b"
+                ],
+                "FramesPerSecond": 6,
+                "Looping": true
+              }
+            ]
+          },
+          "RigidBodyComponent": {
+            "BodyType": 2,
+            "Mass": 1.0,
+            "Friction": 0.0,
+            "Restitution": 0.0,
+            "UseGravity": true,
+            "FreezeRotation": true,
+            "LinearVelocity": [
+              0,
+              0,
+              0
+            ],
+            "AngularVelocity": [
+              0,
+              0,
+              0
+            ]
+          },
+          "BoxCollider2DComponent": {
+            "Size": [
+              0.8,
+              0.55
+            ],
+            "Offset": [
+              0,
+              0.28
+            ],
+            "Trigger": false
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Enemy2D",
+              "Enabled": true,
+              "Fields": "{\"Speed\":1.5,\"FlatFrame\":\"slime_normal_flat\",\"TurnAtLedges\":true}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 31,
+      "TagComponent": {
+        "Name": "Goal flag",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          68.5,
+          2.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/kenney_new-platformer-pack-1.1/Spritesheets/spritesheet-tiles-default.xml",
+        "Frame": "flag_green_a",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.0
+        ],
+        "SortingOrder": 4,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "wave",
+        "Animations": [
+          {
+            "Name": "wave",
+            "Frames": [
+              "flag_green_a",
+              "flag_green_b"
+            ],
+            "FramesPerSecond": 3,
+            "Looping": true
+          }
+        ]
+      },
+      "BoxCollider2DComponent": {
+        "Size": [
+          0.8,
+          1.0
+        ],
+        "Offset": [
+          0,
+          0.5
+        ],
+        "Trigger": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Goal2D",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 6,
+      "ID": 32,
+      "TagComponent": {
+        "Name": "Camera 2D",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          10.0,
+          5.5,
+          10
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 0,
+        "OrthographicHeight": 11,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 100,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.78,
+          0.89,
+          0.95,
+          1
+        ],
+        "Gamma": 2.2,
+        "Exposure": 1,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Follow2D",
+          "Enabled": true,
+          "Fields": "{\"Target\":5,\"MinX\":10.0,\"MaxX\":62.0,\"MinY\":5.5,\"MaxY\":6.0}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 33,
+      "TagComponent": {
+        "Name": "Sounds",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "AudioSourceComponent": {
+        "ClipPath": "../Assets/Audio/sfx_select.wav",
+        "Volume": 0.8,
+        "Pitch": 1.0,
+        "Looping": false,
+        "Spatialized": false,
+        "Muted": false
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 34,
+      "TagComponent": {
+        "Name": "UI",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CanvasComponent": {
+        "Version": 2,
+        "Overlay": true,
+        "ReferenceSize": [
+          1920,
+          1080
+        ],
+        "WorldScale": 0.001,
+        "SortOrder": 10,
+        "Elements": [
+          {
+            "Id": 1,
+            "Parent": 0,
+            "Name": "HUD panel",
+            "Type": 0,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              0,
+              0
+            ],
+            "Size": [
+              1920,
+              1080
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "Text": "",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 2,
+            "Parent": 1,
+            "Name": "HUD badge",
+            "Type": 0,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              30
+            ],
+            "Size": [
+              420,
+              70
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.05,
+              0.06,
+              0.08,
+              0.6
+            ],
+            "Text": "",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 3,
+            "Parent": 2,
+            "Name": "Coins label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              24,
+              16
+            ],
+            "Size": [
+              120,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1.0
+            ],
+            "Text": "Coins",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 4,
+            "Parent": 2,
+            "Name": "Coins",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              130,
+              16
+            ],
+            "Size": [
+              90,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "x 0",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 5,
+            "Parent": 2,
+            "Name": "Lives label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              230,
+              16
+            ],
+            "Size": [
+              100,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.82,
+              0.3,
+              0.3,
+              1.0
+            ],
+            "Text": "Lives",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 6,
+            "Parent": 2,
+            "Name": "Lives",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              330,
+              16
+            ],
+            "Size": [
+              80,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "x 3",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 7,
+            "Parent": 1,
+            "Name": "Pause hint",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              1020
+            ],
+            "Size": [
+              900,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.75,
+              0.8,
+              0.9,
+              1.0
+            ],
+            "Text": "Escape or Start pauses",
+            "FontSize": 22,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 8,
+            "Parent": 0,
+            "Name": "Pause panel",
+            "Type": 0,
+            "Interactable": false,
+            "Visible": false,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              660,
+              260
+            ],
+            "Size": [
+              600,
+              520
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.05,
+              0.06,
+              0.08,
+              0.85
+            ],
+            "Text": "",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 9,
+            "Parent": 8,
+            "Name": "Pause title",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              30
+            ],
+            "Size": [
+              520,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1.0
+            ],
+            "Text": "PAUSED",
+            "FontSize": 44,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 10,
+            "Parent": 8,
+            "Name": "Resume",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              120
+            ],
+            "Size": [
+              520,
+              68
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Resume",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 11,
+            "Parent": 8,
+            "Name": "Pause settings",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              204
+            ],
+            "Size": [
+              520,
+              68
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Settings",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 12,
+            "Parent": 8,
+            "Name": "Restart",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              288
+            ],
+            "Size": [
+              520,
+              68
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Restart level",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 13,
+            "Parent": 8,
+            "Name": "Quit to menu",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              372
+            ],
+            "Size": [
+              520,
+              68
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Main menu",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 14,
+            "Parent": 0,
+            "Name": "Settings panel",
+            "Type": 0,
+            "Interactable": false,
+            "Visible": false,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              440,
+              120
+            ],
+            "Size": [
+              1040,
+              860
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.05,
+              0.06,
+              0.08,
+              0.85
+            ],
+            "Text": "",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 15,
+            "Parent": 14,
+            "Name": "Settings title",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              30
+            ],
+            "Size": [
+              600,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1.0
+            ],
+            "Text": "SETTINGS",
+            "FontSize": 44,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 16,
+            "Parent": 14,
+            "Name": "Window mode label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              120
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Window",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 17,
+            "Parent": 14,
+            "Name": "Window mode",
+            "Type": 8,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              110
+            ],
+            "Size": [
+              540,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Windowed\nFullscreen\nBorderless",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0,
+            "Selected": 0
+          },
+          {
+            "Id": 18,
+            "Parent": 14,
+            "Name": "Resolution label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              204
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Resolution",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 19,
+            "Parent": 14,
+            "Name": "Resolution",
+            "Type": 8,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              194
+            ],
+            "Size": [
+              540,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "1920 x 1080",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0,
+            "Selected": 0
+          },
+          {
+            "Id": 20,
+            "Parent": 14,
+            "Name": "Quality label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              288
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Quality",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 21,
+            "Parent": 14,
+            "Name": "Quality",
+            "Type": 8,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              278
+            ],
+            "Size": [
+              540,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Low\nMedium\nHigh\nUltra",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0,
+            "Selected": 0
+          },
+          {
+            "Id": 22,
+            "Parent": 14,
+            "Name": "Frame cap label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              372
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Frame cap",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 23,
+            "Parent": 14,
+            "Name": "Frame cap",
+            "Type": 8,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              362
+            ],
+            "Size": [
+              540,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "None\n30\n60\n120\n144",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0,
+            "Selected": 0
+          },
+          {
+            "Id": 24,
+            "Parent": 14,
+            "Name": "VSync label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              456
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Sync to the display",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 25,
+            "Parent": 14,
+            "Name": "VSync",
+            "Type": 6,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              446
+            ],
+            "Size": [
+              540,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "On",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 1.0
+          },
+          {
+            "Id": 26,
+            "Parent": 14,
+            "Name": "Bloom label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              540
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Bloom",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 27,
+            "Parent": 14,
+            "Name": "Bloom",
+            "Type": 6,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              530
+            ],
+            "Size": [
+              540,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "On",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 1.0
+          },
+          {
+            "Id": 28,
+            "Parent": 14,
+            "Name": "Volume label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              624
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Master volume  100 %",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 29,
+            "Parent": 14,
+            "Name": "Volume",
+            "Type": 7,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              628
+            ],
+            "Size": [
+              540,
+              32
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 1.0
+          },
+          {
+            "Id": 30,
+            "Parent": 14,
+            "Name": "Settings back",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              770
+            ],
+            "Size": [
+              300,
+              64
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Back",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 31,
+            "Parent": 0,
+            "Name": "Complete panel",
+            "Type": 0,
+            "Interactable": false,
+            "Visible": false,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              610,
+              300
+            ],
+            "Size": [
+              700,
+              420
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.05,
+              0.06,
+              0.08,
+              0.85
+            ],
+            "Text": "",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 32,
+            "Parent": 31,
+            "Name": "Complete title",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              30
+            ],
+            "Size": [
+              620,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1.0
+            ],
+            "Text": "LEVEL COMPLETE",
+            "FontSize": 44,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 33,
+            "Parent": 31,
+            "Name": "Complete text",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              120
+            ],
+            "Size": [
+              620,
+              50
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Coins collected: 0",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 34,
+            "Parent": 31,
+            "Name": "Next level",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              220
+            ],
+            "Size": [
+              300,
+              72
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Next level",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 35,
+            "Parent": 31,
+            "Name": "Complete menu",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              360,
+              220
+            ],
+            "Size": [
+              300,
+              72
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Main menu",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 36,
+            "Parent": 0,
+            "Name": "Game over panel",
+            "Type": 0,
+            "Interactable": false,
+            "Visible": false,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              610,
+              300
+            ],
+            "Size": [
+              700,
+              380
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.05,
+              0.06,
+              0.08,
+              0.85
+            ],
+            "Text": "",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 37,
+            "Parent": 36,
+            "Name": "Game over title",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              30
+            ],
+            "Size": [
+              620,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.82,
+              0.3,
+              0.3,
+              1.0
+            ],
+            "Text": "GAME OVER",
+            "FontSize": 44,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 38,
+            "Parent": 36,
+            "Name": "Game over text",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              120
+            ],
+            "Size": [
+              620,
+              50
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Out of lives.",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 39,
+            "Parent": 36,
+            "Name": "Retry",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              220
+            ],
+            "Size": [
+              300,
+              72
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Retry",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 40,
+            "Parent": 36,
+            "Name": "Game over menu",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              360,
+              220
+            ],
+            "Size": [
+              300,
+              72
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Main menu",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          }
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "LevelFlow",
+          "Enabled": true,
+          "Fields": "{\"ScenePath\":\"Scene/Level_1.mktscn\"}"
+        }
+      ]
+    }
+  ],
+  "Materials": [],
+  "Atmosphere": {
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  },
+  "Physics": {
+    "Dimension": "2D",
+    "Backend": "Box2D",
+    "Gravity": 0
+  }
+}

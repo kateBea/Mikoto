@@ -15,70 +15,80 @@
 #ifndef MIKOTO_SCENE_COMPONENTS_SCRIPTING_COMPONENTS_HH
 #define MIKOTO_SCENE_COMPONENTS_SCRIPTING_COMPONENTS_HH
 
-#include <array>
-#include <string>
-
-#include <EASTL/array.h>
-#include <EASTL/shared_ptr.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
-#include <EASTL/unique_ptr.h>
-#include <EASTL/utility.h>
+#include <EASTL/string_view.h>
 #include <EASTL/vector.h>
 
-#include <glm/glm.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtx/compatibility.hpp>
-#include <glm/gtx/quaternion.hpp>
-
 #include <Core/Core.hh>
-#include <Core/Profiler.hh>
 #include <Core/Types.hh>
+
+#include <Filesystem/Path.hh>
 
 #include <Scripting/Script.hh>
 
 namespace mikoto::scene {
 
-    // TODO: Support for multiple scripts
-    class ScriptComponent {
-    public:
-        // The script can be constructed from a script on disk
-        // if left empty we will use a blank script with minimal setup
-        explicit ScriptComponent( const filesystem::Path &filePath = {},
-            scripting::ScriptLanguage language = scripting::ScriptLanguage::eLua,
-            eastl::string_view className = {} );
+    /** One behaviour on an actor: which class, in which language, its saved field
+     * values, and whether it runs. The running instance lives in the behaviour system, never here.
+     */
+    struct BehaviourSlot {
+        /** Unique within its component and never reused: the instance scripts' references carry. */
+        core::u64 mId{};
 
-        ScriptComponent( const ScriptComponent &other ) = default;
-        ScriptComponent( ScriptComponent &&other ) = default;
+        scripting::ScriptLanguage mLanguage{ scripting::ScriptLanguage::eCSharp };
 
-        auto operator=( const ScriptComponent &other ) -> ScriptComponent & = default;
-        auto operator=( ScriptComponent &&other ) -> ScriptComponent & = default;
-
-        /** @brief Adopts a loaded script without executing its initializer again. */
-        auto SetScript( scripting::ScriptHandle handle ) -> void;
-        auto SetLanguage( scripting::ScriptLanguage language ) -> void;
-        auto SetManagedScript( const filesystem::Path &assembly, eastl::string_view className ) -> void;
-
-        /** @brief Sets per-entity serialized property overrides, keyed by member name.
-         * @param properties JSON object copied into the component and persisted in the scene.
+        /** Lua: the script file or script graph, which is the class. C#: the C# project.
+         * C++: the scripts' folder ( Assets/Scripts/Cpp ). Relative to the project, as saved
+         * ( ProjectScripts resolves it ); an assembly or module file also works.
          */
-        auto SetProperties( eastl::string_view properties ) -> void;
-        MKT_NODISCARD auto GetLanguage() const -> scripting::ScriptLanguage;
-        // Not GetClassName: <windows.h> renames that to GetClassNameA in some translation units only.
-        MKT_NODISCARD auto GetScriptClassName() const -> const eastl::string &;
+        filesystem::Path mSource{};
 
-        MKT_NODISCARD auto GetHandle() -> scripting::ScriptHandle;
-        MKT_NODISCARD auto GetFilePath() const -> const filesystem::Path &;
-        MKT_NODISCARD auto GetProperties() const -> const eastl::string &;
+        /** C#: the full type name. C++: the class name. Lua: empty, the file is the class. */
+        eastl::string mClassName{};
 
-        ~ScriptComponent() = default;
+        /** Field values by field name ( JSON ); fields left out keep the class default. */
+        eastl::string mFields{ "{}" };
+
+        bool mEnabled{ true };
+    };
+
+    /** The behaviours of an actor, in the order the Inspector shows them ( Unity's several
+     * MonoBehaviours on a GameObject ). Plain data: copying it duplicates the behaviours.
+     */
+    class BehaviourComponent {
+    public:
+        /** Adds @p slot under a new id; returns the stored slot. */
+        auto Add( BehaviourSlot slot ) -> BehaviourSlot &;
+
+        /** Restores a saved slot with its own id ( scene loading ). */
+        auto Restore( BehaviourSlot slot ) -> void;
+
+        auto Remove( core::u64 id ) -> bool;
+
+        /** Moves the slot @p id to @p index, clamped to the list. */
+        auto Move( core::u64 id, core::usize index ) -> bool;
+
+        MKT_NODISCARD auto Find( core::u64 id ) -> BehaviourSlot *;
+        MKT_NODISCARD auto Find( core::u64 id ) const -> const BehaviourSlot *;
+
+        MKT_NODISCARD auto GetSlots() const -> eastl::span<const BehaviourSlot>;
+
+        /** Changes a slot's class, language or source, which recreates its instance in Play. */
+        auto Assign( core::u64 id, scripting::ScriptLanguage language, const filesystem::Path &source, eastl::string_view className ) -> bool;
+
+        auto SetEnabled( core::u64 id, bool enabled ) -> bool;
+        auto SetFields( core::u64 id, eastl::string_view fields ) -> bool;
+
+        /** Changes with every added, removed, moved or reassigned slot ( not with Enabled or
+         * field edits ), so the behaviour system knows when to rebuild the actor's instances.
+         */
+        MKT_NODISCARD auto GetRevision() const -> core::u64;
 
     private:
-        filesystem::Path mFilePath{};
-        scripting::ScriptHandle mScript{};
-        scripting::ScriptLanguage mLanguage{ scripting::ScriptLanguage::eLua };
-        eastl::string mClassName{};
-        eastl::string mProperties{ "{}" };
+        eastl::vector<BehaviourSlot> mSlots{};
+        core::u64 mNextId{ 1 };
+        core::u64 mRevision{};
     };
 }// namespace mikoto::scene
 

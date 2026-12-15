@@ -45,7 +45,7 @@ struct Surface {
     float mCoatIOR;
     float mCoatDarkening;
 
-    // OpenPBR lobes ( phase 34i ): EON diffuse roughness; specular anisotropy along mTangent;
+    // OpenPBR lobes: EON diffuse roughness; specular anisotropy along mTangent;
     // dispersion ( 20 / Abbe number ) of dielectrics, for the spectral path tracer.
     float mDiffuseRoughness;
     float mSpecularAnisotropy;

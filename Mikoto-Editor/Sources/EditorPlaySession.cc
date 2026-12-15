@@ -88,8 +88,9 @@
 #include <Scene/World.hh>
 #include <Scene/SceneManager.hh>
 
-#include <Scripting/Dotnet/DotnetScriptingService.hh>
-#include <Scripting/ScriptingService.hh>
+#include <Scripting/Behaviour/ScriptBuilder.hh>
+#include <Scripting/Game/GameFlow.hh>
+#include <Scripting/Game/GameSettings.hh>
 #if defined( MIKOTO_EDITOR_TRACY_VIEWER )
 #endif
 #include <Application/RenderOutputViews.hh>
@@ -185,7 +186,14 @@ namespace mikoto::editor {
             }
         }
 
-        mContext.mGameRenderer->ApplySettings( settings );
+        // During Play the Game view shows the player's quality ( GameSettings ).
+        auto gameSettings{ settings };
+
+        if ( mContext.mEditorState->mRuntimeActive ) {
+            scripting::GameSettings::ApplyTo( gameSettings );
+        }
+
+        mContext.mGameRenderer->ApplySettings( gameSettings );
         mContext.mGameRenderer->PrepareView( { .mWorld = mContext.mEditorState->mActiveScene, .mCamera = &mGameCamera } );
         mContext.mGameRenderer->Render();
     }
@@ -208,19 +216,26 @@ namespace mikoto::editor {
                 MKT_THROW_RUNTIME_ERROR( MKT_LOC( "editor_layer_add_an_active_camera_component_before_entering_play_mode" ).c_str() );
             }
 
-            // Fail before changing scenes when the game's script project does
-            // not build. Runtime loading still owns per-scene script instances.
-            bool hasCSharp{};
+            // As Unity, Play waits for compiled scripts: not while the scene's C# or C++ scripts
+            // build, nor when their last build failed ( the Compiler Status panel has why ).
+            bool usesCSharp{};
+            bool usesNative{};
 
-            for ( auto [entity, script]: mContext.mEditorState->mActiveScene->GetRegistry().view<scene::ScriptComponent>().each() ) {
-                hasCSharp |= script.GetLanguage() == scripting::ScriptLanguage::eCSharp;
+            for ( auto [entity, behaviours]: mContext.mEditorState->mActiveScene->GetRegistry().view<scene::BehaviourComponent>().each() ) {
+                for ( const auto &slot: behaviours.GetSlots() ) {
+                    usesCSharp |= slot.mLanguage == scripting::ScriptLanguage::eCSharp;
+                    usesNative |= slot.mLanguage == scripting::ScriptLanguage::eNative;
+                }
             }
 
-            if ( hasCSharp && mContext.mProject && !mContext.mEditorState->mScriptSolution.IsEmpty() ) {
-                scripting::DotnetScriptingService compiler{};
-                compiler.Initialize();
+            for ( const auto [used, language]: { eastl::make_pair( usesCSharp, scripting::ScriptBuilder::Language::eCSharp ), eastl::make_pair( usesNative, scripting::ScriptBuilder::Language::eNative ) } ) {
+                const auto &builder{ scripting::ScriptBuilder::Get( language ) };
 
-                if ( !compiler.Compile( mContext.mProject->GetScriptProjectPath() ) ) {
+                if ( used && builder.IsBuilding() ) {
+                    MKT_THROW_RUNTIME_ERROR( MKT_LOC( "editor_layer_scripts_still_building" ).c_str() );
+                }
+
+                if ( used && builder.GetLastResult() && !builder.GetLastResult()->mSucceeded ) {
                     MKT_THROW_RUNTIME_ERROR( MKT_LOC( "editor_layer_script_project_build_failed" ).c_str() );
                 }
             }
@@ -277,6 +292,13 @@ namespace mikoto::editor {
                 }
             }
 
+            // The game layer takes the project's classes and the scene's path.
+            scripting::GameFlowWorldSystem::SetProjectClasses( mContext.mProject->GetGameClasses() );
+            scripting::GameFlowWorldSystem::SetStartScene( mContext.mEditorState->mActiveScenePath.GetC_Str() );
+
+            // The player's settings as a settings menu would leave them; in the
+            // editor only the quality and volumes apply.
+            scripting::GameSettings::Load();
             mRuntimeScene->SetState( scene::WorldState::ePlaying );
             mContext.mWorkspace->ApplySceneLook( *mRuntimeScene );
             mContext.mEditorCamera->EnableCamera( false );

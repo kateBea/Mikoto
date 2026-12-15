@@ -12,98 +12,78 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+
 #ifndef MIKOTO_SCRIPTING_SCRIPTING_SERVICE_HH
 #define MIKOTO_SCRIPTING_SCRIPTING_SERVICE_HH
 
+#include <EASTL/string_view.h>
 #include <EASTL/unique_ptr.h>
 
 #include <Core/Core.hh>
-#include <Core/Types.hh>
 #include <Core/Service.hh>
 #include <Core/Singleton.hh>
+#include <Core/Types.hh>
 
 #include <Filesystem/Path.hh>
-#include <Filesystem/File.hh>
 
-#include <Scripting/Lua/LuaScriptingService.hh>
-#include <Scripting/Dotnet/DotnetScriptingService.hh>
-#include <Scripting/Native/NativeScriptingService.hh>
+#include <Scripting/Script.hh>
 
 namespace mikoto::scripting {
 
-    struct ScriptingServiceDescription {
-        filesystem::Path mScriptBasePath{};
-    };
+    class DotnetBehaviourRuntime;
+    class LuaBehaviourRuntime;
+    class NativeBehaviourRuntime;
 
     /**
-     * @brief Owns the language services and dispatches script asset operations.
+     * @brief Owns scripting: the behaviour runtimes of each language, the
+     * behaviour system that runs them in every world, gameplay input focus, and the open
+     * project's script folders ( ProjectScripts ).
      *
-     * Initialize/Shutdown follow the engine service lifetime. Scene instances
-     * must be stopped before Shutdown. All instance operations run on the
-     * engine thread; background C# builds use a separate DotnetScriptingService.
+     * Initialize/Shutdown follow the engine service lifetime; every world's behaviours end
+     * before the runtimes go. All of it runs on the engine thread.
      */
     class ScriptingService final : public core::ISubsystem, public core::Singleton<ScriptingService> {
     public:
-        explicit ScriptingService( const ScriptingServiceDescription& config );
+        explicit ScriptingService();
 
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
         auto Update( float timeStep ) -> void override;
+
+        /** Opens a project's scripts: paths that scripts and scenes save are relative to it.
+         * @param editor Whether the editor runs the project ( Application.IsEditor ).
+         */
+        auto SetProject( const filesystem::Path &directory, const filesystem::Path &assets, const filesystem::Path &cache, bool editor ) -> void;
 
         /** Route gameplay input to the focused game view, independently of editor navigation. */
         auto SetInputFocus( bool focused, bool pointerOver ) -> void;
         MKT_NODISCARD auto HasInputFocus() const -> bool;
         MKT_NODISCARD auto IsPointerOverInput() const -> bool;
 
-        /** @brief Writes a new source template without instantiating it or overwriting a file. */
-        MKT_NODISCARD auto CreateScript( ScriptLanguage language, const filesystem::Path& path ) -> bool;
+        /** @brief Writes a new behaviour from its language's template into the project's scripts
+         * folder, named @p name or Behaviour, Behaviour1, ... when it is taken.
+         * @return The file a behaviour slot names ( C#: the .cs file; C++: the header, beside its
+         * source; Lua: the script ), or an empty path when it could not be written.
+         */
+        MKT_NODISCARD auto CreateScript( ScriptLanguage language, eastl::string_view name = {} ) -> filesystem::Path;
 
-        /** @brief Creates a uniquely named source template in its language folder.
-         * @param language Language of the new script.
-         * @return Created source path, or an empty path on failure.
+        /** @brief Writes a template to @p path, never over an existing file; C++ writes a header
+         * ( .hh ) and a source ( .cpp ) named as @p path is.
          */
-        MKT_NODISCARD auto CreateScript( ScriptLanguage language ) -> filesystem::Path;
+        MKT_NODISCARD auto CreateScript( ScriptLanguage language, const filesystem::Path &path ) -> bool;
 
-        /** @brief Selects the current project's Scripts directory.
-         * @param path Root containing Native, Lua and CSharp folders.
-         */
-        auto SetScriptBasePath( const filesystem::Path& path ) -> void;
-        MKT_NODISCARD auto GetScriptBasePath() const -> const filesystem::Path&;
-        /** @param language Language whose source directory is requested.
-         * @return Language directory below the current script root.
-         */
+        /** @return The folder a language's scripts live in ( Assets/Scripts/CSharp, Lua or Cpp ). */
         MKT_NODISCARD auto GetScriptDirectory( ScriptLanguage language ) const -> filesystem::Path;
-
-        /** @brief Creates a uniquely named template in the configured script directory and loads it. */
-        MKT_NODISCARD auto CreateScript( ScriptLanguage language, scene::Actor* entity, bool watch = true ) -> ScriptHandle;
-
-        /**
-         * @brief Loads a script for an entity using the selected language.
-         * @details Lua executes its initializer immediately; C# returns a source/assembly
-         * resource, with managed instances created by the scene's Play session.
-         * C++ returns a source-only resource and never compiles or executes code.
-         * @param watch Enables Lua source reloads on the engine thread. Runtime copies
-         * should disable this so editor watches cannot retain their entities.
-         */
-        MKT_NODISCARD auto LoadScript(
-            ScriptLanguage language,
-            const filesystem::Path& path,
-            scene::Actor* entity, bool watch = true ) -> ScriptHandle;
-
-        MKT_NODISCARD auto GetNativeScriptingService() const -> NativeScriptingService*;
-        MKT_NODISCARD auto GetLuaScriptingService() const -> LuaScriptingService*;
-        MKT_NODISCARD auto GetDotnetScriptingService() const -> DotnetScriptingService*;
 
         ~ScriptingService() override;
 
     private:
-        filesystem::Path mBasePath{};
         bool mInputFocused{ true };
         bool mPointerOverInput{ true };
 
-        eastl::unique_ptr<LuaScriptingService> mLuaService{};
-        eastl::unique_ptr<DotnetScriptingService> mDotnetService{};
-        eastl::unique_ptr<NativeScriptingService> mNativeService{};
+        eastl::unique_ptr<LuaBehaviourRuntime> mLuaBehaviours{};
+        eastl::unique_ptr<DotnetBehaviourRuntime> mDotnetBehaviours{};
+        eastl::unique_ptr<NativeBehaviourRuntime> mNativeBehaviours{};
     };
 }// namespace mikoto::scripting
 

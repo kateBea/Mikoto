@@ -62,6 +62,12 @@ namespace mikoto::physics::jolt {
         Result result;
 
         switch ( desc.mKind ) {
+            // Box2D's alone.
+            case ColliderShapeKind::ePolygon2D:
+            case ColliderShapeKind::eEdge2D:
+            case ColliderShapeKind::eRectangles2D:
+                return error( "2D colliders need a 2D scene ( Box2D )." );
+
             case ColliderShapeKind::eCylinder:
             case ColliderShapeKind::eTaperedCapsule:
             case ColliderShapeKind::eTaperedCylinder: {

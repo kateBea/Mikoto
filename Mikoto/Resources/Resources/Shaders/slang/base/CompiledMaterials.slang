@@ -1,4 +1,4 @@
-// Compiled materials ( phase 23e ), written by the renderer from the materials marked Compiled.
+// Compiled materials, written by the renderer from the materials marked Compiled.
 // This file is generated: it is replaced at run time and its default declares no shapes.
 #ifndef MIKOTO_COMPILED_MATERIALS_SLANG
 #define MIKOTO_COMPILED_MATERIALS_SLANG

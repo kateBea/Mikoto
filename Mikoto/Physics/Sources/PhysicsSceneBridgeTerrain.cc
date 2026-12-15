@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Phase 30d: height fields stream with the world partition.
+// Height fields stream with the world partition.
 //
 // While a world partition is built, a height field collider is cut into square tiles of the
 // partition's cell size ( Horizon's tile size, 256 m by default ). A tile loads when the nearest

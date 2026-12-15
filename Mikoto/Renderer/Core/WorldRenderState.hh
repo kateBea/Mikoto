@@ -47,7 +47,7 @@ namespace mikoto::renderer {
         /** Invalidates extracted membership after an external world reset. */
         auto Invalidate() -> void;
 
-        /** After the world's origin moved ( phase 30b ): world-space caches that do not follow
+        /** After the world's origin moved: world-space caches that do not follow
          * transforms are rebuilt once, whichever view sees the new revision first.
          */
         auto SynchronizeOrigin( core::u64 revision ) -> void;
@@ -81,13 +81,13 @@ namespace mikoto::renderer {
         /** The GPU particle simulation, or null before the scene had a GPU emitter. */
         MKT_NODISCARD auto FindParticles() -> ParticleGpuWorld *;
 
-        /** Strand hair ( phase 35 ), created when the scene first has a groom. */
+        /** Strand hair, created when the scene first has a groom. */
         MKT_NODISCARD auto GetHair() -> HairWorld &;
 
         /** Strand hair, or null before the scene had a groom. */
         MKT_NODISCARD auto FindHair() -> HairWorld *;
 
-        /** The world's own frame graph, run once a frame before its views ( phase 12 ). */
+        /** The world's own frame graph, run once a frame before its views. */
         MKT_NODISCARD auto GetRenderGraph() -> WorldRenderGraph & { return mGraph; }
 
         ~WorldRenderState() override;

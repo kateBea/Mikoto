@@ -1,0 +1,22 @@
+{
+    "Type": "MikotoScriptableAsset",
+    "Version": 1,
+    "Language": "CSharp",
+    "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+    "Class": "ColorScheme",
+    "Fields": {
+        "Primary": [
+            1.0,
+            0.45,
+            0.12,
+            1.0
+        ],
+        "Secondary": [
+            1.0,
+            0.82,
+            0.35,
+            1.0
+        ],
+        "PulseSpeed": 0.8
+    }
+}

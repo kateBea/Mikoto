@@ -1,0 +1,3929 @@
+# Kenney Platformer 3D: the main menu ( level select, settings, credits ).
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Main Menu",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 3,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.96,
+            0.9
+          ],
+          "Direction": [
+            -0.4,
+            -0.75,
+            -0.5
+          ],
+          "Intensity": 3.2,
+          "CastShadows": true,
+          "AngularRadius": 0.266
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Sky light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyLightComponent": {
+        "Enabled": true,
+        "Source": 0,
+        "Intensity": 0.6,
+        "OcclusionEnabled": true,
+        "OcclusionDistance": 45,
+        "OcclusionSamplesPerFrame": 2
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Daylight HDR skybox ( Animation Playground )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyboxMaterialComponent": {
+        "MaterialPath": "../../Animation_Playground/Assets/Materials/Playground_Environment.mktmtl"
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Level blocks",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 5,
+          "TagComponent": {
+            "Name": "Block 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -3,
+              0.0,
+              2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 6,
+          "TagComponent": {
+            "Name": "Block 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -3,
+              0.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 7,
+          "TagComponent": {
+            "Name": "Block 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -3,
+              0.0,
+              -2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 8,
+          "TagComponent": {
+            "Name": "Block 4",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -3,
+              0.0,
+              -4
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 9,
+          "TagComponent": {
+            "Name": "Block 5",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1,
+              0.0,
+              2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 10,
+          "TagComponent": {
+            "Name": "Block 6",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1,
+              0.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 11,
+          "TagComponent": {
+            "Name": "Block 7",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1,
+              0.0,
+              -2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 12,
+          "TagComponent": {
+            "Name": "Block 8",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -1,
+              0.0,
+              -4
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 13,
+          "TagComponent": {
+            "Name": "Block 9",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1,
+              0.0,
+              2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 14,
+          "TagComponent": {
+            "Name": "Block 10",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1,
+              0.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 15,
+          "TagComponent": {
+            "Name": "Block 11",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1,
+              0.0,
+              -2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 16,
+          "TagComponent": {
+            "Name": "Block 12",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1,
+              0.0,
+              -4
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 17,
+          "TagComponent": {
+            "Name": "Block 13",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3,
+              0.0,
+              2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 18,
+          "TagComponent": {
+            "Name": "Block 14",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3,
+              0.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 19,
+          "TagComponent": {
+            "Name": "Block 15",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3,
+              0.0,
+              -2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 20,
+          "TagComponent": {
+            "Name": "Block 16",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3,
+              0.0,
+              -4
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 21,
+          "TagComponent": {
+            "Name": "Block 17",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              5,
+              0.0,
+              2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 22,
+          "TagComponent": {
+            "Name": "Block 18",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              5,
+              0.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 23,
+          "TagComponent": {
+            "Name": "Block 19",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              5,
+              0.0,
+              -2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 24,
+          "TagComponent": {
+            "Name": "Block 20",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              5,
+              0.0,
+              -4
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 25,
+          "TagComponent": {
+            "Name": "Block 21",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              5,
+              1.0,
+              2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 26,
+          "TagComponent": {
+            "Name": "Block 22",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              5,
+              1.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 27,
+          "TagComponent": {
+            "Name": "Block 23",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              5,
+              1.0,
+              -2
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 28,
+          "TagComponent": {
+            "Name": "Block 24",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              5,
+              1.0,
+              -4
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/block-grass-large.glb"
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              0.5,
+              1
+            ],
+            "Offset": [
+              0,
+              0.5,
+              0
+            ],
+            "Trigger": false
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 29,
+      "TagComponent": {
+        "Name": "Diorama",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 30,
+          "TagComponent": {
+            "Name": "tree 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              5.3,
+              2,
+              -3.4
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/tree.glb"
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 31,
+          "TagComponent": {
+            "Name": "tree 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -3.3,
+              1,
+              -3.6
+            ],
+            "Rotation": [
+              0,
+              40,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/tree.glb"
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 32,
+          "TagComponent": {
+            "Name": "flowers 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.5,
+              1,
+              0.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/flowers.glb"
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 33,
+          "TagComponent": {
+            "Name": "rocks 4",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -2,
+              1,
+              1.4
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/rocks.glb"
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 34,
+          "TagComponent": {
+            "Name": "fence-straight 5",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3,
+              1,
+              2.3
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/fence-straight.glb"
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 35,
+          "TagComponent": {
+            "Name": "sign 6",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              1,
+              -3
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/sign.glb"
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 36,
+      "TagComponent": {
+        "Name": "Coins",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 37,
+          "TagComponent": {
+            "Name": "Coin 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              1.0,
+              1.3,
+              -1.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/coin-gold.glb"
+          },
+          "Behaviours": [
+            {
+              "Id": 2,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Spinner",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 5,
+          "ID": 38,
+          "TagComponent": {
+            "Name": "Coin 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              2.0,
+              1.3,
+              -1.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/coin-gold.glb"
+          },
+          "Behaviours": [
+            {
+              "Id": 2,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Spinner",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 5,
+          "ID": 39,
+          "TagComponent": {
+            "Name": "Coin 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3.0,
+              1.3,
+              -1.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/coin-gold.glb"
+          },
+          "Behaviours": [
+            {
+              "Id": 2,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Spinner",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 40,
+      "TagComponent": {
+        "Name": "Flag",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5,
+          2,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.6,
+          1.6,
+          1.6
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/flag.glb"
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 41,
+      "TagComponent": {
+        "Name": "Hero",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          2.3,
+          1,
+          0.6
+        ],
+        "Rotation": [
+          0,
+          200,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 42,
+          "TagComponent": {
+            "Name": "Hero visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1.5,
+              1.5,
+              1.5
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 43,
+              "TagComponent": {
+                "Name": "Hero / body",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    1,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    1,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    0,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/character-oobi.glb"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 42
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 42,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/character-oobi.glb",
+            "Clip": "idle",
+            "Playing": true,
+            "ControllerPlaying": false
+          }
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 44,
+      "TagComponent": {
+        "Name": "Runner",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -0.6,
+          1,
+          -0.8
+        ],
+        "Rotation": [
+          0,
+          120,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 45,
+          "TagComponent": {
+            "Name": "Runner visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1.5,
+              1.5,
+              1.5
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 46,
+              "TagComponent": {
+                "Name": "Runner / body",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    1,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    1,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    0,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/character-oobi.glb"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 45
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 45,
+            "ModelPath": "../Assets/ThirdParty/Kenney/kenney_platformer-kit/Models/GLB format/character-oobi.glb",
+            "Clip": "sprint",
+            "Playing": true,
+            "ControllerPlaying": false
+          }
+        }
+      ]
+    },
+    {
+      "Type": 6,
+      "ID": 47,
+      "TagComponent": {
+        "Name": "Camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          2.4,
+          3.2,
+          7.2
+        ],
+        "Rotation": [
+          -16,
+          6,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 55,
+        "Near": 0.05,
+        "Far": 400,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.55,
+          0.72,
+          0.9,
+          1
+        ],
+        "Gamma": 2.0,
+        "Exposure": 0.4,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 48,
+      "TagComponent": {
+        "Name": "Sounds",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "AudioSourceComponent": {
+        "ClipPath": "../Assets/Audio/sfx_select.wav",
+        "Volume": 0.8,
+        "Pitch": 1.0,
+        "Looping": false,
+        "Spatialized": false,
+        "Muted": false
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 49,
+      "TagComponent": {
+        "Name": "UI",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CanvasComponent": {
+        "Version": 2,
+        "Overlay": true,
+        "ReferenceSize": [
+          1920,
+          1080
+        ],
+        "WorldScale": 0.001,
+        "SortOrder": 10,
+        "Elements": [
+          {
+            "Id": 1,
+            "Parent": 0,
+            "Name": "Title",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              80,
+              70
+            ],
+            "Size": [
+              1700,
+              100
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1.0
+            ],
+            "Text": "KENNEY PLATFORMER 3D",
+            "FontSize": 78,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 2,
+            "Parent": 0,
+            "Name": "Controls hint",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              80,
+              1010
+            ],
+            "Size": [
+              1700,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.75,
+              0.8,
+              0.9,
+              1.0
+            ],
+            "Text": "Mouse, keys ( arrows, Enter, Escape ) or a gamepad ( D-pad or stick, A, B, Start )",
+            "FontSize": 22,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 3,
+            "Parent": 0,
+            "Name": "Main panel",
+            "Type": 0,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              80,
+              260
+            ],
+            "Size": [
+              560,
+              440
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.05,
+              0.06,
+              0.08,
+              0.85
+            ],
+            "Text": "",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 4,
+            "Parent": 3,
+            "Name": "Play",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              40
+            ],
+            "Size": [
+              480,
+              72
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Play",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 5,
+            "Parent": 3,
+            "Name": "Settings",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              132
+            ],
+            "Size": [
+              480,
+              72
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Settings",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 6,
+            "Parent": 3,
+            "Name": "Credits",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              224
+            ],
+            "Size": [
+              480,
+              72
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Credits",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 7,
+            "Parent": 3,
+            "Name": "Quit",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              316
+            ],
+            "Size": [
+              480,
+              72
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Quit",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 8,
+            "Parent": 0,
+            "Name": "Levels panel",
+            "Type": 0,
+            "Interactable": false,
+            "Visible": false,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              80,
+              260
+            ],
+            "Size": [
+              900,
+              520
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.05,
+              0.06,
+              0.08,
+              0.85
+            ],
+            "Text": "",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 9,
+            "Parent": 8,
+            "Name": "Levels title",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              30
+            ],
+            "Size": [
+              600,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1.0
+            ],
+            "Text": "CHOOSE A LEVEL",
+            "FontSize": 40,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 10,
+            "Parent": 8,
+            "Name": "Levels",
+            "Type": 9,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              110
+            ],
+            "Size": [
+              500,
+              260
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "1  Grassland\n2  Sky Climb",
+            "FontSize": 30,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0,
+            "Selected": 0
+          },
+          {
+            "Id": 11,
+            "Parent": 8,
+            "Name": "Level info",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              580,
+              120
+            ],
+            "Size": [
+              300,
+              200
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "",
+            "FontSize": 24,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 12,
+            "Parent": 8,
+            "Name": "Start level",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              410
+            ],
+            "Size": [
+              300,
+              72
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Start",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 13,
+            "Parent": 8,
+            "Name": "Levels back",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              380,
+              410
+            ],
+            "Size": [
+              300,
+              72
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Back",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 14,
+            "Parent": 0,
+            "Name": "Settings panel",
+            "Type": 0,
+            "Interactable": false,
+            "Visible": false,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              440,
+              120
+            ],
+            "Size": [
+              1040,
+              860
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.05,
+              0.06,
+              0.08,
+              0.85
+            ],
+            "Text": "",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 15,
+            "Parent": 14,
+            "Name": "Settings title",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              30
+            ],
+            "Size": [
+              600,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1.0
+            ],
+            "Text": "SETTINGS",
+            "FontSize": 44,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 16,
+            "Parent": 14,
+            "Name": "Window mode label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              120
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Window",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 17,
+            "Parent": 14,
+            "Name": "Window mode",
+            "Type": 8,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              110
+            ],
+            "Size": [
+              540,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Windowed\nFullscreen\nBorderless",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0,
+            "Selected": 0
+          },
+          {
+            "Id": 18,
+            "Parent": 14,
+            "Name": "Resolution label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              204
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Resolution",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 19,
+            "Parent": 14,
+            "Name": "Resolution",
+            "Type": 8,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              194
+            ],
+            "Size": [
+              540,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "1920 x 1080",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0,
+            "Selected": 0
+          },
+          {
+            "Id": 20,
+            "Parent": 14,
+            "Name": "Quality label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              288
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Quality",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 21,
+            "Parent": 14,
+            "Name": "Quality",
+            "Type": 8,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              278
+            ],
+            "Size": [
+              540,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Low\nMedium\nHigh\nUltra",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0,
+            "Selected": 0
+          },
+          {
+            "Id": 22,
+            "Parent": 14,
+            "Name": "Frame cap label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              372
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Frame cap",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 23,
+            "Parent": 14,
+            "Name": "Frame cap",
+            "Type": 8,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              362
+            ],
+            "Size": [
+              540,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "None\n30\n60\n120\n144",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0,
+            "Selected": 0
+          },
+          {
+            "Id": 24,
+            "Parent": 14,
+            "Name": "VSync label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              456
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Sync to the display",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 25,
+            "Parent": 14,
+            "Name": "VSync",
+            "Type": 6,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              446
+            ],
+            "Size": [
+              540,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "On",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 1.0
+          },
+          {
+            "Id": 26,
+            "Parent": 14,
+            "Name": "Bloom label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              540
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Bloom",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 27,
+            "Parent": 14,
+            "Name": "Bloom",
+            "Type": 6,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              530
+            ],
+            "Size": [
+              540,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "On",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 1.0
+          },
+          {
+            "Id": 28,
+            "Parent": 14,
+            "Name": "RT shadows label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              624
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Ray-traced shadows",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 29,
+            "Parent": 14,
+            "Name": "RT shadows",
+            "Type": 6,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              614
+            ],
+            "Size": [
+              540,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Off",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 30,
+            "Parent": 14,
+            "Name": "Volume label",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              708
+            ],
+            "Size": [
+              400,
+              40
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Master volume  100 %",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 31,
+            "Parent": 14,
+            "Name": "Volume",
+            "Type": 7,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              460,
+              712
+            ],
+            "Size": [
+              540,
+              32
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 1.0
+          },
+          {
+            "Id": 32,
+            "Parent": 14,
+            "Name": "Settings back",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              770
+            ],
+            "Size": [
+              300,
+              64
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Back",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 33,
+            "Parent": 0,
+            "Name": "Credits panel",
+            "Type": 0,
+            "Interactable": false,
+            "Visible": false,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              80,
+              260
+            ],
+            "Size": [
+              1100,
+              560
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.05,
+              0.06,
+              0.08,
+              0.85
+            ],
+            "Text": "",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          },
+          {
+            "Id": 34,
+            "Parent": 33,
+            "Name": "Credits title",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              30
+            ],
+            "Size": [
+              600,
+              60
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1.0
+            ],
+            "Text": "CREDITS",
+            "FontSize": 44,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 35,
+            "Parent": 33,
+            "Name": "Credits line 1",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              120
+            ],
+            "Size": [
+              1020,
+              50
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Models: Kenney's Platformer Kit ( kenney.nl ), CC0",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 36,
+            "Parent": 33,
+            "Name": "Credits line 2",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              176
+            ],
+            "Size": [
+              1020,
+              50
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Sounds: Kenney's New Platformer Pack ( kenney.nl ), CC0",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 37,
+            "Parent": 33,
+            "Name": "Credits line 3",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              232
+            ],
+            "Size": [
+              1020,
+              50
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Engine: Mikoto; physics: Jolt",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 38,
+            "Parent": 33,
+            "Name": "Credits line 4",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              288
+            ],
+            "Size": [
+              1020,
+              50
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1.0
+            ],
+            "Text": "Code: the C# scripts in Assets/Scripts/CSharp",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 0,
+            "Value": 0.0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 39,
+            "Parent": 33,
+            "Name": "Credits back",
+            "Type": 5,
+            "Interactable": true,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              460
+            ],
+            "Size": [
+              300,
+              64
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.25,
+              0.45,
+              0.8,
+              1.0
+            ],
+            "Text": "Back",
+            "FontSize": 28,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 2,
+            "Rounding": 8,
+            "Value": 0.0
+          }
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "MainMenu",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    }
+  ],
+  "Materials": [],
+  "Atmosphere": {
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  }
+}

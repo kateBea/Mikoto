@@ -53,7 +53,7 @@ namespace mikoto::editor {
         auto Save( bool choosePath ) -> void;
         auto Check() -> void;
 
-        // The function as text with its file: one undo step per finished edit ( phase 43g ).
+        // The function as text with its file: one undo step per finished edit.
         struct UndoState {
             filesystem::Path mPath{};
             eastl::string mText{};

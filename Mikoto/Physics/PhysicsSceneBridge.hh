@@ -76,7 +76,7 @@ namespace mikoto::physics {
      * components, turns them into actors, joints and features of the world, and writes the
      * simulated poses back. The world never sees the scene, so every backend shares this code.
      *
-     * Coordinates: the scene's float matrices are relative to the world's origin ( phase 30b );
+     * Coordinates: the scene's float matrices are relative to the world's origin;
      * the physics world is absolute, in double precision. Rays, hits and particles exchanged
      * with the editor stay relative, as before.
      */
@@ -123,6 +123,9 @@ namespace mikoto::physics {
 
         MKT_NODISCARD auto CastRay( const RayCast &ray, bool staticOnly = false ) const -> RayCastHit;
 
+        /** The body of the actor with @p guid ( its TagComponent id ), or an empty id. */
+        MKT_NODISCARD auto FindActorBody( core::u64 guid ) const -> PhysicsActorID;
+
         MKT_NODISCARD auto PickSoftBody( const RayCast &ray ) const -> SoftBodyHit;
         MKT_NODISCARD auto BeginSoftBodyGrab( const SoftBodyHit &hit ) -> bool;
         auto SetSoftBodyGrabTarget( const core::float3 &target ) -> void;
@@ -135,6 +138,12 @@ namespace mikoto::physics {
 
         /** The capabilities of the scene's world; components needing others are skipped. */
         MKT_NODISCARD auto GetCapabilities() const -> PhysicsCapabilityFlags;
+
+        /** Whether this bridge's world is the one @p settings ask for ( dimension, and backend when
+         * set ). A scene being loaded stores its settings before the physics system rebuilds the
+         * world on the next update; until then the old world must not take the new actors.
+         */
+        MKT_NODISCARD auto Serves( const PhysicsSceneSettings &settings ) const -> bool;
         MKT_NODISCARD auto GetEngine() const -> IPhysicsEngine &;
         MKT_NODISCARD auto GetWorld() const -> IPhysicsWorld &;
         MKT_NODISCARD auto GetScene() const -> scene::World &;
@@ -146,7 +155,7 @@ namespace mikoto::physics {
 
     private:
         // Revisions of everything a primitive body is built from. Bodies whose inputs did not
-        // change since the last synchronization are skipped ( phase 31c ).
+        // change since the last synchronization are skipped.
         struct BodyInputs {
             core::u64 mTransform{};
             core::u64 mRigidBody{};
@@ -164,7 +173,7 @@ namespace mikoto::physics {
             bool mCookingFailed{};
             bool mTrigger{};
 
-            // Waiting for a background batch ( 31i-e ); the token names the batch.
+            // Waiting for a background batch; the token names the batch.
             core::u64 mPendingBatch{};
 
             core::double3 mPosition{};// pose last seen in or written to the scene
@@ -174,6 +183,10 @@ namespace mikoto::physics {
             core::float3 mLinearVelocity{};
             core::float3 mAngularVelocity{};
             eastl::string mError{};
+
+            // A kinematic body the scene moved: the pose it reaches over the next step.
+            eastl::optional<PhysicsPose> mKinematicTarget{};
+            bool mKinematicMoving{};// in mKinematicMoves, until a step without a target stops it
 
             core::u64 mHeightRevision{}, mLandscapeRevision{}, mHeightAssetID{};
             eastl::shared_ptr<const asset::Heightmap> mHeightmap{};
@@ -251,7 +264,7 @@ namespace mikoto::physics {
             ankerl::unordered_dense::map<core::u32, ShapeHandle> mShapes{};// loaded tiles, null = no collision samples
         };
 
-        /** New bodies cooked, created and prepared on a loader job ( 31i-e ), committed later
+        /** New bodies cooked, created and prepared on a loader job, committed later
          * between steps. The job only touches this record and the thread-safe world calls.
          */
         struct BackgroundBatch {
@@ -276,6 +289,9 @@ namespace mikoto::physics {
         MKT_NODISCARD auto IsBodyCurrent( entt::entity entity ) const -> bool;
         auto ReadColliderDescription( entt::entity entity, bool &trigger, eastl::vector<entt::entity> *ancestors = nullptr ) -> ColliderShapeDescription;
         auto ReadHeightField( entt::entity entity, ColliderShapeDescription &description ) -> void;
+
+        /** The entity's 2D collider, if it has one; throws when the world is 3D. */
+        auto ReadCollider2DDescription( entt::entity entity, ColliderShapeDescription &description, bool &trigger ) -> bool;
         auto ReadCompound( entt::entity entity, ColliderShapeDescription &description, eastl::vector<entt::entity> &ancestors ) -> void;
         auto ReadActorDescription( entt::entity entity, const core::double3 &position, const core::quat &rotation, bool trigger ) const -> PhysicsActorDescription;
         auto SynchronizeEntity( entt::entity entity, bool background ) -> void;
@@ -302,6 +318,9 @@ namespace mikoto::physics {
         auto ApplyCharacterSceneEdit( CharacterState &state, const core::double3 &position, const core::quat &rotation ) -> void;
         auto RecordCharacterScenePoses( eastl::span<const entt::entity> entities ) -> void;
         auto MoveCharacters( core::f32 step ) -> void;
+
+        // Before each step: scene-moved kinematic bodies travel to their targets ( PhysicsSceneBridgeBodies.cc ).
+        auto MoveKinematicBodies( core::f32 step ) -> void;
         auto ReadCharacters() -> void;
 
         // Vehicles ( PhysicsSceneBridgeVehicles.cc ).
@@ -319,14 +338,14 @@ namespace mikoto::physics {
         auto SynchronizeRagdolls() -> void;
         auto UpdateRagdollPoses( core::f32 blend ) -> void;
 
-        // Terrain tiles ( PhysicsSceneBridgeTerrain.cc, phase 30d ).
+        // Terrain tiles ( PhysicsSceneBridgeTerrain.cc ).
         MKT_NODISCARD auto IsTerrainStreaming() const -> bool;
         auto SynchronizeTerrainTiles( entt::entity entity, const ColliderShapeDescription &description,
             const core::double3 &position, const core::quat &rotation, bool trigger ) -> void;
         auto FlagTerrainModeChanges() -> void;
         auto StreamTerrainTiles() -> void;
 
-        /** Logs, once per component type, a component the world cannot simulate ( 31i-j ). */
+        /** Logs, once per component type, a component the world cannot simulate. */
         auto ReportUnsupported( const char *component, PhysicsCapabilityFlags needed ) -> void;
 
         template<typename T>
@@ -365,6 +384,7 @@ namespace mikoto::physics {
         core::f32 mStepDelta{};// the step between StartStep and FinishStep
 
         ankerl::unordered_dense::map<entt::entity, BodyState> mEntityBodies{};
+        eastl::vector<entt::entity> mKinematicMoves{};
         ankerl::unordered_dense::map<entt::entity, JointState> mJoints{};
         ankerl::unordered_dense::map<entt::entity, BridgeState> mBridges{};
         ankerl::unordered_dense::map<entt::entity, CharacterState> mCharacters{};
@@ -382,11 +402,11 @@ namespace mikoto::physics {
         // entities that already have a body and entities leaving a compound are examined.
         bool mFullSynchronize{ true };
 
-        // Bodies created by this synchronization, by activation: inserted together ( 31a ).
+        // Bodies created by this synchronization, by activation: inserted together.
         eastl::vector<PhysicsActorID> mPendingMovingBodies{};
         eastl::vector<PhysicsActorID> mPendingStaticBodies{};
 
-        // New bodies gathered for a loader job, and the jobs in flight ( 31i-e ).
+        // New bodies gathered for a loader job, and the jobs in flight.
         eastl::shared_ptr<BackgroundBatch> mStagingBatch{};
         eastl::vector<eastl::shared_ptr<BackgroundBatch>> mBackgroundBatches{};
         core::u64 mNextBatchToken{ 1 };

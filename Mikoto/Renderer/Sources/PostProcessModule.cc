@@ -397,7 +397,7 @@ namespace mikoto::renderer {
                     params.mXAxisColor.a = mInfiniteGrid.mShowXAxis ? 1.0f : 0.0f;
                     params.mZAxisColor.a = mInfiniteGrid.mShowZAxis ? 1.0f : 0.0f;
 
-                    // The grid is drawn in the world's origin-relative space ( phase 30b ). Its plane,
+                    // The grid is drawn in the world's origin-relative space. Its plane,
                     // axes and lines belong to absolute coordinates, so the shader needs the origin.
                     // A multiple of World::kOriginGrid, it is exact in float.
                     const core::float3 origin{ mScene ? core::float3{ mScene->GetOrigin() } : core::float3{ 0.0f } };

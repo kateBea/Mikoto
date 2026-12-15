@@ -190,7 +190,7 @@ namespace mikoto::material {
         bool mUseSimplerVisibilityTerm{};
     };
 
-    /** @brief OpenPBR lobes beyond glTF's ( phase 34i ), shared by raster and path tracing.
+    /** @brief OpenPBR lobes beyond glTF's, shared by raster and path tracing.
      * https://academysoftwarefoundation.github.io/OpenPBR/
      *
      * - Diffuse roughness: the energy-preserving Oren–Nayar model ( EON, Portsmouth, Kutz and

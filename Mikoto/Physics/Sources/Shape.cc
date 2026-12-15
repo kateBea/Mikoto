@@ -32,6 +32,7 @@ namespace mikoto::physics {
         return mKind == rhs.mKind && mDimensions == rhs.mDimensions && mOffset == rhs.mOffset && mCenterOfMassOffset == rhs.mCenterOfMassOffset &&
                sameScale && mIsConvex == rhs.mIsConvex && mMutable == rhs.mMutable && mParts == rhs.mParts && mHeights == rhs.mHeights &&
                mSampleCount == rhs.mSampleCount && mPlaneDistance == rhs.mPlaneDistance && mVertices.data() == rhs.mVertices.data() &&
-               mVertices.size() == rhs.mVertices.size() && mIndices.data() == rhs.mIndices.data() && mIndices.size() == rhs.mIndices.size();
+               mVertices.size() == rhs.mVertices.size() && mIndices.data() == rhs.mIndices.data() && mIndices.size() == rhs.mIndices.size() &&
+               mPoints2D == rhs.mPoints2D && mLoop == rhs.mLoop;
     }
 }// namespace mikoto::physics

@@ -45,7 +45,7 @@ float CloudDraine( float cosTheta, float g, float alpha ) {
     return CloudHenyeyGreenstein( cosTheta, g ) * ( 1 + alpha * cosTheta * cosTheta ) / ( 1 + alpha * ( 1 + 2 * g * g ) / 3 );
 }
 
-// Water-droplet phase function ( 38b ): Jendersie and d'Eon, "An Approximate Mie Scattering
+// Water-droplet phase function: Jendersie and d'Eon, "An Approximate Mie Scattering
 // Function for Fog and Cloud Rendering", SIGGRAPH 2023 Talks. A Henyey-Greenstein lobe for the
 // forward peak blended with a Draine lobe for the back scattering ( fogbow, glory ):
 //
@@ -235,7 +235,7 @@ float3 CloudscapeSunOpticalDepth( CloudsFrameData frame, float3 position ) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Ambient ( 38c )
+// Ambient
 // ---------------------------------------------------------------------------------------------
 
 // The legacy ambient: a constant sky colour, and below it the sky darkened to a brown ground.

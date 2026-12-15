@@ -1,0 +1,42 @@
+# Scripts working together: seven stations of behaviours that use each other, physics, coroutines, new actors, the engine's components, input actions and scriptable assets, each in C#, Lua and C++ side by side. Open it from the World selector, press Play, then click the Game view.
+{
+  "Version": 1,
+  "Project": "Scripting_Medium",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Scripting_Medium.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 80,
+    "BloomEnabled": true
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0,
+      7,
+      17
+    ],
+    "Direction": [
+      0,
+      -0.35,
+      -0.94
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 400,
+    "MovementSpeed": 8,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

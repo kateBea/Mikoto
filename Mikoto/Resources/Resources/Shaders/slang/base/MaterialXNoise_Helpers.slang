@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// MaterialX's noise library ( phase 34c ): Perlin, fractal, cell and Worley noise exactly as the
+// MaterialX's noise library: Perlin, fractal, cell and Worley noise exactly as the
 // MaterialX standard library defines them, so imported materials match other MaterialX renderers.
 // Every backend runs this code: the material graph interpreter, compiled materials, the path
 // tracer and the compatibility renderer.

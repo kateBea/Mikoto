@@ -1,0 +1,21 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Coin",
+  "Material": {
+    "BaseColorFactor": [
+      1.0,
+      0.78,
+      0.2,
+      1
+    ],
+    "RoughnessFactor": 0.2,
+    "MetallicFactor": 0.0,
+    "EmissiveFactor": [
+      0.55,
+      0.38,
+      0.05
+    ],
+    "EmissiveStrength": 1.0
+  }
+}

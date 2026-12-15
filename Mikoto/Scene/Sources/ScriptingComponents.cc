@@ -12,107 +12,103 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/algorithm.h>
 #include <EASTL/utility.h>
-
-#include <Assets/Utility.hh>
-
-#include <Core/Profiler.hh>
-
-#include <Filesystem/FileService.hh>
 
 #include <Scene/Components/ScriptingComponents.hh>
 
 namespace mikoto::scene {
 
-    ScriptComponent::ScriptComponent( const filesystem::Path &filePath, scripting::ScriptLanguage language, eastl::string_view className )
-        : mFilePath{ filePath }, mLanguage{ language }, mClassName{ className } {
+    auto BehaviourComponent::Add( BehaviourSlot slot ) -> BehaviourSlot & {
+        slot.mId = mNextId++;
+        ++mRevision;
+        return mSlots.emplace_back( eastl::move( slot ) );
     }
 
-    auto ScriptComponent::SetLanguage( scripting::ScriptLanguage language ) -> void {
-        if ( mLanguage == language ) {
-            return;
+    auto BehaviourComponent::Restore( BehaviourSlot slot ) -> void {
+        // A saved id stays: references in other saved data and undo snapshots name it.
+        if ( slot.mId == 0 || Find( slot.mId ) ) {
+            slot.mId = mNextId;
         }
 
-        if ( mScript ) {
-            mScript->Stop();
-        }
-
-        mScript.Reset();
-        mFilePath = {};
-        mClassName.clear();
-        mProperties = "{}";
-        mLanguage = language;
+        mNextId = eastl::max( mNextId, slot.mId + 1 );
+        ++mRevision;
+        mSlots.push_back( eastl::move( slot ) );
     }
 
-    auto ScriptComponent::SetManagedScript( const filesystem::Path &assembly, eastl::string_view className ) -> void {
-        if ( mFilePath.GetAbsolute() != assembly.GetAbsolute() || mClassName != className || mLanguage != scripting::ScriptLanguage::eCSharp ) {
-            mProperties = "{}";
-        }
-
-        if ( mScript ) {
-            mScript->Stop();
-        }
-
-        mScript.Reset();
-        mLanguage = scripting::ScriptLanguage::eCSharp;
-        mFilePath = assembly;
-        mClassName = className;
+    auto BehaviourComponent::Remove( core::u64 id ) -> bool {
+        const auto removed{ eastl::erase_if( mSlots, [id]( const BehaviourSlot &slot ) { return slot.mId == id; } ) };
+        mRevision += removed;
+        return removed != 0;
     }
 
-    auto ScriptComponent::SetProperties( eastl::string_view properties ) -> void {
-        mProperties = properties;
-    }
+    auto BehaviourComponent::Move( core::u64 id, core::usize index ) -> bool {
+        const auto found{ eastl::find_if( mSlots.begin(), mSlots.end(), [id]( const BehaviourSlot &slot ) { return slot.mId == id; } ) };
 
-    auto ScriptComponent::GetProperties() const -> const eastl::string & {
-        return mProperties;
-    }
-
-    auto ScriptComponent::GetLanguage() const -> scripting::ScriptLanguage {
-        return mLanguage;
-    }
-
-    auto ScriptComponent::GetScriptClassName() const -> const eastl::string & {
-        return mClassName;
-    }
-
-    auto ScriptComponent::SetScript( scripting::ScriptHandle handle ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( handle.IsEmpty() ) {
-            return;
+        if ( found == mSlots.end() ) {
+            return false;
         }
 
-        if ( mScript == handle ) {
-            return;
-        }
-
-        if ( mScript ) {
-            mScript->Stop();
-        }
-
-        // FileService returns an absolute path even when the component was saved
-        // with a relative path. Loading the same script must preserve overrides.
-        if ( mFilePath.GetAbsolute() != handle->GetFile()->GetPath().GetAbsolute() || mLanguage != handle->GetLanguage() ) {
-            mProperties = "{}";
-        }
-
-        mLanguage = handle->GetLanguage();
-
-        if ( mLanguage != scripting::ScriptLanguage::eCSharp ) {
-            mClassName.clear();
-        }
-
-        mFilePath = handle->GetFile()->GetPath();
-        mScript = eastl::move( handle );
+        auto slot{ eastl::move( *found ) };
+        mSlots.erase( found );
+        mSlots.insert( mSlots.begin() + eastl::min( index, mSlots.size() ), eastl::move( slot ) );
+        ++mRevision;
+        return true;
     }
 
-    auto ScriptComponent::GetHandle() -> scripting::ScriptHandle {
-        MKT_BEGIN_PROFILER();
-        return mScript;
+    auto BehaviourComponent::Find( core::u64 id ) -> BehaviourSlot * {
+        const auto found{ eastl::find_if( mSlots.begin(), mSlots.end(), [id]( const BehaviourSlot &slot ) { return slot.mId == id; } ) };
+        return found != mSlots.end() ? &*found : nullptr;
     }
 
-    auto ScriptComponent::GetFilePath() const -> const filesystem::Path & {
-        MKT_BEGIN_PROFILER();
-        return mFilePath;
+    auto BehaviourComponent::Find( core::u64 id ) const -> const BehaviourSlot * {
+        return const_cast<BehaviourComponent *>( this )->Find( id );
+    }
+
+    auto BehaviourComponent::GetSlots() const -> eastl::span<const BehaviourSlot> {
+        return { mSlots.data(), mSlots.size() };
+    }
+
+    auto BehaviourComponent::Assign( core::u64 id, scripting::ScriptLanguage language, const filesystem::Path &source, eastl::string_view className ) -> bool {
+        auto *slot{ Find( id ) };
+
+        if ( !slot ) {
+            return false;
+        }
+
+        // Another class has other fields: saved values would only be noise.
+        if ( slot->mLanguage != language || slot->mClassName != className || slot->mSource.GetAbsolute() != source.GetAbsolute() ) {
+            slot->mFields = "{}";
+        }
+
+        slot->mLanguage = language;
+        slot->mSource = source;
+        slot->mClassName = className;
+        ++mRevision;
+        return true;
+    }
+
+    auto BehaviourComponent::SetEnabled( core::u64 id, bool enabled ) -> bool {
+        auto *slot{ Find( id ) };
+
+        if ( slot ) {
+            slot->mEnabled = enabled;
+        }
+
+        return slot != nullptr;
+    }
+
+    auto BehaviourComponent::SetFields( core::u64 id, eastl::string_view fields ) -> bool {
+        auto *slot{ Find( id ) };
+
+        if ( slot ) {
+            slot->mFields = fields;
+        }
+
+        return slot != nullptr;
+    }
+
+    auto BehaviourComponent::GetRevision() const -> core::u64 {
+        return mRevision;
     }
 }// namespace mikoto::scene

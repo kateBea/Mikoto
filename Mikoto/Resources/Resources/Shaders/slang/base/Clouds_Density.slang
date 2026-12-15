@@ -101,7 +101,7 @@ float3 CloudShapeNoisePosition( CloudRecord cloud, float3 metres ) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Paths ( 38j )
+// Paths
 // ---------------------------------------------------------------------------------------------
 
 // Clouds along a path: density is full within half the path width of the polyline and fades to
@@ -460,7 +460,7 @@ static const float kCloudNearSharpenExponent = 0.5;
 static const float kCloudNearDensityScale = 0.666;
 static const float kCloudStepFootprint = 0.25;// Part of a march step the detail noise is filtered over.
 
-// How close a sample is, for near-camera detail ( 38f ): 1 where a screen pixel covers less than
+// How close a sample is, for near-camera detail: 1 where a screen pixel covers less than
 // the near-detail footprint, fading to 0 at three times it. The pixel size in metres is the
 // distance over the screen height, so the fade follows the resolution, not a fixed distance.
 static const float2 kCloudNearFootprintFade = float2( 0.5, 1.5 );

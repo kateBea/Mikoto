@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Sky and ground light for cloud ambient ( 38c ), once per frame, from the atmosphere's
+// Sky and ground light for cloud ambient, once per frame, from the atmosphere's
 // environment cube. Hillaire lights clouds with a top ambient from the sky and a bottom ambient
 // from the ground ( "Physically Based Sky, Atmosphere and Cloud Rendering in Frostbite",
 // SIGGRAPH 2016 Physically Based Shading course ):

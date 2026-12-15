@@ -12,10 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/algorithm.h>
 #include <EASTL/utility.h>
 #include <EASTL/unique_ptr.h>
 
 #include <SDL3/SDL.h>
+
+#include <glm/common.hpp>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -91,6 +94,163 @@ namespace mikoto::platform {
         if ( mIsInitialized && mEventWindow ) {
             mEventWindow->ProcessEvents();
         }
+
+        SampleControls();
+    }
+
+    // Polled once per Update, after events: the frame edges read the last two samples.
+    auto InputSystem::SampleControls() -> void {
+        mPrevious = mCurrent;
+        mCurrent = {};
+
+        for ( core::usize key{}; key < kKeyCount; ++key ) {
+            mCurrent.mKeys.set( key, IsKeyPressed( static_cast<KeyCode>( key ) ) );
+        }
+
+        for ( core::usize button{}; button < kMouseButtonCount; ++button ) {
+            mCurrent.mMouseButtons.set( button, IsMouseKeyPressed( static_cast<MouseButton>( button ) ) );
+        }
+
+        for ( core::usize slot{}; slot < kGamepadSlots; ++slot ) {
+            for ( core::usize button{}; mGamepadSlots[slot] && button < kGamepadButtonCount; ++button ) {
+                mCurrent.mGamepadButtons[slot].set( button, IsGamepadButtonPressed( *mGamepadSlots[slot], static_cast<GamepadButton>( button ) ) );
+            }
+        }
+
+        mCurrent.mMouse = GetMousePos();
+
+        for ( const auto &action: mActionMap.GetActions() ) {
+            core::f32 value{};
+
+            for ( const auto &binding: action.mBindings ) {
+                value += ReadBinding( binding );
+            }
+
+            mCurrent.mActions.push_back( glm::clamp( value, -1.0f, 1.0f ) );
+        }
+    }
+
+    // A stick rests a little off centre: the inner part of its range reads zero, and the rest
+    // is stretched back to the full range.
+    static constexpr core::f32 kStickDeadZone{ 0.2f };
+    static constexpr core::f32 kActionPressThreshold{ 0.5f };
+
+    static auto ApplyDeadZone( core::f32 value ) -> core::f32 {
+        const auto magnitude{ glm::abs( value ) };
+        return magnitude <= kStickDeadZone ? 0.0f : glm::sign( value ) * ( magnitude - kStickDeadZone ) / ( 1.0f - kStickDeadZone );
+    }
+
+    auto InputSystem::ReadBinding( const InputBinding &binding ) const -> core::f32 {
+        switch ( binding.mKind ) {
+            case InputControlKind::eKey:
+                return IsKeyPressed( static_cast<KeyCode>( binding.mControl ) ) ? binding.mScale : 0.0f;
+            case InputControlKind::eMouseButton:
+                return IsMouseKeyPressed( static_cast<MouseButton>( binding.mControl ) ) ? binding.mScale : 0.0f;
+            case InputControlKind::eGamepadButton:
+            case InputControlKind::eGamepadAxis: {
+                // The strongest gamepad wins, so two players' pads do not add up.
+                core::f32 strongest{};
+
+                for ( const auto &slot: mGamepadSlots ) {
+                    if ( !slot ) {
+                        continue;
+                    }
+
+                    const auto value{ binding.mKind == InputControlKind::eGamepadButton
+                                          ? ( IsGamepadButtonPressed( *slot, static_cast<GamepadButton>( binding.mControl ) ) ? 1.0f : 0.0f )
+                                          : ApplyDeadZone( GetGamepadAxis( *slot, static_cast<GamepadAxis>( binding.mControl ) ) ) };
+
+                    strongest = glm::abs( value ) > glm::abs( strongest ) ? value : strongest;
+                }
+
+                return strongest * binding.mScale;
+            }
+        }
+
+        return 0.0f;
+    }
+
+    auto InputSystem::SetActionMap( InputActionMap map ) -> void {
+        mActionMap = eastl::move( map );
+
+        // The old values belong to other actions.
+        mCurrent.mActions.clear();
+        mPrevious.mActions.clear();
+    }
+
+    auto InputSystem::GetActionMap() const -> const InputActionMap & {
+        return mActionMap;
+    }
+
+    auto InputSystem::ReadAction( const ControlFrame &frame, eastl::string_view name ) const -> core::f32 {
+        const auto index{ mActionMap.Find( name ) };
+        return index >= 0 && static_cast<core::usize>( index ) < frame.mActions.size() ? frame.mActions[index] : 0.0f;
+    }
+
+    auto InputSystem::GetActionValue( eastl::string_view name ) const -> core::f32 {
+        return ReadAction( mCurrent, name );
+    }
+
+    auto InputSystem::IsActionPressed( eastl::string_view name ) const -> bool {
+        return glm::abs( ReadAction( mCurrent, name ) ) >= kActionPressThreshold;
+    }
+
+    auto InputSystem::WasActionPressedThisFrame( eastl::string_view name ) const -> bool {
+        return IsActionPressed( name ) && glm::abs( ReadAction( mPrevious, name ) ) < kActionPressThreshold;
+    }
+
+    auto InputSystem::WasActionReleasedThisFrame( eastl::string_view name ) const -> bool {
+        return !IsActionPressed( name ) && glm::abs( ReadAction( mPrevious, name ) ) >= kActionPressThreshold;
+    }
+
+    auto InputSystem::WasKeyPressedThisFrame( KeyCode key ) const -> bool {
+        const auto index{ static_cast<core::usize>( key ) };
+        return index < kKeyCount && mCurrent.mKeys[index] && !mPrevious.mKeys[index];
+    }
+
+    auto InputSystem::WasKeyReleasedThisFrame( KeyCode key ) const -> bool {
+        const auto index{ static_cast<core::usize>( key ) };
+        return index < kKeyCount && !mCurrent.mKeys[index] && mPrevious.mKeys[index];
+    }
+
+    auto InputSystem::WasMouseButtonPressedThisFrame( MouseButton button ) const -> bool {
+        const auto index{ static_cast<core::usize>( button ) };
+        return index < kMouseButtonCount && mCurrent.mMouseButtons[index] && !mPrevious.mMouseButtons[index];
+    }
+
+    auto InputSystem::WasMouseButtonReleasedThisFrame( MouseButton button ) const -> bool {
+        const auto index{ static_cast<core::usize>( button ) };
+        return index < kMouseButtonCount && !mCurrent.mMouseButtons[index] && mPrevious.mMouseButtons[index];
+    }
+
+    auto InputSystem::WasGamepadButtonPressedThisFrame( core::u32 deviceID, GamepadButton button ) const -> bool {
+        const auto slot{ FindGamepadSlot( deviceID ) };
+        const auto index{ static_cast<core::usize>( button ) };
+        return slot && index < kGamepadButtonCount && mCurrent.mGamepadButtons[*slot][index] && !mPrevious.mGamepadButtons[*slot][index];
+    }
+
+    auto InputSystem::WasGamepadButtonReleasedThisFrame( core::u32 deviceID, GamepadButton button ) const -> bool {
+        const auto slot{ FindGamepadSlot( deviceID ) };
+        const auto index{ static_cast<core::usize>( button ) };
+        return slot && index < kGamepadButtonCount && !mCurrent.mGamepadButtons[*slot][index] && mPrevious.mGamepadButtons[*slot][index];
+    }
+
+    auto InputSystem::GetMouseDelta() const -> eastl::pair<core::f64, core::f64> {
+        return { mCurrent.mMouse.first - mPrevious.mMouse.first, mCurrent.mMouse.second - mPrevious.mMouse.second };
+    }
+
+    auto InputSystem::GetGamepadID( core::u32 slot ) const -> eastl::optional<core::u32> {
+        return slot < kGamepadSlots ? mGamepadSlots[slot] : eastl::nullopt;
+    }
+
+    auto InputSystem::FindGamepadSlot( core::u32 deviceID ) const -> eastl::optional<core::usize> {
+        for ( core::usize slot{}; slot < kGamepadSlots; ++slot ) {
+            if ( mGamepadSlots[slot] == deviceID ) {
+                return slot;
+            }
+        }
+
+        return eastl::nullopt;
     }
 
     auto InputSystem::SetFocus( platform::IWindow* window ) -> void {
@@ -218,6 +378,12 @@ namespace mikoto::platform {
                     if ( gamepad ) {
                         mGamepads.emplace( id, gamepad.get() );
                         gamepad.release();
+
+                        // The first free player slot; past the last slot the pad works by ID only.
+                        if ( const auto slot{ eastl::find( mGamepadSlots.begin(), mGamepadSlots.end(), eastl::nullopt ) }; slot != mGamepadSlots.end() ) {
+                            *slot = id;
+                        }
+
                         events->Queue<InputDeviceConnectionEvent>( id, InputDeviceType::eGamepad, true );
                     }
                 }
@@ -228,6 +394,11 @@ namespace mikoto::platform {
                 if ( const auto gamepad{ mGamepads.find( id ) }; gamepad != mGamepads.end() ) {
                     SDL_CloseGamepad( gamepad->second );
                     mGamepads.erase( gamepad );
+
+                    if ( const auto slot{ FindGamepadSlot( id ) } ) {
+                        mGamepadSlots[*slot] = eastl::nullopt;
+                    }
+
                     events->Queue<InputDeviceConnectionEvent>( id, InputDeviceType::eGamepad, false );
                 }
                 break;

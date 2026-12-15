@@ -1,4 +1,4 @@
-# External MaterialX documents ( phase 34h )
+# External MaterialX documents
 
 Real-world documents for **Validate MaterialX documents** ( Content Browser, right-click a folder's empty space ). Each folder gets its own `materialx-validation.txt` report. They are not part of the guide's stations.
 

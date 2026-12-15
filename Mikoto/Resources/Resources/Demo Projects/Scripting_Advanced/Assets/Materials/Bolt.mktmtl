@@ -1,0 +1,21 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Bolt",
+  "Material": {
+    "BaseColorFactor": [
+      1.0,
+      0.25,
+      0.1,
+      1
+    ],
+    "RoughnessFactor": 0.3,
+    "MetallicFactor": 0.0,
+    "EmissiveFactor": [
+      1.0,
+      0.25,
+      0.1
+    ],
+    "EmissiveStrength": 1.0
+  }
+}

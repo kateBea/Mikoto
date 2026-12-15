@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // =================================================
-// World partition ( phase 30c ): the scene is authored as one world and split into square
+// World partition: the scene is authored as one world and split into square
 // cells on the XZ plane. Hierarchies that stream ( StreamingComponent, or the automatic rule )
 // live in their root's cell; the rest is always loaded. While playing, cells near the
 // streaming sources ( the main camera and characters ) are loaded and the far ones unloaded.

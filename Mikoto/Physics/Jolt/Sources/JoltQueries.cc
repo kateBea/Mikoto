@@ -12,9 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/algorithm.h>
+
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollideShape.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
 
 #include <Core/Profiler.hh>
 
@@ -24,21 +30,22 @@ namespace mikoto::physics::jolt {
 
     using namespace mikoto::core;
 
+    // Every query skips triggers; static-only queries skip moving bodies too.
+    class QueryFilter final : public JPH::BodyFilter {
+    public:
+        explicit QueryFilter( const bool staticOnly )
+            : mStaticOnly{ staticOnly } {
+        }
+
+        auto ShouldCollideLocked( const JPH::Body &body ) const -> bool override {
+            return !body.IsSensor() && ( !mStaticOnly || body.IsStatic() );
+        }
+
+    private:
+        bool mStaticOnly{};
+    };
+
     auto JoltPhysicsWorld::CastRay( const PhysicsRay &ray, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit {
-        class QueryFilter final : public JPH::BodyFilter {
-        public:
-            explicit QueryFilter( const bool staticOnly )
-                : mStaticOnly{ staticOnly } {
-            }
-
-            auto ShouldCollideLocked( const JPH::Body &body ) const -> bool override {
-                return !body.IsSensor() && ( !mStaticOnly || body.IsStatic() );
-            }
-
-        private:
-            bool mStaticOnly{};
-        };
-
         MKT_BEGIN_PROFILER();
 
         const JPH::RRayCast query{ ToJolt( ray.mOrigin ), ToJolt( ray.mDirection ) };
@@ -66,6 +73,63 @@ namespace mikoto::physics::jolt {
             .mFraction = hit.mFraction,
             .mHit = true,
         };
+    }
+
+    // A shape cast: the sphere moves from the ray's origin along its direction. Points come back
+    // relative to the base offset ( the origin ), which keeps them precise in large worlds.
+    auto JoltPhysicsWorld::CastSphere( const PhysicsRay &ray, const core::f32 radius, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit {
+        MKT_BEGIN_PROFILER();
+        JPH::SphereShape sphere{ radius };
+        sphere.SetEmbedded();
+
+        const auto origin{ ToJolt( ray.mOrigin ) };
+        const JPH::RShapeCast cast{ &sphere, JPH::Vec3::sOne(), JPH::RMat44::sTranslation( origin ), ToJolt( ray.mDirection ) };
+        const auto &system{ mSimulation->mPhysicsSystem };
+        JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> collector{};
+        system.GetNarrowPhaseQuery().CastShape( cast, JPH::ShapeCastSettings{}, origin, collector, {}, {}, QueryFilter{ filter.mStaticOnly } );
+
+        if ( !collector.HadHit() ) {
+            return {};
+        }
+
+        const auto &hit{ collector.mHit };
+        const JPH::BodyLockRead lock{ system.GetBodyLockInterface(), hit.mBodyID2 };
+
+        if ( !lock.Succeeded() ) {
+            return {};
+        }
+
+        // The penetration axis points from the sphere into the body; the surface normal opposes it.
+        return PhysicsRayHit{
+            .mActor = ToActorID( hit.mBodyID2 ),
+            .mUserData = lock.GetBody().GetUserData(),
+            .mPosition = ToDouble3( origin + hit.mContactPointOn2 ),
+            .mNormal = ToFloat3( -hit.mPenetrationAxis.NormalizedOr( JPH::Vec3::sAxisY() ) ),
+            .mFraction = hit.mFraction,
+            .mHit = true,
+        };
+    }
+
+    auto JoltPhysicsWorld::OverlapSphere( const core::double3 &center, const core::f32 radius, const PhysicsQueryFilter &filter, eastl::vector<core::u64> &userData ) const -> void {
+        MKT_BEGIN_PROFILER();
+        JPH::SphereShape sphere{ radius };
+        sphere.SetEmbedded();
+
+        const auto origin{ ToJolt( center ) };
+        const auto &system{ mSimulation->mPhysicsSystem };
+        JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> collector{};
+        system.GetNarrowPhaseQuery().CollideShape( &sphere, JPH::Vec3::sOne(), JPH::RMat44::sTranslation( origin ), JPH::CollideShapeSettings{}, origin, collector, {}, {},
+            QueryFilter{ filter.mStaticOnly } );
+
+        for ( const auto &hit: collector.mHits ) {
+            const JPH::BodyLockRead lock{ system.GetBodyLockInterface(), hit.mBodyID2 };
+            const auto data{ lock.Succeeded() ? lock.GetBody().GetUserData() : 0 };
+
+            // A body with several touching shapes reports each one.
+            if ( data != 0 && eastl::find( userData.begin(), userData.end(), data ) == userData.end() ) {
+                userData.push_back( data );
+            }
+        }
     }
 
     JoltDebugDraw::JoltDebugDraw( JoltPhysicsWorld &world )

@@ -1,0 +1,59 @@
+# Unreal's gameplay framework on Mikoto: a Game Instance that outlives every level, a GameMode and GameState per level, a sub-scene that streams in and out, fades between scenes and a loading scene. Open it from the World selector, press Play, then click the Game view.
+{
+  "Version": 1,
+  "Project": "Scene_Flow",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Title.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 80,
+    "BloomEnabled": true
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0,
+      6,
+      14
+    ],
+    "Direction": [
+      0,
+      -0.35,
+      -0.94
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 400,
+    "MovementSpeed": 8,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  },
+  "GameClasses": {
+    "GameInstance": {
+      "Language": "CSharp",
+      "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+      "Class": "FlowGame"
+    },
+    "GameMode": {
+      "Language": "CSharp",
+      "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+      "Class": "LevelMode"
+    },
+    "GameState": {
+      "Language": "CSharp",
+      "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+      "Class": "LevelState"
+    }
+  }
+}

@@ -34,7 +34,7 @@ namespace mikoto::material::graph {
     /** The name GenerateMaterialSlang gives a program of this shape. */
     MKT_NODISCARD auto GetCompiledMaterialName( const MaterialGraphProgram &program ) -> eastl::string;
 
-    /** Slang for a compiled material ( phase 23e ). The function has EvaluateMaterialGraph's
+    /** Slang for a compiled material. The function has EvaluateMaterialGraph's
      * signature and calls ExecuteMaterialGraphOperation ( MaterialGraph_Helpers.slang ) with
      * constant operations and registers, so it computes exactly what the interpreter does
      * without the loop and the switch. Literals and texture slots still load from the

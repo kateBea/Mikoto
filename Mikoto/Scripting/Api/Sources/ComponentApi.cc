@@ -1,0 +1,777 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// The engine components scripts reach ( Light, Camera, AudioSource, Animator, CharacterController,
+// Vehicle, Canvas, ParticleSystem, Text, Renderer ). The first eight keep what the earlier
+// bindings did.
+
+#include <cmath>
+#include <string>
+
+#include <glm/geometric.hpp>
+#include <glm/gtx/compatibility.hpp>
+
+#include <Animation/AnimationWorld.hh>
+#include <Animation/Animator.hh>
+
+#include <Assets/AssetRegistryService.hh>
+
+#include <Filesystem/FileService.hh>
+
+#include <Material/SurfaceMaterial.hh>
+
+#include <Scene/Actor.hh>
+#include <Scene/World.hh>
+
+#include <Scripting/Api/ScriptContext.hh>
+#include <Scripting/Behaviour/ProjectScripts.hh>
+
+#include "ScriptApiImplementation.g.hh"
+
+namespace mikoto::scripting::api {
+
+    // Two-bone IK stops just short of a straight limb, which would snap.
+    static constexpr core::f32 kTwoBoneSoften{ 0.95f };
+
+    // Constraint slots per rig ( the animator's arrays grow to the highest slot used ).
+    static constexpr core::i32 kConstraintSlots{ 32 };
+
+    // A bend axis shorter than this is derived from the limb instead.
+    static constexpr core::f32 kMinAxisLengthSquared{ 1.0e-6f };
+
+    static constexpr core::f32 kFullTurnDegrees{ 360.0f };
+
+    template<typename Component>
+    static auto Require( scene::Actor &self, const char *name ) -> Component & {
+        if ( !self.HasComponent<Component>() ) {
+            ThrowScriptError( std::string{ "the actor has no " } + name );
+        }
+
+        return self.GetComponent<Component>();
+    }
+
+    static auto RequireFinite( core::f32 value ) -> core::f32 {
+        if ( !std::isfinite( value ) ) {
+            ThrowScriptError( "the value is not a finite number" );
+        }
+
+        return value;
+    }
+
+    template<glm::length_t Length, glm::qualifier Qualifier>
+    static auto RequireFinite( const glm::vec<Length, core::f32, Qualifier> &value ) -> const glm::vec<Length, core::f32, Qualifier> & {
+        for ( glm::length_t axis{}; axis < Length; ++axis ) {
+            ( void )RequireFinite( value[axis] );
+        }
+
+        return value;
+    }
+
+    // ---------------------------------------------------------------- Light
+
+    static auto RequireLight( scene::Actor &self ) -> renderer::LightObject & {
+        auto &component{ Require<scene::LightComponent>( self, "Light" ) };
+
+        switch ( component.GetActiveType() ) {
+            case renderer::LightType::eDirectional: return component.Get<renderer::DirectionalLight>();
+            case renderer::LightType::ePoint: return component.Get<renderer::PointLight>();
+            case renderer::LightType::eSpot: return component.Get<renderer::SpotLight>();
+            case renderer::LightType::eAreaLight: return component.Get<renderer::AreaLight>();
+            default: ThrowScriptError( "the light has no active type" );
+        }
+    }
+
+    auto Light::Exists( scene::Actor &self ) -> bool {
+        return self.HasComponent<scene::LightComponent>();
+    }
+
+    auto Light::GetIntensity( scene::Actor &self ) -> core::f32 {
+        return RequireLight( self ).GetIntensity();
+    }
+
+    auto Light::SetIntensity( scene::Actor &self, core::f32 value ) -> void {
+        RequireLight( self ).SetIntensity( glm::max( RequireFinite( value ), 0.0f ) );
+    }
+
+    auto Light::GetColor( scene::Actor &self ) -> core::float4 {
+        return { RequireLight( self ).GetColor(), 1.0f };
+    }
+
+    auto Light::SetColor( scene::Actor &self, const core::float4 &value ) -> void {
+        RequireLight( self ).SetColor( core::float3{ value } );
+    }
+
+    auto Light::GetType( scene::Actor &self ) -> LightType {
+        switch ( Require<scene::LightComponent>( self, "Light" ).GetActiveType() ) {
+            case renderer::LightType::eDirectional: return LightType::eDirectional;
+            case renderer::LightType::eSpot: return LightType::eSpot;
+            case renderer::LightType::eAreaLight: return LightType::eArea;
+            default: return LightType::ePoint;
+        }
+    }
+
+    // A point or spot light's falloff radius; an area light's influence distance from its shape
+    // ( its radius is the shape's size ).
+    auto Light::GetRange( scene::Actor &self ) -> core::f32 {
+        auto &component{ Require<scene::LightComponent>( self, "Light" ) };
+
+        switch ( component.GetActiveType() ) {
+            case renderer::LightType::ePoint: return component.Get<renderer::PointLight>().GetRadius();
+            case renderer::LightType::eSpot: return component.Get<renderer::SpotLight>().GetRadius();
+            case renderer::LightType::eAreaLight: return component.Get<renderer::AreaLight>().GetRange();
+            default: ThrowScriptError( "a directional light has no range" );
+        }
+    }
+
+    auto Light::SetRange( scene::Actor &self, core::f32 value ) -> void {
+        auto &component{ Require<scene::LightComponent>( self, "Light" ) };
+        const auto range{ glm::max( RequireFinite( value ), 0.0f ) };
+
+        switch ( component.GetActiveType() ) {
+            case renderer::LightType::ePoint: component.Get<renderer::PointLight>().SetRadius( range ); break;
+            case renderer::LightType::eSpot: component.Get<renderer::SpotLight>().SetRadius( range ); break;
+            case renderer::LightType::eAreaLight: component.Get<renderer::AreaLight>().SetRange( range ); break;
+            default: ThrowScriptError( "a directional light has no range" );
+        }
+    }
+
+    auto Light::GetDirection( scene::Actor &self ) -> core::float3 {
+        auto &component{ Require<scene::LightComponent>( self, "Light" ) };
+
+        switch ( component.GetActiveType() ) {
+            case renderer::LightType::eSpot: return component.Get<renderer::SpotLight>().GetDirection();
+            case renderer::LightType::eDirectional: return component.Get<renderer::DirectionalLight>().GetDirection();
+            default: ThrowScriptError( "only spot and directional lights have a direction" );
+        }
+    }
+
+    auto Light::SetDirection( scene::Actor &self, const core::float3 &value ) -> void {
+        auto &component{ Require<scene::LightComponent>( self, "Light" ) };
+
+        switch ( component.GetActiveType() ) {
+            case renderer::LightType::eSpot: component.Get<renderer::SpotLight>().SetDirection( RequireFinite( value ) ); break;
+            case renderer::LightType::eDirectional: component.Get<renderer::DirectionalLight>().SetDirection( RequireFinite( value ) ); break;
+            default: ThrowScriptError( "only spot and directional lights have a direction" );
+        }
+    }
+
+    // ---------------------------------------------------------------- Camera
+
+    static auto RequireCamera( scene::Actor &self ) -> scene::CameraComponent & {
+        return Require<scene::CameraComponent>( self, "Camera" );
+    }
+
+    auto Camera::Exists( scene::Actor &self ) -> bool {
+        return self.HasComponent<scene::CameraComponent>();
+    }
+
+    auto Camera::GetFieldOfView( scene::Actor &self ) -> core::f32 {
+        return RequireCamera( self ).GetCamera().GetFOV();
+    }
+
+    auto Camera::SetFieldOfView( scene::Actor &self, core::f32 value ) -> void {
+        RequireCamera( self ).GetCamera().SetFieldOfView( RequireFinite( value ) );
+    }
+
+    auto Camera::GetNearClipPlane( scene::Actor &self ) -> core::f32 {
+        return RequireCamera( self ).GetCamera().GetNearPlane();
+    }
+
+    auto Camera::SetNearClipPlane( scene::Actor &self, core::f32 value ) -> void {
+        RequireCamera( self ).GetCamera().SetNearPlane( RequireFinite( value ) );
+    }
+
+    auto Camera::GetFarClipPlane( scene::Actor &self ) -> core::f32 {
+        return RequireCamera( self ).GetCamera().GetFarPlane();
+    }
+
+    auto Camera::SetFarClipPlane( scene::Actor &self, core::f32 value ) -> void {
+        RequireCamera( self ).GetCamera().SetFarPlane( RequireFinite( value ) );
+    }
+
+    auto Camera::GetIsMain( scene::Actor &self ) -> bool {
+        return RequireCamera( self ).IsMainCamera();
+    }
+
+    // ---------------------------------------------------------------- AudioSource
+
+    static auto RequireAudio( scene::Actor &self ) -> scene::AudioSourceComponent & {
+        return Require<scene::AudioSourceComponent>( self, "AudioSource" );
+    }
+
+    auto AudioSource::Exists( scene::Actor &self ) -> bool {
+        return self.HasComponent<scene::AudioSourceComponent>();
+    }
+
+    auto AudioSource::GetVolume( scene::Actor &self ) -> core::f32 {
+        return RequireAudio( self ).GetSettings().mVolume;
+    }
+
+    // Gain and pitch change in place: restarting the source would click instead of fading.
+    auto AudioSource::SetVolume( scene::Actor &self, core::f32 value ) -> void {
+        auto &component{ RequireAudio( self ) };
+        auto settings{ component.GetSettings() };
+        settings.mVolume = glm::max( RequireFinite( value ), 0.0f );
+        component.SetSettings( settings );
+    }
+
+    auto AudioSource::GetPitch( scene::Actor &self ) -> core::f32 {
+        return RequireAudio( self ).GetSettings().mPitch;
+    }
+
+    auto AudioSource::SetPitch( scene::Actor &self, core::f32 value ) -> void {
+        auto &component{ RequireAudio( self ) };
+        auto settings{ component.GetSettings() };
+        settings.mPitch = RequireFinite( value );
+        component.SetSettings( settings );
+    }
+
+    auto AudioSource::GetIsPlaying( scene::Actor &self ) -> bool {
+        const auto source{ RequireAudio( self ).GetSource() };
+        return source && source->IsPlaying();
+    }
+
+    auto AudioSource::Play( scene::Actor &self ) -> void {
+        if ( auto source{ RequireAudio( self ).GetSource() }; source && !source->IsPlaying() ) {
+            source->Play();
+        }
+    }
+
+    auto AudioSource::Stop( scene::Actor &self ) -> void {
+        if ( auto source{ RequireAudio( self ).GetSource() }; source && source->IsPlaying() ) {
+            source->Stop();
+        }
+    }
+
+    auto AudioSource::PlayClip( scene::Actor &self, eastl::string_view path ) -> void {
+        auto &component{ RequireAudio( self ) };
+        auto file{ filesystem::FileService::Get()->LoadFile( ProjectScripts::Resolve( path ) ) };
+
+        if ( !file ) {
+            ThrowScriptError( "the audio file could not be opened" );
+        }
+
+        auto clip{ asset::AssetRegistryService::Get()->LoadNow<asset::AudioClip>( asset::AudioLoadDescription{ .mFile = file } ).GetResource() };
+
+        if ( !clip ) {
+            ThrowScriptError( "the audio file could not be decoded" );
+        }
+
+        component.SetClip( clip );
+
+        if ( auto source{ component.GetSource() } ) {
+            source->Play();
+        }
+    }
+
+    // ---------------------------------------------------------------- Animator
+
+    static auto RequireAnimator( scene::Actor &self ) -> animation::Animator & {
+        const auto &component{ Require<scene::AnimatorComponent>( self, "Animator" ) };
+        auto *animator{ ScriptContext::RequireCurrent().GetAnimation().Find( component.GetAnimatorID() ) };
+
+        if ( animator == nullptr ) {
+            ThrowScriptError( "the animator is not loaded" );
+        }
+
+        return *animator;
+    }
+
+    // The actor's world matrix from its local transforms, so IK targets set during a script use
+    // this frame's poses rather than last frame's published ones.
+    static auto GetFreshWorldMatrix( const scene::Actor &self ) -> core::float4x4 {
+        auto &world{ ScriptContext::RequireCurrent() };
+        auto matrix{ self.GetComponent<scene::TransformComponent>().GetTransform() };
+
+        for ( const auto *current{ &self }; const auto &parent{ current->GetComponent<scene::RelationComponent>().GetParent() }; ) {
+            current = world.FindByID( *parent );
+
+            if ( current == nullptr ) {
+                break;
+            }
+
+            matrix = current->GetComponent<scene::TransformComponent>().GetTransform() * matrix;
+        }
+
+        return matrix;
+    }
+
+    static auto RequireJoint( const animation::Animator &animator, core::i32 joint, core::u32 rig ) -> core::float4x4 {
+        const auto &pose{ animator.GetUnconstrainedJointModelMatrices( rig ) };
+
+        if ( joint < 0 || static_cast<core::usize>( joint ) >= pose.size() ) {
+            ThrowScriptError( "no joint with this number" );
+        }
+
+        return pose[joint];
+    }
+
+    static auto RequireSlot( core::i32 slot ) -> core::usize {
+        if ( slot < 0 || slot >= kConstraintSlots ) {
+            ThrowScriptError( "IK slots are 0 to 31" );
+        }
+
+        return static_cast<core::usize>( slot );
+    }
+
+    auto Animator::Exists( scene::Actor &self ) -> bool {
+        return self.HasComponent<scene::AnimatorComponent>();
+    }
+
+    auto Animator::CrossFade( scene::Actor &self, eastl::string_view clip, core::f32 seconds ) -> bool {
+        return RequireAnimator( self ).CrossFadeAnimation( eastl::string{ clip }.c_str(), glm::max( RequireFinite( seconds ), 0.0f ) );
+    }
+
+    auto Animator::FindJoint( scene::Actor &self, eastl::string_view name, core::u32 rig ) -> core::i32 {
+        return RequireAnimator( self ).FindJoint( eastl::string{ name }.c_str(), rig );
+    }
+
+    auto Animator::GetJointPosition( scene::Actor &self, core::i32 joint, core::u32 rig ) -> core::float3 {
+        const auto model{ RequireJoint( RequireAnimator( self ), joint, rig ) };
+        return core::float3{ GetFreshWorldMatrix( self ) * model[3] };
+    }
+
+    auto Animator::SetTwoBoneIK( scene::Actor &self, core::i32 slot, core::i32 start, core::i32 middle, core::i32 end, const core::float3 &target, const core::float3 &pole,
+        core::f32 weight, const core::float3 &middleAxis, core::u32 rig ) -> void {
+        auto &animator{ RequireAnimator( self ) };
+        const auto startJoint{ RequireJoint( animator, start, rig ) };
+        const auto middleJoint{ RequireJoint( animator, middle, rig ) };
+        const auto endJoint{ RequireJoint( animator, end, rig ) };
+
+        // Targets are given in world space; the constraints work in the model's.
+        const auto toModel{ glm::inverse( GetFreshWorldMatrix( self ) ) };
+        const core::float3 modelTarget{ toModel * core::float4{ RequireFinite( target ), 1.0f } };
+        const core::float3 modelPole{ toModel * core::float4{ RequireFinite( pole ), 0.0f } };
+
+        // The elbow bends about the axis normal to the limb's plane, in the middle joint's space.
+        const core::float3 upper{ middleJoint[3] - startJoint[3] };
+        const core::float3 lower{ endJoint[3] - middleJoint[3] };
+        // A given hinge wins: a straight limb has no bend to find it from.
+        auto axis{ glm::dot( middleAxis, middleAxis ) > kMinAxisLengthSquared ? RequireFinite( middleAxis ) : glm::inverse( core::float3x3{ middleJoint } ) * glm::cross( upper, lower ) };
+        axis = glm::dot( axis, axis ) > kMinAxisLengthSquared ? glm::normalize( axis ) : core::float3{ 1.0f, 0.0f, 0.0f };
+
+        auto &constraints{ animator.GetTwoBoneConstraints( rig ) };
+        const auto index{ RequireSlot( slot ) };
+        constraints.resize( eastl::max( constraints.size(), index + 1 ) );
+
+        const auto clampedWeight{ glm::clamp( RequireFinite( weight ), 0.0f, 1.0f ) };
+        auto &constraint{ constraints[index] };
+        constraint.mStart = start;
+        constraint.mMiddle = middle;
+        constraint.mEnd = end;
+        constraint.mTarget = modelTarget;
+        constraint.mPole = modelPole;
+        constraint.mMiddleAxis = axis;
+        constraint.mWeight = clampedWeight;
+        constraint.mSoften = kTwoBoneSoften;
+        constraint.mEnabled = clampedWeight > 0.0f;
+    }
+
+    auto Animator::SetAimIK( scene::Actor &self, core::i32 slot, core::i32 joint, const core::float3 &target, const core::float3 &pole, const core::float3 &forward,
+        const core::float3 &up, core::f32 weight, core::u32 rig ) -> void {
+        auto &animator{ RequireAnimator( self ) };
+        ( void )RequireJoint( animator, joint, rig );
+
+        const auto toModel{ glm::inverse( GetFreshWorldMatrix( self ) ) };
+        auto &constraints{ animator.GetAimConstraints( rig ) };
+        const auto index{ RequireSlot( slot ) };
+        constraints.resize( eastl::max( constraints.size(), index + 1 ) );
+
+        const auto clampedWeight{ glm::clamp( RequireFinite( weight ), 0.0f, 1.0f ) };
+        auto &constraint{ constraints[index] };
+        constraint.mJoint = joint;
+        constraint.mTarget = core::float3{ toModel * core::float4{ RequireFinite( target ), 1.0f } };
+        constraint.mPole = core::float3{ toModel * core::float4{ RequireFinite( pole ), 0.0f } };
+        constraint.mForward = RequireFinite( forward );
+        constraint.mUp = RequireFinite( up );
+        constraint.mWeight = clampedWeight;
+        constraint.mEnabled = clampedWeight > 0.0f;
+    }
+
+    // ---------------------------------------------------------------- CharacterController
+
+    auto CharacterController::Exists( scene::Actor &self ) -> bool {
+        return self.HasComponent<scene::CharacterControllerComponent>();
+    }
+
+    auto CharacterController::GetIsGrounded( scene::Actor &self ) -> bool {
+        return Require<scene::CharacterControllerComponent>( self, "CharacterController" ).IsGrounded();
+    }
+
+    // Scripts call Move every frame with zero while no jump is wanted; only a positive speed is a
+    // request, held until the next physics step.
+    auto CharacterController::Move( scene::Actor &self, const core::float3 &velocity, core::f32 jumpSpeed ) -> void {
+        auto &character{ Require<scene::CharacterControllerComponent>( self, "CharacterController" ) };
+        character.SetMoveVelocity( RequireFinite( velocity ) );
+
+        if ( RequireFinite( jumpSpeed ) > 0.0f ) {
+            character.RequestJump( jumpSpeed );
+        }
+    }
+
+    // ---------------------------------------------------------------- Vehicle
+
+    static auto RequireVehicleBody( scene::Actor &self ) -> scene::RigidBodyComponent & {
+        ( void )Require<scene::VehicleComponent>( self, "Vehicle" );
+        return Require<scene::RigidBodyComponent>( self, "Rigidbody" );
+    }
+
+    auto Vehicle::Exists( scene::Actor &self ) -> bool {
+        return self.HasComponent<scene::VehicleComponent>();
+    }
+
+    auto Vehicle::GetForwardSpeed( scene::Actor &self ) -> core::f32 {
+        const auto velocity{ RequireVehicleBody( self ).GetLinearVelocity() };
+        const core::float3 forward{ self.GetComponent<scene::TransformComponent>().GetWorldTransform()[2] };
+        const auto length{ glm::length( forward ) };
+        return length > 0.0f ? glm::dot( velocity, forward / length ) : 0.0f;
+    }
+
+    auto Vehicle::GetVelocity( scene::Actor &self ) -> core::float3 {
+        return RequireVehicleBody( self ).GetLinearVelocity();
+    }
+
+    auto Vehicle::SetInputs( scene::Actor &self, core::f32 throttle, core::f32 steering, core::f32 brake, core::f32 handBrake ) -> void {
+        auto &vehicle{ Require<scene::VehicleComponent>( self, "Vehicle" ) };
+        vehicle.mThrottle = glm::clamp( RequireFinite( throttle ), -1.0f, 1.0f );
+        vehicle.mSteer = glm::clamp( RequireFinite( steering ), -1.0f, 1.0f );
+        vehicle.mBrake = glm::clamp( RequireFinite( brake ), 0.0f, 1.0f );
+        vehicle.mHandBrake = glm::clamp( RequireFinite( handBrake ), 0.0f, 1.0f );
+    }
+
+    // A teleport and cleared momentum through the components: the physics synchronization applies
+    // both without rebuilding the wheel constraints.
+    auto Vehicle::ResetPose( scene::Actor &self, const core::float3 &position, const core::float3 &eulerAngles ) -> void {
+        auto &body{ RequireVehicleBody( self ) };
+        auto &transform{ self.GetComponent<scene::TransformComponent>() };
+        transform.SetTranslation( RequireFinite( position ) );
+        transform.SetRotation( RequireFinite( eulerAngles ) );
+        body.SetLinearVelocity( core::float3{} );
+        body.SetAngularVelocity( core::float3{} );
+        SetInputs( self, 0.0f, 0.0f, 0.0f, 0.0f );
+    }
+
+    // ---------------------------------------------------------------- Canvas
+
+    static auto RequireCanvas( scene::Actor &self ) -> renderer::Canvas & {
+        return Require<scene::CanvasComponent>( self, "Canvas" ).GetCanvas();
+    }
+
+    static auto RequireElement( renderer::Canvas &canvas, eastl::string_view name ) -> renderer::CanvasCommand & {
+        auto *command{ canvas.FindElement( canvas.FindElement( name ) ) };
+
+        if ( command == nullptr ) {
+            ThrowScriptError( "the canvas has no element with this name" );
+        }
+
+        return *command;
+    }
+
+    auto Canvas::Exists( scene::Actor &self ) -> bool {
+        return self.HasComponent<scene::CanvasComponent>();
+    }
+
+    auto Canvas::HasElement( scene::Actor &self, eastl::string_view element ) -> bool {
+        auto &canvas{ RequireCanvas( self ) };
+        return canvas.FindElement( canvas.FindElement( element ) ) != nullptr;
+    }
+
+    auto Canvas::SetText( scene::Actor &self, eastl::string_view element, eastl::string_view text ) -> void {
+        RequireElement( RequireCanvas( self ), element ).mText = text;
+    }
+
+    auto Canvas::GetValue( scene::Actor &self, eastl::string_view element ) -> core::f32 {
+        return RequireElement( RequireCanvas( self ), element ).mValue;
+    }
+
+    auto Canvas::SetValue( scene::Actor &self, eastl::string_view element, core::f32 value ) -> void {
+        auto &canvas{ RequireCanvas( self ) };
+        ( void )RequireElement( canvas, element );
+        canvas.SetValue( canvas.FindElement( element ), RequireFinite( value ) );
+    }
+
+    // About the widget's pivot; rendering and hit tests use the canvas's shared transform.
+    auto Canvas::SetRotation( scene::Actor &self, eastl::string_view element, core::f32 degrees ) -> void {
+        RequireElement( RequireCanvas( self ), element ).mTransform.mRotation = std::remainder( RequireFinite( degrees ), kFullTurnDegrees );
+    }
+
+    auto Canvas::SetVisible( scene::Actor &self, eastl::string_view element, bool visible ) -> void {
+        RequireElement( RequireCanvas( self ), element ).mVisible = visible;
+    }
+
+    auto Canvas::IsVisible( scene::Actor &self, eastl::string_view element ) -> bool {
+        return RequireElement( RequireCanvas( self ), element ).mVisible;
+    }
+
+    auto Canvas::SetInteractable( scene::Actor &self, eastl::string_view element, bool interactable ) -> void {
+        RequireElement( RequireCanvas( self ), element ).mEnabled = interactable;
+    }
+
+    // The canvas latches activations and value changes until a script takes them.
+    auto Canvas::WasClicked( scene::Actor &self, eastl::string_view element ) -> bool {
+        auto &canvas{ RequireCanvas( self ) };
+        ( void )RequireElement( canvas, element );
+        return canvas.ConsumeElementClick( canvas.FindElement( element ) );
+    }
+
+    auto Canvas::WasValueChanged( scene::Actor &self, eastl::string_view element ) -> bool {
+        auto &canvas{ RequireCanvas( self ) };
+        ( void )RequireElement( canvas, element );
+        return canvas.ConsumeValueChange( canvas.FindElement( element ) );
+    }
+
+    // Options, focus and menus built from scripts.
+
+    // Elements a script adds look like the editor's new widgets: a blue fill for controls, a
+    // dark translucent panel, white text.
+    static constexpr core::float4 kControlColor{ 0.25f, 0.45f, 0.8f, 1.0f };
+    static constexpr core::float4 kPanelColor{ 0.05f, 0.06f, 0.08f, 0.85f };
+    static constexpr core::float4 kTextColor{ 1.0f, 1.0f, 1.0f, 1.0f };
+    static constexpr core::f32 kControlRounding{ 6.0f };
+    static constexpr core::f32 kOutlineThickness{ 2.0f };
+    static constexpr core::f32 kMaximumFontSize{ 2048.0f };
+
+    static auto RequireChoice( renderer::Canvas &canvas, eastl::string_view name ) -> renderer::CanvasCommand & {
+        auto &command{ RequireElement( canvas, name ) };
+
+        if ( command.mType != renderer::CanvasCommandType::eDropdown && command.mType != renderer::CanvasCommandType::eList ) {
+            ThrowScriptError( "the element is not a dropdown or a list" );
+        }
+
+        return command;
+    }
+
+    auto Canvas::GetText( scene::Actor &self, eastl::string_view element ) -> eastl::string {
+        return RequireElement( RequireCanvas( self ), element ).mText;
+    }
+
+    auto Canvas::SetOptions( scene::Actor &self, eastl::string_view element, eastl::string_view options ) -> void {
+        auto &canvas{ RequireCanvas( self ) };
+        auto &command{ RequireChoice( canvas, element ) };
+        command.mText = options;
+        command.mScroll = 0;
+        command.mExpanded = false;
+        canvas.SetSelected( command.mId, command.mSelected );
+    }
+
+    auto Canvas::GetOptionCount( scene::Actor &self, eastl::string_view element ) -> core::i32 {
+        return RequireChoice( RequireCanvas( self ), element ).GetOptionCount();
+    }
+
+    auto Canvas::GetOption( scene::Actor &self, eastl::string_view element, core::i32 index ) -> eastl::string {
+        return eastl::string{ RequireChoice( RequireCanvas( self ), element ).GetOption( index ) };
+    }
+
+    auto Canvas::GetSelected( scene::Actor &self, eastl::string_view element ) -> core::i32 {
+        return RequireChoice( RequireCanvas( self ), element ).mSelected;
+    }
+
+    auto Canvas::SetSelected( scene::Actor &self, eastl::string_view element, core::i32 index ) -> void {
+        auto &canvas{ RequireCanvas( self ) };
+        canvas.SetSelected( RequireChoice( canvas, element ).mId, index );
+    }
+
+    auto Canvas::Focus( scene::Actor &self, eastl::string_view element ) -> void {
+        auto &canvas{ RequireCanvas( self ) };
+        auto &command{ RequireElement( canvas, element ) };
+
+        if ( !renderer::IsCanvasControl( command.mType ) ) {
+            ThrowScriptError( "only buttons, toggles, sliders, dropdowns and lists take the focus" );
+        }
+
+        canvas.Focus( command.mId );
+    }
+
+    auto Canvas::GetFocused( scene::Actor &self ) -> eastl::string {
+        auto &canvas{ RequireCanvas( self ) };
+        const auto *command{ canvas.FindElement( canvas.GetFocusedElement() ) };
+        return command != nullptr ? command->mName : eastl::string{};
+    }
+
+    auto Canvas::WasCancelled( scene::Actor &self ) -> bool {
+        return RequireCanvas( self ).ConsumeCancel();
+    }
+
+    auto Canvas::AddElement( scene::Actor &self, eastl::string_view name, CanvasElementType type, const core::float2 &position,
+                             const core::float2 &size, eastl::string_view text ) -> void {
+        auto &canvas{ RequireCanvas( self ) };
+
+        if ( name.empty() || canvas.FindElement( name ) != renderer::kInvalidCanvasElement ) {
+            ThrowScriptError( "a new element needs a name no other element of the canvas has" );
+        }
+
+        // The script enum lists the canvas's kinds in its order.
+        const auto kind{ static_cast<renderer::CanvasCommandType>( type ) };
+        const bool control{ renderer::IsCanvasControl( kind ) };
+        const auto color{ control ? kControlColor : kind == renderer::CanvasCommandType::eQuad ? kPanelColor : kTextColor };
+
+        renderer::CanvasCommand command{};
+        command.mName = name;
+        command.mType = kind;
+        command.mText = text;
+        command.mColor = renderer::rhi::Color{ color };
+        command.mRounding = control || kind == renderer::CanvasCommandType::eQuad ? kControlRounding : 0.0f;
+        command.mThickness = kOutlineThickness;
+        command.mEnd = { RequireFinite( size ).x, 0.0f };
+        // Panels and labels let clicks through to what is under them.
+        command.mInteractable = control;
+        command.mTransform.mLayoutMode = renderer::CanvasLayoutMode::eAnchored;
+        command.mTransform.mPivot = { 0.0f, 0.0f };
+        command.mTransform.mAnchoredPosition = RequireFinite( position );
+        command.mTransform.mSizeDelta = glm::max( size, core::float2{ 0.0f } );
+
+        ( void )canvas.AddElement( eastl::move( command ) );
+    }
+
+    auto Canvas::RemoveElement( scene::Actor &self, eastl::string_view element ) -> void {
+        auto &canvas{ RequireCanvas( self ) };
+        canvas.RemoveElement( RequireElement( canvas, element ).mId );
+    }
+
+    auto Canvas::SetParent( scene::Actor &self, eastl::string_view element, eastl::string_view parent ) -> void {
+        auto &canvas{ RequireCanvas( self ) };
+        const auto id{ RequireElement( canvas, element ).mId };
+        const auto parentId{ parent.empty() ? renderer::kInvalidCanvasElement : RequireElement( canvas, parent ).mId };
+
+        if ( !canvas.SetParent( id, parentId ) ) {
+            ThrowScriptError( "an element cannot go under itself or one of its children" );
+        }
+    }
+
+    auto Canvas::SetPosition( scene::Actor &self, eastl::string_view element, const core::float2 &position ) -> void {
+        RequireElement( RequireCanvas( self ), element ).mTransform.mAnchoredPosition = RequireFinite( position );
+    }
+
+    auto Canvas::SetSize( scene::Actor &self, eastl::string_view element, const core::float2 &size ) -> void {
+        RequireElement( RequireCanvas( self ), element ).mTransform.mSizeDelta = glm::max( RequireFinite( size ), core::float2{ 0.0f } );
+    }
+
+    auto Canvas::SetColor( scene::Actor &self, eastl::string_view element, const core::float4 &color ) -> void {
+        RequireElement( RequireCanvas( self ), element ).mColor = renderer::rhi::Color{ RequireFinite( color ) };
+    }
+
+    auto Canvas::SetFontSize( scene::Actor &self, eastl::string_view element, core::f32 size ) -> void {
+        RequireElement( RequireCanvas( self ), element ).mFontSize = glm::clamp( RequireFinite( size ), 1.0f, kMaximumFontSize );
+    }
+
+    // ---------------------------------------------------------------- ParticleSystem
+
+    template<typename Action>
+    static auto ForEachEmitter( scene::Actor &self, Action &&action ) -> void {
+        for ( auto &instance: Require<scene::ParticleSimulatorComponent>( self, "ParticleSystem" ).GetInstances() ) {
+            action( instance );
+        }
+    }
+
+    auto ParticleSystem::Exists( scene::Actor &self ) -> bool {
+        return self.HasComponent<scene::ParticleSimulatorComponent>();
+    }
+
+    auto ParticleSystem::Play( scene::Actor &self ) -> void {
+        ForEachEmitter( self, []( renderer::ParticleEmitterInstance &instance ) { instance.Play(); } );
+    }
+
+    auto ParticleSystem::Pause( scene::Actor &self ) -> void {
+        ForEachEmitter( self, []( renderer::ParticleEmitterInstance &instance ) { instance.Pause(); } );
+    }
+
+    auto ParticleSystem::Stop( scene::Actor &self, bool clear ) -> void {
+        ForEachEmitter( self, [clear]( renderer::ParticleEmitterInstance &instance ) { instance.Stop( clear ); } );
+    }
+
+    auto ParticleSystem::Restart( scene::Actor &self ) -> void {
+        ForEachEmitter( self, []( renderer::ParticleEmitterInstance &instance ) { instance.Restart(); } );
+    }
+
+    // ---------------------------------------------------------------- Text
+
+    static auto RequireText( scene::Actor &self ) -> scene::TextComponent & {
+        return Require<scene::TextComponent>( self, "Text" );
+    }
+
+    auto Text::Exists( scene::Actor &self ) -> bool {
+        return self.HasComponent<scene::TextComponent>();
+    }
+
+    auto Text::GetValue( scene::Actor &self ) -> eastl::string {
+        return RequireText( self ).GetContents();
+    }
+
+    auto Text::SetValue( scene::Actor &self, eastl::string_view value ) -> void {
+        RequireText( self ).SetContents( value );
+    }
+
+    auto Text::GetColor( scene::Actor &self ) -> core::float4 {
+        return RequireText( self ).GetColor();
+    }
+
+    auto Text::SetColor( scene::Actor &self, const core::float4 &value ) -> void {
+        RequireText( self ).SetColor( value );
+    }
+
+    // ---------------------------------------------------------------- Renderer
+
+    // The name an actor's own copy of a shared material gets, which also marks it as copied.
+    static constexpr eastl::string_view kInstanceSuffix{ " ( instance )" };
+
+    static auto RequireSurface( scene::Actor &self ) -> material::SurfaceMaterial & {
+        auto &component{ Require<scene::MaterialComponent>( self, "Renderer" ) };
+        auto surface{ component.GetMaterial().As<material::SurfaceMaterial>() };
+
+        if ( !surface ) {
+            ThrowScriptError( "the actor's material is not a surface material" );
+        }
+
+        return *surface;
+    }
+
+    // Writes go to the actor's own copy, made once, as Unity's Renderer.material does.
+    static auto RequireOwnSurface( scene::Actor &self ) -> material::SurfaceMaterial & {
+        auto &surface{ RequireSurface( self ) };
+
+        if ( eastl::string_view{ surface.GetName() }.ends_with( kInstanceSuffix ) ) {
+            return surface;
+        }
+
+        auto copy{ core::Ref<material::SurfaceMaterial>::New( surface ) };
+        copy->SetName( surface.GetName() + eastl::string{ kInstanceSuffix } );
+        self.GetComponent<scene::MaterialComponent>().SetMaterial( copy );
+        return *copy;
+    }
+
+    auto Renderer::Exists( scene::Actor &self ) -> bool {
+        return self.HasComponent<scene::MaterialComponent>() && self.GetComponent<scene::MaterialComponent>().HasMaterial();
+    }
+
+    auto Renderer::GetColor( scene::Actor &self ) -> core::float4 {
+        return RequireSurface( self ).GetBaseColorFactor();
+    }
+
+    auto Renderer::SetColor( scene::Actor &self, const core::float4 &value ) -> void {
+        RequireOwnSurface( self ).SetBaseColorFactor( value );
+    }
+
+    // Emission is a colour times a strength in the material; scripts see their product.
+    auto Renderer::GetEmissionColor( scene::Actor &self ) -> core::float4 {
+        const auto &surface{ RequireSurface( self ) };
+        return { surface.GetEmissiveFactor() * surface.GetEmissiveStrength(), 1.0f };
+    }
+
+    auto Renderer::SetEmissionColor( scene::Actor &self, const core::float4 &value ) -> void {
+        auto &surface{ RequireOwnSurface( self ) };
+        surface.SetEmissiveFactor( glm::max( core::float3{ value }, core::float3{ 0.0f } ) );
+        surface.SetEmissiveStrength( 1.0f );
+    }
+
+}// namespace mikoto::scripting::api

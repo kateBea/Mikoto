@@ -38,7 +38,7 @@ namespace mikoto::physics {
         static constexpr PhysicsCapabilityFlags Simulation3D{ BIT_SET(0) };
         static constexpr PhysicsCapabilityFlags Simulation2D{ BIT_SET(1) };
 
-        // Absolute positions in double precision ( phase 30a ).
+        // Absolute positions in double precision.
         static constexpr PhysicsCapabilityFlags DoublePrecision{ BIT_SET(2) };
 
         // Sensor bodies that report overlaps without a contact response.

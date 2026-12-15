@@ -35,8 +35,6 @@
 #include <Scene/Actor.hh>
 #include <Scene/World.hh>
 
-#include <Scripting/ScriptingService.hh>
-
 namespace mikoto::scene {
 
     using namespace mikoto::core;

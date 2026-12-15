@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Strands that are not guides follow theirs ( HairWorld, phase 35b ), one thread per strand.
+// Strands that are not guides follow theirs ( HairWorld ), one thread per strand.
 // Point i of a follower is its own pose plus how far its guide's point i moved off the guide's
 // pose, in the root frame F they share:
 //

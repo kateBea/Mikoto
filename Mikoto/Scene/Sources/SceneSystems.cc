@@ -90,6 +90,15 @@ namespace mikoto::scene {
 
         UpdateKeyframes( frame );
         frame.mWorld.GetAnimation().Update( frame.mTime.mDelta );
+
+        // Sprite animations step during Play only, in scaled time.
+        if ( frame.mState == WorldState::ePlaying ) {
+            for ( auto [handle, sprite, tag]: frame.mWorld.GetRegistry().view<SpriteRendererComponent, TagComponent>().each() ) {
+                if ( tag.IsActive() ) {
+                    sprite.Advance( frame.mTime.mDelta );
+                }
+            }
+        }
     }
 
     auto AnimationWorldSystem::OnClear( World &world ) -> void {
@@ -128,6 +137,11 @@ namespace mikoto::scene {
 
         if ( previous == next ) {
             return;
+        }
+
+        // Every sprite starts Play, and leaves it, at its default animation's start.
+        for ( auto [handle, sprite]: registry.view<SpriteRendererComponent>().each() ) {
+            sprite.ResetAnimation();
         }
 
         for ( auto [handle, animation]: registry.view<KeyframeAnimationComponent>().each() ) {
@@ -180,7 +194,7 @@ namespace mikoto::scene {
         }
 
         // Script and animation transforms were published before this phase. Simulated bodies
-        // still show last update's pose: their step is running alongside this phase ( 31e ).
+        // still show last update's pose: their step is running alongside this phase.
         for ( auto [entity, simulator, transform, tag]:
             frame.mWorld.GetRegistry().view<ParticleSimulatorComponent, TransformComponent, TagComponent>().each() ) {
             if ( tag.IsActive() ) {

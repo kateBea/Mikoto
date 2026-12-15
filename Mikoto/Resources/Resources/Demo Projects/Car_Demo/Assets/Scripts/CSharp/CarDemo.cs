@@ -1,118 +1,122 @@
-using System;
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 using Mikoto;
 
-/// <summary>Drives the car and updates its follow camera and canvas controls.</summary>
+/// <summary>Drives the car and updates its follow camera and the controls canvas.</summary>
 /// <remarks>
-/// Attached to the controls canvas. Press Play to run: WASD drives, Space brakes,
-/// Shift applies the handbrake, and right-mouse drag orbits the camera. The canvas adjusts
-/// follow, distance and power. Car and Driving Camera are unparented entities.
-/// Naming follows https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/identifier-names.
+/// On the controls canvas. WASD drives, Space brakes, Shift pulls the handbrake and a right-mouse
+/// drag orbits the camera; the canvas sets follow, camera distance and drive power. Car and
+/// Driving Camera are root actors.
 /// </remarks>
-public sealed class CarDemo : EntityScript
+[RequireComponent(typeof(Canvas))]
+public sealed class CarDemo : Behaviour
 {
     private const float CameraYawDegreesPerPixel = 0.16f;
     private const float CameraPitchDegreesPerPixel = 0.12f;
     private const float MinimumCameraPitch = -75.0f;
     private const float MaximumCameraPitch = -5.0f;
 
-    private Vector2 _previousMousePosition;
-    private bool _wasRotatingCamera;
-    private VehicleComponent _vehicle = null!;
-    private TransformComponent _car = null!;
-    private TransformComponent _camera = null!;
-    private CanvasElement _followControl = null!;
-    private CanvasElement _distanceControl = null!;
-    private CanvasElement _powerControl = null!;
-    private CanvasElement _speedLabel = null!;
+    // The camera distance slider spans this range, and the camera looks this high above the car.
+    private const float NearestCameraDistance = 4.0f;
+    private const float CameraDistanceRange = 14.0f;
+    private const float CameraTargetHeight = 0.6f;
+
+    // Opposite throttle below this forward speed ( metres per second ) reverses instead of braking.
+    private const float ReverseThreshold = 0.1f;
+    private const float KilometresPerHourPerMetrePerSecond = 3.6f;
+
+    // The canvas elements, by the names the editor gave them.
+    private const string FollowElement = "Follow car";
+    private const string DistanceElement = "Camera distance";
+    private const string PowerElement = "Drive power";
+    private const string SpeedElement = "Speed";
+
+    private Canvas _canvas = null!;
+    private Vehicle _vehicle = null!;
+    private Transform _car = null!;
+    private Transform _camera = null!;
     private float _yaw = 180.0f;
     private float _pitch = -18.9246f;
 
-    public override void OnCreate()
+    private void Awake()
     {
-        // Resolve scene names once; component wrappers belong to this Play session.
-        Entity car = Entity.Find("Car") ?? throw new InvalidOperationException("Car is missing from the demo scene.");
-        Entity camera = Entity.Find("Driving Camera") ?? throw new InvalidOperationException("Driving Camera is missing from the demo scene.");
-        _car = car.GetComponent<TransformComponent>();
-        _vehicle = car.GetComponent<VehicleComponent>();
-        _camera = camera.GetComponent<TransformComponent>();
-
-        // Element names are the authored bindings in the canvas inspector.
-        CanvasComponent canvas = Entity.GetComponent<CanvasComponent>();
-        _followControl = canvas.FindElement("Follow car");
-        _distanceControl = canvas.FindElement("Camera distance");
-        _powerControl = canvas.FindElement("Drive power");
-        _speedLabel = canvas.FindElement("Speed");
-        UpdateCamera();
+        Actor car = Actor.Find("Car") ?? throw new InvalidOperationException("Car is missing from the demo scene.");
+        _car = car.Transform!;
+        _vehicle = car.GetComponent<Vehicle>() ?? throw new InvalidOperationException("Car has no Vehicle.");
+        _camera = Actor.Find("Driving Camera")?.Transform ?? throw new InvalidOperationException("Driving Camera is missing from the demo scene.");
+        _canvas = GetComponent<Canvas>()!;
     }
 
-    public override void OnUpdate(float timeStep)
+    private void Start() => UpdateCamera();
+
+    private void Update()
     {
-        float throttle = ReadAxis(KeyCode.S, KeyCode.W) * _powerControl.Value;
-        float steering = ReadAxis(KeyCode.A, KeyCode.D);
-        float brake = Input.IsKeyPressed(KeyCode.Space) ? 1.0f : 0.0f;
-        float handBrake = Input.IsKeyPressed(KeyCode.LeftShift) || Input.IsKeyPressed(KeyCode.RightShift) ? 1.0f : 0.0f;
+        float throttle = Axis(Key.S, Key.W) * _canvas.GetValue(PowerElement);
+        float steering = Axis(Key.A, Key.D);
+        float brake = Input.GetKey(Key.Space) ? 1.0f : 0.0f;
+        float handBrake = Input.GetKey(Key.LeftShift) || Input.GetKey(Key.RightShift) ? 1.0f : 0.0f;
         float speed = _vehicle.ForwardSpeed;
 
-        // Opposite throttle first stops the chassis, then engages the other direction.
-        // Reference: https://github.com/jrouwe/JoltPhysics/blob/master/Samples/Tests/Vehicle/VehicleConstraintTest.cpp
-        if (throttle * speed < -0.1f)
+        // Opposite throttle first stops the chassis, then drives the other way.
+        // https://github.com/jrouwe/JoltPhysics/blob/master/Samples/Tests/Vehicle/VehicleConstraintTest.cpp
+        if (throttle * speed < -ReverseThreshold)
         {
             throttle = 0.0f;
             brake = 1.0f;
         }
+
         if (handBrake > 0.0f)
         {
             throttle = 0.0f;
         }
 
         _vehicle.SetInputs(throttle, steering, brake, handBrake);
-        _speedLabel.Text = $"Speed: {MathF.Abs(speed) * 3.6f:0} km/h";
-        UpdateCamera();
+        _canvas.SetText(SpeedElement, $"Speed: {MathF.Abs(speed) * KilometresPerHourPerMetrePerSecond:0} km/h");
     }
+
+    // After physics moved the car.
+    private void LateUpdate() => UpdateCamera();
 
     private void UpdateCamera()
     {
-        bool isFollowing = _followControl.Value >= 0.5f;
-        bool isRotatingCamera = isFollowing && Input.IsFocused && Input.IsPointerOver
-            && Input.IsMouseButtonPressed(MouseButton.Right);
-        Vector2 mousePosition = Input.MousePosition;
+        bool following = _canvas.GetValue(FollowElement) >= 0.5f;
 
-        // Match the other demos: right-drag leaves left-click available to the HUD.
-        // Mouse deltas are already per-frame displacement, so do not scale by time.
-        // A fresh drag/focus/follow session seeds its position instead of snapping.
-        if (isRotatingCamera && _wasRotatingCamera)
+        // Right-drag leaves the left button to the HUD; mouse deltas are per frame already.
+        if (following && Input.IsPointerOver && Input.GetMouseButton(MouseButton.Right))
         {
-            Vector2 delta = mousePosition - _previousMousePosition;
-            _yaw = MathF.IEEERemainder(_yaw - delta.X * CameraYawDegreesPerPixel, 360.0f);
-            _pitch = Math.Clamp(_pitch - delta.Y * CameraPitchDegreesPerPixel, MinimumCameraPitch, MaximumCameraPitch);
+            Vector2 delta = Input.MouseDelta;
+            _yaw = Mathf.Repeat(_yaw - delta.X * CameraYawDegreesPerPixel + 180.0f, 360.0f) - 180.0f;
+            _pitch = Mathf.Clamp(_pitch - delta.Y * CameraPitchDegreesPerPixel, MinimumCameraPitch, MaximumCameraPitch);
         }
-        _wasRotatingCamera = isRotatingCamera;
-        _previousMousePosition = mousePosition;
 
-        // Disabling follow freezes the game camera; editor navigation remains independent.
-        if (!isFollowing)
+        // Without follow the game camera stays put; editor navigation is separate.
+        if (!following)
         {
             return;
         }
 
-        // Transform rotations use degrees; trigonometry expects radians.
-        float yaw = _yaw * MathF.PI / 180.0f;
-        float pitch = _pitch * MathF.PI / 180.0f;
-        float distance = 4.0f + _distanceControl.Value * 14.0f;
+        float yaw = _yaw * Mathf.Deg2Rad;
+        float pitch = _pitch * Mathf.Deg2Rad;
+        float distance = NearestCameraDistance + _canvas.GetValue(DistanceElement) * CameraDistanceRange;
         Vector3 backward = new(MathF.Sin(yaw) * MathF.Cos(pitch), -MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch));
-        _camera.Position = _car.Position + new Vector3(0.0f, 0.6f, 0.0f) + backward * distance;
-        _camera.Rotation = new Vector3(_pitch, _yaw, 0.0f);
+        _camera.LocalPosition = _car.LocalPosition + Vector3.Up * CameraTargetHeight + backward * distance;
+        _camera.LocalEulerAngles = new Vector3(_pitch, _yaw, 0.0f);
     }
 
-    public override void OnDestroy()
-    {
-        // Release held input before the runtime scene is torn down.
-        if (_vehicle != null)
-        {
-            _vehicle.SetInputs(0.0f, 0.0f, 0.0f);
-        }
-    }
+    // Release the controls before Play ends.
+    private void OnDestroy() => _vehicle?.SetInputs(0.0f, 0.0f, 0.0f);
 
-    private static float ReadAxis(KeyCode negative, KeyCode positive)
-        => (Input.IsKeyPressed(positive) ? 1.0f : 0.0f) - (Input.IsKeyPressed(negative) ? 1.0f : 0.0f);
+    private static float Axis(Key negative, Key positive) => (Input.GetKey(positive) ? 1.0f : 0.0f) - (Input.GetKey(negative) ? 1.0f : 0.0f);
 }

@@ -16,7 +16,7 @@
 #define MIKOTO_PHYSICS_PHYSICS_BACKENDS_HH
 
 // The backends' factories. Each is defined inside its backend, so the physics service creates
-// engines without including any SDK ( phase 31i-h ).
+// engines without including any SDK.
 
 #include <EASTL/unique_ptr.h>
 

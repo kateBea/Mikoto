@@ -60,6 +60,12 @@ namespace mikoto::scene {
         visitor.template operator()<TaperedCapsuleColliderComponent>();
         visitor.template operator()<TaperedCylinderColliderComponent>();
         visitor.template operator()<PlaneColliderComponent>();
+        visitor.template operator()<BoxCollider2DComponent>();
+        visitor.template operator()<CircleCollider2DComponent>();
+        visitor.template operator()<CapsuleCollider2DComponent>();
+        visitor.template operator()<PolygonCollider2DComponent>();
+        visitor.template operator()<EdgeCollider2DComponent>();
+        visitor.template operator()<TilemapCollider2DComponent>();
     }
 
     MKT_NODISCARD inline auto HasCollider( const entt::registry &registry, entt::entity entity ) -> bool {
@@ -95,6 +101,47 @@ namespace mikoto::scene {
         MKT_PHYSICS_FIELD( "ColliderEntities", GetColliderEntities, SetColliderEntities );
         MKT_PHYSICS_FIELD( "Mode", GetMode, SetMode );
         MKT_PHYSICS_FIELD( "Offset", GetOffset, SetOffset );
+        MKT_PHYSICS_FIELD( "Trigger", IsTrigger, SetTrigger );
+    }
+
+    template<typename Visitor>
+    auto VisitPhysicsFields( BoxCollider2DComponent &component, Visitor &&visitor ) -> void {
+        MKT_PHYSICS_FIELD( "Size", GetSize, SetSize );
+        MKT_PHYSICS_FIELD( "Offset", GetOffset, SetOffset );
+        MKT_PHYSICS_FIELD( "Trigger", IsTrigger, SetTrigger );
+    }
+
+    template<typename Visitor>
+    auto VisitPhysicsFields( CircleCollider2DComponent &component, Visitor &&visitor ) -> void {
+        MKT_PHYSICS_FIELD( "Radius", GetRadius, SetRadius );
+        MKT_PHYSICS_FIELD( "Offset", GetOffset, SetOffset );
+        MKT_PHYSICS_FIELD( "Trigger", IsTrigger, SetTrigger );
+    }
+
+    template<typename Visitor>
+    auto VisitPhysicsFields( CapsuleCollider2DComponent &component, Visitor &&visitor ) -> void {
+        MKT_PHYSICS_FIELD( "Size", GetSize, SetSize );
+        MKT_PHYSICS_FIELD( "Offset", GetOffset, SetOffset );
+        MKT_PHYSICS_FIELD( "Trigger", IsTrigger, SetTrigger );
+    }
+
+    template<typename Visitor>
+    auto VisitPhysicsFields( PolygonCollider2DComponent &component, Visitor &&visitor ) -> void {
+        MKT_PHYSICS_FIELD( "Points", GetPoints, SetPoints );
+        MKT_PHYSICS_FIELD( "Offset", GetOffset, SetOffset );
+        MKT_PHYSICS_FIELD( "Trigger", IsTrigger, SetTrigger );
+    }
+
+    template<typename Visitor>
+    auto VisitPhysicsFields( EdgeCollider2DComponent &component, Visitor &&visitor ) -> void {
+        MKT_PHYSICS_FIELD( "Points", GetPoints, SetPoints );
+        MKT_PHYSICS_FIELD( "Loop", IsLoop, SetLoop );
+        MKT_PHYSICS_FIELD( "Offset", GetOffset, SetOffset );
+        MKT_PHYSICS_FIELD( "Trigger", IsTrigger, SetTrigger );
+    }
+
+    template<typename Visitor>
+    auto VisitPhysicsFields( TilemapCollider2DComponent &component, Visitor &&visitor ) -> void {
         MKT_PHYSICS_FIELD( "Trigger", IsTrigger, SetTrigger );
     }
 
@@ -393,6 +440,12 @@ namespace mikoto::scene {
         visitor.template operator()<TaperedCapsuleColliderComponent>( "TaperedCapsuleColliderComponent" );
         visitor.template operator()<TaperedCylinderColliderComponent>( "TaperedCylinderColliderComponent" );
         visitor.template operator()<PlaneColliderComponent>( "PlaneColliderComponent" );
+        visitor.template operator()<BoxCollider2DComponent>( "BoxCollider2DComponent" );
+        visitor.template operator()<CircleCollider2DComponent>( "CircleCollider2DComponent" );
+        visitor.template operator()<CapsuleCollider2DComponent>( "CapsuleCollider2DComponent" );
+        visitor.template operator()<PolygonCollider2DComponent>( "PolygonCollider2DComponent" );
+        visitor.template operator()<EdgeCollider2DComponent>( "EdgeCollider2DComponent" );
+        visitor.template operator()<TilemapCollider2DComponent>( "TilemapCollider2DComponent" );
         visitor.template operator()<DistanceJointComponent>( "DistanceJointComponent" );
         visitor.template operator()<FixedJointComponent>( "FixedJointComponent" );
         visitor.template operator()<PointJointComponent>( "PointJointComponent" );

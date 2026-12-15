@@ -632,7 +632,7 @@ namespace mikoto::editor {
         }
 
 
-        // Manage mode edits the landscape actor: one undo step per finished edit ( phase 43 ).
+        // Manage mode edits the landscape actor: one undo step per finished edit.
         // Sculpt and paint strokes are recorded by the terrain tool instead.
         const auto captureLandscape = [this]() -> eastl::optional<ActorSnapshot> {
             if ( !mEditorState->mActiveScene || mEditedEntity == 0 ) {

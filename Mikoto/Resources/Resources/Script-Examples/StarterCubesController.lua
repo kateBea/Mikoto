@@ -1,74 +1,55 @@
-local StarterCubesController = {}
-StarterCubesController.Properties = {}
+-- A small rigid-body playground, not a character controller: IJKL moves the cubes on the
+-- ground plane, U kicks them upward and R puts them back. Stopping Play restores the scene.
+local StarterCubesController = {
+    RequireComponent = { "Rigidbody" },
+    Properties = {
+        MoveSpeed = { Default = 4.0, Tooltip = "Metres per second across the ground." },
+        Acceleration = { Default = 18.0, Tooltip = "How quickly the velocity reaches the input, per second." },
+        KickSpeed = { Default = 6.0, Tooltip = "Upward speed of a kick, in metres per second." },
+    },
+}
 
--- A small rigid-body playground, not a character controller.
--- IJKL: move the cubes on the ground plane. U: give them an upward kick.
--- R: reset the box. Stop Play restores the original editor scene.
--- Tune these values, save this file, then restart Play to try your changes.
-local moveSpeed = 4.0
-local acceleration = 18.0
-local kickSpeed = 6.0
-local spawnPosition
-local spawnRotation
-local kickWasDown = false
-local resetWasDown = false
+-- Below this height the body fell off the level and goes back.
+local kFallLimit = -15.0
 
-function StarterCubesController:OnCreate()
-    spawnPosition = Entity:GetTransform():GetTranslation()
-    spawnRotation = Entity:GetTransform():GetRotation()
-    Console.Info("Starter cubes: IJKL moves all four cubes, U tosses them, R resets them. WASD / Space controls the animated character.")
+local function axis( negative, positive )
+    return ( Input.GetKey( positive ) and 1.0 or 0.0 ) - ( Input.GetKey( negative ) and 1.0 or 0.0 )
 end
 
-function StarterCubesController:OnUpdate(dt)
-    local body = Entity:GetRigidBody()
-    if body == nil then
+function StarterCubesController:Start()
+    self.body = self.Actor:GetComponent( "Rigidbody" )
+    self.spawnPosition = self.Transform.LocalPosition
+    self.spawnAngles = self.Transform.LocalEulerAngles
+    Debug.Log( "Starter cubes: IJKL moves all four cubes, U tosses them, R resets them. WASD / Space controls the animated character." )
+end
+
+function StarterCubesController:Update()
+    if Input.GetKeyDown( Key.R ) or self.Transform.LocalPosition.Y < kFallLimit then
+        self.Transform.LocalEulerAngles = self.spawnAngles
+        self.Transform.LocalPosition = self.spawnPosition
+        self.body.Velocity = Vector3( 0, 0, 0 )
+        self.body.AngularVelocity = Vector3( 0, 0, 0 )
         return
     end
 
-    local transform = Entity:GetTransform()
-    local resetDown = Input.IsKeyPressed(KeyCode.R)
-    local kickDown = Input.IsKeyPressed(KeyCode.U)
-    if (resetDown and not resetWasDown) or transform:GetTranslation().y < -15.0 then
-        transform:SetRotation(spawnRotation)
-        transform:SetTranslation(spawnPosition)
-        body:SetLinearVelocity(Vec3F.new(0.0, 0.0, 0.0))
-        body:SetAngularVelocity(Vec3F.new(0.0, 0.0, 0.0))
-        resetWasDown = resetDown
-        kickWasDown = kickDown
-        return
-    end
-    resetWasDown = resetDown
+    -- Diagonals are normalised, so two keys are not faster than one.
+    local input = Vector3( axis( Key.J, Key.L ), 0, axis( Key.I, Key.K ) )
 
-    local x, z = 0.0, 0.0
-    if Input.IsKeyPressed(KeyCode.J) then
-        x = x - 1.0
-    end
-    if Input.IsKeyPressed(KeyCode.L) then
-        x = x + 1.0
-    end
-    if Input.IsKeyPressed(KeyCode.I) then
-        z = z - 1.0
-    end
-    if Input.IsKeyPressed(KeyCode.K) then
-        z = z + 1.0
-    end
-    -- Normalize diagonals so I+L does not move faster than I alone.
-    local length = math.sqrt(x * x + z * z)
-    if length > 0.0 then
-        x, z = x / length, z / length
+    if input.Magnitude > 0 then
+        input = input.Normalized
     end
 
-    local velocity = body:GetLinearVelocity()
-    local blend = math.min(math.max(dt, 0.0) * acceleration, 1.0)
-    velocity.x = velocity.x + (x * moveSpeed - velocity.x) * blend
-    velocity.z = velocity.z + (z * moveSpeed - velocity.z) * blend
-    -- Preserve vertical velocity so gravity and collision response still work.
-    -- Edge detection makes U a single kick, not continuous flight.
-    if kickDown and not kickWasDown then
-        velocity.y = kickSpeed
+    -- Vertical velocity stays, so gravity and collisions still act; a kick happens once per press.
+    local velocity = self.body.Velocity
+    local blend = math.min( math.max( Time.DeltaTime, 0.0 ) * self.Acceleration, 1.0 )
+    velocity.X = velocity.X + ( input.X * self.MoveSpeed - velocity.X ) * blend
+    velocity.Z = velocity.Z + ( input.Z * self.MoveSpeed - velocity.Z ) * blend
+
+    if Input.GetKeyDown( Key.U ) then
+        velocity.Y = self.KickSpeed
     end
-    kickWasDown = kickDown
-    body:SetLinearVelocity(velocity)
+
+    self.body.Velocity = velocity
 end
 
 return StarterCubesController

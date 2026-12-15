@@ -106,7 +106,7 @@ namespace mikoto::scripting {
 
         // Transactional load: leaves the current document untouched on failure.
         MKT_NODISCARD auto Deserialize( const YAML::Node& document, eastl::string& error ) -> bool;
-        /** Starts an empty actor graph with Create and Update event entry points. */
+        /** Starts an empty graph with Start and Update entry points. */
         auto InitializeDefault() -> void;
 
     private:
@@ -121,7 +121,7 @@ namespace mikoto::scripting {
         eastl::vector<ScriptDiagnostic> mDiagnostics{};
     };
 
-    /** Lowers typed data connections and event flow into Mikoto script source. */
+    /** Lowers typed data connections and event flow into a behaviour class in Lua, C# or C++. */
     class ScriptGraphCompiler {
     public:
         MKT_NODISCARD auto Compile( const ScriptGraph& graph, ScriptLanguage language, eastl::string_view name ) const -> ScriptCompileResult;

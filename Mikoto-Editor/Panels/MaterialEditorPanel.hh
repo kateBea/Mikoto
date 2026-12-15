@@ -90,7 +90,7 @@ namespace mikoto::editor {
         material::MaterialHandle mMaterialResource{};
 
         // A material as text, kept with the material itself: materials are shared objects in
-        // memory, so undo restores the object in place even after the editor moved on ( 43g ).
+        // memory, so undo restores the object in place even after the editor moved on.
         struct UndoState {
             material::MaterialHandle mMaterial{};
             eastl::string mText{};

@@ -110,8 +110,9 @@ endif()
 
 target_include_directories(Mikoto PRIVATE "${MIKOTO_DOTNET_INCLUDE_DIR}")
 
-# Build only the internal bridge/compiler. User .cs files are compiled by the
-# editor's script build monitor or Play preflight, outside the native build.
+# Build only Mikoto.ScriptCore, the C# side of the scripting API: Dotnet/Api by hand and
+# ScriptApi.g.cs from ScriptApi.yaml. A project's own scripts are built by the editor
+# ( ScriptBuilder.cc ), outside the native build.
 set(mikoto_script_core_output "${CMAKE_CURRENT_BINARY_DIR}/script-core/$<CONFIG>")
 
 add_custom_target(MikotoScriptCore
@@ -120,9 +121,11 @@ add_custom_target(MikotoScriptCore
         --configuration "$<IF:$<CONFIG:Debug>,Debug,Release>"
         --artifacts-path "${CMAKE_CURRENT_BINARY_DIR}/script-core-artifacts"
         --output "${mikoto_script_core_output}"
-    COMMENT "Building Mikoto's internal C# bridge and compiler (.NET 10)"
+        "-p:MikotoScriptApiGenerated=${MIKOTO_SCRIPT_API_GENERATED}"
+    COMMENT "Building Mikoto.ScriptCore, the C# scripting API (.NET 10)"
     VERBATIM)
 
+add_dependencies(MikotoScriptCore MikotoScriptApi)
 add_dependencies(Mikoto MikotoScriptCore)
 
 foreach(app IN ITEMS MikotoEditor MikotoRuntime)

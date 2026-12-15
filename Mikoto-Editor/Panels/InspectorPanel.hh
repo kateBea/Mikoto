@@ -68,7 +68,8 @@ namespace mikoto::editor {
         auto DrawStreamingComponentTab( scene::Actor &actor ) -> void;
         auto DrawGroomComponentTab( scene::Actor &actor ) -> void;
         auto DrawTransformComponentTab( scene::Actor &entity ) -> void;
-        auto DrawScriptingComponentTab( scene::Actor &entity ) -> void;
+        auto DrawBehavioursComponentTab( scene::Actor &entity ) -> void;
+        auto DrawScriptPreview( const filesystem::Path &path, scripting::ScriptLanguage language ) -> void;
         auto DrawAnimatorComponentTab( scene::Actor &entity ) -> void;
         auto DrawSkinMeshComponentTab( scene::Actor &entity ) -> void;
         auto DrawCanvasComponentTab( scene::Actor &entity ) -> void;
@@ -93,6 +94,8 @@ namespace mikoto::editor {
         auto DrawAreaLightOptions( scene::LightComponent &component ) -> void;
         auto DrawTextComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioListenerComponentTab( scene::Actor &entity ) -> void;
+        auto DrawSpriteRendererComponentTab( scene::Actor &entity ) -> void;
+        auto DrawTilemapComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioComponentTab( scene::Actor &entity ) -> void;
         auto DrawVideoComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioMixerComponentTab( scene::Actor &entity ) -> void;
@@ -114,7 +117,7 @@ namespace mikoto::editor {
     private:
         EditorState *mState{};
 
-        // One undo step per finished edit ( phase 43b ), pinned to the actor it started on.
+        // One undo step per finished edit, pinned to the actor it started on.
         UndoGestureTracker<ActorSnapshot> mUndoGesture{};
         core::u64 mUndoActor{};
 
@@ -168,6 +171,9 @@ namespace mikoto::editor {
 
 
         bool mDisplayScriptPreview{};
+
+        // The behaviour slot whose script the preview shows.
+        core::u64 mPreviewSlot{};
         filesystem::Path mScriptPreviewPath{};
         eastl::string mScriptPreviewText{};
         imgui::TextEditor mTextEditor{};

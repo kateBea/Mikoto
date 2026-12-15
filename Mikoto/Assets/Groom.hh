@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // =================================================
-// Grooms ( phase 35a ): strand-based hair and fur.
+// Grooms: strand-based hair and fur.
 //
 // A groom is a set of strands, each a polyline with the same number of points, in the space of
 // the entity that wears it. Every strand names a guide strand: guides are simulated, the other

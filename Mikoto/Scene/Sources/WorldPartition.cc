@@ -138,7 +138,7 @@ namespace mikoto::scene {
             joint |= registry.all_of<T>( entity );
         } );
 
-        return joint || HasAny<CameraComponent, ScriptComponent, CharacterControllerComponent, RagdollComponent, VehicleComponent,
+        return joint || HasAny<CameraComponent, BehaviourComponent, CharacterControllerComponent, RagdollComponent, VehicleComponent,
             VehicleWheelComponent, BridgeSegmentComponent, AudioListenerComponent, AudioMixerComponent, AudioMixerGroupComponent,
             SkyLightComponent, SkyboxMaterialComponent, CloudComponent, FogComponent, WaterRenderComponent, WaterSimulationComponent,
             LandscapeComponent, WindAreaComponent, PostProcessVolumeComponent, PostProcessMaterialComponent, TextureRenderComponent,

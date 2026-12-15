@@ -37,6 +37,12 @@ namespace mikoto::physics {
         core::u64 mEntityB{};
         bool mIsTrigger{};
 
+        // The pair's latest contact ( zeros for characters and triggers without one ): a point in
+        // world space, the normal pointing from A toward B, and B's velocity relative to A there.
+        core::double3 mPoint{};
+        core::float3 mNormal{};
+        core::float3 mRelativeVelocity{};
+
         MKT_NODISCARD auto GetCallbackIndex() const -> core::u32 {
             return static_cast<core::u32>( mType ) + ( mIsTrigger ? 3u : 0u );
         }
@@ -51,12 +57,25 @@ namespace mikoto::physics {
     /** Owner synchronizes access. Shape contacts are counted separately from body-pair events. */
     class ContactEventBuffer final {
     public:
-        auto AddContact( core::u64 a, core::u64 b, bool trigger ) -> void {
+        /** @p detail's point, normal and velocity are as seen from @p a; they are flipped when
+         * the pair is stored the other way round ( lower id first ).
+         */
+        auto AddContact( core::u64 a, core::u64 b, bool trigger, const ContactEvent &detail = {} ) -> void {
             const auto key{ MakeKey( a, b, trigger ) };
+            UpdateContact( a, b, trigger, detail );
             if ( ++mContacts[key] == 1 ) {
                 mEntered.insert( key );
                 Push( key, ContactEvent::Type::eEnter );
             }
+        }
+
+        /** The pair's newest contact, for Stay; a pair with no contact yet ignores it. */
+        auto UpdateContact( core::u64 a, core::u64 b, bool trigger, const ContactEvent &detail ) -> void {
+            const auto flip{ a > b };
+            auto &stored{ mDetails[MakeKey( a, b, trigger )] };
+            stored.mPoint = detail.mPoint;
+            stored.mNormal = flip ? -detail.mNormal : detail.mNormal;
+            stored.mRelativeVelocity = flip ? -detail.mRelativeVelocity : detail.mRelativeVelocity;
         }
 
         auto RemoveContact( core::u64 a, core::u64 b, bool trigger ) -> void {
@@ -65,6 +84,7 @@ namespace mikoto::physics {
             if ( found != mContacts.end() && --found->second == 0 ) {
                 Push( key, ContactEvent::Type::eExit );
                 mContacts.erase( found );
+                mDetails.erase( key );
             }
         }
 
@@ -90,6 +110,7 @@ namespace mikoto::physics {
 
         auto Clear() -> void {
             mContacts.clear();
+            mDetails.clear();
             mEntered.clear();
             mEvents.clear();
             mDropped = 0;
@@ -114,15 +135,23 @@ namespace mikoto::physics {
         }
 
         auto Push( const Key &key, ContactEvent::Type type ) -> void {
-            if ( mEvents.size() < 16384 ) {
-                mEvents.push_back( { type, std::get<0>( key ), std::get<1>( key ), std::get<2>( key ) } );
+            if ( mEvents.size() < kMaxQueuedEvents ) {
+                ContactEvent event{ mDetails.contains( key ) ? mDetails.at( key ) : ContactEvent{} };
+                event.mType = type;
+                event.mEntityA = std::get<0>( key );
+                event.mEntityB = std::get<1>( key );
+                event.mIsTrigger = std::get<2>( key );
+                mEvents.push_back( event );
             }
             else {
                 ++mDropped;
             }
         }
 
+        static constexpr core::usize kMaxQueuedEvents{ 16384 };
+
         std::map<Key, core::usize> mContacts{};
+        std::map<Key, ContactEvent> mDetails{};
         std::set<Key> mEntered{};
         eastl::vector<ContactEvent> mEvents{};
         core::usize mDropped{};

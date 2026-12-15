@@ -162,7 +162,7 @@ namespace mikoto::editor {
 
         auto DrawManipulationGizmos() -> void;
 
-        // One undo step per gizmo drag ( phase 43a ): the pose at the start, recorded on release.
+        // One undo step per gizmo drag: the pose at the start, recorded on release.
         auto BeginGizmoUndo( core::u64 id, bool screenText ) -> void;
         auto CommitGizmoUndo() -> void;
 

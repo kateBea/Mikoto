@@ -1,0 +1,21 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Glow",
+  "Material": {
+    "BaseColorFactor": [
+      1.0,
+      0.6,
+      0.25,
+      1
+    ],
+    "RoughnessFactor": 0.3,
+    "MetallicFactor": 0.0,
+    "EmissiveFactor": [
+      4.0,
+      2.2,
+      0.8
+    ],
+    "EmissiveStrength": 1.0
+  }
+}

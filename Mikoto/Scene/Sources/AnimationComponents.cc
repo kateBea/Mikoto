@@ -25,8 +25,6 @@
 #include <Scene/Actor.hh>
 #include <Scene/World.hh>
 
-#include <Scripting/ScriptingService.hh>
-
 namespace mikoto::scene {
 
     // Preserve constness when reading a property's editor or runtime value.

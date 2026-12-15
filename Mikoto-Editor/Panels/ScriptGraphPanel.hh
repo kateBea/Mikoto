@@ -47,7 +47,7 @@ namespace mikoto::editor {
         auto DrawCodePreview() -> void;
         auto Open( const filesystem::Path& requested = {} ) -> void;
 
-        // The graph as text with its file: one undo step per finished edit ( phase 43g ).
+        // The graph as text with its file: one undo step per finished edit.
         struct UndoState {
             filesystem::Path mPath{};
             eastl::string mText{};

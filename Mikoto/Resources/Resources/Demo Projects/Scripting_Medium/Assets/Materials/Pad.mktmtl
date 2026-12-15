@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Pad",
+  "Material": {
+    "BaseColorFactor": [
+      0.12,
+      0.13,
+      0.15,
+      1
+    ],
+    "RoughnessFactor": 0.5,
+    "MetallicFactor": 0.0
+  }
+}

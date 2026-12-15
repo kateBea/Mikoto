@@ -1,0 +1,491 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <format>
+#include <stdexcept>
+
+#include "../ScriptApiWriters.hh"
+
+namespace mikoto::scriptgen {
+
+    // Strings come back through a stack buffer of this size first, and a heap buffer of the
+    // reported length when they do not fit.
+    static constexpr std::size_t kStringStackBytes{ 256 };
+
+    // Lists come back through a stack buffer of this many references first.
+    static constexpr std::size_t kListStackCount{ 64 };
+
+    static auto Indent( std::size_t level ) -> std::string {
+        return std::string( level * 4, ' ' );
+    }
+
+    static auto Join( const std::vector<std::string> &parts ) -> std::string {
+        std::string joined{};
+
+        for ( std::size_t index{}; index < parts.size(); ++index ) {
+            joined += ( index > 0 ? ", " : "" ) + parts[index];
+        }
+
+        return joined;
+    }
+
+    /** The type a script sees: objects are nullable references. */
+    static auto PublicType( const Schema &schema, const std::string &name ) -> std::string {
+        if ( name.empty() ) {
+            return "void";
+        }
+
+        const auto &type{ schema.Find( name ) };
+
+        switch ( type.mKind ) {
+            case TypeKind::ePrimitive:
+                switch ( type.mPrimitive ) {
+                    case Primitive::eBool: return "bool";
+                    case Primitive::eI32: return "int";
+                    case Primitive::eU32: return "uint";
+                    case Primitive::eF32: return "float";
+                    case Primitive::eF64: return "double";
+                    case Primitive::eString: return "string";
+                    default: return {};
+                }
+            case TypeKind::eObject: return name + "?";
+            default: return name;
+        }
+    }
+
+    /** The type in the function-pointer signature. */
+    static auto AbiType( const Schema &schema, const std::string &name ) -> std::string {
+        const auto &type{ schema.Find( name ) };
+
+        switch ( type.mKind ) {
+            case TypeKind::ePrimitive:
+                switch ( type.mPrimitive ) {
+                    case Primitive::eBool: return "byte";
+                    case Primitive::eString: return "byte*";
+                    default: return PublicType( schema, name );
+                }
+            case TypeKind::eValue: return name + "*";
+            case TypeKind::eEnum: return "uint";
+            case TypeKind::eObject: return "ActorRef*";
+            default: return {};
+        }
+    }
+
+    static auto IsList( const Function &function ) -> bool {
+        return function.mMember->mKind == MemberKind::eMethod && function.mMember->mList;
+    }
+
+    static auto FunctionPointer( const Schema &schema, const Function &function ) -> std::string {
+        std::vector<std::string> types{};
+
+        if ( function.HasSelf() ) {
+            types.push_back( "ActorRef*" );
+        }
+
+        for ( const auto &parameter: function.GetParameters() ) {
+            types.push_back( AbiType( schema, parameter.mType ) );
+        }
+
+        if ( const auto result{ function.GetResult() }; !result.empty() ) {
+            const auto &type{ schema.Find( result ) };
+
+            if ( IsList( function ) ) {
+                types.insert( types.end(), { "ActorRef*", "uint", "uint*" } );
+            }
+            else if ( type.mPrimitive == Primitive::eString ) {
+                types.insert( types.end(), { "byte*", "uint", "uint*" } );
+            }
+            else if ( type.mKind == TypeKind::eEnum ) {
+                types.push_back( "uint*" );
+            }
+            else if ( type.mKind == TypeKind::eObject ) {
+                types.push_back( "ActorRef*" );
+            }
+            else {
+                types.push_back( ( type.mPrimitive == Primitive::eBool ? std::string{ "byte" } : PublicType( schema, result ) ) + "*" );
+            }
+        }
+
+        types.push_back( "int" );
+        return "delegate* unmanaged[Cdecl]<" + Join( types ) + ">";
+    }
+
+    /** A method's return type: lists are arrays. */
+    static auto ReturnType( const Schema &schema, const Member &member ) -> std::string {
+        return member.mList ? member.mType + "[]" : PublicType( schema, member.mType );
+    }
+
+    /** A default from ScriptApi.yaml as a C# expression. */
+    static auto DefaultExpression( const Schema &schema, const Parameter &parameter ) -> std::string {
+        const auto &type{ schema.Find( parameter.mType ) };
+        const auto &value{ *parameter.mDefault };
+
+        switch ( type.mKind ) {
+            case TypeKind::ePrimitive:
+                switch ( type.mPrimitive ) {
+                    case Primitive::eF32: return value + "f";
+                    case Primitive::eString: return "\"" + value + "\"";
+                    default: return value;
+                }
+            case TypeKind::eEnum: return type.mName + "." + value;
+            case TypeKind::eValue: {
+                std::vector<std::string> components{};
+
+                for ( const auto &component: SplitDefault( value ) ) {
+                    components.push_back( component + "f" );
+                }
+
+                return "new " + type.mName + "(" + Join( components ) + ")";
+            }
+            case TypeKind::eObject: return "null";
+            default: return value;
+        }
+    }
+
+    /** Writes the body that calls @p function's entry point and returns its result. */
+    static auto WriteCall( const Schema &schema, const Function &function, std::ostream &out, std::size_t level ) -> void {
+        const auto description{ function.mOwner->mName + "." + function.mMember->mName };
+        std::vector<std::string> arguments{};
+        std::vector<std::string> fixedStrings{};
+        std::vector<std::string> epilogue{};
+
+        if ( function.HasSelf() ) {
+            out << Indent( level ) << "var self = Reference;\n";
+            arguments.push_back( "&self" );
+        }
+
+        for ( const auto &parameter: function.GetParameters() ) {
+            const auto &type{ schema.Find( parameter.mType ) };
+            const auto &name{ parameter.mName };
+
+            switch ( type.mKind ) {
+                case TypeKind::ePrimitive:
+                    if ( type.mPrimitive == Primitive::eBool ) {
+                        arguments.push_back( "(byte)(" + name + " ? 1 : 0)" );
+                    }
+                    else if ( type.mPrimitive == Primitive::eString ) {
+                        fixedStrings.push_back( name );
+                        arguments.push_back( name + "Utf8" );
+                    }
+                    else {
+                        arguments.push_back( name );
+                    }
+
+                    break;
+                case TypeKind::eValue:
+                    // An out parameter is filled through a local: an out argument has no fixed address.
+                    if ( parameter.mOut ) {
+                        out << Indent( level ) << type.mName << " " << name << "Value;\n";
+                        epilogue.push_back( name + " = " + name + "Value;" );
+                        arguments.push_back( "&" + name + "Value" );
+                    }
+                    else {
+                        arguments.push_back( "&" + name );
+                    }
+
+                    break;
+                case TypeKind::eEnum: arguments.push_back( "(uint)" + name ); break;
+                case TypeKind::eObject:
+                    out << Indent( level ) << "var " << name << "Reference = " << name << "?.Reference ?? default;\n";
+                    arguments.push_back( "&" + name + "Reference" );
+                    break;
+                default: break;
+            }
+        }
+
+        for ( const auto &name: fixedStrings ) {
+            out << Indent( level ) << "fixed (byte* " << name << "Utf8 = ScriptApi.Utf8(" << name << "))\n";
+        }
+
+        if ( !fixedStrings.empty() ) {
+            out << Indent( level ) << "{\n";
+            ++level;
+        }
+
+        const auto result{ function.GetResult() };
+        const auto call{ [&]( const std::vector<std::string> &extra ) {
+            auto all{ arguments };
+            all.insert( all.end(), extra.begin(), extra.end() );
+            return "ScriptApi.Check(ScriptApi.Table->" + function.mName + "(" + Join( all ) + "), \"" + description + "\");";
+        } };
+
+        const auto finish{ [&] {
+            for ( const auto &statement: epilogue ) {
+                out << Indent( level ) << statement << "\n";
+            }
+        } };
+
+        if ( result.empty() ) {
+            out << Indent( level ) << call( {} ) << "\n";
+            finish();
+        }
+        else if ( IsList( function ) ) {
+            // A stack buffer first; a list longer than it is read again into one that fits.
+            out << Indent( level ) << std::format( "const uint capacity = {};\n", kListStackCount )
+                << Indent( level ) << "ActorRef* buffer = stackalloc ActorRef[(int)capacity];\n"
+                << Indent( level ) << "uint count;\n"
+                << Indent( level ) << call( { "buffer", "capacity", "&count" } ) << "\n"
+                << Indent( level ) << "var references = new ActorRef[count];\n\n"
+                << Indent( level ) << "if (count <= capacity)\n" << Indent( level ) << "{\n"
+                << Indent( level + 1 ) << "new Span<ActorRef>(buffer, (int)count).CopyTo(references);\n" << Indent( level ) << "}\n"
+                << Indent( level ) << "else\n" << Indent( level ) << "{\n"
+                << Indent( level + 1 ) << "fixed (ActorRef* heap = references)\n" << Indent( level + 1 ) << "{\n"
+                << Indent( level + 2 ) << call( { "heap", "count", "&count" } ) << "\n" << Indent( level + 1 ) << "}\n" << Indent( level ) << "}\n\n";
+            finish();
+            out << Indent( level ) << "return Array.ConvertAll(references, reference => " << result << ".Wrap(reference)!);\n";
+        }
+        else {
+            const auto &type{ schema.Find( result ) };
+
+            if ( type.mPrimitive == Primitive::eString ) {
+                out << Indent( level ) << std::format( "const uint capacity = {};\n", kStringStackBytes )
+                    << Indent( level ) << "byte* buffer = stackalloc byte[(int)capacity];\n"
+                    << Indent( level ) << "uint length;\n"
+                    << Indent( level ) << call( { "buffer", "capacity", "&length" } ) << "\n\n"
+                    << Indent( level ) << "if (length < capacity)\n" << Indent( level ) << "{\n"
+                    << Indent( level + 1 ) << "return Encoding.UTF8.GetString(buffer, (int)length);\n" << Indent( level ) << "}\n\n"
+                    << Indent( level ) << "var heap = new byte[length + 1];\n\n"
+                    << Indent( level ) << "fixed (byte* heapBuffer = heap)\n" << Indent( level ) << "{\n"
+                    << Indent( level + 1 ) << call( { "heapBuffer", "(uint)heap.Length", "&length" } ) << "\n"
+                    << Indent( level + 1 ) << "return Encoding.UTF8.GetString(heapBuffer, (int)length);\n" << Indent( level ) << "}\n";
+            }
+            else {
+                std::string local{};
+                std::string returned{ "result" };
+
+                switch ( type.mKind ) {
+                    case TypeKind::ePrimitive:
+                        local = type.mPrimitive == Primitive::eBool ? "byte" : PublicType( schema, result );
+                        returned = type.mPrimitive == Primitive::eBool ? "result != 0" : "result";
+                        break;
+                    case TypeKind::eEnum:
+                        local = "uint";
+                        returned = "(" + result + ")result";
+                        break;
+                    case TypeKind::eObject:
+                        local = "ActorRef";
+                        returned = result + ".Wrap(result)";
+                        break;
+                    default: local = result; break;
+                }
+
+                out << Indent( level ) << local << " result;\n"
+                    << Indent( level ) << call( { "&result" } ) << "\n";
+                finish();
+                out << Indent( level ) << "return " << returned << ";\n";
+            }
+        }
+
+        if ( !fixedStrings.empty() ) {
+            --level;
+            out << Indent( level ) << "}\n";
+        }
+    }
+
+    static auto WriteSummary( const std::string &doc, std::ostream &out, std::size_t level ) -> void {
+        out << Indent( level ) << "/// <summary>" << doc << "</summary>\n";
+    }
+
+    static auto WriteMembers( const Schema &schema, const Type &type, std::ostream &out ) -> void {
+        const auto staticType{ type.mKind == TypeKind::eStatic };
+
+        for ( const auto &member: type.mMembers ) {
+            const auto modifiers{ std::string{ "public " } + ( staticType || member.mStatic ? "static " : "" ) + "unsafe " };
+            const auto find{ [&]( bool setter ) -> const Function * {
+                for ( const auto &function: schema.GetFunctions() ) {
+                    if ( function.mMember == &member && function.mSetter == setter ) {
+                        return &function;
+                    }
+                }
+
+                return nullptr;
+            } };
+
+            out << "\n";
+            WriteSummary( member.mDoc, out, 1 );
+
+            if ( member.mKind == MemberKind::eProperty ) {
+                out << Indent( 1 ) << modifiers << PublicType( schema, member.mType ) << " " << member.mName << "\n" << Indent( 1 ) << "{\n"
+                    << Indent( 2 ) << "get\n" << Indent( 2 ) << "{\n";
+                WriteCall( schema, *find( false ), out, 3 );
+                out << Indent( 2 ) << "}\n";
+
+                if ( !member.mReadOnly ) {
+                    out << Indent( 2 ) << "set\n" << Indent( 2 ) << "{\n";
+                    WriteCall( schema, *find( true ), out, 3 );
+                    out << Indent( 2 ) << "}\n";
+                }
+
+                out << Indent( 1 ) << "}\n";
+                continue;
+            }
+
+            const auto &function{ *find( false ) };
+            const auto &parameters{ member.mParameters };
+            const auto declared{ [&]( std::size_t count ) {
+                std::vector<std::string> list{};
+
+                for ( std::size_t index{}; index < count; ++index ) {
+                    list.push_back( ( parameters[index].mOut ? "out " : "" ) + PublicType( schema, parameters[index].mType ) + " " + parameters[index].mName );
+                }
+
+                return Join( list );
+            } };
+
+            out << Indent( 1 ) << modifiers << ReturnType( schema, member ) << " " << member.mName << "(" << declared( parameters.size() ) << ")\n"
+                << Indent( 1 ) << "{\n";
+            WriteCall( schema, function, out, 2 );
+            out << Indent( 1 ) << "}\n";
+
+            // Trailing defaults become overloads: struct defaults cannot be C# optional parameters.
+            for ( const auto count: GetOverloadCounts( parameters ) ) {
+                if ( count == parameters.size() ) {
+                    continue;
+                }
+
+                std::vector<std::string> forwarded{};
+
+                for ( std::size_t index{}; index < parameters.size(); ++index ) {
+                    forwarded.push_back( index < count ? ( parameters[index].mOut ? "out " : "" ) + parameters[index].mName : DefaultExpression( schema, parameters[index] ) );
+                }
+
+                out << "\n";
+                WriteSummary( member.mDoc, out, 1 );
+                out << Indent( 1 ) << "public " << ( staticType || member.mStatic ? "static " : "" ) << ReturnType( schema, member ) << " "
+                    << member.mName << "(" << declared( count ) << ") => " << member.mName << "(" << Join( forwarded ) << ");\n";
+            }
+        }
+    }
+
+    // C# finds messages by name, as Unity does: a script declares only the methods it needs, at
+    // any access level. The names are in the ABI's order, so an index here is the engine's.
+    static auto WriteMessages( const Type &type, std::ostream &out ) -> void {
+        out << "/// <summary>The messages the engine sends a " << type.mName << ", by ABI index.</summary>\n/// <remarks>\n";
+
+        for ( const auto &message: type.mMessages ) {
+            out << "/// " << message.mName << ( message.mParameters.empty() ? "()" : "(" + message.mParameters.front().mType + " " + message.mParameters.front().mName + ")" )
+                << ": " << message.mDoc << "<br/>\n";
+        }
+
+        out << "/// </remarks>\ninternal static class " << type.mName << "Messages\n{\n"
+            << Indent( 1 ) << "internal static readonly string[] Names =\n" << Indent( 1 ) << "{\n";
+
+        for ( const auto &message: type.mMessages ) {
+            out << Indent( 2 ) << "\"" << message.mName << "\",\n";
+        }
+
+        out << Indent( 1 ) << "};\n\n" << Indent( 1 ) << "/// <summary>The parameter type of each message, or null for none.</summary>\n"
+            << Indent( 1 ) << "internal static readonly System.Type?[] Parameters =\n" << Indent( 1 ) << "{\n";
+
+        for ( const auto &message: type.mMessages ) {
+            out << Indent( 2 ) << ( message.mParameters.empty() ? std::string{ "null" } : "typeof(" + message.mParameters.front().mType + ")" ) << ",\n";
+        }
+
+        out << Indent( 1 ) << "};\n}\n";
+    }
+
+    auto WriteCSharp( const Schema &schema, std::ostream &out ) -> void {
+        out << "// <auto-generated/>\n// " << kGeneratedNotice << "\n\n#nullable enable\n\n"
+            << "using System.Runtime.InteropServices;\nusing System.Text;\n\nnamespace Mikoto;\n";
+
+        for ( const auto &type: schema.GetTypes() ) {
+            out << "\n";
+            WriteSummary( type.mDoc, out, 0 );
+
+            switch ( type.mKind ) {
+                case TypeKind::eValue:
+                    out << "[StructLayout(LayoutKind.Sequential)]\npublic partial struct " << type.mName << "\n{\n";
+
+                    // Object fields hold the reference, in the ABI's layout, behind a typed property.
+                    for ( const auto &field: type.mFields ) {
+                        const auto &fieldType{ schema.Find( field.mType ) };
+
+                        if ( fieldType.mKind == TypeKind::eObject ) {
+                            out << Indent( 1 ) << "public ActorRef " << field.mName << "Reference;\n"
+                                << Indent( 1 ) << "public readonly " << field.mType << "? " << field.mName << " => Mikoto." << field.mType << ".Wrap(" << field.mName << "Reference);\n";
+                        }
+                        else {
+                            out << Indent( 1 ) << "public " << ( fieldType.mKind == TypeKind::eValue ? field.mType : std::string{ "float" } ) << " " << field.mName << ";\n";
+                        }
+                    }
+
+                    out << "}\n";
+                    break;
+                case TypeKind::eEnum:
+                    out << "public enum " << type.mName << " : uint\n{\n";
+
+                    for ( const auto &value: type.mValues ) {
+                        out << Indent( 1 ) << value << ",\n";
+                    }
+
+                    out << "}\n";
+                    break;
+                case TypeKind::eStatic:
+                    out << "public static partial class " << type.mName << "\n{";
+                    WriteMembers( schema, type, out );
+                    out << "}\n";
+                    break;
+                case TypeKind::eObject:
+                    if ( type.mInheritable ) {
+                        // Scripts derive from it; the runtime creates the instance and binds its
+                        // reference before Awake.
+                        out << "public abstract partial class " << type.mName << " : Component\n{\n"
+                            << Indent( 1 ) << "protected " << type.mName << "() : base(default)\n" << Indent( 1 ) << "{\n" << Indent( 1 ) << "}\n";
+                        WriteMembers( schema, type, out );
+                        out << "}\n\n";
+                        WriteMessages( type, out );
+                        break;
+                    }
+
+                    out << "public sealed partial class " << type.mName << " : " << ( type.mComponent ? "Component" : "Object" ) << "\n{\n"
+                        << Indent( 1 ) << "internal " << type.mName << "(ActorRef reference) : base(reference)\n" << Indent( 1 ) << "{\n" << Indent( 1 ) << "}\n\n"
+                        << Indent( 1 ) << "internal static " << type.mName << "? Wrap(ActorRef reference) => reference.IsNull ? null : new " << type.mName << "(reference);\n";
+                    WriteMembers( schema, type, out );
+                    out << "}\n";
+                    break;
+                default: break;
+            }
+        }
+
+        // GetComponent<T>: each engine component type, its ComponentType value and its wrapper.
+        if ( const auto *components{ schema.FindComponentEnum() } ) {
+            out << "\n/// <summary>The engine's component types, for GetComponent ( behaviours are found by BehaviourHost ).</summary>\n"
+                << "internal static class ComponentTypes\n{\n"
+                << Indent( 1 ) << "internal static bool TryGet(System.Type type, out " << components->mName << " kind, out Func<ActorRef, Component> wrap)\n"
+                << Indent( 1 ) << "{\n";
+
+            for ( const auto *component: schema.GetComponentTypes() ) {
+                out << Indent( 2 ) << "if (type == typeof(" << component->mName << "))\n" << Indent( 2 ) << "{\n"
+                    << Indent( 3 ) << "kind = " << components->mName << "." << component->mName << ";\n"
+                    << Indent( 3 ) << "wrap = reference => new " << component->mName << "(reference);\n"
+                    << Indent( 3 ) << "return true;\n" << Indent( 2 ) << "}\n\n";
+            }
+
+            out << Indent( 2 ) << "kind = default;\n" << Indent( 2 ) << "wrap = null!;\n" << Indent( 2 ) << "return false;\n"
+                << Indent( 1 ) << "}\n}\n";
+        }
+
+        out << "\n/// <summary>The engine's entry points ( MikotoScriptAbi.g.hh's ScriptApi ), in its order.</summary>\n"
+            << "[StructLayout(LayoutKind.Sequential)]\ninternal unsafe struct ScriptApiTable\n{\n"
+            << std::format( "    internal const ulong ExpectedHash = 0x{:016x}UL;\n\n", schema.GetHash() )
+            << "    public uint Size;\n    public ulong Hash;\n";
+
+        for ( const auto &function: schema.GetFunctions() ) {
+            out << "    public " << FunctionPointer( schema, function ) << " " << function.mName << ";\n";
+        }
+
+        out << "}\n";
+    }
+
+}// namespace mikoto::scriptgen

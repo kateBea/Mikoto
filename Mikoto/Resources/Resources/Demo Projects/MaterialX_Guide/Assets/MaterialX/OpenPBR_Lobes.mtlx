@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- OpenPBR lobes. First row: the base lobes. Second row: OpenPBR's further lobes ( phase 34i ), each against the reference named on its label. -->
+<!-- OpenPBR lobes. First row: the base lobes. Second row: OpenPBR's further lobes, each against the reference named on its label. -->
 <materialx version="1.39" colorspace="lin_rec709">
   <open_pbr_surface name="SR_Plain" type="surfaceshader">
     <input name="base_color" type="color3" value="0.6, 0.6, 0.6" />

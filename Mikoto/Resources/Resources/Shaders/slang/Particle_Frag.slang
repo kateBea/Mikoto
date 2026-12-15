@@ -17,7 +17,7 @@
 // output is straight alpha: the alpha pipeline blends SRC_ALPHA / ONE_MINUS_SRC_ALPHA and the
 // additive one SRC_ALPHA / ONE.
 //
-// With order-independent transparency ( TransparencyModule, phase 36 ) alpha billboards take
+// With order-independent transparency ( TransparencyModule ) alpha billboards take
 // the grid's stages instead of sorting: occupancy and splat put their coverage into the grid,
 // and the accumulate stage adds their colour weighted by coverage times the grid's
 // transmittance in front of them ( base/Transparency_Helpers ). Additive billboards draw after

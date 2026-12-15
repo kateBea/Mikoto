@@ -51,7 +51,7 @@ namespace mikoto::renderer {
         }
     };
 
-    /** A view of the world's strand hair ( phase 35c ): the simulation's storages imported into
+    /** A view of the world's strand hair: the simulation's storages imported into
      * the view's graph, read by the traced hair surfaces, and the raster strands.
      *
      * Raster strands are camera-facing ribbons, one quad per segment, lit with Karis' far-field
@@ -69,7 +69,7 @@ namespace mikoto::renderer {
      * TransparencyModule resolves over the scene, and where the hair ends up mostly opaque its
      * nearest fragment writes depth for later passes ( Hair_Depth ). The weight is McGuire and
      * Bavoil's depth function ( 2013, weighted blended OIT ) with sorted scene transparency, and
-     * coverage times the grid's transmittance with the order-independent grid ( phase 36 ),
+     * coverage times the grid's transmittance with the order-independent grid,
      * whose occupancy and splat passes the strands then join ( Hair_Occupancy, Hair_Splat ).
      */
     /** Hair's opacity shadow maps for the first shadowed sun ( base/HairOpacityShadow_Helpers ):

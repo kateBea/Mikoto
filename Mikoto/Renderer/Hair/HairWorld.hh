@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // =================================================
-// The world's strand hair on the GPU ( phase 35b ), simulated once a frame in the world's own
+// The world's strand hair on the GPU, simulated once a frame in the world's own
 // graph ( WorldRenderGraph ) and read by every view: raster strands ( HairModule ) and traced
 // DOTS strips ( RayTracingModule, RaySurfaceKind::eHair ).
 //

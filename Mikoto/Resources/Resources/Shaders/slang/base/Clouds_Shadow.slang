@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Cloud shadows on surfaces, fog and water ( 38a ): one lookup in the cloud shadow map, written
+// Cloud shadows on surfaces, fog and water: one lookup in the cloud shadow map, written
 // once per frame by CloudsShadowMap_Comp. Receivers include only this file, not the cloud density
 // code, and their cost no longer grows with the number of clouds.
 //

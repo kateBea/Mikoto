@@ -13,7 +13,7 @@
 # limitations under the License.
 
 # Each SDK is linked link-only: Physics/CMakeLists.txt gives its usage requirements to that
-# backend's sources and nothing else ( phase 31i-h ). MIKOTO_PHYSICS_<BACKEND>_TARGET names the
+# backend's sources and nothing else. MIKOTO_PHYSICS_<BACKEND>_TARGET names the
 # SDK target for it; empty when the backend is disabled.
 # https://cmake.org/cmake/help/latest/manual/cmake-generator-expressions.7.html#genex:LINK_ONLY
 set(MIKOTO_PHYSICS_PHYSX_TARGET "")
@@ -33,7 +33,7 @@ else()
     set(JPH_DEBUG_RENDERER ON CACHE BOOL "Debug renderer is always enabled" FORCE)
     set(CPP_RTTI_ENABLED ON CACHE BOOL "Build Jolt with RTTI" FORCE)
     set(CPP_EXCEPTIONS_ENABLED ON CACHE BOOL "Enable exceptions consistently with Mikoto and yaml-cpp" FORCE)
-    # Large worlds ( phase 30 ): positions in double, as in the vcpkg overlay port.
+    # Large worlds: positions in double, as in the vcpkg overlay port.
     set(DOUBLE_PRECISION ON CACHE BOOL "Build Jolt with double-precision positions" FORCE)
     # No Jolt compute in Mikoto, so no shader compiler needed ( as in the vcpkg overlay port ).
     set(JPH_USE_DX12 OFF CACHE BOOL "" FORCE)

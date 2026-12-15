@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Write the cloud shadow map ( 38a ): for each sun-space texel, march the column through every
+// Write the cloud shadow map: for each sun-space texel, march the column through every
 // cloud that casts shadows, on the coarse profile ( see CloudCoarseExtinction ) and store its total optical depth and the depth range it spans.
 // Receivers read it through Clouds_Shadow.slang. One cascade is refreshed per frame, in turn,
 // unless the lighting was reset.

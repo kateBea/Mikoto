@@ -1,0 +1,22 @@
+{
+    "Type": "MikotoScriptableAsset",
+    "Version": 1,
+    "Language": "Lua",
+    "Source": "Assets/Scripts/Lua/ColorScheme.lua",
+    "Class": "",
+    "Fields": {
+        "Primary": [
+            0.15,
+            0.45,
+            1.0,
+            1.0
+        ],
+        "Secondary": [
+            0.35,
+            0.95,
+            0.9,
+            1.0
+        ],
+        "PulseSpeed": 1.6
+    }
+}

@@ -36,6 +36,8 @@
 
 #include <Renderer/Core/RenderSystem.hh>
 
+#include <Scripting/Game/GameFlow.hh>
+
 namespace mikoto::runtime {
     using namespace core;
     using namespace renderer;
@@ -108,6 +110,11 @@ namespace mikoto::runtime {
         render->PrepareFrame();
         mLayers.OnUpdate( timeStep );
         mEngine->Update( timeStep );
+
+        // A script's Application.Quit closes the game after this frame.
+        if ( scripting::GameFlowWorldSystem::ConsumeQuitRequest() ) {
+            mState = engine::ApplicationStatus::eStopped;
+        }
 
         render->SubmitFrame();
         render->PresentFrame();

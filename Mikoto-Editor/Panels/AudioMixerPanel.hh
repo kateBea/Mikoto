@@ -37,7 +37,7 @@ namespace mikoto::editor {
     private:
         EditorState* mState{};
 
-        // One undo step per finished edit of the scene's sources ( phase 43 ).
+        // One undo step per finished edit of the scene's sources.
         UndoGestureTracker<ActorSnapshot> mUndoGesture{};
     };
 }// namespace mikoto::editor

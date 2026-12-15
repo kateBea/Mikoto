@@ -426,8 +426,8 @@
       "ScriptComponent": {
         "Language": "CSharp",
         "ScriptPath": "../Assets/Scripts/CSharp/PrefabCharacter.cs",
-        "ClassName": "PrefabCharacter",
-        "Properties": "{\"StartControlled\": true, \"SelectionOrder\": 0}"
+        "ClassName": "ThirdPersonPlayer",
+        "Properties": "{\"StartControlled\":true,\"SelectionOrder\":0,\"FootIkKey\":\"I\"}"
       },
       "PrefabInstanceComponent": {
         "Name": "Character Controller",
@@ -600,8 +600,8 @@
       "ScriptComponent": {
         "Language": "CSharp",
         "ScriptPath": "../Assets/Scripts/CSharp/PrefabCharacter.cs",
-        "ClassName": "PrefabCharacter",
-        "Properties": "{\"StartControlled\": false, \"SelectionOrder\": 1}"
+        "ClassName": "ThirdPersonPlayer",
+        "Properties": "{\"StartControlled\":false,\"SelectionOrder\":1,\"FootIkKey\":\"I\"}"
       },
       "PrefabInstanceComponent": {
         "Name": "Character Controller",
@@ -774,8 +774,8 @@
       "ScriptComponent": {
         "Language": "CSharp",
         "ScriptPath": "../Assets/Scripts/CSharp/PrefabCharacter.cs",
-        "ClassName": "PrefabCharacter",
-        "Properties": "{\"StartControlled\": false, \"SelectionOrder\": 2}"
+        "ClassName": "ThirdPersonPlayer",
+        "Properties": "{\"StartControlled\":false,\"SelectionOrder\":2,\"FootIkKey\":\"I\"}"
       },
       "PrefabInstanceComponent": {
         "Name": "Character Controller",

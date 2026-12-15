@@ -1,0 +1,12 @@
+{
+    "Type": "MikotoScriptableAsset",
+    "Version": 1,
+    "Language": "CSharp",
+    "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+    "Class": "GameRules",
+    "Fields": {
+        "TimeLimit": 45.0,
+        "Lives": 2,
+        "Shield": 0.6
+    }
+}

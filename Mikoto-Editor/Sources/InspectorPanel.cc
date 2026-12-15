@@ -64,6 +64,8 @@
 
 #include <Application/AlembicImport.hh>
 #include <Application/AnimationAssignment.hh>
+#include <Application/BehaviourInspector.hh>
+#include <Application/SpriteInspector.hh>
 #include <Application/EditorState.hh>
 
 #include <Logging/Logger.hh>
@@ -90,7 +92,7 @@
 #include <Scene/World.hh>
 #include <Scene/Utility.hh>
 
-#include <Scripting/ScriptingService.hh>
+#include <Scripting/Behaviour/BehaviourRuntime.hh>
 
 #include <Text/TextLayout.hh>
 #include <Text/Utility.hh>
@@ -122,7 +124,7 @@ namespace mikoto::editor {
     }
 
     /** A physics component the scene's engine cannot simulate stays on its actor, with this
-     * warning; the simulation skips it ( phase 31i-j ).
+     * warning; the simulation skips it.
      */
     template<typename ComponentType>
     static auto DrawPhysicsSupportWarning( const scene::World *scene ) -> void {
@@ -656,7 +658,7 @@ namespace mikoto::editor {
         }
     }
 
-    // OpenPBR's lobes past glTF ( phase 34i ), each shown for the models that shade it:
+    // OpenPBR's lobes past glTF, each shown for the models that shade it:
     // https://academysoftwarefoundation.github.io/OpenPBR/
     static auto EditLobeProperties( material::SurfaceMaterial &material ) -> void {
         static constexpr core::f32 kMaxCoatIOR{ 3.0f };
@@ -1431,165 +1433,6 @@ namespace mikoto::editor {
             }
 
             ImGui::EndTable();
-        }
-    }
-
-    static auto DrawScriptProperties( scene::ScriptComponent &component ) -> void {
-        auto script{ component.GetHandle() };
-
-        if ( !script || script->GetMetaData().mFieldLookup.empty() ) {
-            return;
-        }
-
-        auto values{ nlohmann::json::parse( component.GetProperties().c_str(), nullptr, false ) };
-
-        if ( !values.is_object() ) {
-            values = nlohmann::json::object();
-        }
-
-        eastl::vector<const scripting::ScriptFieldMetadata *> fields{};
-
-        for ( const auto &entry: script->GetMetaData().mFieldLookup ) {
-            const auto &field{ entry.second };
-
-            fields.push_back( &field );
-        }
-
-        eastl::sort( fields.begin(), fields.end(), []( const auto *a, const auto *b ) {
-            return a->mName < b->mName;
-        } );
-        ImGui::SeparatorText( "Properties" );
-        bool changed{};
-
-        for ( const auto *field: fields ) {
-            const auto *name{ field->mName.c_str() };
-            auto value{ values.contains( name ) ? values[name] : nlohmann::json::parse( field->mDefaultJson.c_str(), nullptr, false ) };
-            ImGui::PushID( name );
-            ImGui::BeginDisabled( field->mReadOnly );
-            bool edited{};
-            using Type = scripting::ScriptValueType;
-
-            if ( field->mType == Type::eBool ) {
-                bool v{ value.is_boolean() && value.get<bool>() };
-                edited = imgui::CheckBox( name, v );
-
-                if ( edited ) {
-                    value = v;
-                }
-            }
-            else if ( field->mType == Type::eInt32 || field->mType == Type::eUInt32 || field->mType == Type::eEntity ) {
-                if ( field->mType == Type::eInt32 ) {
-                    core::i32 v{ value.is_number_integer() ? value.get<core::i32>() : 0 };
-                    edited = ImGui::InputScalar( name, ImGuiDataType_S32, &v );
-
-                    if ( edited ) {
-                        value = v;
-                    }
-                }
-                else {
-                    core::u64 v{ value.is_number_unsigned() ? value.get<core::u64>() : 0 };
-                    edited = ImGui::InputScalar( name, ImGuiDataType_U64, &v );
-
-                    if ( field->mType == Type::eEntity && ImGui::BeginDragDropTarget() ) {
-                        if ( const auto *payload{ ImGui::AcceptDragDropPayload( "MIKOTO_ENTITY" ) }; payload && payload->DataSize == sizeof( core::u64 ) ) {
-                            v = *static_cast<const core::u64 *>( payload->Data );
-                            edited = true;
-                        }
-
-                        ImGui::EndDragDropTarget();
-                    }
-
-                    if ( edited ) {
-                        value = field->mType == Type::eUInt32 ? eastl::min( v, core::u64{ UINT32_MAX } ) : v;
-                    }
-                }
-            }
-            else if ( field->mType == Type::eFloat32 ) {
-                float v{ value.is_number() ? value.get<float>() : 0.0f };
-                edited = DrawFloatProperty( name, &v, { -100.0f, 100.0f }, "%.3f", false );
-
-                if ( edited ) {
-                    value = v;
-                }
-                else {
-                    edited = false;
-                }
-            }
-            else if ( field->mType == Type::eFloat64 ) {
-                double v{ value.is_number() ? value.get<double>() : 0.0 };
-                edited = ImGui::InputDouble( name, &v );
-
-                if ( edited ) {
-                    value = v;
-                }
-                else {
-                    edited = false;
-                }
-            }
-            else if ( field->mType >= Type::eVec2 && field->mType <= Type::eVec4 ) {
-                const int count{ 2 + static_cast<int>( field->mType ) - static_cast<int>( Type::eVec2 ) };
-                float v[4]{};
-
-                for ( int i{}; i < count; ++i ) {
-                    if ( value.is_array() && i < value.size() && value[i].is_number() ) {
-                        v[i] = value[i].get<float>();
-                    }
-                }
-
-                edited = field->mAssetKind == "Color" ? ( count == 3 ? ImGui::ColorEdit3( name, v ) : ImGui::ColorEdit4( name, v ) ) : DrawFloatVectorProperty( name, v, count, { 0, 0 }, "%.3f", false );
-
-                if ( edited ) {
-                    value = nlohmann::json::array();
-
-                    for ( int i{}; i < count; ++i ) {
-                        value.push_back( v[i] );
-                    }
-                }
-            }
-            else {
-                const std::string text{ value.is_string() ? value.get<std::string>() : "" };
-                eastl::vector<char> buffer( eastl::max<size_t>( text.size() + 256, 4096 ), 0 );
-                std::memcpy( buffer.data(), text.data(), text.size() );
-                edited = ImGui::InputText( name, buffer.data(), buffer.size() );
-
-                if ( edited ) {
-                    value = std::string{ buffer.data() };
-                }
-
-                if ( field->mType == Type::eAsset ) {
-                    ImGui::SameLine();
-
-                    if ( ImGui::Button( "..." ) ) {
-                        const auto path{ filesystem::OpenFileDialog( { { "Asset", "*" } } ) };
-
-                        if ( !path.IsEmpty() ) {
-                            value = std::string{ path.GetC_Str() };
-                            edited = true;
-                        }
-                    }
-
-                    ImGui::SameLine();
-
-                    if ( ImGui::SmallButton( "X" ) ) {
-                        value = nullptr;
-                        edited = true;
-                    }
-
-                    ImGui::TextDisabled( "%s asset", field->mAssetKind.c_str() );
-                }
-            }
-
-            if ( edited ) {
-                values[name] = value;
-                changed = true;
-            }
-
-            ImGui::EndDisabled();
-            ImGui::PopID();
-        }
-
-        if ( changed ) {
-            component.SetProperties( values.dump().c_str() );
         }
     }
 
@@ -2735,7 +2578,7 @@ namespace mikoto::editor {
         }
     }
 
-    // World partition ( phase 30c ): whether this hierarchy streams with its cell.
+    // World partition: whether this hierarchy streams with its cell.
     auto InspectorPanel::DrawStreamingComponentTab( scene::Actor &actor ) -> void {
         static constexpr core::cstr kPolicies[]{ "inspector_streaming_automatic", "inspector_streaming_spatial", "inspector_streaming_always_loaded" };
 
@@ -2776,7 +2619,7 @@ namespace mikoto::editor {
         }
     }
 
-    // Hair and fur ( phase 35 ): the groom's source, procedural shape, fibre optics, guide
+    // Hair and fur: the groom's source, procedural shape, fibre optics, guide
     // simulation and strand LOD.
     auto InspectorPanel::DrawGroomComponentTab( scene::Actor &actor ) -> void {
         static constexpr core::u32 kMaximumStrands{ 262144 };
@@ -3124,42 +2967,18 @@ namespace mikoto::editor {
             }
         }
 
+        // A script file dropped on the Inspector adds its behaviour, as in Unity.
         try {
-            const filesystem::Path path{ bytes };
-            const auto extension{ path.GetNormalizedExtension() };
-
-            if ( extension != "lua" && extension != "cs" && extension != "cpp" && extension != "mkscriptgraph" ) {
-                return;
+            if ( BehaviourInspector::AddScript( entity, filesystem::Path{ bytes } ) ) {
+                mScriptPreviewPath = {};
             }
-
-            const auto language{ extension == "lua" || extension == "mkscriptgraph" ? scripting::ScriptLanguage::eLua : extension == "cpp" ? scripting::ScriptLanguage::eNative
-                                                                                                           : scripting::ScriptLanguage::eCSharp };
-            // Loading is entity-bound and must stay on the editor thread.
-            // Do not create a component until loading has succeeded.
-            auto script{ scripting::ScriptingService::Get()->LoadScript( language, path, &entity ) };
-
-            if ( !script ) {
-                engine::RuntimeConsole::Get()->Error( string::Format( fmt::runtime( MKT_LOC( "inspector_could_not_assign_script" ).c_str() ), path.GetC_Str() ) );
-                return;
-            }
-
-            auto &component{ entity.GetOrEmplace<scene::ScriptComponent>( path, language ) };
-
-            if ( language != scripting::ScriptLanguage::eLua ) {
-                scripting::ScriptingService::Get()->GetLuaScriptingService()->ReleaseEntityScripts( &entity );
-            }
-
-            component.SetScript( script );
-            mScriptPreviewPath = {};
         } catch ( const std::exception &error ) {
             engine::RuntimeConsole::Get()->Error( string::Format( fmt::runtime( MKT_LOC( "inspector_could_not_assign_script" ).c_str() ), error.what() ) );
         }
     }
 
-
-    auto InspectorPanel::DrawScriptingComponentTab( scene::Actor &entity ) -> void {
+    auto InspectorPanel::DrawBehavioursComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
-        scene::ScriptComponent &scriptComponent{ entity.GetComponent<scene::ScriptComponent>() };
 
         ImGui::Button( imgui::widget::LocalizedLabel( "inspector_drop_script_asset_here", "Drop script asset here" ).c_str(), ImVec2{ ImGui::GetContentRegionAvail().x, 0 } );
 
@@ -3171,81 +2990,62 @@ namespace mikoto::editor {
             ImGui::EndDragDropTarget();
         }
 
-        // ScriptLanguage contains eUnknown, so combo positions must map explicitly.
-        constexpr scripting::ScriptLanguage languages[]{ scripting::ScriptLanguage::eLua,
-            scripting::ScriptLanguage::eCSharp, scripting::ScriptLanguage::eNative };
-        const char *languageNames[]{ "Lua", "C# (.NET)", "Native (C++)" };
-        int selected{ -1 };
+        if ( mState->mActiveScene ) {
+            ( void )BehaviourInspector::Draw( entity, *mState->mActiveScene );
+        }
 
-        for ( int index{}; index < 3; ++index ) {
-            if ( languages[index] == scriptComponent.GetLanguage() ) {
-                selected = index;
+        const auto slots{ entity.GetComponent<scene::BehaviourComponent>().GetSlots() };
+
+        if ( slots.empty() ) {
+            return;
+        }
+
+        // One behaviour's script is previewed and opened from here; the first by default.
+        const auto *previewed{ &slots.front() };
+
+        for ( const auto &slot: slots ) {
+            if ( slot.mId == mPreviewSlot ) {
+                previewed = &slot;
             }
         }
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "inspector_language", "Language" ).c_str(), &selected, languageNames, 3 ) ) {
-            scripting::ScriptingService::Get()->GetLuaScriptingService()->ReleaseEntityScripts( &entity );
-            scriptComponent.SetLanguage( languages[selected] );
-            mScriptPreviewPath = {};
-        }
-
-        eastl::string scriptPath{ scriptComponent.GetFilePath().IsEmpty()
-                                      ? MKT_LOC( "inspector_none" ).c_str()
-                                      : scriptComponent.GetFilePath().GetC_Str() };
-        ImGui::SetNextItemWidth( -1.0f );
-        ImGui::InputText( "##ScriptPath", scriptPath.data(), scriptPath.size() + 1,
-            ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_AutoSelectAll );
         ImGui::Spacing();
 
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_create_script", "Create script" ).c_str() ) ) {
-            try {
-                auto script{ scripting::ScriptingService::Get()->CreateScript( scriptComponent.GetLanguage(), &entity ) };
+        if ( ImGui::BeginCombo( imgui::widget::LocalizedLabel( "inspector_previewed_script", "Script" ).c_str(), scripting::GetBehaviourClassName( *previewed ).c_str() ) ) {
+            for ( const auto &slot: slots ) {
+                ImGui::PushID( static_cast<int>( slot.mId ) );
 
-                if ( script ) {
-                    scriptComponent.SetScript( script );
+                if ( ImGui::Selectable( scripting::GetBehaviourClassName( slot ).c_str(), slot.mId == previewed->mId ) ) {
+                    mPreviewSlot = slot.mId;
                     mScriptPreviewPath = {};
                 }
-            } catch ( const std::exception &error ) {
-                engine::RuntimeConsole::Get()->Error( error.what() );
+
+                ImGui::PopID();
             }
+
+            ImGui::EndCombo();
         }
 
-        if ( !scriptComponent.GetFilePath().IsEmpty() ) {
-            ImGui::SameLine();
+        const auto file{ BehaviourInspector::FindScriptFile( *previewed ) };
 
-            if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_show_in_explorer", "Show in Explorer" ).c_str() ) ) {
-                filesystem::OpenInExplorer( scriptComponent.GetFilePath() );
-            }
-        }
-
-        if ( scriptComponent.GetLanguage() == scripting::ScriptLanguage::eCSharp && !scripting::DotnetScriptingService::IsSupported() ) {
-            ImGui::TextWrapped( "%s", MKT_LOC( "inspector_c_support_is_disabled_in_this_build_configure_mikoto_enable" ).c_str() );
-        }
-
-        if ( !scriptComponent.GetFilePath().IsEmpty() ) {
-            DrawScriptProperties( scriptComponent );
-        }
-
-        // Preview the assigned source immediately; FileService refreshes its
-        // cached contents when the watcher detects an external edit.
-        if ( scriptComponent.GetFilePath().IsEmpty() ) {
+        if ( file.IsEmpty() || !file.Exists() ) {
+            ImGui::TextDisabled( "%s", MKT_LOC( "inspector_cannot_read_the_selected_script" ).c_str() );
             return;
         }
 
-        if ( scriptComponent.GetLanguage() == scripting::ScriptLanguage::eCSharp && scriptComponent.GetFilePath().GetNormalizedExtension() != "cs" ) {
-            ImGui::TextDisabled( "%s", MKT_LOC( "inspector_source_preview_is_available_for_cs_files" ).c_str() );
-            return;
-        }
+        DrawScriptPreview( file, previewed->mLanguage );
+    }
 
-        if ( scriptComponent.GetFilePath().IsExtension( "mkscriptgraph" ) ) {
+    auto InspectorPanel::DrawScriptPreview( const filesystem::Path &path, scripting::ScriptLanguage language ) -> void {
+        if ( path.IsExtension( "mkscriptgraph" ) ) {
             ImGui::TextDisabled( "Actor script graph" );
             if ( ImGui::Button( "Open graph" ) ) {
-                mState->mOpen.mScriptGraph.Request( scriptComponent.GetFilePath() );
+                mState->mOpen.mScriptGraph.Request( path );
             }
             return;
         }
 
-        const filesystem::FileHandle file{ filesystem::FileService::Get()->LoadFile( scriptComponent.GetFilePath() ) };
+        const filesystem::FileHandle file{ filesystem::FileService::Get()->LoadFile( path ) };
 
         if ( file.IsEmpty() ) {
             ImGui::TextDisabled( "%s", MKT_LOC( "inspector_cannot_read_the_selected_script" ).c_str() );
@@ -3277,7 +3077,7 @@ namespace mikoto::editor {
         const core::f32 height{ ImGui::GetTextLineHeightWithSpacing() * 15.0f };
 
         if ( ImGui::BeginChild( "ScriptPreviewChild", ImVec2{ 0, height }, true, ImGuiWindowFlags_HorizontalScrollbar ) ) {
-            switch ( scriptComponent.GetLanguage() ) {
+            switch ( language ) {
                 case scripting::ScriptLanguage::eLua:
                     mTextEditor.SetLanguage( TextLanguage::eLua );
                     break;
@@ -4122,6 +3922,14 @@ namespace mikoto::editor {
                 rb.SetUseGravity( useGravity );
             }
 
+            bool frozen{ rb.IsRotationFrozen() };
+
+            if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_freeze_rotation", "Freeze rotation" ).c_str(), frozen ) ) {
+                rb.SetFreezeRotation( frozen );
+            }
+
+            imgui::widget::ItemTooltip( MKT_LOC( "inspector_freeze_rotation_help" ).c_str() );
+
             // --- Mass ---
             float mass{ rb.GetMass() };
             ImGui::Text( "%s", MKT_LOC( "inspector_mass" ).c_str() );
@@ -4695,6 +4503,19 @@ namespace mikoto::editor {
         }
 
         ImGui::PopID();
+    }
+
+    // 2D: the sections are SpriteInspector's; edits mark the scene unsaved.
+    auto InspectorPanel::DrawSpriteRendererComponentTab( scene::Actor &entity ) -> void {
+        if ( SpriteInspector::DrawSprite( entity.GetComponent<scene::SpriteRendererComponent>() ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
+    auto InspectorPanel::DrawTilemapComponentTab( scene::Actor &entity ) -> void {
+        if ( SpriteInspector::DrawTilemap( entity.GetComponent<scene::TilemapComponent>() ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
     }
 
     auto InspectorPanel::DrawAudioListenerComponentTab( scene::Actor &entity ) -> void {
@@ -5910,7 +5731,7 @@ namespace mikoto::editor {
         }
 
         if constexpr ( cloud ) {
-            // Clouds along a path ( 38j ): points relative to the entity, in metres.
+            // Clouds along a path: points relative to the entity, in metres.
             if ( ImGui::CollapsingHeader( MKT_LOC( "cloud_path" ).c_str() ) ) {
                 auto points{ volume.GetPath() };
                 f32 width{ volume.GetPathWidth() };
@@ -6429,6 +6250,8 @@ namespace mikoto::editor {
         RegisterComponent<scene::LightComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_light" ).c_str() ), ICON_MD_LIGHT ), &InspectorPanel::DrawLightComponentTab, "Rendering" );
 
         RegisterComponent<scene::AudioListenerComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_audio_listener" ).c_str() ), ICON_MD_SPATIAL_AUDIO ), &InspectorPanel::DrawAudioListenerComponentTab, "Audio" );
+        RegisterComponent<scene::SpriteRendererComponent>( string::Format( "{} {}", ICON_MD_IMAGE, MKT_LOC( "inspector_sprite_renderer" ) ), &InspectorPanel::DrawSpriteRendererComponentTab, "Rendering" );
+        RegisterComponent<scene::TilemapComponent>( string::Format( "{} {}", ICON_MD_GRID_ON, MKT_LOC( "inspector_tilemap" ) ), &InspectorPanel::DrawTilemapComponentTab, "Rendering" );
 
         RegisterComponent<scene::AudioSourceComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_audio" ).c_str() ), ICON_MD_AUDIOTRACK ), &InspectorPanel::DrawAudioComponentTab, "Audio" );
         RegisterComponent<scene::VideoComponent>( "Video", &InspectorPanel::DrawVideoComponentTab, "Rendering" );
@@ -6444,7 +6267,7 @@ namespace mikoto::editor {
 
         RegisterComponent<scene::CameraComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_camera" ).c_str() ), ICON_MD_CAMERA_ALT ), &InspectorPanel::DrawCameraComponentTab, "Rendering" );
 
-        RegisterComponent<scene::ScriptComponent>( string::Format( "{} {}", ICON_MD_CODE, MKT_LOC( "component_menu_script" ) ), &InspectorPanel::DrawScriptingComponentTab, "Scripting" );
+        RegisterComponent<scene::BehaviourComponent>( string::Format( "{} {}", ICON_MD_CODE, MKT_LOC( "inspector_behaviours" ) ), &InspectorPanel::DrawBehavioursComponentTab, "Scripting" );
 
         RegisterComponent<scene::AnimatorComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_animator" ).c_str() ), ICON_FA_PERSON_RUNNING ), &InspectorPanel::DrawAnimatorComponentTab, "Rendering" );
 
@@ -6861,7 +6684,9 @@ namespace mikoto::editor {
             mCanvasElement = 0;
         }
 
-        const char *names[]{ MKT_LOC( "inspector_panel" ).c_str(), MKT_LOC( "inspector_rectangle_outline" ).c_str(), MKT_LOC( "inspector_image" ).c_str(), MKT_LOC( "inspector_text" ).c_str(), MKT_LOC( "inspector_line" ).c_str(), MKT_LOC( "inspector_button" ).c_str(), MKT_LOC( "inspector_toggle" ).c_str(), MKT_LOC( "inspector_slider" ).c_str() };
+        const char *names[]{ MKT_LOC( "inspector_panel" ).c_str(), MKT_LOC( "inspector_rectangle_outline" ).c_str(), MKT_LOC( "inspector_image" ).c_str(), MKT_LOC( "inspector_text" ).c_str(), MKT_LOC( "inspector_line" ).c_str(), MKT_LOC( "inspector_button" ).c_str(), MKT_LOC( "inspector_toggle" ).c_str(), MKT_LOC( "inspector_slider" ).c_str(),
+            MKT_LOC( "inspector_dropdown" ).c_str(), MKT_LOC( "inspector_list" ).c_str() };
+        constexpr core::i32 kWidgetTypeCount{ static_cast<core::i32>( renderer::CanvasCommandType::eList ) + 1 };
         ImGui::TextDisabled( MKT_LOC( "inspector_widgets_belong_to_this_canvas_they_are_not_scene_entities" ).c_str() );
 
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_add_widget", "Add widget" ).c_str() ) ) {
@@ -6878,7 +6703,7 @@ namespace mikoto::editor {
         ImGui::EndDisabled();
         const auto addMenu = [&]( const char *popup, renderer::CanvasElementId parent ) {
             if ( ImGui::BeginPopup( popup ) ) {
-                for ( core::i32 type{}; type < 8; ++type ) {
+                for ( core::i32 type{}; type < kWidgetTypeCount; ++type ) {
                     if ( ImGui::MenuItem( names[type] ) ) {
                         renderer::CanvasCommand command{};
                         command.mType = static_cast<renderer::CanvasCommandType>( type );
@@ -6897,6 +6722,12 @@ namespace mikoto::editor {
 
                         if ( command.mType == renderer::CanvasCommandType::eText || command.mType >= renderer::CanvasCommandType::eButton ) {
                             command.mText = names[type];
+                        }
+
+                        // A choice starts with three options to rename.
+                        if ( command.mType == renderer::CanvasCommandType::eDropdown || command.mType == renderer::CanvasCommandType::eList ) {
+                            command.mText = "Option 1\nOption 2\nOption 3";
+                            command.mTransform.mSizeDelta.y = command.mType == renderer::CanvasCommandType::eList ? 160.0f : 48.0f;
                         }
 
                         mCanvasElement = canvas.AddElement( eastl::move( command ), parent );
@@ -7174,6 +7005,25 @@ namespace mikoto::editor {
 
             if ( DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_value", "Value" ).c_str(), &value, { 0, 1 }, "%.3f", false ) ) {
                 canvas.SetValue( c.mId, value );
+            }
+        }
+
+        if ( c.mType == renderer::CanvasCommandType::eDropdown || c.mType == renderer::CanvasCommandType::eList ) {
+            ImGui::TextDisabled( "%s", MKT_LOC( "inspector_options_help" ).c_str() );
+            const auto current{ c.GetOption( c.mSelected ) };
+            const std::string currentLabel{ current.data(), current.size() };
+
+            if ( ImGui::BeginCombo( imgui::widget::LocalizedLabel( "inspector_selected", "Selected" ).c_str(), currentLabel.c_str() ) ) {
+                for ( core::i32 option{}; option < c.GetOptionCount(); ++option ) {
+                    const auto text{ c.GetOption( option ) };
+                    const auto label{ string::Format( "{}##{}", std::string{ text.data(), text.size() }, option ) };
+
+                    if ( ImGui::Selectable( label.c_str(), option == c.mSelected ) ) {
+                        canvas.SetSelected( c.mId, option );
+                    }
+                }
+
+                ImGui::EndCombo();
             }
         }
 

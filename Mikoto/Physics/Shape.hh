@@ -72,7 +72,12 @@ namespace mikoto::physics {
         eTaperedCylinder,
         ePlane,
         eHeightField,
-        eCompound
+        eCompound,
+        // 2D only: their points are mPoints2D. Box, sphere and capsule descriptions
+        // serve the 2D box, circle and capsule, on the XY plane.
+        ePolygon2D,
+        eEdge2D,       // mLoop joins the last point to the first
+        eRectangles2D  // pairs of points: each rectangle's lower left, then its upper right
     };
 
     struct ColliderShapeDescription {
@@ -91,6 +96,10 @@ namespace mikoto::physics {
 
         eastl::span<const core::float3> mVertices{};
         eastl::span<const core::u32> mIndices{};
+
+        // Owned, unlike the mesh spans: 2D shapes come from small component lists.
+        eastl::vector<core::float2> mPoints2D{};
+        bool mLoop{};
 
         auto operator==( const ColliderShapeDescription& rhs ) const -> bool;
     };
@@ -112,6 +121,12 @@ namespace mikoto::physics {
         eTaperedCapsule,
         eTaperedCylinder,
         ePlane,
+        eBox2D,
+        eCircle2D,
+        eCapsule2D,
+        ePolygon2D,
+        eEdge2D,
+        eTilemap2D,
         eCount,
     };
 

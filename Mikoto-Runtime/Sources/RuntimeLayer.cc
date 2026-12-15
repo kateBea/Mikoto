@@ -28,6 +28,9 @@
 #include <Scene/World.hh>
 
 #include <Scripting/ScriptingService.hh>
+#include <Scripting/Behaviour/ExecutionOrder.hh>
+#include <Scripting/Game/GameFlow.hh>
+#include <Scripting/Game/GameSettings.hh>
 
 #include <Layers/RuntimeLayer.hh>
 
@@ -44,6 +47,9 @@ namespace mikoto::runtime {
     auto RuntimeLayer::OnCreate() -> void {
         MKT_BEGIN_PROFILER();
 
+        // Before the scene: its behaviours name scripts relative to the project.
+        scripting::ScriptingService::Get()->SetProject( mProject->GetLocation().GetDirectory(), mProject->GetAssetsDirectory(), mProject->GetCacheDirectory(), false );
+
         if ( mProject->GetScenePath().IsEmpty() ) {
             MKT_THROW_RUNTIME_ERROR( "The project has no startup scene. Save a scene in the editor first." );
         }
@@ -58,6 +64,18 @@ namespace mikoto::runtime {
 
         physics::PhysicSystem::Get()->SetFixedStepRate( mProject->GetPhysicsStepRate() );
 
+        if ( auto *input{ platform::InputSystem::GetPtr() } ) {
+            input->SetActionMap( mProject->GetInputActions() );
+        }
+
+        scripting::ExecutionOrderTable::Set( mProject->GetExecutionOrder() );
+        scripting::GameFlowWorldSystem::SetProjectClasses( mProject->GetGameClasses() );
+        scripting::GameFlowWorldSystem::SetStartScene( mProject->GetScenePath().GetC_Str() );
+
+        // The player's saved settings: the window and VSync now, quality below.
+        scripting::GameSettings::Load();
+        scripting::GameSettings::SetWindow( mWindow );
+
         const auto& settings{ mProject->GetSceneRendererSettings() };
         mRenderer = ISceneRenderer::Create()
             .SetName( "GameRenderer" )
@@ -65,7 +83,7 @@ namespace mikoto::runtime {
             .SetRenderResolution( settings.mResolution )
             .SetMultisampling( settings.mMultisampling )
             .Build();
-        mRenderer->ApplySettings( settings );
+        ApplyRendererSettings();
         mRenderer->Initialize();
 
         // Resolve the initial world transforms and camera before simulation starts.
@@ -73,6 +91,13 @@ namespace mikoto::runtime {
         UpdateCamera();
         mScene->SetState( scene::WorldState::ePlaying );
         mWindow->SetTitle( mProject->GetName() );
+    }
+
+    auto RuntimeLayer::ApplyRendererSettings() -> void {
+        auto settings{ mProject->GetSceneRendererSettings() };
+        scripting::GameSettings::ApplyTo( settings );
+        mRenderer->ApplySettings( settings );
+        mSettingsRevision = scripting::GameSettings::GetRevision();
     }
 
     auto RuntimeLayer::UpdateCamera() -> void {
@@ -124,28 +149,9 @@ namespace mikoto::runtime {
 
         renderer::UpdateCanvasInput( *mScene, mCamera, uv, down, down && !mPointerDown, !down && mPointerDown, inside );
         mPointerDown = down;
+        // Keys and the gamepad navigate the canvases from the game itself ( scripting::GameUiInput ).
 
-        // Edge-trigger keyboard activation so holding Space never toggles a
-        // control every frame. Pointer and keyboard share the canvas focus.
-        const platform::KeyCode keys[]{ platform::KeyCode::Key_Tab, platform::KeyCode::Key_Enter, platform::KeyCode::Key_Space,
-            platform::KeyCode::Key_Left, platform::KeyCode::Key_Right, platform::KeyCode::Key_Home, platform::KeyCode::Key_End };
-        const renderer::CanvasNavigation actions[]{
-            input->IsKeyPressed( platform::KeyCode::Key_Left_Shift ) || input->IsKeyPressed( platform::KeyCode::Key_Right_Shift ) ? renderer::CanvasNavigation::ePrevious : renderer::CanvasNavigation::eNext,
-            renderer::CanvasNavigation::eActivate, renderer::CanvasNavigation::eActivate, renderer::CanvasNavigation::eDecrease,
-            renderer::CanvasNavigation::eIncrease, renderer::CanvasNavigation::eHome, renderer::CanvasNavigation::eEnd
-        };
-
-        for ( core::usize i{}; i < 7; ++i ) {
-            const bool keyDown{ input->IsKeyPressed( keys[i] ) };
-
-            if ( keyDown && !mCanvasKeysDown[i] ) {
-                renderer::NavigateCanvasInput( *mScene, actions[i] );
-            }
-
-            mCanvasKeysDown[i] = keyDown;
-        }
-
-        // Camera-relative rendering ( phase 30b ): keep the origin near last frame's camera; the
+        // Camera-relative rendering: keep the origin near last frame's camera; the
         // update republishes every transform relative to it before the camera is read again.
         ( void )mScene->FollowOrigin( mScene->GetOrigin() + core::double3{ mCamera.GetPosition() } );
 
@@ -156,6 +162,13 @@ namespace mikoto::runtime {
         mRenderer->PrepareView( { .mWorld = mScene, .mCamera = &mCamera } );
         mRenderer->Render();
         renderer::RenderSystem::Get()->SetPresentTarget( mRenderer->GetFinalImage() );
+
+        // A settings menu's changes reach the renderer the frame after.
+        if ( mSettingsRevision != scripting::GameSettings::GetRevision() ) {
+            ApplyRendererSettings();
+        }
+
+        scripting::GameSettings::WaitForFrameCap();
     }
 
     auto RuntimeLayer::OnRender( float ) -> void {
@@ -176,10 +189,6 @@ namespace mikoto::runtime {
         }
 
         mPointerDown = false;
-
-        for ( auto& key: mCanvasKeysDown ) {
-            key = false;
-        }
     }
 
     auto RuntimeLayer::OnDestroy() -> void {
@@ -190,6 +199,7 @@ namespace mikoto::runtime {
         }
 
         CancelInput();
+        scripting::GameSettings::SetWindow( nullptr );
 
         if ( mScene ) {
             mScene->SetState( scene::WorldState::eIdle );

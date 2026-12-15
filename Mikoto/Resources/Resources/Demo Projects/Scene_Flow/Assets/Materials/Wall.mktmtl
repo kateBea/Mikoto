@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Wall",
+  "Material": {
+    "BaseColorFactor": [
+      0.008,
+      0.008,
+      0.01,
+      1
+    ],
+    "RoughnessFactor": 0.9,
+    "MetallicFactor": 0.0
+  }
+}

@@ -90,8 +90,9 @@
 #include <Scene/World.hh>
 #include <Scene/SceneManager.hh>
 
-#include <Scripting/Dotnet/DotnetScriptingService.hh>
 #include <Scripting/ScriptingService.hh>
+#include <Scripting/Behaviour/ExecutionOrder.hh>
+
 #if defined( MIKOTO_EDITOR_TRACY_VIEWER )
 #endif
 #include <Application/RenderOutputViews.hh>
@@ -104,10 +105,12 @@
 
 namespace mikoto::editor {
 
-    // Shows the world's sky when it has one, otherwise the clear colour.
+    // Shows the world's sky when it has one, otherwise the clear colour, exposed like a new camera.
     static auto GetCameralessLook( const scene::World &world ) -> scene::CameraLook {
         const bool sky{ world.GetEnvironmentMaterial() || world.GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere };
         auto look{ kDefaultViewLook };
+        look.mGamma = scene::kDefaultCameraGamma;
+        look.mExposure = scene::kDefaultCameraExposure;
         look.mClearFlags = sky ? scene::CameraClearFlags::eSkybox : scene::CameraClearFlags::eClearColor;
         return look;
     }
@@ -154,6 +157,10 @@ namespace mikoto::editor {
 
     auto EditorWorkspace::ActivateProject( project::ProjectHandle project, scene::World *scene ) -> void {
         MKT_BEGIN_PROFILER();
+
+        // First: scenes and scripts name their scripts and assets relative to the project.
+        scripting::ScriptingService::Get()->SetProject( project->GetLocation().GetDirectory(), project->GetAssetsDirectory(), project->GetCacheDirectory(), true );
+
         project->RestoreMainCamera( *mContext.mEditorCamera, scene );
         mContext.mPanelRegistry.Get<ContentBrowserPanel>()->SetProjectDirectory( project->GetAssetsDirectory(), project->GetCacheDirectory() );
 
@@ -161,14 +168,19 @@ namespace mikoto::editor {
         mContext.mWorldSelector.Close();
 
         mContext.mProject = eastl::move( project );
-        scripting::ScriptingService::Get()->SetScriptBasePath(
-            filesystem::Path{ mContext.mProject->GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Scripts" } );
         mContext.mEditorState->mHasProject = true;
         mContext.mEditorState->mSandboxMode = false;
         mContext.mProject->SetMainCamera( mContext.mEditorCamera.get(), mContext.mEditorState->mActiveScene );
         mContext.mEditorState->mEditorRenderer->ApplySettings( mContext.mProject->GetSceneRendererSettings() );
         mContext.mEditorState->mResolution = mContext.mProject->GetSceneRendererSettings().mResolution;
         physics::PhysicSystem::Get()->SetFixedStepRate( mContext.mProject->GetPhysicsStepRate() );
+
+        if ( auto *input{ platform::InputSystem::GetPtr() } ) {
+            input->SetActionMap( mContext.mProject->GetInputActions() );
+        }
+
+        scripting::ExecutionOrderTable::Set( mContext.mProject->GetExecutionOrder() );
+
         mContext.mWorkflowError.clear();
 
         mContext.mEditorState->mScriptSolution = {};
@@ -1011,7 +1023,7 @@ namespace mikoto::editor {
             return target;
         } };
         const auto cubeController{ installController( "Lua", "StarterCubesController.lua" ) };
-        const auto characterController{ installController( "CSharp", "PlaygroundCharacterController.cs" ) };
+        ( void )installController( "CSharp", "ThirdPersonPlayer.cs" );
 
         const filesystem::Path cloudPath{ project.GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Materials/Procedural_Cumulus_Sky.mktmtl" };
         auto *world{ scene::SceneManager::Get()->CreateScene( "Starter Scene" ) };
@@ -1019,7 +1031,7 @@ namespace mikoto::editor {
             PopulateStarterWorld( *world, StarterWorldResources{
                 .mCube = mContext.mEditorState->GetPrefab( PrefabModelType::eCube ),
                 .mCubeController = cubeController,
-                .mCharacterController = characterController,
+                .mCharacterProject = project.GetScriptProjectPath(),
                 .mCloudMaterial = GetStarterCloudMaterial( cloudPath ),
             } );
             return world;

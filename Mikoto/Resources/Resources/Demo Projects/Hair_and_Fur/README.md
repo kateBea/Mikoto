@@ -11,6 +11,6 @@ Stations, left to right ( a black wall explains each one ):
 4. Fur on meshes: a simulated ginger ball, a short dark block with simulation off, and a long white ball.
 5. Level of detail: the same groom at 6 to 51 m down the row on the right. Far strands are thinned with a prime stride and widened to keep their coverage; sub-pixel strands are dithered.
 
-Press Play and focus Game. WASD walks relative to the camera, Shift runs, Space jumps, RMB orbits, the wheel zooms, R resets. The character controller, orbit camera and foot placement are Basic Video's ( renamed HairShowcase ).
+Press Play and focus Game. WASD walks relative to the camera, Shift runs, Space jumps, RMB orbits, the wheel zooms, R resets. The character controller, orbit camera and foot placement are the demos' shared ThirdPersonPlayer behaviour.
 
 Every groom is a Hair and fur component; select one to change its shape, appearance, simulation and level of detail live. Character model attribution is in Assets/Models/Character/license.txt.

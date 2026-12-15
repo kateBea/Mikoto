@@ -1,0 +1,402 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <thread>
+
+#include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_stdinc.h>
+
+#include <fmt/format.h>
+
+#include <yaml-cpp/yaml.h>
+
+#include <Core/Profiler.hh>
+
+#include <Engine/RuntimeConsole.hh>
+
+#include <Platform/Window.hh>
+
+#if MIKOTO_MODULE_AUDIO
+    #include <Audio/AudioDevice.hh>
+    #include <Audio/AudioService.hh>
+#endif
+
+#if MIKOTO_MODULE_RENDERER
+    #include <Renderer/Core/RenderSystem.hh>
+    #include <Renderer/Core/SceneRenderer.hh>
+    #include <Renderer/Rhi/GpuDevice.hh>
+#endif
+
+#include <Scripting/Behaviour/ProjectScripts.hh>
+#include <Scripting/Game/GameSettings.hh>
+
+namespace mikoto::scripting {
+
+    // The per-user folder is SDL's preference path: %APPDATA%/Mikoto/<project> on Windows,
+    // ~/.local/share/Mikoto/<project> on Linux. https://wiki.libsdl.org/SDL3/SDL_GetPrefPath
+    static constexpr const char *kOrganization{ "Mikoto" };
+    static constexpr const char *kGameFile{ "Settings.yaml" };
+    static constexpr const char *kEditorFile{ "Settings ( Editor Play ).yaml" };
+    static constexpr core::i32 kFileVersion{ 1 };
+    static constexpr eastl::string_view kConsoleCategory{ "Script" };
+
+    // A window never goes below this, whatever a file says.
+    static constexpr core::i32 kMinimumWindowSize{ 320 };
+    static constexpr core::i32 kMaximumFrameCap{ 1000 };
+
+    // The frame cap sleeps until this close to the frame's end, then spins: Windows' sleep can
+    // overshoot by about a millisecond.
+    static constexpr std::chrono::microseconds kSpinMargin{ 1500 };
+
+    static constexpr std::array kResolutions{
+        GameResolution{ 1280, 720 },
+        GameResolution{ 1600, 900 },
+        GameResolution{ 1920, 1080 },
+        GameResolution{ 2560, 1440 },
+        GameResolution{ 3840, 2160 },
+    };
+
+    static GameSettingsValues sValues{};
+    static core::u64 sRevision{ 1 };
+    static platform::IWindow *sWindow{};
+
+    // What the window and the swap chain last took, so Apply changes only what changed.
+    struct AppliedWindow {
+        GameWindowMode mMode{};
+        core::i32 mWidth{};
+        core::i32 mHeight{};
+        bool mVSync{};
+        bool mValid{};
+    };
+
+    static AppliedWindow sApplied{};
+    static std::chrono::steady_clock::time_point sFrameEnd{};
+
+    static auto Report( engine::ConsoleLogLevel level, const eastl::string &message ) -> void {
+        if ( auto *console{ engine::RuntimeConsole::GetPtr() } ) {
+            console->AddLog( level, message.c_str(), kConsoleCategory );
+        }
+    }
+
+    static auto Sanitize( GameSettingsValues values ) -> GameSettingsValues {
+        values.mWidth = std::max( values.mWidth, kMinimumWindowSize );
+        values.mHeight = std::max( values.mHeight, kMinimumWindowSize );
+        values.mFrameCap = std::clamp( values.mFrameCap, 0, kMaximumFrameCap );
+        values.mMasterVolume = std::clamp( values.mMasterVolume, 0.0f, 1.0f );
+
+        for ( auto &volume: values.mVolumes ) {
+            volume.mValue = std::clamp( volume.mValue, 0.0f, 1.0f );
+        }
+
+        return values;
+    }
+
+    auto GameSettings::Get() -> const GameSettingsValues & {
+        return sValues;
+    }
+
+    auto GameSettings::Set( const GameSettingsValues &values ) -> void {
+        const auto sanitized{ Sanitize( values ) };
+
+        if ( sanitized == sValues ) {
+            return;
+        }
+
+        sValues = sanitized;
+        ++sRevision;
+        Apply();
+    }
+
+    auto GameSettings::WithPreset( GameSettingsValues base, GameQualityPreset preset ) -> GameSettingsValues {
+        base.mPreset = preset;
+
+        switch ( preset ) {
+            case GameQualityPreset::eLow:
+                base.mShadowQuality = GameShadowQuality::eLow;
+                base.mAmbientOcclusion = false;
+                base.mAntiAliasing = GameAntiAliasing::eOff;
+                base.mRenderResolution = GameRenderResolution::e720p;
+                base.mBloom = false;
+                base.mRayTracedShadows = false;
+                break;
+            case GameQualityPreset::eMedium:
+                base.mShadowQuality = GameShadowQuality::eMedium;
+                base.mAmbientOcclusion = true;
+                base.mAntiAliasing = GameAntiAliasing::eOff;
+                base.mRenderResolution = GameRenderResolution::e1080p;
+                base.mBloom = true;
+                base.mRayTracedShadows = false;
+                break;
+            case GameQualityPreset::eHigh:
+                base.mShadowQuality = GameShadowQuality::eHigh;
+                base.mAmbientOcclusion = true;
+                base.mAntiAliasing = GameAntiAliasing::eMsaa2x;
+                base.mRenderResolution = GameRenderResolution::e1440p;
+                base.mBloom = true;
+                base.mRayTracedShadows = false;
+                break;
+            case GameQualityPreset::eUltra:
+                base.mShadowQuality = GameShadowQuality::eHigh;
+                base.mAmbientOcclusion = true;
+                base.mAntiAliasing = GameAntiAliasing::eMsaa4x;
+                base.mRenderResolution = GameRenderResolution::e2160p;
+                base.mBloom = true;
+                base.mRayTracedShadows = IsRayTracingSupported();
+                break;
+            case GameQualityPreset::eCustom:
+                break;
+        }
+
+        base.mShadows = true;
+        return base;
+    }
+
+    auto GameSettings::GetRevision() -> core::u64 {
+        return sRevision;
+    }
+
+    auto GameSettings::GetFilePath() -> filesystem::Path {
+        const auto project{ ProjectScripts::GetDirectory().GetPathTyped<std::filesystem::path>().filename().u8string() };
+        char *folder{ SDL_GetPrefPath( kOrganization, reinterpret_cast<const char *>( project.c_str() ) ) };
+
+        if ( folder == nullptr ) {
+            return {};
+        }
+
+        // SDL gives UTF-8.
+        const std::u8string utf8{ reinterpret_cast<const char8_t *>( folder ) };
+        const auto path{ std::filesystem::path{ utf8 } / ( ProjectScripts::IsEditor() ? kEditorFile : kGameFile ) };
+        SDL_free( folder );
+        return filesystem::Path{ path };
+    }
+
+    auto GameSettings::Load() -> void {
+        MKT_BEGIN_PROFILER();
+
+        GameSettingsValues values{};
+        const auto path{ GetFilePath() };
+
+        try {
+            if ( !path.IsEmpty() && std::filesystem::exists( path.GetPathTyped<std::filesystem::path>() ) ) {
+                const auto document{ YAML::LoadFile( path.GetPathTyped<std::filesystem::path>().string() ) };
+                const auto window{ document["Window"] };
+                const auto quality{ document["Quality"] };
+                const auto audio{ document["Audio"] };
+
+                values.mWindowMode = static_cast<GameWindowMode>( std::clamp( window["Mode"].as<core::i32>( 0 ), 0, static_cast<core::i32>( GameWindowMode::eBorderless ) ) );
+                values.mWidth = window["Width"].as<core::i32>( values.mWidth );
+                values.mHeight = window["Height"].as<core::i32>( values.mHeight );
+                values.mVSync = window["VSync"].as<bool>( values.mVSync );
+                values.mFrameCap = window["FrameCap"].as<core::i32>( values.mFrameCap );
+
+                values.mPreset = static_cast<GameQualityPreset>( std::clamp( quality["Preset"].as<core::i32>( 2 ), 0, static_cast<core::i32>( GameQualityPreset::eCustom ) ) );
+                values.mShadowQuality = static_cast<GameShadowQuality>( std::clamp( quality["ShadowQuality"].as<core::i32>( 1 ), 0, static_cast<core::i32>( GameShadowQuality::eHigh ) ) );
+                values.mShadows = quality["Shadows"].as<bool>( values.mShadows );
+                values.mAmbientOcclusion = quality["AmbientOcclusion"].as<bool>( values.mAmbientOcclusion );
+                values.mAntiAliasing = static_cast<GameAntiAliasing>( std::clamp( quality["AntiAliasing"].as<core::i32>( 0 ), 0, static_cast<core::i32>( GameAntiAliasing::eMsaa8x ) ) );
+                values.mRenderResolution = static_cast<GameRenderResolution>( std::clamp( quality["RenderResolution"].as<core::i32>( 1 ), 0, static_cast<core::i32>( GameRenderResolution::e2160p ) ) );
+                values.mBloom = quality["Bloom"].as<bool>( values.mBloom );
+                values.mRayTracedShadows = quality["RayTracedShadows"].as<bool>( values.mRayTracedShadows );
+
+                values.mMasterVolume = audio["Master"].as<core::f32>( values.mMasterVolume );
+
+                if ( const auto volumes{ audio["Volumes"] }; volumes && volumes.IsMap() ) {
+                    for ( const auto &entry: volumes ) {
+                        values.mVolumes.push_back( { .mName = entry.first.as<std::string>().c_str(), .mValue = entry.second.as<core::f32>( 1.0f ) } );
+                    }
+                }
+            }
+        }
+        catch ( const std::exception &error ) {
+            Report( engine::ConsoleLogLevel::eWarning, fmt::format( "Game settings: {} could not be read ( {} ); using the defaults", path.GetC_Str(), error.what() ).c_str() );
+            values = {};
+        }
+
+        sValues = Sanitize( values );
+        ++sRevision;
+        sApplied.mValid = false;
+        Apply();
+    }
+
+    auto GameSettings::Save() -> bool {
+        MKT_BEGIN_PROFILER();
+
+        const auto path{ GetFilePath() };
+
+        if ( path.IsEmpty() ) {
+            return false;
+        }
+
+        YAML::Emitter out{};
+        out << YAML::BeginMap;
+        out << YAML::Key << "Version" << YAML::Value << kFileVersion;
+        out << YAML::Key << "Window" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "Mode" << YAML::Value << static_cast<core::i32>( sValues.mWindowMode );
+        out << YAML::Key << "Width" << YAML::Value << sValues.mWidth;
+        out << YAML::Key << "Height" << YAML::Value << sValues.mHeight;
+        out << YAML::Key << "VSync" << YAML::Value << sValues.mVSync;
+        out << YAML::Key << "FrameCap" << YAML::Value << sValues.mFrameCap;
+        out << YAML::EndMap;
+        out << YAML::Key << "Quality" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "Preset" << YAML::Value << static_cast<core::i32>( sValues.mPreset );
+        out << YAML::Key << "ShadowQuality" << YAML::Value << static_cast<core::i32>( sValues.mShadowQuality );
+        out << YAML::Key << "Shadows" << YAML::Value << sValues.mShadows;
+        out << YAML::Key << "AmbientOcclusion" << YAML::Value << sValues.mAmbientOcclusion;
+        out << YAML::Key << "AntiAliasing" << YAML::Value << static_cast<core::i32>( sValues.mAntiAliasing );
+        out << YAML::Key << "RenderResolution" << YAML::Value << static_cast<core::i32>( sValues.mRenderResolution );
+        out << YAML::Key << "Bloom" << YAML::Value << sValues.mBloom;
+        out << YAML::Key << "RayTracedShadows" << YAML::Value << sValues.mRayTracedShadows;
+        out << YAML::EndMap;
+        out << YAML::Key << "Audio" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "Master" << YAML::Value << sValues.mMasterVolume;
+        out << YAML::Key << "Volumes" << YAML::Value << YAML::BeginMap;
+
+        for ( const auto &volume: sValues.mVolumes ) {
+            out << YAML::Key << volume.mName.c_str() << YAML::Value << volume.mValue;
+        }
+
+        out << YAML::EndMap << YAML::EndMap << YAML::EndMap;
+
+        std::ofstream stream{ path.GetPathTyped<std::filesystem::path>(), std::ios::binary | std::ios::trunc };
+
+        if ( !stream ) {
+            Report( engine::ConsoleLogLevel::eError, fmt::format( "Game settings: {} could not be written", path.GetC_Str() ).c_str() );
+            return false;
+        }
+
+        stream << out.c_str() << '\n';
+        return static_cast<bool>( stream );
+    }
+
+    auto GameSettings::SetWindow( platform::IWindow *window ) -> void {
+        sWindow = window;
+        sApplied.mValid = false;
+        Apply();
+    }
+
+    auto GameSettings::IsRayTracingSupported() -> bool {
+#if MIKOTO_MODULE_RENDERER
+        const auto *render{ renderer::RenderSystem::GetPtr() };
+        const auto *device{ render ? render->GetGpuDevice() : nullptr };
+        return device && device->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines );
+#else
+        return false;
+#endif
+    }
+
+    auto GameSettings::ApplyTo( renderer::SceneRenderSettings &settings ) -> void {
+#if MIKOTO_MODULE_RENDERER
+        static constexpr std::array kShadowQualities{ renderer::ShadowMapQuality::eLow, renderer::ShadowMapQuality::eMedium, renderer::ShadowMapQuality::eHigh };
+        static constexpr std::array kSamples{ renderer::rhi::Multisampling::eMsaaX1, renderer::rhi::Multisampling::eMsaaX2, renderer::rhi::Multisampling::eMsaaX4,
+            renderer::rhi::Multisampling::eMsaaX8 };
+        static constexpr std::array kResolutionsByQuality{ renderer::rhi::RenderResolution::e720P, renderer::rhi::RenderResolution::e1080P, renderer::rhi::RenderResolution::e1440P,
+            renderer::rhi::RenderResolution::e3120P };
+
+        settings.mShadowQuality = kShadowQualities[static_cast<core::usize>( sValues.mShadowQuality )];
+        settings.mCascadedShadowsEnabled = sValues.mShadows;
+        settings.mMultisampling = kSamples[static_cast<core::usize>( sValues.mAntiAliasing )];
+        settings.mResolution = kResolutionsByQuality[static_cast<core::usize>( sValues.mRenderResolution )];
+        settings.mBloom.mEnabled = sValues.mBloom;
+
+        // Off turns ambient occlusion off; on keeps the project's method, or CORTAO when the
+        // project has none.
+        if ( !sValues.mAmbientOcclusion ) {
+            settings.mAmbientOcclusion.mMethod = renderer::AmbientOcclusionMethod::eNone;
+        }
+        else if ( settings.mAmbientOcclusion.mMethod == renderer::AmbientOcclusionMethod::eNone ) {
+            settings.mAmbientOcclusion.mMethod = renderer::AmbientOcclusionMethod::eCortao;
+        }
+
+        settings.mRayTracing.mShadowsEnabled = sValues.mRayTracedShadows && IsRayTracingSupported();
+        settings.Sanitize();
+#else
+        ( void )settings;
+#endif
+    }
+
+    auto GameSettings::Apply() -> void {
+#if MIKOTO_MODULE_AUDIO
+        if ( auto *audio{ audio::AudioService::GetPtr() } ) {
+            if ( auto *device{ audio->GetDevice() } ) {
+                device->SetMasterVolume( sValues.mMasterVolume );
+            }
+        }
+#endif
+
+        // The editor's window is the editor's: only the built game's window follows.
+        if ( sWindow == nullptr ) {
+            return;
+        }
+
+        static constexpr std::array kModes{ platform::ScreenMode::eWindowed, platform::ScreenMode::eFullScreen, platform::ScreenMode::eBorderless };
+        const auto &values{ sValues };
+
+        if ( !sApplied.mValid || sApplied.mMode != values.mWindowMode ) {
+            sWindow->SetScreenMode( kModes[static_cast<core::usize>( values.mWindowMode )] );
+        }
+
+        if ( values.mWindowMode == GameWindowMode::eWindowed && ( !sApplied.mValid || sApplied.mWidth != values.mWidth || sApplied.mHeight != values.mHeight ) ) {
+            sWindow->SetWidth( values.mWidth );
+            sWindow->SetHeight( values.mHeight );
+        }
+
+#if MIKOTO_MODULE_RENDERER
+        if ( !sApplied.mValid || sApplied.mVSync != values.mVSync ) {
+            if ( auto *render{ renderer::RenderSystem::GetPtr() } ) {
+                if ( auto *context{ render->GetContext() } ) {
+                    context->SetRefreshRate( values.mVSync ? renderer::rhi::RefreshRate::eSync : renderer::rhi::RefreshRate::eUnlimited );
+                }
+            }
+        }
+#endif
+
+        sApplied = { .mMode = values.mWindowMode, .mWidth = values.mWidth, .mHeight = values.mHeight, .mVSync = values.mVSync, .mValid = true };
+    }
+
+    auto GameSettings::WaitForFrameCap() -> void {
+        using Clock = std::chrono::steady_clock;
+
+        if ( sValues.mFrameCap <= 0 ) {
+            sFrameEnd = Clock::now();
+            return;
+        }
+
+        const auto period{ std::chrono::duration_cast<Clock::duration>( std::chrono::duration<core::f64>{ 1.0 / sValues.mFrameCap } ) };
+        const auto target{ sFrameEnd + period };
+        auto now{ Clock::now() };
+
+        if ( target > now + kSpinMargin ) {
+            std::this_thread::sleep_until( target - kSpinMargin );
+        }
+
+        while ( ( now = Clock::now() ) < target ) {
+            std::this_thread::yield();
+        }
+
+        // A frame that ran long starts the next period now rather than rushing to catch up.
+        sFrameEnd = now - target > period ? now : target;
+    }
+
+    auto GameSettings::GetResolutions() -> eastl::span<const GameResolution> {
+        return { kResolutions.data(), kResolutions.size() };
+    }
+
+}// namespace mikoto::scripting

@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Order-independent transparency ( TransparencyModule, phase 36 ): adaptive voxel-based OIT
+// Order-independent transparency ( TransparencyModule ): adaptive voxel-based OIT
 // ( Drobot, "Adaptive Voxel-Based Order-Independent Transparency", SIGGRAPH 2025 ).
 //
 // The screen is split into cells of kCellSize pixels, and depth into slices. Transparent

@@ -1,0 +1,21 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Gem",
+  "Material": {
+    "BaseColorFactor": [
+      1.0,
+      0.75,
+      0.15,
+      1
+    ],
+    "RoughnessFactor": 0.15,
+    "MetallicFactor": 0.0,
+    "EmissiveFactor": [
+      0.5,
+      0.33,
+      0.04
+    ],
+    "EmissiveStrength": 1.0
+  }
+}

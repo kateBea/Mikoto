@@ -722,6 +722,28 @@ namespace mikoto::project {
         out << YAML::Key << "AutoSave" << YAML::Value << mIsAutoSaveEnabled;
         out << YAML::Key << "AutoSaveIntervalMs" << YAML::Value << mAutoSaveInterval;
         out << YAML::Key << "PhysicsStepRate" << YAML::Value << mPhysicsStepRate;
+        out << YAML::Key << "InputActions" << YAML::Value;
+        mInputActions.Serialize( out );
+        out << YAML::Key << "ExecutionOrder" << YAML::Value << YAML::BeginSeq;
+
+        for ( const auto &entry: mExecutionOrder ) {
+            out << YAML::BeginMap << YAML::Key << "Class" << YAML::Value << entry.mClass.c_str() << YAML::Key << "Order" << YAML::Value << entry.mOrder << YAML::EndMap;
+        }
+
+        out << YAML::EndSeq;
+        const auto writeClass = [&]( const char *key, const scene::GameClassReference &reference ) {
+            out << YAML::Key << key << YAML::Value << YAML::BeginMap;
+            out << YAML::Key << "Language" << YAML::Value << reference.mLanguage.c_str();
+            out << YAML::Key << "Source" << YAML::Value << reference.mSource.c_str();
+            out << YAML::Key << "Class" << YAML::Value << reference.mClass.c_str();
+            out << YAML::EndMap;
+        };
+
+        out << YAML::Key << "GameClasses" << YAML::Value << YAML::BeginMap;
+        writeClass( "GameInstance", mGameClasses.mGameInstance );
+        writeClass( "GameMode", mGameClasses.mGameMode );
+        writeClass( "GameState", mGameClasses.mGameState );
+        out << YAML::EndMap;
 
         if ( const auto *camera{ dynamic_cast<const scene::SceneCamera *>( mMainCamera ) } ) {
             out << YAML::Key << "EditorCamera" << YAML::Value << SerializeCameraSettings( *camera, mCurrentScene.GetPtr() );
@@ -780,6 +802,35 @@ namespace mikoto::project {
         loaded.mIsAutoSaveEnabled = document["AutoSave"].as<bool>( false );
         loaded.SetAutoSaveInterval( document["AutoSaveIntervalMs"].as<core::f32>( 2000 ) );
         loaded.SetPhysicsStepRate( document["PhysicsStepRate"].as<core::u32>( physics::kDefaultFixedStepRate ) );
+
+        // A project saved before input actions existed gets the default set.
+        if ( const auto actions{ document["InputActions"] } ) {
+            loaded.mInputActions = platform::InputActionMap::Deserialize( actions );
+        }
+
+        if ( const auto order{ document["ExecutionOrder"] }; order && order.IsSequence() ) {
+            for ( const auto &entry: order ) {
+                loaded.mExecutionOrder.push_back( { .mClass = entry["Class"].as<std::string>( "" ).c_str(), .mOrder = entry["Order"].as<core::i32>( 0 ) } );
+            }
+        }
+        // Older projects name no game classes.
+        if ( const auto classes{ document["GameClasses"] }; classes && classes.IsMap() ) {
+            // A project may name only some of them ( the Kenney games name a Game Instance alone ).
+            const auto read = []( const YAML::Node &node ) -> scene::GameClassReference {
+                if ( !node || !node.IsMap() ) {
+                    return {};
+                }
+
+                return {
+                    .mLanguage = node["Language"].as<std::string>( "" ).c_str(),
+                    .mSource = node["Source"].as<std::string>( "" ).c_str(),
+                    .mClass = node["Class"].as<std::string>( "" ).c_str(),
+                };
+            };
+
+            loaded.mGameClasses = { .mGameInstance = read( classes["GameInstance"] ), .mGameMode = read( classes["GameMode"] ), .mGameState = read( classes["GameState"] ) };
+        }
+
         loaded.mSceneRendererSettings = ReadRendererSettings( document["Renderer"] );
 
         // Commit only validated fields, so a
@@ -794,6 +845,9 @@ namespace mikoto::project {
         project.mIsAutoSaveEnabled = loaded.mIsAutoSaveEnabled;
         project.mAutoSaveInterval = loaded.mAutoSaveInterval;
         project.mPhysicsStepRate = loaded.mPhysicsStepRate;
+        project.mInputActions = eastl::move( loaded.mInputActions );
+        project.mExecutionOrder = eastl::move( loaded.mExecutionOrder );
+        project.mGameClasses = eastl::move( loaded.mGameClasses );
         project.mSceneRendererSettings = loaded.mSceneRendererSettings;
 
         BumpRevision();
@@ -866,6 +920,39 @@ namespace mikoto::project {
         return mPhysicsStepRate;
     }
 
+    auto Project::SetInputActions( platform::InputActionMap actions ) -> void {
+        if ( mInputActions != actions ) {
+            mInputActions = eastl::move( actions );
+            BumpRevision();
+        }
+    }
+
+    auto Project::GetInputActions() const -> const platform::InputActionMap & {
+        return mInputActions;
+    }
+
+    auto Project::SetExecutionOrder( eastl::vector<scripting::ExecutionOrderEntry> entries ) -> void {
+        if ( mExecutionOrder != entries ) {
+            mExecutionOrder = eastl::move( entries );
+            BumpRevision();
+        }
+    }
+
+    auto Project::GetExecutionOrder() const -> eastl::span<const scripting::ExecutionOrderEntry> {
+        return mExecutionOrder;
+    }
+
+    auto Project::SetGameClasses( const scripting::GameClasses &classes ) -> void {
+        if ( mGameClasses != classes ) {
+            mGameClasses = classes;
+            BumpRevision();
+        }
+    }
+
+    auto Project::GetGameClasses() const -> const scripting::GameClasses & {
+        return mGameClasses;
+    }
+
     auto Project::SetEnableSaveInterval( bool enable ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -916,7 +1003,8 @@ namespace mikoto::project {
 
         const auto assets{ mAssetsRootDirectory.GetPathTyped<std::filesystem::path>() };
 
-        for ( const auto *language: { "Native", "Lua", "CSharp" } ) {
+        // The folders ProjectScripts reads each language's scripts from.
+        for ( const auto *language: { "Cpp", "Lua", "CSharp" } ) {
             std::filesystem::create_directories( assets / "Scripts" / language );
         }
 

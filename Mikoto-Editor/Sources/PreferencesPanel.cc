@@ -41,6 +41,9 @@
 #include <ImGui/Utility.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/ExecutionOrderEditor.hh>
+#include <Application/GameClassesEditor.hh>
+#include <Application/ScriptClassCatalog.hh>
 
 #include <Panels/PreferencesPanel.hh>
 #include <Panels/SettingsPanel.hh>
@@ -576,7 +579,7 @@ namespace mikoto::editor {
 
         ImGui::SetNextWindowSize( { 760.0f, 520.0f }, ImGuiCond_FirstUseEver );
 
-        // One undo step per finished edit ( phase 43j ); the fonts load before the first capture.
+        // One undo step per finished edit; the fonts load before the first capture.
         const auto capture = [this]() -> eastl::optional<eastl::string> {
             return mFontChoices.empty() ? eastl::nullopt : eastl::optional<eastl::string>{ CaptureText() };
         };
@@ -744,6 +747,60 @@ namespace mikoto::editor {
 
                 ImGui::EndDisabled();
                 ImGui::TextWrapped( MKT_LOC( "preferences_physics_step_rate_help" ).c_str() );
+
+                // Project data, like the step rate: saved with the project, read by scripts by name.
+                ImGui::SeparatorText( MKT_LOC( "preferences_project_input" ).c_str() );
+                const auto *actions{ mState->mCommands.mGetInputActions ? mState->mCommands.mGetInputActions() : nullptr };
+
+                if ( actions ) {
+                    const bool inputEditable{ !mState->mRuntimeActive && mState->mCommands.mSetInputActions };
+
+                    if ( auto edited{ mInputActions.Draw( *actions, inputEditable ) } ) {
+                        mState->mCommands.mSetInputActions( eastl::move( *edited ) );
+                    }
+                }
+
+                ImGui::TextWrapped( MKT_LOC( "preferences_input_help" ).c_str() );
+
+                // Project data too: overrides the classes' ExecutionOrder attributes.
+                ImGui::SeparatorText( MKT_LOC( "preferences_execution_order" ).c_str() );
+
+                if ( mState->mCommands.mGetExecutionOrder ) {
+                    auto &catalog{ ScriptClassCatalog::Get() };
+                    catalog.Refresh();
+                    const bool orderEditable{ mState->mHasProject && !mState->mRuntimeActive && mState->mCommands.mSetExecutionOrder };
+
+                    if ( auto edited{ ExecutionOrderEditor::Draw( mState->mCommands.mGetExecutionOrder(), catalog.GetClasses(), orderEditable ) } ) {
+                        mState->mCommands.mSetExecutionOrder( eastl::move( *edited ) );
+                    }
+                }
+
+                ImGui::TextWrapped( MKT_LOC( "preferences_execution_order_help" ).c_str() );
+
+                // The game framework's classes: the project's, then the open scene's
+                // own GameMode and GameState, saved with the scene.
+                ImGui::SeparatorText( MKT_LOC( "preferences_game_classes" ).c_str() );
+
+                if ( const auto *classes{ mState->mCommands.mGetGameClasses ? mState->mCommands.mGetGameClasses() : nullptr } ) {
+                    auto &catalog{ ScriptClassCatalog::Get() };
+                    catalog.Refresh();
+                    const bool classesEditable{ !mState->mRuntimeActive && mState->mCommands.mSetGameClasses };
+
+                    if ( auto edited{ GameClassesEditor::DrawProject( *classes, catalog.GetClasses(), classesEditable ) } ) {
+                        mState->mCommands.mSetGameClasses( *edited );
+                    }
+
+                    if ( auto *scene{ mState->mActiveScene } ) {
+                        ImGui::TextDisabled( "%s", MKT_LOC( "preferences_scene_game_rules" ).c_str() );
+
+                        if ( auto edited{ GameClassesEditor::DrawScene( scene->GetGameRules(), catalog.GetClasses(), !mState->mRuntimeActive ) } ) {
+                            scene->SetGameRules( *edited );
+                            mState->mHasUnsavedChanges = true;
+                        }
+                    }
+                }
+
+                ImGui::TextWrapped( MKT_LOC( "preferences_game_classes_help" ).c_str() );
 
                 if ( !mState->mHasProject ) {
                     ImGui::TextDisabled( MKT_LOC( "preferences_project_required" ).c_str() );

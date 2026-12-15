@@ -1,74 +1,55 @@
-local StarterBoxController = {}
-StarterBoxController.Properties = {}
+-- A small rigid-body playground, not a character controller: WASD moves the box on the
+-- ground plane, Space kicks it upward and R puts it back. Stopping Play restores the scene.
+local StarterBoxController = {
+    RequireComponent = { "Rigidbody" },
+    Properties = {
+        MoveSpeed = { Default = 4.0, Tooltip = "Metres per second across the ground." },
+        Acceleration = { Default = 18.0, Tooltip = "How quickly the velocity reaches the input, per second." },
+        KickSpeed = { Default = 6.0, Tooltip = "Upward speed of a kick, in metres per second." },
+    },
+}
 
--- A small rigid-body playground, not a character controller.
--- WASD: move on the ground plane. Space: give the box an upward kick.
--- R: reset the box. Stop Play restores the original editor scene.
--- Tune these values, save this file, then restart Play to try your changes.
-local moveSpeed = 4.0
-local acceleration = 18.0
-local kickSpeed = 6.0
-local spawnPosition
-local spawnRotation
-local kickWasDown = false
-local resetWasDown = false
+-- Below this height the body fell off the level and goes back.
+local kFallLimit = -15.0
 
-function StarterBoxController:OnCreate()
-    spawnPosition = Entity:GetTransform():GetTranslation()
-    spawnRotation = Entity:GetTransform():GetRotation()
-    Console.Info("Starter scene: WASD moves the blue box, Space kicks it upward, R resets it. Stop restores the scene.")
+local function axis( negative, positive )
+    return ( Input.GetKey( positive ) and 1.0 or 0.0 ) - ( Input.GetKey( negative ) and 1.0 or 0.0 )
 end
 
-function StarterBoxController:OnUpdate(dt)
-    local body = Entity:GetRigidBody()
-    if body == nil then
+function StarterBoxController:Start()
+    self.body = self.Actor:GetComponent( "Rigidbody" )
+    self.spawnPosition = self.Transform.LocalPosition
+    self.spawnAngles = self.Transform.LocalEulerAngles
+    Debug.Log( "Starter scene: WASD moves the blue box, Space kicks it upward, R resets it. Stop restores the scene." )
+end
+
+function StarterBoxController:Update()
+    if Input.GetKeyDown( Key.R ) or self.Transform.LocalPosition.Y < kFallLimit then
+        self.Transform.LocalEulerAngles = self.spawnAngles
+        self.Transform.LocalPosition = self.spawnPosition
+        self.body.Velocity = Vector3( 0, 0, 0 )
+        self.body.AngularVelocity = Vector3( 0, 0, 0 )
         return
     end
 
-    local transform = Entity:GetTransform()
-    local resetDown = Input.IsKeyPressed(KeyCode.R)
-    local kickDown = Input.IsKeyPressed(KeyCode.Space)
-    if (resetDown and not resetWasDown) or transform:GetTranslation().y < -15.0 then
-        transform:SetRotation(spawnRotation)
-        transform:SetTranslation(spawnPosition)
-        body:SetLinearVelocity(Vec3F.new(0.0, 0.0, 0.0))
-        body:SetAngularVelocity(Vec3F.new(0.0, 0.0, 0.0))
-        resetWasDown = resetDown
-        kickWasDown = kickDown
-        return
-    end
-    resetWasDown = resetDown
+    -- Diagonals are normalised, so two keys are not faster than one.
+    local input = Vector3( axis( Key.A, Key.D ), 0, axis( Key.W, Key.S ) )
 
-    local x, z = 0.0, 0.0
-    if Input.IsKeyPressed(KeyCode.A) then
-        x = x - 1.0
-    end
-    if Input.IsKeyPressed(KeyCode.D) then
-        x = x + 1.0
-    end
-    if Input.IsKeyPressed(KeyCode.W) then
-        z = z - 1.0
-    end
-    if Input.IsKeyPressed(KeyCode.S) then
-        z = z + 1.0
-    end
-    -- Normalize diagonals so W+D does not move faster than W alone.
-    local length = math.sqrt(x * x + z * z)
-    if length > 0.0 then
-        x, z = x / length, z / length
+    if input.Magnitude > 0 then
+        input = input.Normalized
     end
 
-    local velocity = body:GetLinearVelocity()
-    local blend = math.min(math.max(dt, 0.0) * acceleration, 1.0)
-    velocity.x = velocity.x + (x * moveSpeed - velocity.x) * blend
-    velocity.z = velocity.z + (z * moveSpeed - velocity.z) * blend
-    -- Preserve vertical velocity so gravity and collision response still work.
-    -- Edge detection makes Space a single kick, not continuous flight.
-    if kickDown and not kickWasDown then
-        velocity.y = kickSpeed
+    -- Vertical velocity stays, so gravity and collisions still act; a kick happens once per press.
+    local velocity = self.body.Velocity
+    local blend = math.min( math.max( Time.DeltaTime, 0.0 ) * self.Acceleration, 1.0 )
+    velocity.X = velocity.X + ( input.X * self.MoveSpeed - velocity.X ) * blend
+    velocity.Z = velocity.Z + ( input.Z * self.MoveSpeed - velocity.Z ) * blend
+
+    if Input.GetKeyDown( Key.Space ) then
+        velocity.Y = self.KickSpeed
     end
-    kickWasDown = kickDown
-    body:SetLinearVelocity(velocity)
+
+    self.body.Velocity = velocity
 end
 
 return StarterBoxController

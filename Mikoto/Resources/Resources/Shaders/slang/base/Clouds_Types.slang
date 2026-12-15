@@ -87,7 +87,7 @@ struct CloudRecord {
     uint mLocalLightTexture;// rgb: in-scattered local-light radiance.
     uint mDistanceEnabled;
 
-    uint mPathOffset;// First point in the path buffer ( 38j ).
+    uint mPathOffset;// First point in the path buffer.
     uint mPathCount;
     float mPathWidth;// Metres from the polyline where density reaches zero.
     uint mPathPadding;
@@ -99,7 +99,7 @@ struct CloudRecord {
     uint4 mGraphSampler;// x: repeat sampler for graph textures.
 };
 
-// The cloud shadow map ( 38a ): sun-space cascades of total optical depth through every cloud
+// The cloud shadow map: sun-space cascades of total optical depth through every cloud
 // that casts shadows, with the depth range the extinction spans. Receivers load only this
 // record, at the start of the frame buffer.
 static const uint kCloudShadowCascades = 3u;
@@ -203,7 +203,7 @@ struct CloudsFrameData {
     uint64_t mPaths;  // 38j: path points, xyz in cloud-local units.
 };
 
-// Sky irradiance above and ground irradiance below the clouds, from the atmosphere ( 38c ).
+// Sky irradiance above and ground irradiance below the clouds, from the atmosphere.
 struct CloudAmbientLight {
     float4 mSky;   // rgb: irradiance from the upper hemisphere, divided by pi ( a radiance ).
     float4 mGround;// rgb: light bounced up by the ground, divided by pi.

@@ -65,6 +65,7 @@ namespace mikoto::physics::jolt {
 
         auto SetActorShape( PhysicsActorID actor, const ShapeHandle &shape, bool updateMass, PhysicsActivation activation ) -> void override;
         auto SetActorPose( PhysicsActorID actor, const PhysicsPose &pose, PhysicsActivation activation ) -> void override;
+        auto MoveActorKinematic( PhysicsActorID actor, const PhysicsPose &pose, core::f32 step ) -> void override;
         auto SetActorMotion( PhysicsActorID actor, PhysicsMotionType motion, PhysicsActivation activation ) -> void override;
         auto SetActorTrigger( PhysicsActorID actor, bool trigger ) -> void override;
         auto SetActorVelocity( PhysicsActorID actor, const core::float3 &linear, const core::float3 &angular ) -> void override;
@@ -82,6 +83,10 @@ namespace mikoto::physics::jolt {
         auto ResetContacts() -> void override;
 
         MKT_NODISCARD auto CastRay( const PhysicsRay &ray, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit override;
+        MKT_NODISCARD auto CastSphere( const PhysicsRay &ray, core::f32 radius, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit override;
+        auto OverlapSphere( const core::double3 &center, core::f32 radius, const PhysicsQueryFilter &filter, eastl::vector<core::u64> &userData ) const -> void override;
+        auto AddActorForce( PhysicsActorID actor, const core::float3 &force, PhysicsForceMode mode ) -> void override;
+        auto AddActorTorque( PhysicsActorID actor, const core::float3 &torque, PhysicsForceMode mode ) -> void override;
 
         auto SetGravity( const core::float3 &gravity ) -> void override;
         MKT_NODISCARD auto GetGravity() const -> core::float3 override;
@@ -127,7 +132,7 @@ namespace mikoto::physics::jolt {
         eastl::unique_ptr<JoltBuoyancy> mBuoyancy{};
         eastl::unique_ptr<JoltDebugDraw> mDebugDraw{};
 
-        // The step between StartStep and FinishStep ( phase 31e ).
+        // The step between StartStep and FinishStep.
         JPH::JobSystem::Barrier *mStepBarrier{};
         core::f32 mStepDelta{};
         JPH::EPhysicsUpdateError mStepErrors{ JPH::EPhysicsUpdateError::None };

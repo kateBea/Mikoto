@@ -154,7 +154,7 @@ namespace mikoto::material::graph {
             programs = shapes.mPrograms;
         }
 
-        eastl::string module{ "// Compiled materials ( phase 23e ), written by the renderer from the materials marked Compiled.\n"
+        eastl::string module{ "// Compiled materials, written by the renderer from the materials marked Compiled.\n"
                               "// This file is generated: it is replaced at run time and its default declares no shapes.\n"
                               "#ifndef MIKOTO_COMPILED_MATERIALS_SLANG\n#define MIKOTO_COMPILED_MATERIALS_SLANG\n\n" };
 

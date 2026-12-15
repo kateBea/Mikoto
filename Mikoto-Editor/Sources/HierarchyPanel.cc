@@ -62,6 +62,7 @@
 #include <Scene/World.hh>
 
 #include <Scripting/ScriptingService.hh>
+#include <Scripting/Behaviour/ProjectScripts.hh>
 
 #include <Threading/TaskService.hh>
 
@@ -128,7 +129,7 @@ namespace mikoto::editor {
             { ICON_MD_HEARING, "hierarchy_audio_listener", entity.HasComponent<scene::AudioListenerComponent>() },
             { ICON_MD_EQUALIZER, "audio_mixer_title", entity.HasComponent<scene::AudioMixerComponent>() },
             { ICON_MD_TUNE, "audio_group_component", entity.HasComponent<scene::AudioMixerGroupComponent>() },
-            { ICON_MD_CODE, "component_menu_script", entity.HasComponent<scene::ScriptComponent>() },
+            { ICON_MD_CODE, "inspector_behaviours", entity.HasComponent<scene::BehaviourComponent>() },
             { ICON_FA_PERSON_RUNNING, "component_menu_animator", entity.HasComponent<scene::AnimatorComponent>(), true },
             { ICON_MD_KEY, "KeyframeAnimation", entity.HasComponent<scene::KeyframeAnimationComponent>() },
             { ICON_MD_ACCESSIBILITY_NEW, "SkinnedMeshRenderer", entity.HasComponent<scene::SkinnedMeshRenderer>() },
@@ -1296,7 +1297,8 @@ namespace mikoto::editor {
     }
 
     auto HierarchyPanel::RefreshProjectScripts() -> void {
-        const auto &directory{ scripting::ScriptingService::Get()->GetScriptBasePath() };
+        // Every language's scripts folder is under Assets/Scripts ( ProjectScripts ).
+        const filesystem::Path directory{ scripting::ProjectScripts::GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Scripts" };
 
         if ( mScriptDirectory != directory ) {
             mScriptDirectory = directory;
@@ -1341,7 +1343,7 @@ namespace mikoto::editor {
                 const filesystem::Path path{ it->path() };
                 const auto extension{ path.GetNormalizedExtension() };
 
-                if ( extension == "lua" || extension == "cs" || extension == "cpp" ) {
+                if ( extension == "lua" || extension == "cs" || extension == "cpp" || extension == "hh" ) {
                     mProjectScripts.push_back( path.GetAbsolute() );
                 }
             }

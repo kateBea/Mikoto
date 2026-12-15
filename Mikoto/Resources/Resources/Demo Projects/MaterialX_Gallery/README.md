@@ -1,6 +1,6 @@
 # MaterialX Gallery
 
-Phase 34: MaterialX's noise library in Mikoto's material graph, a material function and material instances. Every material in Assets/Materials is a graph: double-click it to open the editor and its generated code.
+MaterialX's noise library in Mikoto's material graph, a material function and material instances. Every material in Assets/Materials is a graph: double-click it to open the editor and its generated code.
 
 Stations, left to right ( a black wall explains each one ):
 

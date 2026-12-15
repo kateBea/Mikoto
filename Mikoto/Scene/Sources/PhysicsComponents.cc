@@ -34,6 +34,7 @@ namespace mikoto::scene {
             mRestitution = other.mRestitution;
             mFriction = other.mFriction;
             mUseGravity = other.mUseGravity;
+            mFreezeRotation = other.mFreezeRotation;
             mBodyType = other.mBodyType;
             mLinearVelocity = other.mLinearVelocity;
             mAngularVelocity = other.mAngularVelocity;
@@ -204,6 +205,16 @@ namespace mikoto::scene {
         if ( AssignChanged( mUseGravity, enabled ) ) {
             BumpRevision();
         }
+    }
+
+    auto RigidBodyComponent::SetFreezeRotation( const bool value ) -> void {
+        if ( AssignChanged( mFreezeRotation, value ) ) {
+            BumpRevision();
+        }
+    }
+
+    auto RigidBodyComponent::IsRotationFrozen() const -> bool {
+        return mFreezeRotation;
     }
 
     auto RigidBodyComponent::GetBodyType() const -> BodyType {

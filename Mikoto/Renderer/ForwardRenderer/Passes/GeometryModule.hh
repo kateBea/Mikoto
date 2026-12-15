@@ -282,7 +282,7 @@ namespace mikoto::renderer {
 
         auto RegisterScene( FrameGraph &graph ) -> void;
 
-        /** Runs the world's own graph ( phase 12 ): prepare before this view's preparation,
+        /** Runs the world's own graph: prepare before this view's preparation,
          * execute before this view's graph. The first view in a frame does the work.
          */
         auto PrepareWorldGraph( core::u64 frame ) -> void;

@@ -98,7 +98,7 @@ namespace mikoto::editor {
             mBoundEntity = selected;
         }
 
-        // The shown actor is captured when an edit may start and again when it ends ( phase 43g ).
+        // The shown actor is captured when an edit may start and again when it ends.
         const auto capture = [this]() -> eastl::optional<ActorSnapshot> {
             const auto* actor{ mEditorState->mActiveScene ? mEditorState->mActiveScene->FindByID( mBoundEntity ) : nullptr };
 

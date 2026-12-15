@@ -649,7 +649,7 @@ namespace mikoto::renderer {
     }
 
     /**
-     * Homogeneous levels ( phase 37f ).
+     * Homogeneous levels.
      *
      * Grouping by workload inside a level still leaves a switch wherever a level holds a lone
      * pass of another kind, say one copy among draws. Such a pass often has slack: any level

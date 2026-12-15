@@ -31,11 +31,31 @@
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 
 #include <Scene/World.hh>
+#include <Scene/Component.hh>
+#include <Scene/Components/SpriteComponents.hh>
 namespace mikoto::renderer {
 
     using namespace core;
     using namespace rhi;
     using namespace scene;
+
+    // Widgets with options: dropdowns and lists.
+    enum class TextPlacement : core::u8 {
+        eTopLeft,
+        eCentred,
+        eLeft
+    };
+
+    // Option text starts this many canvas pixels in from the left of its row.
+    static constexpr core::f32 kControlPadding{ 12.0f };
+    // The arrow square of a dropdown is its colour at this brightness.
+    static constexpr core::f32 kShadeScale{ 0.7f };
+    static constexpr core::float3 kWellColor{ 0.11f, 0.12f, 0.14f };
+    static constexpr core::float4 kLabelColor{ 1.0f, 1.0f, 1.0f, 1.0f };
+    static constexpr core::float4 kChosenColor{ 1.0f, 0.82f, 0.45f, 1.0f };
+    // Open Sans has no arrow glyphs; a caret and a v read as up and down at label sizes.
+    static constexpr eastl::string_view kArrowDown{ "v" };
+    static constexpr eastl::string_view kArrowUp{ "^" };
 
     GuiModule::GuiModule( renderer::rhi::RenderResolution resolution )
         : mResolution{ resolution } {
@@ -137,6 +157,130 @@ namespace mikoto::renderer {
             } ) );
     }
 
+    // Sprites and tile maps: textured quads on their actors' XY planes, drawn before
+    // the world canvases with the same pipeline ( depth tested against the scene, no depth
+    // writes ), by sorting order, then far to near.
+    template<typename TextureID>
+    auto GuiModule::EmitSprites( TextureID &&textureID, bool &truncated ) -> void {
+        if ( !mCamera ) {
+            return;
+        }
+
+        struct SpriteQuad {
+            core::i32 mOrder{};
+            core::f32 mDistance{};
+            core::float4x4 mWorld{ 1.0f };
+            core::float4 mRect{};// left, bottom, right, top in the actor's space
+            core::float4 mUv{};
+            core::float4 mColor{ 1.0f };
+            rhi::TextureHandle mTexture{};
+        };
+
+        const auto viewProjection{ mCamera->GetViewProjection() };
+        eastl::vector<SpriteQuad> sprites{};
+
+        const auto distanceOf = [&]( const core::float4x4 &world, core::float2 point ) {
+            const auto clip{ viewProjection * world * core::float4{ point, 0.0f, 1.0f } };
+            return clip.w;
+        };
+
+        const auto textureOf = [&]( const scene::SpriteSheet &sheet ) -> rhi::TextureHandle {
+            const auto &handle{ sheet.GetTexture() };
+
+            if ( !handle ) {
+                return {};
+            }
+
+            const auto resource{ handle.GetIfReady() };
+            return resource ? resource->GetResource() : rhi::TextureHandle{};
+        };
+
+        auto &registry{ mScene->GetRegistry() };
+
+        for ( const auto [entity, sprite, transform, tag]: registry.view<scene::SpriteRendererComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
+            const auto *frame{ tag.IsActive() ? sprite.GetCurrentFrame() : nullptr };
+            const auto sheet{ frame ? sprite.GetSheet() : nullptr };
+            const auto texture{ sheet ? textureOf( *sheet ) : rhi::TextureHandle{} };
+
+            if ( !texture ) {
+                continue;
+            }
+
+            // PixelsPerUnit pixels to a metre, around the pivot; flips swap the texture's edges.
+            const auto size{ frame->mPixels / eastl::max( sprite.mPixelsPerUnit, 0.001f ) };
+            const core::float2 lowerLeft{ -sprite.mPivot * size };
+            auto uv{ frame->mUv };
+
+            if ( sprite.mFlipX ) {
+                eastl::swap( uv.x, uv.z );
+            }
+
+            if ( sprite.mFlipY ) {
+                eastl::swap( uv.y, uv.w );
+            }
+
+            const auto &world{ transform.GetWorldTransform() };
+            sprites.push_back( { .mOrder = sprite.mSortingOrder, .mDistance = distanceOf( world, lowerLeft + size * 0.5f ), .mWorld = world,
+                .mRect = { lowerLeft.x, lowerLeft.y, lowerLeft.x + size.x, lowerLeft.y + size.y }, .mUv = uv, .mColor = sprite.mColor, .mTexture = texture } );
+        }
+
+        for ( const auto [entity, tilemap, transform, tag]: registry.view<scene::TilemapComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
+            const auto sheet{ tag.IsActive() ? tilemap.GetSheet() : nullptr };
+            const auto texture{ sheet ? textureOf( *sheet ) : rhi::TextureHandle{} };
+
+            if ( !texture ) {
+                continue;
+            }
+
+            const auto &world{ transform.GetWorldTransform() };
+            const auto cell{ tilemap.mCellSize };
+
+            for ( core::i32 y{}; y < tilemap.GetHeight(); ++y ) {
+                for ( core::i32 x{}; x < tilemap.GetWidth(); ++x ) {
+                    const auto symbol{ tilemap.GetTile( x, y ) };
+                    const auto *legend{ symbol == ' ' ? nullptr : tilemap.FindLegend( symbol ) };
+                    const auto *frame{ legend ? sheet->Find( legend->mFrame ) : nullptr };
+
+                    if ( frame == nullptr ) {
+                        continue;
+                    }
+
+                    const core::float2 lowerLeft{ static_cast<core::f32>( x ) * cell, static_cast<core::f32>( y ) * cell };
+                    sprites.push_back( { .mOrder = tilemap.mSortingOrder, .mDistance = distanceOf( world, lowerLeft + cell * 0.5f ), .mWorld = world,
+                        .mRect = { lowerLeft.x, lowerLeft.y, lowerLeft.x + cell, lowerLeft.y + cell }, .mUv = frame->mUv, .mColor = tilemap.mColor, .mTexture = texture } );
+                }
+            }
+        }
+
+        eastl::sort( sprites.begin(), sprites.end(), []( const SpriteQuad &a, const SpriteQuad &b ) {
+            return a.mOrder != b.mOrder ? a.mOrder < b.mOrder : a.mDistance > b.mDistance;
+        } );
+
+        for ( const auto &sprite: sprites ) {
+            if ( mQuads.size() >= kMaxQuads ) {
+                truncated = true;
+                return;
+            }
+
+            const auto transform{ viewProjection * sprite.mWorld };
+
+            // The canvas's corner order: top left, top right, bottom right, bottom left.
+            const core::float2 corners[4]{ { sprite.mRect.x, sprite.mRect.w }, { sprite.mRect.z, sprite.mRect.w }, { sprite.mRect.z, sprite.mRect.y }, { sprite.mRect.x, sprite.mRect.y } };
+            Quad quad{};
+
+            for ( i32 index{}; index < 4; ++index ) {
+                quad.mPositions[index] = transform * core::float4{ corners[index], 0.0f, 1.0f };
+            }
+
+            quad.mColor = sprite.mColor;
+            quad.mUV = sprite.mUv;
+            quad.mSize = { sprite.mRect.z - sprite.mRect.x, sprite.mRect.w - sprite.mRect.y };
+            quad.mKind = kSpriteQuadKind;
+            quad.mTexture = textureID( sprite.mTexture );
+            mQuads.push_back( quad );
+        }
+    }
+
     auto GuiModule::Upload( TransferContext& ctx ) -> void {
         mQuads.clear();
         mWorldQuads = 0;
@@ -197,6 +341,9 @@ namespace mikoto::renderer {
             viewportSize = { width, height };
         }
 
+        EmitSprites( textureID, truncated );
+        mWorldQuads = core::as<core::u32>( mQuads.size() );
+
         for ( const auto& item: items ) {
             const auto& canvas = *item.mCanvas;
             const auto rootSize{ canvas.GetLayoutSize( viewportSize ) };
@@ -214,12 +361,8 @@ namespace mikoto::renderer {
             const auto commands{ canvas.GetCommands() };
             // Drawing and input share the same hierarchy and transforms. Child
             // anchors are relative to their parent, not the full viewport.
-            for ( const auto& element: canvas.GetResolvedElements( rootSize ) ) {
+            const auto drawElement = [&]( const CanvasResolvedElement& element, bool popup ) {
                 const auto& command{ commands[element.mCommandIndex] };
-
-                if ( !element.mVisible ) {
-                    continue;
-                }
 
                 const auto rect{ element.mRect };
                 const auto transform{ projection * element.mLocalToCanvas };
@@ -266,6 +409,81 @@ namespace mikoto::renderer {
                     mQuads.push_back( q );
                 };
 
+                // Text in a box: canvas text from its top left, control labels centred, options from
+                // the left after the padding; both vertically centred.
+                const auto emitText = [&]( eastl::string_view text, CanvasRect box, TextPlacement placement, core::float4 textColor ) {
+                    if ( text.empty() ) {
+                        return;
+                    }
+
+                    auto font = command.mFont;
+
+                    if ( font.IsEmpty() ) {
+                        if ( mDefaultFont.IsEmpty() ) {
+                            mDefaultFont = asset::AssetRegistryService::Get()->LoadNow<asset::Font>( filesystem::Path{ "Resources/Fonts/Open_Sans/static/OpenSans-Regular.ttf" } ).GetResource();
+                        }
+
+                        font = mDefaultFont;
+                    }
+
+                    if ( font.IsEmpty() ) {
+                        return;
+                    }
+
+                    eastl::vector<core::u32> points;
+                    text::ForEachUtf8CodePoint( text, [&]( core::u32 point ) {
+                        points.push_back( point );
+                    } );
+
+                    const std::span<const core::u32> codepoints{ points.data(), points.size() };
+                    asset::FontFactory::Get()->EnsureGlyphs( *font, { codepoints.data(), codepoints.size() } );
+
+                    // Reserve an underlay and fill together so capacity cannot
+                    // leave the final outlined glyph as a dark silhouette only.
+                    const core::usize quadsPerGlyph{ command.mOutlineWidth > 0.0f ? 2u : 1u };
+                    const auto layout = text::LayoutText(
+                        *font, codepoints,
+                        { command.mFontSize, 0, 1, text::Alignment::eLeft, true },
+                        ( kMaxQuads - mQuads.size() ) / quadsPerGlyph );
+                    truncated |= layout.mTruncated;
+
+                    const auto extent{ layout.mMaximum - layout.mMinimum };
+                    const auto origin = placement == TextPlacement::eTopLeft ? box.mPosition
+                                      : placement == TextPlacement::eCentred
+                                          ? box.mPosition + ( box.mSize - extent ) * 0.5f - layout.mMinimum
+                                          : core::float2{ box.mPosition.x + kControlPadding - layout.mMinimum.x,
+                                                          box.mPosition.y + ( box.mSize.y - extent.y ) * 0.5f - layout.mMinimum.y };
+
+                    for ( const auto& glyphQuad: layout.mGlyphs ) {
+                        const auto& glyph = font->GetGlyph( glyphQuad.mCodepoint );
+                        const auto atlas = font->GetAtlas( glyph.mAtlasPage );
+
+                        if ( atlas.IsEmpty() ) {
+                            continue;
+                        }
+
+                        const auto bounds = glyph.mAtlasBounds;
+                        const core::float4 uv{
+                            bounds.x / atlas->GetWidth(), bounds.w / atlas->GetHeight(),
+                            bounds.z / atlas->GetWidth(), bounds.y / atlas->GetHeight()
+                        };
+
+                        if ( glyph.mImageType == GlyphImageType::eOutline && command.mOutlineWidth > 0.0f ) {
+                            // The existing MSDF shader expands coverage in screen pixels.
+                            // Draw the dark silhouette first, then the unchanged fill;
+                            // color emoji keep their intrinsic bitmap coverage.
+                            auto outlineColor{ command.mOutlineColor };
+                            outlineColor.a *= textColor.a;
+                            emit( { origin + glyphQuad.mPosition, glyphQuad.mSize }, outlineColor,
+                                2, atlas, uv, font->GetDistanceRange(), 0, command.mOutlineWidth );
+                        }
+
+                        emit( { origin + glyphQuad.mPosition, glyphQuad.mSize },
+                            textColor,
+                            glyph.mImageType == GlyphImageType::eColor ? 3 : 2, atlas, uv, font->GetDistanceRange() );
+                    }
+                };
+
                 core::float4 color{ command.mColor.mR, command.mColor.mG, command.mColor.mB, command.mColor.mA };
                 // Feedback changes RGB only: a translucent widget keeps its
                 // authored coverage while responding to pointer interaction.
@@ -276,6 +494,27 @@ namespace mikoto::renderer {
                     else if ( command.mHovered ) {
                         color = core::float4{ glm::mix( core::float3{ color }, core::float3{ 1 }, 0.18f ), color.a };
                     }
+                }
+
+                if ( popup ) {
+                    // An open dropdown's options, in a list hanging below its box.
+                    const auto rowHeight{ command.GetRowHeight() };
+                    const auto options{ command.GetOptionCount() };
+                    const CanvasRect list{ { rect.mPosition.x, rect.mPosition.y + rect.mSize.y }, { rect.mSize.x, rowHeight * options } };
+                    emit( list, core::float4{ kWellColor, 1 }, 0, {}, { 0, 0, 1, 1 }, 0, command.mRounding );
+
+                    for ( core::i32 option{}; option < options; ++option ) {
+                        const CanvasRect line{ { list.mPosition.x, list.mPosition.y + option * rowHeight }, { list.mSize.x, rowHeight } };
+
+                        if ( option == command.mHighlighted ) {
+                            emit( line, command.mColor.mA > 0 ? core::float4{ command.mColor.mR, command.mColor.mG, command.mColor.mB, 1 } : core::float4{ 1 }, 0 );
+                        }
+
+                        emitText( command.GetOption( option ), line, TextPlacement::eLeft,
+                            option == command.mSelected ? kChosenColor : kLabelColor );
+                    }
+
+                    return;
                 }
 
                 switch ( command.mType ) {
@@ -356,6 +595,39 @@ namespace mikoto::renderer {
                         break;
                     }
 
+                    case CanvasCommandType::eDropdown: {
+                        // The box, the chosen option, and a darker square with an arrow at the right.
+                        const core::f32 arrowWidth{ glm::min( rect.mSize.y, rect.mSize.x * 0.5f ) };
+                        emit( rect, color, 0, {}, { 0, 0, 1, 1 }, 0, command.mRounding );
+                        emit( { { rect.mPosition.x + rect.mSize.x - arrowWidth, rect.mPosition.y }, { arrowWidth, rect.mSize.y } },
+                            core::float4{ core::float3{ color } * kShadeScale, color.a }, 0, {}, { 0, 0, 1, 1 }, 0, command.mRounding );
+                        emitText( command.GetOption( command.mSelected ), { rect.mPosition, { rect.mSize.x - arrowWidth, rect.mSize.y } },
+                            TextPlacement::eLeft, kLabelColor * core::float4{ 1, 1, 1, color.a } );
+                        emitText( command.mExpanded ? kArrowUp : kArrowDown, { { rect.mPosition.x + rect.mSize.x - arrowWidth, rect.mPosition.y }, { arrowWidth, rect.mSize.y } },
+                            TextPlacement::eCentred, kLabelColor * core::float4{ 1, 1, 1, color.a } );
+                        break;
+                    }
+
+                    case CanvasCommandType::eList: {
+                        // A dark well with one row per visible option; the chosen one is filled.
+                        emit( rect, core::float4{ kWellColor, color.a }, 0, {}, { 0, 0, 1, 1 }, 0, command.mRounding );
+                        const auto rowHeight{ command.GetRowHeight() };
+                        const auto rows{ glm::min( command.GetVisibleRows( rect.mSize.y ), command.GetOptionCount() - command.mScroll ) };
+
+                        for ( core::i32 row{}; row < rows; ++row ) {
+                            const auto option{ command.mScroll + row };
+                            const CanvasRect line{ { rect.mPosition.x, rect.mPosition.y + row * rowHeight }, { rect.mSize.x, rowHeight } };
+
+                            if ( option == command.mSelected ) {
+                                emit( line, color, 0, {}, { 0, 0, 1, 1 }, 0, command.mRounding );
+                            }
+
+                            emitText( command.GetOption( option ), line, TextPlacement::eLeft, kLabelColor * core::float4{ 1, 1, 1, color.a } );
+                        }
+
+                        break;
+                    }
+
                     default:
                         break;
                 }
@@ -365,73 +637,31 @@ namespace mikoto::renderer {
                     emit( rect, core::float4{ 1, 0.8f, 0.25f, 1 }, 0, {}, { 0, 0, 1, 1 }, 0, command.mRounding, 2 );
                 }
 
-                if ( command.mText.empty() || ( command.mType != CanvasCommandType::eText && command.mType < CanvasCommandType::eButton ) ) {
+                if ( command.mType == CanvasCommandType::eText ) {
+                    emitText( command.mText, rect, TextPlacement::eTopLeft, color );
+                }
+                else if ( command.mType >= CanvasCommandType::eButton && command.mType <= CanvasCommandType::eSlider ) {
+                    emitText( command.mText, rect, TextPlacement::eCentred, core::float4{ 1, 1, 1, color.a } );
+                }
+            };
+
+            const CanvasResolvedElement* open{};
+
+            for ( const auto& element: canvas.GetResolvedElements( rootSize ) ) {
+                if ( !element.mVisible ) {
                     continue;
                 }
 
-                auto font = command.mFont;
+                drawElement( element, false );
 
-                if ( font.IsEmpty() ) {
-                    if ( mDefaultFont.IsEmpty() ) {
-                        mDefaultFont = asset::AssetRegistryService::Get()->LoadNow<asset::Font>( filesystem::Path{ "Resources/Fonts/Open_Sans/static/OpenSans-Regular.ttf" } ).GetResource();
-                    }
-
-                    font = mDefaultFont;
+                if ( commands[element.mCommandIndex].mExpanded ) {
+                    open = &element;
                 }
+            }
 
-                if ( font.IsEmpty() ) {
-                    continue;
-                }
-
-                eastl::vector<core::u32> points;
-                text::ForEachUtf8CodePoint( command.mText, [&]( core::u32 point ) {
-                    points.push_back( point );
-                } );
-
-                const std::span<const core::u32> codepoints{ points.data(), points.size() };
-                asset::FontFactory::Get()->EnsureGlyphs( *font, { codepoints.data(), codepoints.size() } );
-
-                // Reserve an underlay and fill together so capacity cannot
-                // leave the final outlined glyph as a dark silhouette only.
-                const core::usize quadsPerGlyph{ command.mOutlineWidth > 0.0f ? 2u : 1u };
-                const auto layout = text::LayoutText(
-                    *font, codepoints,
-                    { command.mFontSize, 0, 1, text::Alignment::eLeft, true },
-                    ( kMaxQuads - mQuads.size() ) / quadsPerGlyph );
-                truncated |= layout.mTruncated;
-
-                const auto origin = command.mType == CanvasCommandType::eText
-                                        ? rect.mPosition
-                                        : rect.mPosition + ( rect.mSize - ( layout.mMaximum - layout.mMinimum ) ) * 0.5f - layout.mMinimum;
-
-                for ( const auto& glyphQuad: layout.mGlyphs ) {
-                    const auto& glyph = font->GetGlyph( glyphQuad.mCodepoint );
-                    const auto atlas = font->GetAtlas( glyph.mAtlasPage );
-
-                    if ( atlas.IsEmpty() ) {
-                        continue;
-                    }
-
-                    const auto bounds = glyph.mAtlasBounds;
-                    const core::float4 uv{
-                        bounds.x / atlas->GetWidth(), bounds.w / atlas->GetHeight(),
-                        bounds.z / atlas->GetWidth(), bounds.y / atlas->GetHeight()
-                    };
-
-                    if ( glyph.mImageType == GlyphImageType::eOutline && command.mOutlineWidth > 0.0f ) {
-                        // The existing MSDF shader expands coverage in screen pixels.
-                        // Draw the dark silhouette first, then the unchanged fill;
-                        // color emoji keep their intrinsic bitmap coverage.
-                        auto outlineColor{ command.mOutlineColor };
-                        outlineColor.a *= color.a;
-                        emit( { origin + glyphQuad.mPosition, glyphQuad.mSize }, outlineColor,
-                            2, atlas, uv, font->GetDistanceRange(), 0, command.mOutlineWidth );
-                    }
-
-                    emit( { origin + glyphQuad.mPosition, glyphQuad.mSize },
-                        command.mType == CanvasCommandType::eText ? color : core::float4{ 1, 1, 1, color.a },
-                        glyph.mImageType == GlyphImageType::eColor ? 3 : 2, atlas, uv, font->GetDistanceRange() );
-                }
+            // An open dropdown's list draws last, over the canvas's other widgets.
+            if ( open ) {
+                drawElement( *open, true );
             }
 
             if ( !canvas.IsOverlay() ) {

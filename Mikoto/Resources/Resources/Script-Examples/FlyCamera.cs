@@ -1,120 +1,123 @@
-using System;
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 using Mikoto;
 
 /// <summary>
-/// Free-flight camera: WASD moves relative to the view, Q/E descends/ascends,
-/// arrow keys look around, Shift boosts speed and Control slows movement.
-/// R restores the starting position and view.
+/// A free-flying camera: WASD moves along the view, Q and E ( or Space ) go down and up, the
+/// right mouse button or the arrow keys look around, Shift speeds up, Control slows down and R
+/// returns to the start. It moves the transform directly, without collisions.
 /// </summary>
-/// <remarks>
-/// Attach to an unparented entity with a Camera component marked as the main
-/// camera, choose C# and this file, then press Play. Keep the class and filename
-/// the same. Tune the constants below and restart Play to apply changes.
-/// Arrow keys provide keyboard look control in this example.
-/// This moves the transform directly and does not perform collision detection.
-/// Naming follows https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/identifier-names.
-/// </remarks>
-public sealed class FlyCamera : EntityScript
+/// <remarks>Put it on a root actor with the main Camera. A camera looks down its -Z axis.</remarks>
+public sealed class FlyCamera : Behaviour
 {
-    private const float MoveSpeed = 5.0f;          // World units per second.
-    private const float LookSpeed = 90.0f;         // Degrees per second.
-    private const float BoostMultiplier = 3.0f;
-    private const float SlowMultiplier = 0.25f;
     private const float PitchLimit = 89.0f;
-    private const float DegreesToRadians = MathF.PI / 180.0f;
+
+    // Frame steps above this are clamped, so a stall does not throw the camera far away.
+    private const float MaxStep = 0.1f;
+
+    [Tooltip("Metres per second.")]
+    public float MoveSpeed = 5.0f;
+    public float BoostMultiplier = 3.0f;
+    public float SlowMultiplier = 0.25f;
+
+    [Tooltip("Degrees per pixel of mouse movement while the right button is held.")]
+    public float LookSensitivity = 0.22f;
+
+    [Tooltip("Degrees per second with the arrow keys.")]
+    public float KeyLookSpeed = 90.0f;
 
     private Vector3 _startPosition;
-    private Vector3 _startRotation;
+    private Vector3 _startAngles;
     private float _pitch;
     private float _yaw;
-    private bool _resetWasPressed;
 
-    public override void OnCreate()
+    private void Start()
     {
-        _startPosition = Position;
-        _startRotation = Rotation;
+        _startPosition = Transform.LocalPosition;
+        _startAngles = Transform.LocalEulerAngles;
         ResetView();
-
-        Log.Info("Fly camera: WASD move, Q/E down/up, arrows look, Shift boost, Control slow, R reset.");
     }
 
-    public override void OnUpdate(float timeStep)
+    private void Update()
     {
-        if (timeStep <= 0.0f)
-        {
-            return;
-        }
+        float dt = MathF.Min(Time.DeltaTime, MaxStep);
 
-        // Avoid a large camera jump after a debugger pause or a stalled frame.
-        float deltaTime = MathF.Min(timeStep, 0.1f);
-        bool resetPressed = Input.IsKeyPressed(KeyCode.R);
-
-        if (resetPressed && !_resetWasPressed)
+        if (Input.GetKeyDown(Key.R))
         {
             ResetView();
         }
 
-        _resetWasPressed = resetPressed;
+        Look(dt);
+        Move(dt);
+    }
 
-        float lookHorizontal = ReadAxis(KeyCode.Left, KeyCode.Right);
-        float lookVertical = ReadAxis(KeyCode.Down, KeyCode.Up);
+    private void Look(float dt)
+    {
+        float horizontal = Axis(Key.LeftArrow, Key.RightArrow) * KeyLookSpeed * dt;
+        float vertical = -Axis(Key.DownArrow, Key.UpArrow) * KeyLookSpeed * dt;
 
-        // Mikoto uses degrees, Y * X * Z rotation and camera forward along -Z.
-        // Negative yaw turns right; positive pitch looks up. Keep the horizon level.
-        _yaw = WrapAngle(_yaw - lookHorizontal * LookSpeed * deltaTime);
-        _pitch = Math.Clamp(_pitch + lookVertical * LookSpeed * deltaTime, -PitchLimit, PitchLimit);
-        Rotation = new Vector3(_pitch, _yaw, 0.0f);
-
-        float yaw = _yaw * DegreesToRadians;
-        float pitch = _pitch * DegreesToRadians;
-        float sinYaw = MathF.Sin(yaw);
-        float cosYaw = MathF.Cos(yaw);
-        float sinPitch = MathF.Sin(pitch);
-        float cosPitch = MathF.Cos(pitch);
-
-        Vector3 forward = new(-sinYaw * cosPitch, sinPitch, -cosYaw * cosPitch);
-        Vector3 right = new(cosYaw, 0.0f, -sinYaw);
-        Vector3 up = new(0.0f, 1.0f, 0.0f);
-
-        float forwardInput = ReadAxis(KeyCode.S, KeyCode.W);
-        float rightInput = ReadAxis(KeyCode.A, KeyCode.D);
-        float upInput = ReadAxis(KeyCode.Q, KeyCode.E);
-        Vector3 movement = forward * forwardInput + right * rightInput + up * upInput;
-        float length = movement.Length();
-
-        if (length > 0.0001f)
+        // Mouse deltas are per frame already: no time scaling.
+        if (Input.IsPointerOver && Input.GetMouseButton(MouseButton.Right))
         {
-            float speed = MoveSpeed;
-            if (Input.IsKeyPressed(KeyCode.LeftShift) || Input.IsKeyPressed(KeyCode.RightShift))
-            {
-                speed *= BoostMultiplier;
-            }
-            if (Input.IsKeyPressed(KeyCode.LeftControl) || Input.IsKeyPressed(KeyCode.RightControl))
-            {
-                speed *= SlowMultiplier;
-            }
-
-            // Normalize the combined direction so diagonal travel is not faster.
-            Position = Position + movement * (speed * deltaTime / length);
+            horizontal += Input.MouseDelta.X * LookSensitivity;
+            vertical += Input.MouseDelta.Y * LookSensitivity;
         }
+
+        _yaw = Mathf.Repeat(_yaw - horizontal + 180.0f, 360.0f) - 180.0f;
+        _pitch = Mathf.Clamp(_pitch - vertical, -PitchLimit, PitchLimit);
+        Transform.LocalEulerAngles = new Vector3(_pitch, _yaw, 0.0f);
+    }
+
+    private void Move(float dt)
+    {
+        float vertical = Input.GetKey(Key.Space) ? 1.0f : Axis(Key.Q, Key.E);
+        Vector3 input = new(Axis(Key.A, Key.D), vertical, Axis(Key.S, Key.W));
+
+        if (input.SqrMagnitude == 0.0f)
+        {
+            return;
+        }
+
+        // Forward follows the view; up and down stay vertical.
+        float yaw = _yaw * Mathf.Deg2Rad;
+        float pitch = _pitch * Mathf.Deg2Rad;
+        Vector3 forward = new(-MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), -MathF.Cos(yaw) * MathF.Cos(pitch));
+        Vector3 right = new(MathF.Cos(yaw), 0.0f, -MathF.Sin(yaw));
+        Vector3 movement = forward * input.Z + right * input.X + Vector3.Up * input.Y;
+
+        float speed = MoveSpeed;
+
+        if (Input.GetKey(Key.LeftShift) || Input.GetKey(Key.RightShift))
+        {
+            speed *= BoostMultiplier;
+        }
+        else if (Input.GetKey(Key.LeftControl) || Input.GetKey(Key.RightControl))
+        {
+            speed *= SlowMultiplier;
+        }
+
+        Transform.LocalPosition += movement.Normalized * (speed * dt);
     }
 
     private void ResetView()
     {
-        Position = _startPosition;
-        _pitch = Math.Clamp(WrapAngle(_startRotation.X), -PitchLimit, PitchLimit);
-        _yaw = WrapAngle(_startRotation.Y);
-        Rotation = new Vector3(_pitch, _yaw, 0.0f);
+        Transform.LocalPosition = _startPosition;
+        _pitch = Mathf.Clamp(Mathf.DeltaAngle(0.0f, _startAngles.X), -PitchLimit, PitchLimit);
+        _yaw = Mathf.DeltaAngle(0.0f, _startAngles.Y);
+        Transform.LocalEulerAngles = new Vector3(_pitch, _yaw, 0.0f);
     }
 
-    private static float ReadAxis(KeyCode negative, KeyCode positive)
-    {
-        return (Input.IsKeyPressed(positive) ? 1.0f : 0.0f)
-             - (Input.IsKeyPressed(negative) ? 1.0f : 0.0f);
-    }
-
-    private static float WrapAngle(float degrees)
-    {
-        return MathF.IEEERemainder(degrees, 360.0f);
-    }
+    private static float Axis(Key negative, Key positive) => (Input.GetKey(positive) ? 1.0f : 0.0f) - (Input.GetKey(negative) ? 1.0f : 0.0f);
 }

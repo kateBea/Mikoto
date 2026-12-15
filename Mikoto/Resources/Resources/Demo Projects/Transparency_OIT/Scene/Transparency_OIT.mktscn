@@ -1,4 +1,4 @@
-# Transparency showcase ( phase 36, AVBOIT ): crossing panes, nested glass, smoke through glass, near and far
+# Transparency showcase ( AVBOIT ): crossing panes, nested glass, smoke through glass, near and far
 # panes, stained glass, hair behind glass. Black walls explain each station.
 {
   "Version": 5,
@@ -271,7 +271,7 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "Phase 36: AVBOIT ( Drobot, SIGGRAPH 2025 ). Every blended mesh,\nparticle and hair strand adds its extinction -ln( 1 - alpha ) to a\ncamera-space voxel grid with logarithmic slices. The grid is\nintegrated towards the camera, and each fragment is weighted by\nthe transmittance in front of it: no sorting, any draw order.\n\nThis project starts in Order independent. Compare it with Sorted:\nRenderer panel > Transparency > Method. Debug views show the\noccupied slices and the transmittance.\n\nWASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset",
+        "Contents": "AVBOIT ( Drobot, SIGGRAPH 2025 ). Every blended mesh,\nparticle and hair strand adds its extinction -ln( 1 - alpha ) to a\ncamera-space voxel grid with logarithmic slices. The grid is\nintegrated towards the camera, and each fragment is weighted by\nthe transmittance in front of it: no sorting, any draw order.\n\nThis project starts in Order independent. Compare it with Sorted:\nRenderer panel > Transparency > Method. Debug views show the\noccupied slices and the transmittance.\n\nWASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset",
         "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
         "IsWorldText": true,
         "Size": 0.11,
@@ -2919,7 +2919,7 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "Strand hair is a client of the same grid: its coverage is its\nopacity. A smoked pane stands in front of the head and a smoke\nplume rises behind it, and each layer stays in its own place.\n\nBefore phase 36 hair had its own weighted blend, which could\nnot order itself against glass or particles.",
+        "Contents": "Strand hair is a client of the same grid: its coverage is its\nopacity. A smoked pane stands in front of the head and a smoke\nplume rises behind it, and each layer stays in its own place.\n\nBefore this grid, hair had its own weighted blend, which could\nnot order itself against glass or particles.",
         "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
         "IsWorldText": true,
         "Size": 0.11,
@@ -3583,8 +3583,8 @@
       "ScriptComponent": {
         "Language": "CSharp",
         "ScriptPath": "../Assets/Scripts/CSharp/DemoPlayer.cs",
-        "ClassName": "TransparencyPlayer",
-        "Properties": "{}"
+        "ClassName": "ThirdPersonPlayer",
+        "Properties": "{\"Pitch\":-22.0,\"Distance\":4.2,\"MinDistance\":1.4,\"MaxDistance\":12.0,\"FootIkKey\":\"I\"}"
       }
     }
   ],

@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Arena",
+  "Material": {
+    "BaseColorFactor": [
+      0.12,
+      0.14,
+      0.18,
+      1
+    ],
+    "RoughnessFactor": 0.7,
+    "MetallicFactor": 0.0
+  }
+}

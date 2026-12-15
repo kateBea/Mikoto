@@ -21,11 +21,12 @@
 
 #include <Physics/PhysicsCapabilities.hh>
 
+#include <Scene/Components/Physics2DComponents.hh>
 #include <Scene/Components/PhysicsComponents.hh>
 
 namespace mikoto::physics {
 
-    /** The capability a physics component needs from the scene's engine ( phase 31i-j ). A
+    /** The capability a physics component needs from the scene's engine. A
      * component whose capability the world lacks stays on its actor with an Inspector
      * warning, and the simulation skips it. Components physics does not read return None.
      */
@@ -39,7 +40,13 @@ namespace mikoto::physics {
         else if constexpr ( eastl::is_same_v<T, scene::HeightFieldColliderComponent> ) {
             return Bits::HeightFields;
         }
-        else if constexpr ( eastl::is_same_v<T, scene::RigidBodyComponent> || eastl::is_same_v<T, scene::BoxColliderComponent> ||
+        // A rigid body moves in either dimension; the colliders say which.
+        else if constexpr ( eastl::is_same_v<T, scene::BoxCollider2DComponent> || eastl::is_same_v<T, scene::CircleCollider2DComponent> ||
+                            eastl::is_same_v<T, scene::CapsuleCollider2DComponent> || eastl::is_same_v<T, scene::PolygonCollider2DComponent> ||
+                            eastl::is_same_v<T, scene::EdgeCollider2DComponent> || eastl::is_same_v<T, scene::TilemapCollider2DComponent> ) {
+            return Bits::Simulation2D;
+        }
+        else if constexpr ( eastl::is_same_v<T, scene::BoxColliderComponent> ||
                             eastl::is_same_v<T, scene::SphereColliderComponent> || eastl::is_same_v<T, scene::CapsuleColliderComponent> ||
                             eastl::is_same_v<T, scene::CylinderColliderComponent> || eastl::is_same_v<T, scene::TaperedCapsuleColliderComponent> ||
                             eastl::is_same_v<T, scene::TaperedCylinderColliderComponent> || eastl::is_same_v<T, scene::PlaneColliderComponent> ||

@@ -1,4 +1,4 @@
-# Hair and fur showcase ( phase 35 ), raster strands: hair caps, melanin, styles, fur on meshes and on the
+# Hair and fur showcase, raster strands: hair caps, melanin, styles, fur on meshes and on the
 # skinned player, simulation in wind, strand LOD. Black walls explain each station.
 {
   "Version": 5,
@@ -208,7 +208,7 @@
       },
       "Children": [],
       "TextComponent": {
-        "Contents": "Strand hair ( phase 35 ): grooms are polylines of points, one guide\nper clump. Guides are simulated on the GPU once per frame for the\nwhole world; every other strand follows its guide's motion.\n\nYOU are furry too: fur grown on the Xbot's mesh, each guide root\nbound to the nearest skinned vertex, so the fur rides the animation\nand swings as you run and jump.\n\nWASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset\n\nStrands are camera-facing ribbons lit with Karis' far-field model.\nCompare with Hair_and_Fur_PathTraced ( Chiang BSDF ).",
+        "Contents": "Strand hair: grooms are polylines of points, one guide\nper clump. Guides are simulated on the GPU once per frame for the\nwhole world; every other strand follows its guide's motion.\n\nYOU are furry too: fur grown on the Xbot's mesh, each guide root\nbound to the nearest skinned vertex, so the fur rides the animation\nand swings as you run and jump.\n\nWASD walk · Shift run · Space jump · RMB orbit · wheel zoom · R reset\n\nStrands are camera-facing ribbons lit with Karis' far-field model.\nCompare with Hair_and_Fur_PathTraced ( Chiang BSDF ).",
         "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
         "IsWorldText": true,
         "Size": 0.11,
@@ -4789,8 +4789,8 @@
       "ScriptComponent": {
         "Language": "CSharp",
         "ScriptPath": "../Assets/Scripts/CSharp/HairShowcase.cs",
-        "ClassName": "HairShowcasePlayer",
-        "Properties": "{}"
+        "ClassName": "ThirdPersonPlayer",
+        "Properties": "{\"Pitch\":-22.0,\"Distance\":4.2,\"MinDistance\":1.4,\"MaxDistance\":12.0,\"FootIkKey\":\"I\"}"
       }
     }
   ],

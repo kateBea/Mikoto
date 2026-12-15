@@ -112,7 +112,7 @@ namespace mikoto::scene {
 
     /** A pose for large worlds: a double-precision position and a float basis ( rotation
      * times scale, including any shear from a scaled parent ). Float keeps millimetres only
-     * within about 8 km of zero; double keeps them across any world ( phase 30 ).
+     * within about 8 km of zero; double keeps them across any world.
      */
     struct TransformPose {
         core::double3 mPosition{};
@@ -208,7 +208,7 @@ namespace mikoto::scene {
         core::u64 mWorldRevision{ NextWorldRevision() };
     };
 
-    /** How world partition treats a hierarchy; read on its root ( phase 30c ). */
+    /** How world partition treats a hierarchy; read on its root. */
     enum class StreamingPolicy : core::u8 {
         // Streams with its cell when the hierarchy holds meshes, colliders, lights, particles
         // or sounds, and nothing global ( cameras, scripts, players, environment, joints ) or

@@ -83,12 +83,26 @@ namespace mikoto::physics {
         /** @param updateMass Recomputes mass and inertia from the new shape. */
         virtual auto SetActorShape( PhysicsActorID actor, const ShapeHandle &shape, bool updateMass, PhysicsActivation activation ) -> void = 0;
         virtual auto SetActorPose( PhysicsActorID actor, const PhysicsPose &pose, PhysicsActivation activation ) -> void = 0;
+
+        /** Moves a kinematic actor to @p pose over the next step of @p step seconds as a velocity,
+         * so bodies and characters resting on it are carried along. Backends without it teleport. */
+        virtual auto MoveActorKinematic( const PhysicsActorID actor, const PhysicsPose &pose, const core::f32 step ) -> void {
+            ( void )step;
+            SetActorPose( actor, pose, PhysicsActivation::eActivate );
+        }
+
         virtual auto SetActorMotion( PhysicsActorID actor, PhysicsMotionType motion, PhysicsActivation activation ) -> void = 0;
         virtual auto SetActorTrigger( PhysicsActorID actor, bool trigger ) -> void = 0;
         virtual auto SetActorVelocity( PhysicsActorID actor, const core::float3 &linear, const core::float3 &angular ) -> void = 0;
         virtual auto SetActorLinearVelocity( PhysicsActorID actor, const core::float3 &velocity ) -> void = 0;
         virtual auto SetActorAngularVelocity( PhysicsActorID actor, const core::float3 &velocity ) -> void = 0;
         virtual auto SetActorGravityFactor( PhysicsActorID actor, core::f32 factor ) -> void = 0;
+
+        /** Keeps a body from turning. Backends without it ignore the call and report
+         * the lock unset in ReadActor ( Jolt: pending ).
+         */
+        virtual auto SetActorFreezeRotation( PhysicsActorID, bool ) -> void {
+        }
 
         /** Scales the shape's mass properties to @p mass ( dynamic actors ). */
         virtual auto SetActorMass( PhysicsActorID actor, core::f32 mass ) -> void = 0;
@@ -111,11 +125,21 @@ namespace mikoto::physics {
         /** Any thread, outside a step. */
         MKT_NODISCARD virtual auto CastRay( const PhysicsRay &ray, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit = 0;
 
+        /** Sweeps a sphere of @p radius along the ray ( its direction's length is the distance ). */
+        MKT_NODISCARD virtual auto CastSphere( const PhysicsRay &ray, core::f32 radius, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit = 0;
+
+        /** The user data ( actor ids ) of every body a sphere touches, each once. */
+        virtual auto OverlapSphere( const core::double3 &center, core::f32 radius, const PhysicsQueryFilter &filter, eastl::vector<core::u64> &userData ) const -> void = 0;
+
+        /** Forces at the centre of mass, and torques; they wake the body. */
+        virtual auto AddActorForce( PhysicsActorID actor, const core::float3 &force, PhysicsForceMode mode ) -> void = 0;
+        virtual auto AddActorTorque( PhysicsActorID actor, const core::float3 &torque, PhysicsForceMode mode ) -> void = 0;
+
         virtual auto SetGravity( const core::float3 &gravity ) -> void = 0;
         MKT_NODISCARD virtual auto GetGravity() const -> core::float3 = 0;
 
         /** Starts one fixed step on the backend's jobs and returns. Nothing may read or write
-         * actors until FinishStep; Jolt locks every body for the step's duration ( phase 31e ).
+         * actors until FinishStep; Jolt locks every body for the step's duration.
          */
         virtual auto StartStep( core::f32 step ) -> void = 0;
 

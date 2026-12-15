@@ -1407,7 +1407,7 @@ namespace mikoto::material {
         node["Sheen"]["RoughnessTextureSet"] = sheen.mRoughnessTextureSet;
         node["Sheen"]["UseSimplerVisibilityTerm"] = sheen.mUseSimplerVisibilityTerm;
 
-        // OpenPBR lobes ( phase 34i ). Always written: snapshots restore every property.
+        // OpenPBR lobes. Always written: snapshots restore every property.
         {
             const auto &lobes{ GetLobes() };
             node["Lobes"]["DiffuseRoughness"] = lobes.mDiffuseRoughness;

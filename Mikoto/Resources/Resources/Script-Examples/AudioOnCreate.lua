@@ -1,13 +1,17 @@
-local AudioOnCreate = {}
-
-AudioOnCreate.Properties = {
-    Clip = { Type = "Asset", Kind = "Audio", Default = nil }
+-- Plays an audio clip on this actor's AudioSource when Play starts. Add an AudioSource to the
+-- actor, add this behaviour and pick Clip in the Inspector.
+local AudioOnCreate = {
+    RequireComponent = { "AudioSource" },
+    Properties = {
+        Clip = { Type = "Asset", Of = "AudioClip", Tooltip = "The clip to play; nothing plays while it is empty." },
+    },
 }
 
-function AudioOnCreate:OnCreate()
-    -- Assign Clip in the inspector and add an AudioSourceComponent to this entity.
-    if self.Clip then
-        self.Clip:Play(self.Entity)
+function AudioOnCreate:Start()
+    local source = self.Actor:GetComponent( "AudioSource" )
+
+    if self.Clip and self.Clip ~= "" and source then
+        source:PlayClip( self.Clip )
     end
 end
 

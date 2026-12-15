@@ -1,0 +1,1459 @@
+# Sprites 2D demo: sprites, sprite animation and a tile map from Kenney's New Platformer Pack.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Sprites 2D",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 0,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Background",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4,
+          -2,
+          -1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TilemapComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-backgrounds-default.xml",
+        "CellSize": 8.0,
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "SortingOrder": -100,
+        "Legend": [
+          {
+            "Symbol": "s",
+            "Frame": "background_solid_sky",
+            "Solid": false
+          },
+          {
+            "Symbol": "c",
+            "Frame": "background_clouds",
+            "Solid": false
+          },
+          {
+            "Symbol": "h",
+            "Frame": "background_color_hills",
+            "Solid": false
+          }
+        ],
+        "Rows": [
+          "ssssssss",
+          "cccccccc",
+          "hhhhhhhh"
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Level tiles",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TilemapComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+        "CellSize": 1.0,
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "SortingOrder": 0,
+        "Legend": [
+          {
+            "Symbol": "G",
+            "Frame": "terrain_grass_block_top",
+            "Solid": true
+          },
+          {
+            "Symbol": "D",
+            "Frame": "terrain_grass_block_center",
+            "Solid": true
+          },
+          {
+            "Symbol": "W",
+            "Frame": "terrain_grass_block_left",
+            "Solid": true
+          },
+          {
+            "Symbol": "E",
+            "Frame": "terrain_grass_block_right",
+            "Solid": true
+          },
+          {
+            "Symbol": "L",
+            "Frame": "terrain_grass_block_top_left",
+            "Solid": true
+          },
+          {
+            "Symbol": "R",
+            "Frame": "terrain_grass_block_top_right",
+            "Solid": true
+          },
+          {
+            "Symbol": "l",
+            "Frame": "terrain_grass_horizontal_left",
+            "Solid": true
+          },
+          {
+            "Symbol": "m",
+            "Frame": "terrain_grass_horizontal_middle",
+            "Solid": true
+          },
+          {
+            "Symbol": "r",
+            "Frame": "terrain_grass_horizontal_right",
+            "Solid": true
+          },
+          {
+            "Symbol": "?",
+            "Frame": "block_coin",
+            "Solid": true
+          },
+          {
+            "Symbol": "X",
+            "Frame": "bricks_brown",
+            "Solid": true
+          },
+          {
+            "Symbol": "C",
+            "Frame": "block_planks",
+            "Solid": true
+          },
+          {
+            "Symbol": "b",
+            "Frame": "bush",
+            "Solid": false
+          },
+          {
+            "Symbol": "g",
+            "Frame": "grass",
+            "Solid": false
+          },
+          {
+            "Symbol": "s",
+            "Frame": "sign_right",
+            "Solid": false
+          },
+          {
+            "Symbol": "f",
+            "Frame": "fence",
+            "Solid": false
+          }
+        ],
+        "Rows": [
+          "                                            ",
+          "                                            ",
+          "                                            ",
+          "             lmmr                           ",
+          "    ??                 lmr                  ",
+          "        lmr                                 ",
+          "                               X            ",
+          "  s  gb    g           b   ff  XX  gb       ",
+          "GGGGGGGGGGGGGGGGGR  LGGGGGGGGGGGGGGGGGGGGGGG",
+          "DDDDDDDDDDDDDDDDDE  WDDDDDDDDDDDDDDDDDDDDDDD"
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Player / A D walk, Space jump, E crate, Q remove",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.5,
+          2.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-characters-default.xml",
+        "Frame": "character_green_idle",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 80,
+        "Pivot": [
+          0.5,
+          0.0
+        ],
+        "SortingOrder": 10,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "idle",
+        "Animations": [
+          {
+            "Name": "idle",
+            "Frames": [
+              "character_green_idle"
+            ],
+            "FramesPerSecond": 1,
+            "Looping": true
+          },
+          {
+            "Name": "walk",
+            "Frames": [
+              "character_green_walk_a",
+              "character_green_walk_b"
+            ],
+            "FramesPerSecond": 8,
+            "Looping": true
+          },
+          {
+            "Name": "jump",
+            "Frames": [
+              "character_green_jump"
+            ],
+            "FramesPerSecond": 1,
+            "Looping": true
+          }
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "TileWalker",
+          "Enabled": true,
+          "Fields": "{\"Level\":2}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Pickups",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 5,
+          "TagComponent": {
+            "Name": "Coin 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              9.5,
+              5.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup",
+              "Enabled": true,
+              "Fields": "{\"Player\":3,\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 6,
+          "TagComponent": {
+            "Name": "Coin 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              10.5,
+              5.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup",
+              "Enabled": true,
+              "Fields": "{\"Player\":3,\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 7,
+          "TagComponent": {
+            "Name": "Gem 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              14.5,
+              7.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "gem_blue",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "gem_blue"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup",
+              "Enabled": true,
+              "Fields": "{\"Player\":3,\"Value\":5}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 8,
+          "TagComponent": {
+            "Name": "Coin 4",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              15.5,
+              7.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup",
+              "Enabled": true,
+              "Fields": "{\"Player\":3,\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 9,
+          "TagComponent": {
+            "Name": "Coin 5",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              18.5,
+              4.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup",
+              "Enabled": true,
+              "Fields": "{\"Player\":3,\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 10,
+          "TagComponent": {
+            "Name": "Gem 6",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              24.5,
+              6.5,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "gem_blue",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "gem_blue"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup",
+              "Enabled": true,
+              "Fields": "{\"Player\":3,\"Value\":5}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 11,
+          "TagComponent": {
+            "Name": "Coin 7",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              33.5,
+              3.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup",
+              "Enabled": true,
+              "Fields": "{\"Player\":3,\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 12,
+          "TagComponent": {
+            "Name": "Coin 8",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              34.5,
+              3.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup",
+              "Enabled": true,
+              "Fields": "{\"Player\":3,\"Value\":1}"
+            }
+          ]
+        },
+        {
+          "Type": 0,
+          "ID": 13,
+          "TagComponent": {
+            "Name": "Coin 9",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              6.5,
+              3.0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "SpriteRendererComponent": {
+            "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+            "Frame": "coin_gold",
+            "Color": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "PixelsPerUnit": 64,
+            "Pivot": [
+              0.5,
+              0.5
+            ],
+            "SortingOrder": 5,
+            "FlipX": false,
+            "FlipY": false,
+            "DefaultAnimation": "spin",
+            "Animations": [
+              {
+                "Name": "spin",
+                "Frames": [
+                  "coin_gold",
+                  "coin_gold_side"
+                ],
+                "FramesPerSecond": 5,
+                "Looping": true
+              }
+            ]
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Pickup",
+              "Enabled": true,
+              "Fields": "{\"Player\":3,\"Value\":1}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 14,
+      "TagComponent": {
+        "Name": "Slime",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          21.0,
+          2.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-enemies-default.xml",
+        "Frame": "slime_normal_walk_a",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.0
+        ],
+        "SortingOrder": 8,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "walk",
+        "Animations": [
+          {
+            "Name": "walk",
+            "Frames": [
+              "slime_normal_walk_a",
+              "slime_normal_walk_b"
+            ],
+            "FramesPerSecond": 4,
+            "Looping": true
+          }
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Patrol",
+          "Enabled": true,
+          "Fields": "{\"Distance\":4.0,\"Speed\":1.2}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 15,
+      "TagComponent": {
+        "Name": "Snail",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          35.0,
+          2.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-enemies-default.xml",
+        "Frame": "snail_walk_a",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.0
+        ],
+        "SortingOrder": 8,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "walk",
+        "Animations": [
+          {
+            "Name": "walk",
+            "Frames": [
+              "snail_walk_a",
+              "snail_walk_b"
+            ],
+            "FramesPerSecond": 4,
+            "Looping": true
+          }
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Patrol",
+          "Enabled": true,
+          "Fields": "{\"Distance\":4.0,\"Speed\":0.8}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 16,
+      "TagComponent": {
+        "Name": "Bee",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.0,
+          8.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-enemies-default.xml",
+        "Frame": "bee_a",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.5
+        ],
+        "SortingOrder": 8,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "fly",
+        "Animations": [
+          {
+            "Name": "fly",
+            "Frames": [
+              "bee_a",
+              "bee_b"
+            ],
+            "FramesPerSecond": 10,
+            "Looping": true
+          }
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Patrol",
+          "Enabled": true,
+          "Fields": "{\"Distance\":6.0,\"Speed\":2.0}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 17,
+      "TagComponent": {
+        "Name": "Goal flag",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          41.5,
+          2.0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SpriteRendererComponent": {
+        "TexturePath": "../Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-tiles-default.xml",
+        "Frame": "flag_green_a",
+        "Color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "PixelsPerUnit": 64,
+        "Pivot": [
+          0.5,
+          0.0
+        ],
+        "SortingOrder": 4,
+        "FlipX": false,
+        "FlipY": false,
+        "DefaultAnimation": "wave",
+        "Animations": [
+          {
+            "Name": "wave",
+            "Frames": [
+              "flag_green_a",
+              "flag_green_b"
+            ],
+            "FramesPerSecond": 3,
+            "Looping": true
+          }
+        ]
+      }
+    },
+    {
+      "Type": 6,
+      "ID": 18,
+      "TagComponent": {
+        "Name": "Camera 2D",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          8,
+          5,
+          10
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 0,
+        "OrthographicHeight": 10,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 100,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.78,
+          0.89,
+          0.95,
+          1
+        ],
+        "Gamma": 2.2,
+        "Exposure": 1,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "CameraFollow2D",
+          "Enabled": true,
+          "Fields": "{\"Target\":3,\"MinX\":8.0,\"MaxX\":35.0}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 19,
+      "TagComponent": {
+        "Name": "HUD",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CanvasComponent": {
+        "Version": 2,
+        "Overlay": true,
+        "ReferenceSize": [
+          1920,
+          1080
+        ],
+        "WorldScale": 0.001,
+        "SortOrder": 10,
+        "Elements": [
+          {
+            "Id": 1,
+            "Parent": 0,
+            "Name": "Title",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              30
+            ],
+            "Size": [
+              1200,
+              42
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.12,
+              0.16,
+              0.22,
+              1
+            ],
+            "Text": "SPRITES 2D",
+            "FontSize": 34,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 2,
+            "Parent": 0,
+            "Name": "Score",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              78
+            ],
+            "Size": [
+              1200,
+              34
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.12,
+              0.16,
+              0.22,
+              1
+            ],
+            "Text": "Score: 0",
+            "FontSize": 26,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 3,
+            "Parent": 0,
+            "Name": "Controls",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              116
+            ],
+            "Size": [
+              1200,
+              28
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.12,
+              0.16,
+              0.22,
+              1
+            ],
+            "Text": "A / D walk, Space jump, E places a crate, Q takes it away",
+            "FontSize": 20,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          }
+        ]
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "PickupCounter",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    }
+  ],
+  "Materials": [],
+  "Atmosphere": {
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  }
+}

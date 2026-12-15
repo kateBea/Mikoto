@@ -29,7 +29,7 @@ namespace mikoto::renderer {
     class FGResourcePreparationContext;
     class GpuQueryProfiler;
 
-    /** A world's own frame graph ( phase 12 ): work done once per frame for the world, before
+    /** A world's own frame graph: work done once per frame for the world, before
      * any of its views. The first view that prepares in a frame prepares it, and the first view
      * that executes runs it ahead of its own graph. Views import the same shared storages, which
      * carry access history from this graph into theirs.

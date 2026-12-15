@@ -27,6 +27,7 @@
 #include <Platform/Utility.hh>
 #include <Platform/ActionManager.hh>
 
+#include <Application/InputActionsEditor.hh>
 #include <Application/UndoGestureTracker.hh>
 
 #include <Panels/Panel.hh>
@@ -108,6 +109,7 @@ namespace mikoto::editor {
         bool mPending{ true };
         bool mDirty{};
         UndoGestureTracker<eastl::string> mUndoGesture{};
+        InputActionsEditor mInputActions{};
 
         core::i32 mCategory{};
         core::i32 mPlatformPreview{};

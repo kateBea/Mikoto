@@ -28,12 +28,73 @@ namespace mikoto::renderer {
     using namespace core;
 
     static constexpr core::usize kMissing{ ~core::usize{} };
+
+    // A dropdown's or list's row is this many times the font size: the text plus some air.
+    static constexpr core::f32 kRowHeightScale{ 1.6f };
+    // One arrow press or stick push moves a slider by this much of its range.
+    static constexpr core::f32 kSliderStep{ 0.05f };
+    // Directional focus scores a candidate by its distance along the direction plus this much
+    // of its distance across it, so the control straight ahead wins over a nearer diagonal one.
+    static constexpr core::f32 kCrossDistanceWeight{ 2.0f };
+    // Candidates must lie at least this far ahead ( canvas pixels ), not beside the focus.
+    static constexpr core::f32 kMinimumAhead{ 1.0f };
+
     static auto ClearState( CanvasCommand& command ) -> void {
         command.mClicked = false;
         command.mValueChanged = false;
         command.mHovered = false;
         command.mPressed = false;
         command.mFocused = false;
+        command.mExpanded = false;
+        command.mHighlighted = 0;
+        command.mScroll = 0;
+    }
+
+    auto CanvasCommand::GetOptionCount() const -> core::i32 {
+        if ( mText.empty() ) {
+            return 0;
+        }
+
+        // One option per line; a trailing line break adds none.
+        const auto breaks{ eastl::count( mText.begin(), mText.end(), '\n' ) };
+        return static_cast<core::i32>( breaks ) + ( mText.back() == '\n' ? 0 : 1 );
+    }
+
+    auto CanvasCommand::GetOption( core::i32 index ) const -> eastl::string_view {
+        const eastl::string_view text{ mText };
+        core::usize start{};
+
+        for ( core::i32 line{}; line < index && start <= text.size(); ++line ) {
+            const auto end{ text.find( '\n', start ) };
+
+            if ( end == eastl::string_view::npos ) {
+                return {};
+            }
+
+            start = end + 1;
+        }
+
+        if ( index < 0 || start >= text.size() ) {
+            return {};
+        }
+
+        const auto end{ text.find( '\n', start ) };
+        auto option{ text.substr( start, end == eastl::string_view::npos ? eastl::string_view::npos : end - start ) };
+
+        // Text written on Windows keeps its carriage returns out of the option.
+        if ( !option.empty() && option.back() == '\r' ) {
+            option.remove_suffix( 1 );
+        }
+
+        return option;
+    }
+
+    auto CanvasCommand::GetRowHeight() const -> core::f32 {
+        return glm::max( 1.0f, mFontSize * kRowHeightScale );
+    }
+
+    auto CanvasCommand::GetVisibleRows( core::f32 height ) const -> core::i32 {
+        return glm::max( 1, static_cast<core::i32>( height / GetRowHeight() ) );
     }
 
 
@@ -59,6 +120,7 @@ namespace mikoto::renderer {
         mCamera = nullptr;
         mPressedElement = mFocusedElement = 0;
         mNavigationFocus = false;
+        mCancelled = false;
         mIndexDirty = true;
         mResolvedElements.clear();
 
@@ -409,6 +471,11 @@ namespace mikoto::renderer {
 
         const auto size{ element.mRect.mSize };
 
+        // An open dropdown's list hangs below it and takes the pointer too.
+        if ( FindRow( element, local ) >= 0 ) {
+            return true;
+        }
+
         if ( size.x <= 0 || size.y <= 0 || local.x < 0 || local.y < 0 || local.x >= size.x || local.y >= size.y ) {
             return false;
         }
@@ -425,7 +492,111 @@ namespace mikoto::renderer {
 
         for ( auto& command: mCommands ) {
             command.mFocused = command.mId == id && id != 0;
+            // Moving on closes a dropdown left open.
+            command.mExpanded &= command.mFocused;
         }
+    }
+
+    auto Canvas::CloseDropdowns() -> void {
+        for ( auto& command: mCommands ) {
+            command.mExpanded = false;
+        }
+    }
+
+    auto Canvas::Focus( CanvasElementId id ) -> void {
+        const auto* command{ id != 0 ? FindElement( id ) : nullptr };
+        SetFocus( command && IsCanvasControl( command->mType ) ? id : 0, true );
+    }
+
+    auto Canvas::GetFocusedElement() const -> CanvasElementId {
+        return mFocusedElement;
+    }
+
+    auto Canvas::ConsumeCancel() -> bool {
+        const bool cancelled{ mCancelled };
+        mCancelled = false;
+        return cancelled;
+    }
+
+    auto Canvas::FindRow( const CanvasResolvedElement& element, core::float2 local ) const -> core::i32 {
+        const auto& command{ mCommands[element.mCommandIndex] };
+        const auto size{ element.mRect.mSize };
+        const auto rowHeight{ command.GetRowHeight() };
+
+        if ( local.x < 0 || local.x >= size.x ) {
+            return -1;
+        }
+
+        core::f32 top{};
+        core::i32 first{};
+        core::i32 rows{};
+
+        if ( command.mType == CanvasCommandType::eDropdown && command.mExpanded ) {
+            top = size.y;
+            rows = command.GetOptionCount();
+        }
+        else if ( command.mType == CanvasCommandType::eList ) {
+            first = command.mScroll;
+            rows = glm::min( command.GetVisibleRows( size.y ), command.GetOptionCount() - first );
+        }
+
+        const auto row{ static_cast<core::i32>( glm::floor( ( local.y - top ) / rowHeight ) ) };
+        return local.y >= top && row < rows ? first + row : -1;
+    }
+
+    auto Canvas::ScrollToSelection( CanvasCommand& command, core::f32 height ) const -> void {
+        const auto rows{ command.GetVisibleRows( height ) };
+
+        if ( command.mSelected < command.mScroll ) {
+            command.mScroll = command.mSelected;
+        }
+        else if ( command.mSelected >= command.mScroll + rows ) {
+            command.mScroll = command.mSelected - rows + 1;
+        }
+
+        command.mScroll = glm::clamp( command.mScroll, 0, glm::max( 0, command.GetOptionCount() - rows ) );
+    }
+
+    auto Canvas::FindNeighbour( eastl::span<const CanvasResolvedElement> elements, core::float2 direction ) const -> CanvasElementId {
+        const auto centreOf = []( const CanvasResolvedElement& element ) {
+            return core::float2{ element.mLocalToCanvas * core::float4{ element.mRect.mSize * 0.5f, 0, 1 } };
+        };
+
+        const auto focused{ eastl::find_if( elements.begin(), elements.end(), [&]( const CanvasResolvedElement& element ) {
+            return mCommands[element.mCommandIndex].mId == mFocusedElement;
+        } ) };
+
+        if ( focused == elements.end() ) {
+            return 0;
+        }
+
+        const auto origin{ centreOf( *focused ) };
+        CanvasElementId best{};
+        core::f32 bestScore{ std::numeric_limits<core::f32>::max() };
+
+        for ( const auto& element: elements ) {
+            const auto& command{ mCommands[element.mCommandIndex] };
+
+            if ( &element == focused || !element.mVisible || !element.mEnabled || !command.mInteractable || !IsCanvasControl( command.mType ) ) {
+                continue;
+            }
+
+            const auto offset{ centreOf( element ) - origin };
+            const auto ahead{ glm::dot( offset, direction ) };
+
+            if ( ahead < kMinimumAhead ) {
+                continue;
+            }
+
+            const auto score{ ahead + kCrossDistanceWeight * glm::length( offset - direction * ahead ) };
+
+            if ( score < bestScore ) {
+                bestScore = score;
+                best = command.mId;
+            }
+        }
+
+        return best;
     }
 
     auto Canvas::ClearFocus() -> void {
@@ -467,7 +638,37 @@ namespace mikoto::renderer {
         }
     }
 
+    auto Canvas::SetSelected( CanvasElementId id, core::i32 index ) -> void {
+        auto* command{ FindElement( id ) };
+
+        if ( !command ) {
+            return;
+        }
+
+        index = glm::clamp( index, 0, glm::max( 0, command->GetOptionCount() - 1 ) );
+
+        if ( index != command->mSelected ) {
+            command->mSelected = index;
+            command->mValueChanged = true;
+        }
+    }
+
     auto Canvas::Activate( CanvasCommand& command ) -> void {
+        // A dropdown opens on the first activation and takes the highlighted option on the next.
+        if ( command.mType == CanvasCommandType::eDropdown ) {
+            if ( command.mExpanded ) {
+                SetSelected( command.mId, command.mHighlighted );
+                command.mExpanded = false;
+            }
+            else {
+                CloseDropdowns();
+                command.mExpanded = command.GetOptionCount() > 0;
+                command.mHighlighted = command.mSelected;
+            }
+
+            return;
+        }
+
         command.mClicked = true;
 
         if ( command.mType == CanvasCommandType::eToggle ) {
@@ -519,11 +720,17 @@ namespace mikoto::renderer {
             command.mHovered = command.mPressed = false;
         }
 
+        const CanvasResolvedElement* popup{};
+
         for ( const auto& element: elements ) {
             auto& command{ mCommands[element.mCommandIndex] };
 
             if ( HitTest( element, position ) ) {
                 hovered = &element;
+
+                if ( command.mExpanded && FindRow( element, ToLocal( element, position ) ) >= 0 ) {
+                    popup = &element;
+                }
             }
 
             if ( element.mVisible && element.mEnabled && command.mInteractable ) {
@@ -539,11 +746,22 @@ namespace mikoto::renderer {
             ClearFocus();
         }
 
+        // An open dropdown's list draws over everything, so it takes the pointer first.
+        if ( popup ) {
+            hovered = popup;
+            mCommands[popup->mCommandIndex].mHighlighted = FindRow( *popup, ToLocal( *popup, position ) );
+        }
+
         if ( hovered ) {
             mCommands[hovered->mCommandIndex].mHovered = true;
         }
 
         if ( pressed ) {
+            // A press anywhere else closes an open dropdown.
+            for ( auto& command: mCommands ) {
+                command.mExpanded &= hovered && command.mId == mCommands[hovered->mCommandIndex].mId;
+            }
+
             captured = hovered;
             mPressedElement = hovered ? mCommands[hovered->mCommandIndex].mId : 0;
             SetFocus( mPressedElement );
@@ -564,7 +782,25 @@ namespace mikoto::renderer {
 
         if ( released ) {
             if ( HitTest( *captured, position ) ) {
-                Activate( command );
+                const auto row{ FindRow( *captured, ToLocal( *captured, position ) ) };
+
+                // A click on a list's row chooses it, and is the list's click.
+                if ( row >= 0 && command.mType == CanvasCommandType::eList ) {
+                    SetSelected( command.mId, row );
+                }
+
+                // On an open dropdown's row it is the option the next activation takes; its
+                // own box closes it unchanged.
+                if ( row >= 0 && command.mType == CanvasCommandType::eDropdown ) {
+                    command.mHighlighted = row;
+                }
+
+                if ( row < 0 && command.mExpanded ) {
+                    command.mExpanded = false;
+                }
+                else {
+                    Activate( command );
+                }
             }
 
             mPressedElement = 0;
@@ -585,17 +821,32 @@ namespace mikoto::renderer {
         for ( const auto& element: elements ) {
             const auto& command{ mCommands[element.mCommandIndex] };
 
-            if ( element.mVisible && element.mEnabled && command.mInteractable ) {
+            if ( element.mVisible && element.mEnabled && command.mInteractable && IsCanvasControl( command.mType ) ) {
                 eligible.push_back( command.mId );
             }
         }
 
+        // A canvas without controls takes nothing, Cancel included: the game's fade overlay sits
+        // above every menu. Gameplay opens its pause menu from Input instead.
         if ( eligible.empty() ) {
             ClearFocus();
             return false;
         }
 
         const auto found{ eastl::find( eligible.begin(), eligible.end(), mFocusedElement ) };
+        auto* focused{ found != eligible.end() ? FindElement( mFocusedElement ) : nullptr };
+
+        // Cancel closes an open dropdown first; otherwise the menu reads it ( ConsumeCancel ).
+        if ( action == CanvasNavigation::eCancel ) {
+            if ( focused && focused->mExpanded ) {
+                focused->mExpanded = false;
+            }
+            else {
+                mCancelled = true;
+            }
+
+            return true;
+        }
 
         if ( action == CanvasNavigation::eNext || action == CanvasNavigation::ePrevious ) {
             core::i64 index{ found == eligible.end() ? ( action == CanvasNavigation::eNext ? -1 : 0 ) : found - eligible.begin() };
@@ -604,28 +855,86 @@ namespace mikoto::renderer {
             return true;
         }
 
-        if ( found == eligible.end() ) {
+        const core::float2 direction{
+            action == CanvasNavigation::eDecrease ? -1.0f : action == CanvasNavigation::eIncrease ? 1.0f : 0.0f,
+            action == CanvasNavigation::eUp ? -1.0f : action == CanvasNavigation::eDown ? 1.0f : 0.0f
+        };
+        const bool directional{ direction != core::float2{ 0.0f } };
+
+        if ( !focused ) {
+            // The first arrow press or stick push picks the first control to start from.
+            if ( directional ) {
+                SetFocus( eligible.front(), true );
+                return true;
+            }
+
             ClearFocus();
             return false;
         }
 
-        auto& command{ *FindElement( mFocusedElement ) };
+        auto& command{ *focused };
+        const auto options{ command.GetOptionCount() };
+        SetFocus( command.mId, true );
 
         if ( action == CanvasNavigation::eActivate ) {
-            SetFocus( command.mId, true );
             Activate( command );
             return true;
         }
 
-        if ( command.mType != CanvasCommandType::eSlider ) {
+        // An open dropdown keeps the arrows: they move the highlight, activation takes it.
+        if ( command.mExpanded ) {
+            const auto step{ action == CanvasNavigation::eUp ? -1 : action == CanvasNavigation::eDown ? 1 : 0 };
+            command.mHighlighted = action == CanvasNavigation::eHome ? 0
+                                 : action == CanvasNavigation::eEnd  ? options - 1
+                                                                     : command.mHighlighted + step;
+            command.mHighlighted = glm::clamp( command.mHighlighted, 0, glm::max( 0, options - 1 ) );
+            return true;
+        }
+
+        // A list moves its choice up and down; past either end the arrows move on.
+        if ( command.mType == CanvasCommandType::eList ) {
+            const auto target{ action == CanvasNavigation::eHome ? 0
+                             : action == CanvasNavigation::eEnd  ? options - 1
+                             : action == CanvasNavigation::eUp   ? command.mSelected - 1
+                             : action == CanvasNavigation::eDown ? command.mSelected + 1
+                                                                 : -1 };
+
+            if ( target >= 0 && target < options && ( target != command.mSelected || !directional ) ) {
+                SetSelected( command.mId, target );
+                const auto element{ eastl::find_if( elements.begin(), elements.end(), [&]( const CanvasResolvedElement& resolved ) {
+                    return mCommands[resolved.mCommandIndex].mId == command.mId;
+                } ) };
+
+                ScrollToSelection( command, element != elements.end() ? element->mRect.mSize.y : command.GetRowHeight() );
+                return true;
+            }
+        }
+
+        const bool horizontal{ action == CanvasNavigation::eDecrease || action == CanvasNavigation::eIncrease };
+
+        if ( command.mType == CanvasCommandType::eSlider && ( horizontal || action == CanvasNavigation::eHome || action == CanvasNavigation::eEnd ) ) {
+            const core::f32 value{ action == CanvasNavigation::eHome ? 0.0f
+                                 : action == CanvasNavigation::eEnd  ? 1.0f
+                                                                     : command.mValue + direction.x * kSliderStep };
+            SetValue( command.mId, value );
+            return true;
+        }
+
+        // Left and right step a closed dropdown through its options, as game menus do.
+        if ( command.mType == CanvasCommandType::eDropdown && horizontal ) {
+            SetSelected( command.mId, command.mSelected + static_cast<core::i32>( direction.x ) );
+            return true;
+        }
+
+        if ( !directional ) {
             return false;
         }
 
-        const core::f32 value{ action == CanvasNavigation::eHome ? 0.0f : action == CanvasNavigation::eEnd ? 1.0f
-                                                                                                           : command.mValue + ( action == CanvasNavigation::eDecrease ? -0.05f : 0.05f ) };
-
-        SetFocus( command.mId, true );
-        SetValue( command.mId, value );
+        // Anything else moves the focus to the nearest control that way; at the menu's edge
+        // the focus stays, so another canvas never takes it.
+        if ( const auto neighbour{ FindNeighbour( elements, direction ) } ) {
+            SetFocus( neighbour, true );
+        }
 
         return true;
     }

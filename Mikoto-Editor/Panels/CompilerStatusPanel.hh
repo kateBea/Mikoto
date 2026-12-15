@@ -15,9 +15,9 @@
 #ifndef MIKOTO_PANELS_COMPILER_STATUS_PANEL_HH
 #define MIKOTO_PANELS_COMPILER_STATUS_PANEL_HH
 
-#include <imgui.h>
+#include <EASTL/array.h>
 
-#include <Scripting/ScriptBuildTracker.hh>
+#include <imgui.h>
 
 #include <Panels/Panel.hh>
 
@@ -30,24 +30,28 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** The project's script builds ( ScriptBuilder: C# and C++ ) and the shader compiler. */
     class CompilerStatusPanel final : public Panel {
     public:
         explicit CompilerStatusPanel( const CompilerStatusPanelCreateInfo& info );
         auto OnRender( core::f32 timeStep ) -> void override;
-        auto UpdateBuilds( const filesystem::Path& assets, const filesystem::Path& project = {} ) -> void;
+
+        /** Runs the script builders; each frame, with a project open. */
+        auto UpdateBuilds() -> void;
 
     private:
-        auto DrawBuildPopup() -> void;
-        scripting::ScriptBuildTracker mBuildTracker{};
-        core::u64 mBuildSequence{};
-        core::u64 mScriptCompilationRevision{};
-        double mBuildVisibleUntil{};
+        static constexpr core::usize kLanguageCount{ 2 };
+
+        auto DrawBuilds() -> void;
+        auto DrawBuildToast() -> void;
+
+        // Per language: the build count the toast last showed and when it hides.
+        eastl::array<core::u64, kLanguageCount> mToastBuild{};
+        eastl::array<double, kLanguageCount> mToastUntil{};
+
         EditorState* mState{};
         ImGuiTextFilter mFilter{};
-        bool mErrorsOnly{};
-        bool mOpenFailed{};
     };
 }
 
 #endif// MIKOTO_PANELS_COMPILER_STATUS_PANEL_HH
-

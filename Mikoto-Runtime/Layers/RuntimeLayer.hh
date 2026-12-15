@@ -50,6 +50,9 @@ namespace mikoto::runtime {
     private:
         auto UpdateCamera() -> void;
 
+        /** The project's renderer settings with the player's quality over them ( GameSettings ). */
+        auto ApplyRendererSettings() -> void;
+
         eastl::string mName{};
 
         platform::IWindow* mWindow{};
@@ -58,7 +61,9 @@ namespace mikoto::runtime {
         scene::SceneCamera mCamera{};
         eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
         bool mPointerDown{};
-        bool mCanvasKeysDown[7]{};
+
+        // The GameSettings revision the renderer last took.
+        core::u64 mSettingsRevision{};
     };
 }// namespace mikoto::runtime
 

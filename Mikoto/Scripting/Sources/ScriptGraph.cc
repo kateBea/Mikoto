@@ -16,6 +16,8 @@
 
 #include <EASTL/algorithm.h>
 #include <EASTL/hash_map.h>
+#include <EASTL/iterator.h>
+#include <EASTL/optional.h>
 
 #include <glm/glm.hpp>
 #include <glm/gtx/compatibility.hpp>
@@ -24,10 +26,16 @@
 
 #include <Scripting/ScriptGraph.hh>
 
+#include "MikotoScriptAbi.g.hh"
+
 namespace mikoto::scripting {
     using namespace core;
 
     static constexpr core::u64 kPinStride{ 16 };
+
+    // Version 2 keys are the scripting API's Key enum; version 1's were GLFW key codes.
+    static constexpr int kGraphVersion{ 2 };
+    static constexpr int kGlfwKeyGraphVersion{ 1 };
 
     static auto FormatNumber( core::f32 value, ScriptLanguage language ) -> eastl::string {
         auto literal{ string::Format( "{:.9g}", value ) };
@@ -87,7 +95,76 @@ namespace mikoto::scripting {
             } );
     }
 
-    // The graph's events define callback entry points and typed pins define dependencies.
+    // Key pins hold an index into the scripting API's Key enum ( abi::kKeyNames ).
+    static constexpr core::usize kKeyCount{ eastl::size( abi::kKeyNames ) };
+
+    // A graph's first Key node starts on I, as in the old graphs.
+    static constexpr eastl::string_view kDefaultKey{ "I" };
+
+    static auto FindKey( eastl::string_view name ) -> eastl::optional<core::u32> {
+        for ( core::u32 index{}; index < kKeyCount; ++index ) {
+            if ( name == abi::kKeyNames[index] ) {
+                return index;
+            }
+        }
+
+        return eastl::nullopt;
+    }
+
+    // Version 1 graphs stored GLFW key codes ( printable keys are their ASCII code ); version 2
+    // stores the Key enum. https://www.glfw.org/docs/latest/group__keys.html
+    static auto FromGlfwKey( core::u32 code ) -> eastl::optional<core::u32> {
+        static constexpr core::u32 kSpace{ 32 };
+        static constexpr core::u32 kDigit0{ 48 };
+        static constexpr core::u32 kDigit9{ 57 };
+        static constexpr core::u32 kLetterA{ 65 };
+        static constexpr core::u32 kLetterZ{ 90 };
+        static constexpr core::u32 kFunction1{ 290 };
+        static constexpr core::u32 kFunction12{ 301 };
+
+        struct NamedKey {
+            core::u32 mCode{};
+            eastl::string_view mName{};
+        };
+
+        static constexpr NamedKey kNamedKeys[]{
+            { 256, "Escape" }, { 257, "Return" }, { 258, "Tab" }, { 259, "Backspace" }, { 260, "Insert" }, { 261, "Delete" },
+            { 262, "RightArrow" }, { 263, "LeftArrow" }, { 264, "DownArrow" }, { 265, "UpArrow" }, { 266, "PageUp" }, { 267, "PageDown" },
+            { 268, "Home" }, { 269, "End" }, { 340, "LeftShift" }, { 341, "LeftControl" }, { 342, "LeftAlt" }, { 344, "RightShift" },
+            { 345, "RightControl" }, { 346, "RightAlt" },
+        };
+
+        if ( code == kSpace ) {
+            return FindKey( "Space" );
+        }
+
+        if ( code >= kLetterA && code <= kLetterZ ) {
+            return FindKey( eastl::string( 1, static_cast<char>( code ) ) );
+        }
+
+        if ( code >= kDigit0 && code <= kDigit9 ) {
+            return FindKey( string::Format( "Alpha{}", code - kDigit0 ) );
+        }
+
+        if ( code >= kFunction1 && code <= kFunction12 ) {
+            return FindKey( string::Format( "F{}", code - kFunction1 + 1 ) );
+        }
+
+        for ( const auto &key: kNamedKeys ) {
+            if ( key.mCode == code ) {
+                return FindKey( key.mName );
+            }
+        }
+
+        return eastl::nullopt;
+    }
+
+    static auto IsKeyIndex( core::f32 value ) -> bool {
+        return value >= 0.0f && value < static_cast<core::f32>( kKeyCount ) && glm::floor( value ) == value;
+    }
+
+    // The graph's events define message entry points and typed pins define dependencies; the
+    // source uses the scripting API in each language.
     // https://dev.epicgames.com/documentation/unreal-engine/blueprint-compiler-overview
     class ScriptSourceWriter {
     public:
@@ -111,14 +188,12 @@ namespace mikoto::scripting {
                     mResult.mSource = "local script = {}\n\n";
                     break;
                 case ScriptLanguage::eCSharp:
-                    mResult.mSource = string::Format( "public sealed class @{} : global::Mikoto.EntityScript\n{{\n", name );
+                    mResult.mSource = string::Format( "public sealed class @{} : global::Mikoto.Behaviour\n{{\n", name );
                     mIndent = 1;
                     break;
                 case ScriptLanguage::eNative:
-                    mResult.mSource = "#include <Scripting/Native/NativeScriptApi.hh>\n\n"
-                        "using mikoto::scripting::native::EntityScript;\n"
-                        "using mikoto::scripting::native::Vector3;\n\n"
-                        "class GraphScript final : public EntityScript {\npublic:\n";
+                    mResult.mSource = string::Format( "#include <MikotoScript.hh>\n\nMKT_CLASS()\nclass {} final : public mikoto::script::Behaviour {{\n"
+                                                      "    MKT_GENERATED_BODY()\n\npublic:\n", name );
                     mIndent = 1;
                     break;
                 default:
@@ -138,7 +213,7 @@ namespace mikoto::scripting {
                 mResult.mSource += "}\n";
             }
             else {
-                mResult.mSource += "};\n\nMKT_NATIVE_SCRIPT( GraphScript )\n";
+                mResult.mSource += "};\n";
             }
         }
 
@@ -161,18 +236,21 @@ namespace mikoto::scripting {
             }
         }
 
+        // Begin Play is Start, Update is Update ( Unity's messages ).
         auto WriteEvent( const ScriptNode& event ) -> void {
             mUpdating = event.mType == NodeType::eOnUpdate;
+            const auto* message{ mUpdating ? "Update" : "Start" };
+
             switch ( mLanguage ) {
                 case ScriptLanguage::eLua:
-                    Line( mUpdating ? "function script:OnUpdate(timeStep)" : "function script:OnCreate()" );
+                    Line( string::Format( "function script:{}()", message ) );
                     break;
                 case ScriptLanguage::eCSharp:
-                    Line( mUpdating ? "public override void OnUpdate(float timeStep)" : "public override void OnCreate()" );
+                    Line( string::Format( "private void {}()", message ) );
                     Line( "{" );
                     break;
                 case ScriptLanguage::eNative:
-                    Line( mUpdating ? "auto OnUpdate( [[maybe_unused]] float timeStep ) -> void override {" : "auto OnCreate() -> void override {" );
+                    Line( string::Format( "auto {}() -> void override {{", message ) );
                     break;
                 default:
                     return;
@@ -214,9 +292,7 @@ namespace mikoto::scripting {
 
                 const auto value{ Input( pins[1] ) };
                 if ( node.mType == NodeType::ePrint ) {
-                    const auto* log{ mLanguage == ScriptLanguage::eLua ? "Console.Info" :
-                        mLanguage == ScriptLanguage::eCSharp ? "global::Mikoto.Log.Info" : "LogInfo" };
-                    Statement( string::Format( "{}({})", log, value ) );
+                    Statement( string::Format( "{}( {} )", Qualify( "Debug.Log", "Debug::Log" ), value ) );
                 }
                 else {
                     Statement( Transform( node.mType, value ) );
@@ -226,25 +302,32 @@ namespace mikoto::scripting {
             }
         }
 
+        // An API name as each language spells it: Lua's globals, C#'s Mikoto namespace, C++'s
+        // mikoto::script.
+        auto Qualify( eastl::string_view name, eastl::string_view native ) const -> eastl::string {
+            switch ( mLanguage ) {
+                case ScriptLanguage::eCSharp: return string::Format( "global::Mikoto.{}", name );
+                case ScriptLanguage::eNative: return string::Format( "mikoto::script::{}", native );
+                default: return eastl::string{ name };
+            }
+        }
+
         auto Transform( NodeType type, eastl::string_view value = {} ) const -> eastl::string {
             const bool set{ type == NodeType::eSetPosition || type == NodeType::eSetRotation || type == NodeType::eSetScale };
             const bool position{ type == NodeType::eSetPosition || type == NodeType::eGetPosition };
             const bool rotation{ type == NodeType::eSetRotation || type == NodeType::eGetRotation };
-            const auto* field{ position ? "Position" : rotation ? "Rotation" : "Scale" };
 
-            if ( mLanguage == ScriptLanguage::eCSharp ) {
-                return set ? string::Format( "this.{} = {}", field, value ) : string::Format( "this.{}", field );
+            // Rotation is the Euler angles in degrees, as the graph's Vector3 pins hold it.
+            const auto* field{ position ? "LocalPosition" : rotation ? "LocalEulerAngles" : "LocalScale" };
+
+            switch ( mLanguage ) {
+                case ScriptLanguage::eLua:
+                    return set ? string::Format( "self.Transform.{} = {}", field, value ) : string::Format( "self.Transform.{}", field );
+                case ScriptLanguage::eCSharp:
+                    return set ? string::Format( "Transform.{} = {}", field, value ) : string::Format( "Transform.{}", field );
+                default:
+                    return set ? string::Format( "GetTransform().Set{}( {} )", field, value ) : string::Format( "GetTransform().Get{}()", field );
             }
-
-            const auto* prefix{ "" };
-            if ( mLanguage == ScriptLanguage::eLua ) {
-                prefix = "self.Entity:GetTransform():";
-                if ( position ) {
-                    field = "Translation";
-                }
-            }
-
-            return string::Format( "{}{}{}({})", prefix, set ? "Set" : "Get", field, value );
         }
 
         auto Literal( const ScriptPin& pin ) const -> eastl::string {
@@ -253,18 +336,22 @@ namespace mikoto::scripting {
                     return FormatNumber( pin.mNumber, mLanguage );
                 case ScriptGraphValueType::eBool:
                     return pin.mBoolean ? "true" : "false";
-                case ScriptGraphValueType::eKeyCode:
-                    return string::Format( "{}", core::as<core::u32>( pin.mNumber ) );
+                case ScriptGraphValueType::eKeyCode: {
+                    const eastl::string_view key{ abi::kKeyNames[core::as<core::u32>( pin.mNumber )] };
+                    return mLanguage == ScriptLanguage::eNative ? string::Format( "mikoto::script::Key::e{}", key ) : Qualify( string::Format( "Key.{}", key ), {} );
+                }
                 case ScriptGraphValueType::eString:
                     return QuoteScriptText( pin.mText, mLanguage );
                 case ScriptGraphValueType::eVector3: {
                     const auto x{ FormatNumber( pin.mVector.x, mLanguage ) };
                     const auto y{ FormatNumber( pin.mVector.y, mLanguage ) };
                     const auto z{ FormatNumber( pin.mVector.z, mLanguage ) };
-                    if ( mLanguage == ScriptLanguage::eNative ) {
-                        return string::Format( "Vector3{{ {}, {}, {} }}", x, y, z );
+
+                    switch ( mLanguage ) {
+                        case ScriptLanguage::eCSharp: return string::Format( "new global::Mikoto.Vector3( {}, {}, {} )", x, y, z );
+                        case ScriptLanguage::eNative: return string::Format( "mikoto::script::Vector3{{ {}, {}, {} }}", x, y, z );
+                        default: return string::Format( "Vector3( {}, {}, {} )", x, y, z );
                     }
-                    return string::Format( "{}({}, {}, {})", mLanguage == ScriptLanguage::eLua ? "Vec3F.new" : "new global::Mikoto.Vector3", x, y, z );
                 }
                 default:
                     return {};
@@ -292,9 +379,9 @@ namespace mikoto::scripting {
                     return Literal( node.mPins.front() );
                 case NodeType::eOnUpdate:
                     if ( !mUpdating ) {
-                        mResult.mDiagnostics.push_back( { node.mID, "Time Step is only available in OnUpdate." } );
+                        mResult.mDiagnostics.push_back( { node.mID, "Delta Time is only available in Update." } );
                     }
-                    return "timeStep";
+                    return mLanguage == ScriptLanguage::eNative ? Qualify( {}, "Time::GetDeltaTime()" ) : Qualify( "Time.DeltaTime", {} );
                 case NodeType::eAdd:
                 case NodeType::eGreater:
                 case NodeType::eVectorAdd: {
@@ -303,16 +390,9 @@ namespace mikoto::scripting {
                     expression = string::Format( "{} {} {}", a, node.mType == NodeType::eGreater ? ">" : "+", b );
                     break;
                 }
-                case NodeType::eKeyPressed: {
-                    const auto key{ Input( node.mPins[0] ) };
-                    if ( mLanguage == ScriptLanguage::eCSharp ) {
-                        expression = string::Format( "global::Mikoto.Input.IsKeyPressed((global::Mikoto.KeyCode){})", key );
-                    }
-                    else {
-                        expression = string::Format( "{}({})", mLanguage == ScriptLanguage::eLua ? "Input.IsKeyPressed" : "IsKeyPressed", key );
-                    }
+                case NodeType::eKeyPressed:
+                    expression = string::Format( "{}( {} )", Qualify( "Input.GetKey", "Input::GetKey" ), Input( node.mPins[0] ) );
                     break;
-                }
                 case NodeType::eGetPosition:
                 case NodeType::eGetRotation:
                 case NodeType::eGetScale:
@@ -356,8 +436,8 @@ namespace mikoto::scripting {
 
         switch ( type ) {
             case N::eBeginPlay:
-                node.mName = "On Create";
-                node.mBinding = "Mikoto.EntityScript.OnCreate";
+                node.mName = "Start";
+                node.mBinding = "Mikoto.Behaviour.Start";
                 pin( "Then", V::eFlow, false );
                 break;
             case N::eFloat:
@@ -384,8 +464,8 @@ namespace mikoto::scripting {
                 pin( "False", V::eFlow, false );
                 break;
             case N::ePrint:
-                node.mName = "Log.Info";
-                node.mBinding = "Mikoto.Log.Info";
+                node.mName = "Debug.Log";
+                node.mBinding = "Mikoto.Debug.Log";
                 pin( "In", V::eFlow, true );
                 pin( "Text", V::eString, true );
                 pin( "Then", V::eFlow, false );
@@ -394,25 +474,25 @@ namespace mikoto::scripting {
                 node.mName = "Comment";
                 break;
             case N::eOnUpdate:
-                node.mName = "On Update";
-                node.mBinding = "Mikoto.EntityScript.OnUpdate";
+                node.mName = "Update";
+                node.mBinding = "Mikoto.Behaviour.Update";
                 pin( "Then", V::eFlow, false );
-                pin( "Time Step", V::eFloat, false );
+                pin( "Delta Time", V::eFloat, false );
                 break;
             case N::eKeyPressed:
-                node.mName = "Input.IsKeyPressed";
-                node.mBinding = "Mikoto.Input.IsKeyPressed";
-                pin( "Key Code", V::eKeyCode, true );
-                pin( "Pressed", V::eBool, false );
-                node.mPins[0].mNumber = 73;
+                node.mName = "Input.GetKey";
+                node.mBinding = "Mikoto.Input.GetKey";
+                pin( "Key", V::eKeyCode, true );
+                pin( "Held", V::eBool, false );
+                node.mPins[0].mNumber = static_cast<core::f32>( FindKey( kDefaultKey ).value_or( 0 ) );
                 break;
             case N::eGetPosition:
             case N::eGetRotation:
             case N::eGetScale:
                 node.mName = type == N::eGetPosition ? "Get Position" : type == N::eGetRotation ? "Get Rotation"
                                                                                                 : "Get Scale";
-                node.mBinding = type == N::eGetPosition ? "Mikoto.EntityScript.Position.get" : type == N::eGetRotation ? "Mikoto.EntityScript.Rotation.get"
-                                                                                                                       : "Mikoto.EntityScript.Scale.get";
+                node.mBinding = type == N::eGetPosition ? "Mikoto.Transform.LocalPosition" : type == N::eGetRotation ? "Mikoto.Transform.LocalEulerAngles"
+                                                                                                                     : "Mikoto.Transform.LocalScale";
                 pin( "Value", V::eVector3, false );
                 break;
             case N::eSetPosition:
@@ -420,8 +500,8 @@ namespace mikoto::scripting {
             case N::eSetScale:
                 node.mName = type == N::eSetPosition ? "Set Position" : type == N::eSetRotation ? "Set Rotation"
                                                                                                 : "Set Scale";
-                node.mBinding = type == N::eSetPosition ? "Mikoto.EntityScript.Position.set" : type == N::eSetRotation ? "Mikoto.EntityScript.Rotation.set"
-                                                                                                                       : "Mikoto.EntityScript.Scale.set";
+                node.mBinding = type == N::eSetPosition ? "Mikoto.Transform.LocalPosition" : type == N::eSetRotation ? "Mikoto.Transform.LocalEulerAngles"
+                                                                                                                     : "Mikoto.Transform.LocalScale";
                 pin( "In", V::eFlow, true );
                 pin( "Value", V::eVector3, true );
                 pin( "Then", V::eFlow, false );
@@ -544,8 +624,8 @@ namespace mikoto::scripting {
                          ( !std::isfinite( pin.mVector.x ) || !std::isfinite( pin.mVector.y ) || !std::isfinite( pin.mVector.z ) ) ) ) {
                     errors.push_back( { node.mID, "Use finite numeric values." } );
                 }
-                if ( pin.mType == ScriptGraphValueType::eKeyCode && ( pin.mNumber < 0 || pin.mNumber > 511 || glm::floor( pin.mNumber ) != pin.mNumber ) ) {
-                    errors.push_back( { node.mID, "Use a valid integral Mikoto.KeyCode value." } );
+                if ( pin.mType == ScriptGraphValueType::eKeyCode && !IsKeyIndex( pin.mNumber ) ) {
+                    errors.push_back( { node.mID, "Pick a key." } );
                 }
 
                 if ( pin.mInput && pin.mType == ScriptGraphValueType::eFlow && eastl::none_of( mLinks.begin(), mLinks.end(), [&]( const auto& l ) {
@@ -557,7 +637,7 @@ namespace mikoto::scripting {
         }
 
         if ( entries > 1 || updates > 1 || entries + updates == 0 ) {
-            errors.push_back( { 0, "Use OnCreate and/or OnUpdate, at most one of each." } );
+            errors.push_back( { 0, "Use Start and/or Update, at most one of each." } );
         }
         // Revalidate connections rather than trusting editor callers.
         ScriptGraph checked{ *this };
@@ -580,7 +660,7 @@ namespace mikoto::scripting {
 
     auto ScriptGraph::Serialize() const -> YAML::Node {
         YAML::Node doc;
-        doc["Version"] = 1;
+        doc["Version"] = kGraphVersion;
         doc["Nodes"] = YAML::Node( YAML::NodeType::Sequence );
         doc["Links"] = YAML::Node( YAML::NodeType::Sequence );
 
@@ -622,7 +702,9 @@ namespace mikoto::scripting {
 
     auto ScriptGraph::Deserialize( const YAML::Node& doc, eastl::string& error ) -> bool {
         try {
-            if ( doc["Version"].as<int>() != 1 || !doc["Nodes"].IsSequence() || !doc["Links"].IsSequence() || doc["Nodes"].size() > 4096 || doc["Links"].size() > 16384 ) {
+            const auto version{ doc["Version"].as<int>() };
+
+            if ( ( version != kGraphVersion && version != kGlfwKeyGraphVersion ) || !doc["Nodes"].IsSequence() || !doc["Links"].IsSequence() || doc["Nodes"].size() > 4096 || doc["Links"].size() > 16384 ) {
                 MKT_THROW_RUNTIME_ERROR( "Unsupported or oversized script graph." );
             }
 
@@ -641,7 +723,11 @@ namespace mikoto::scripting {
                 candidate.mNextID = id;
                 candidate.AddNode( static_cast<ScriptNodeType>( type ) );
                 auto& node{ candidate.mNodes.back() };
-                node.mName = n["Name"].as<std::string>().c_str();
+                // A comment's name is its text; other nodes are named by their type.
+                if ( node.mType == ScriptNodeType::eComment ) {
+                    node.mName = n["Name"].as<std::string>().c_str();
+                }
+
                 node.mPosition = { n["X"].as<float>(), n["Y"].as<float>() };
 
                 if ( n["Values"].size() != node.mPins.size() ) {
@@ -666,8 +752,18 @@ namespace mikoto::scripting {
                     pin.mBoolean = v["Boolean"].as<bool>();
                     pin.mText = v["Text"].as<std::string>().c_str();
 
-                    if ( pin.mType == ScriptGraphValueType::eKeyCode && ( pin.mNumber < 0 || pin.mNumber > 511 || glm::floor( pin.mNumber ) != pin.mNumber ) ) {
-                        MKT_THROW_RUNTIME_ERROR( "Use a valid integral Mikoto.KeyCode value." );
+                    if ( pin.mType == ScriptGraphValueType::eKeyCode && version == kGlfwKeyGraphVersion ) {
+                        const auto key{ pin.mNumber >= 0.0f ? FromGlfwKey( core::as<core::u32>( pin.mNumber ) ) : eastl::nullopt };
+
+                        if ( !key ) {
+                            MKT_THROW_RUNTIME_ERROR( "The graph uses a key the scripting API has no name for." );
+                        }
+
+                        pin.mNumber = static_cast<core::f32>( *key );
+                    }
+
+                    if ( pin.mType == ScriptGraphValueType::eKeyCode && !IsKeyIndex( pin.mNumber ) ) {
+                        MKT_THROW_RUNTIME_ERROR( "Invalid key." );
                     }
                 }
             }
@@ -710,8 +806,8 @@ namespace mikoto::scripting {
         if ( language != ScriptLanguage::eCSharp && language != ScriptLanguage::eLua && language != ScriptLanguage::eNative ) {
             result.mDiagnostics.push_back( { 0, "Select a script language." } );
         }
-        else if ( language == ScriptLanguage::eCSharp && !IsScriptIdentifier( name ) ) {
-            result.mDiagnostics.push_back( { 0, "Use a C# filename starting with a letter or underscore and containing only letters, digits and underscores." } );
+        else if ( language != ScriptLanguage::eLua && !IsScriptIdentifier( name ) ) {
+            result.mDiagnostics.push_back( { 0, "Name the class with a letter or underscore first and only letters, digits and underscores." } );
         }
 
         if ( !result.mDiagnostics.empty() ) {

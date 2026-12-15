@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Raster strands ( HairModule, phase 35c ): the draw's parameters, shared by Hair_Vert and
+// Raster strands ( HairModule ): the draw's parameters, shared by Hair_Vert and
 // Hair_Frag, and the far-field hair shading.
 
 #pragma once

@@ -231,8 +231,7 @@ namespace mikoto::engine {
 #endif
 
 #if MIKOTO_MODULE_SCRIPTING
-                PushService<scripting::ScriptingService>( true,
-                    scripting::ScriptingServiceDescription{ .mScriptBasePath = "Assets/Scripts" } );
+                PushService<scripting::ScriptingService>( true );
 #endif
 
 #if MIKOTO_MODULE_MEDIAPLAYER

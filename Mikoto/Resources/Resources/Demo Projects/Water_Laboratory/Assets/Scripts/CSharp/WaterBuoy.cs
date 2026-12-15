@@ -14,40 +14,44 @@
 
 using Mikoto;
 
-// Kinematic test contact; deliberately no buoyancy/boat physics claims.
-public sealed class WaterBuoy : EntityScript
+/// <summary>A kinematic contact for the water: it wanders on its own, or T hands it to IJKL
+/// ( across ) and U/O ( up and down ). It only pushes the water; it does not float.</summary>
+public sealed class WaterBuoy : Behaviour
 {
+    private const float MaxStep = 0.05f;
+
+    [Tooltip("Metres per second when steered by hand.")]
+    public float SteerSpeed = 3.0f;
+
     private Vector3 _start;
     private float _time;
     private bool _automatic = true;
-    private bool _previousToggle;
 
-    public override void OnCreate()
+    private void Start()
     {
-        _start = Position;
+        _start = Transform.LocalPosition;
     }
 
-    public override void OnUpdate(float timeStep)
+    private void Update()
     {
-        bool focused = Input.IsFocused;
-        bool toggle = focused && Input.IsKeyPressed(KeyCode.T);
-        if (toggle && !_previousToggle)
+        float dt = Mathf.Clamp(Time.DeltaTime, 0.0f, MaxStep);
+
+        if (Input.GetKeyDown(Key.T))
         {
             _automatic = !_automatic;
         }
-        _previousToggle = toggle;
-        float dt = Math.Clamp(timeStep, 0, .05f);
+
         if (_automatic)
         {
+            // Two sines at unrelated rates trace a figure that rarely repeats, with a gentle bob.
             _time += dt;
-            Position = _start + new Vector3(7 * MathF.Sin(_time * .45f), .18f * MathF.Sin(_time * 2), 4 * MathF.Sin(_time * .7f));
+            Transform.LocalPosition = _start + new Vector3(7.0f * MathF.Sin(_time * 0.45f), 0.18f * MathF.Sin(_time * 2.0f), 4.0f * MathF.Sin(_time * 0.7f));
+            return;
         }
-        else if (focused)
-        {
-            float x = (Input.IsKeyPressed(KeyCode.L) ? 1 : 0) - (Input.IsKeyPressed(KeyCode.J) ? 1 : 0);
-            float z = (Input.IsKeyPressed(KeyCode.K) ? 1 : 0) - (Input.IsKeyPressed(KeyCode.I) ? 1 : 0);
-            float y = (Input.IsKeyPressed(KeyCode.U) ? 1 : 0) - (Input.IsKeyPressed(KeyCode.O) ? 1 : 0);
-            Position += new Vector3(x, y, z) * (3 * dt);
-        }
+
+        Vector3 input = new(Axis(Key.J, Key.L), Axis(Key.O, Key.U), Axis(Key.I, Key.K));
+        Transform.LocalPosition += input * (SteerSpeed * dt);
     }
+
+    private static float Axis(Key negative, Key positive) => (Input.GetKey(positive) ? 1.0f : 0.0f) - (Input.GetKey(negative) ? 1.0f : 0.0f);
 }

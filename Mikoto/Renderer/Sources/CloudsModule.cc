@@ -240,7 +240,7 @@ namespace mikoto::renderer {
         // Authored placement invalidates history; wind drift is reprojected and never rebakes.
         mGathered.mHistory = CombineHash( mGathered.mHistory, HashValue( world ) );
 
-        // The path ( 38j ) in the box's local units, before wind: it drifts with the cloud.
+        // The path in the box's local units, before wind: it drifts with the cloud.
         const auto boxToLocal{ glm::inverse( world ) };
         const auto &path{ cloud.GetPath() };
         const u32 pathOffset{ as<u32>( mPathPoints.size() ) };
@@ -600,7 +600,7 @@ namespace mikoto::renderer {
         info.mDistanceScratchA = distanceBuffer( "Clouds_DistanceScratchA", voxelCount * sizeof( float2 ) );
         info.mDistanceScratchB = distanceBuffer( "Clouds_DistanceScratchB", voxelCount * sizeof( float2 ) );
 
-        // The cloud shadow map ( 38a ): the cascades side by side.
+        // The cloud shadow map: the cascades side by side.
         const auto shadowSide{ glm::max( mSettings.mShadowMapResolution, 1u ) };
         const auto shadowMap{ [&]( cstr name ) {
             return graph.Create( FGTextureDescription{}

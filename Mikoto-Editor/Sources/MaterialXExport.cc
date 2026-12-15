@@ -1200,7 +1200,7 @@ namespace mikoto::editor {
             Shade( mNames.mNormal, "vector3", mExporter.Read( principled, "Normal" ) );
         }
 
-        // Layer weights a graph drives ( phase 34j ). The material's constants fill the rest, and
+        // Layer weights a graph drives. The material's constants fill the rest, and
         // never replace an input already written ( Set ).
         ShadeLinked( graph, principled, "Coat Weight", mNames.mCoat );
         ShadeLinked( graph, principled, "Sheen Weight", mNames.mSheen );

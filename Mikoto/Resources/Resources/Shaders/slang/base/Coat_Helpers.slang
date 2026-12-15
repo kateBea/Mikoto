@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// OpenPBR's coat ( phase 34i ) for raster and path tracing: an absorbing dielectric layer of index
+// OpenPBR's coat for raster and path tracing: an absorbing dielectric layer of index
 // n_c over the base, weighted by w. Besides its own specular lobe it changes the light that
 // reaches the base:
 //

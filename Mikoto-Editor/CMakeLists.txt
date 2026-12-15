@@ -89,7 +89,7 @@ if(MIKOTO_EDITOR_NETWORKING)
     mikoto_use_modules(${PROJECT_NAME} PRIVATE Networking)
 endif()
 
-# MaterialX ( phase 34 ): .mtlx documents are imported into Mikoto material graphs. Editor
+# MaterialX: .mtlx documents are imported into Mikoto material graphs. Editor
 # only: the runtime reads Mikoto's own material files. The data library ( node definitions
 # and their node-graph implementations ) is deployed under Resources/MaterialX. No shader
 # generator is built: the noise library was ported to Slang ( MaterialXNoise_Helpers.slang ).
@@ -122,7 +122,7 @@ endif()
 
 target_link_libraries(${PROJECT_NAME} PRIVATE MaterialXCore MaterialXFormat)
 
-# Alembic ( phase 35a ): groom curves are imported into cooked .mkgroom files. Editor only: the
+# Alembic: groom curves are imported into cooked .mkgroom files. Editor only: the
 # runtime reads the cooked grooms. Without it the importer reports that it is missing.
 if(MIKOTO_USE_VCPKG)
     find_package(Alembic CONFIG REQUIRED)
@@ -149,6 +149,11 @@ include("${CMAKE_SOURCE_DIR}/CMake/Deployment.cmake")
 # Keep editor-only branding in the editor resource target while the shared
 # deployment helper handles the common runtime files for both applications.
 add_custom_target(${PROJECT_NAME}Resources
+    COMMAND "${CMAKE_COMMAND}"
+        "-DMIKOTO_RESOURCE_SOURCE=${CMAKE_SOURCE_DIR}/Mikoto/Resources"
+        "-DMIKOTO_RESOURCE_DESTINATION=$<TARGET_FILE_DIR:${PROJECT_NAME}>"
+        "-DMIKOTO_RESOURCE_MANIFEST=$<TARGET_FILE_DIR:${PROJECT_NAME}>/MikotoResources.manifest"
+        -P "${CMAKE_SOURCE_DIR}/CMake/PruneDeployedResources.cmake"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory
         "${CMAKE_SOURCE_DIR}/Mikoto/Resources" "$<TARGET_FILE_DIR:${PROJECT_NAME}>"
     COMMAND "${CMAKE_COMMAND}" -E make_directory

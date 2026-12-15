@@ -173,7 +173,7 @@ namespace mikoto::renderer {
         auto Update( core::f32 timeStep, const core::float4x4 &world, core::u64 entitySeed ) -> void;
 
         /** The world's origin moved by @p shift: CPU particles and the emitter's last place
-         * stay where they were in absolute terms ( phase 30b ).
+         * stay where they were in absolute terms.
          */
         auto ShiftOrigin( const core::float3 &shift ) -> void;
 

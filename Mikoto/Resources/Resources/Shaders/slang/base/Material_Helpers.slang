@@ -141,7 +141,7 @@ void ApplySurfaceGraphFactors( inout MaterialParameters material, MaterialGraphR
         material.mEmissiveIndex = INVALID_TEXTURE_INDEX;
     }
 
-    // Layer weights ( phase 34j ) replace the lobe's own weight in the lane its model reads: the
+    // Layer weights replace the lobe's own weight in the lane its model reads: the
     // clear coat's weight and the dielectric's transmission share mSurfaceShading with other
     // models ( MeshMaterialInfo's PackRasterShading ). Sheen scales its colour; the thin film's
     // weight is the iridescence factor.

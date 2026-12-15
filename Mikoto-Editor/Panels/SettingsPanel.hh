@@ -52,7 +52,7 @@ namespace mikoto::editor {
     private:
         EditorState* mEditorState{};
 
-        // One undo step per finished edit of the project's editor settings ( phase 43j ).
+        // One undo step per finished edit of the project's editor settings.
         UndoGestureTracker<eastl::string> mUndoGesture{};
     };
 }// namespace mikoto::editor

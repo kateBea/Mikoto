@@ -25,6 +25,9 @@
 
 #include <Core/Profiler.hh>
 
+#include <Physics/Box2D/Box2DPhysicsWorld.hh>
+#include <Physics/Box2D/Box2DShape.hh>
+
 namespace mikoto::physics {
 
     static auto AllocateBox2D( std::size_t bytes, int alignment ) -> void* {
@@ -75,17 +78,23 @@ namespace mikoto::physics {
         return GetPhysicsBackendName( PhysicsBackend::eBox2D );
     }
 
+    // Joints, characters and the rest are Jolt's for now ( pending.md: Box2D joints ).
     auto PhysicsBox2D::GetCapabilities() const -> PhysicsCapabilityFlags {
-        return PhysicsCapabilityFlagsBits::None;
+        return PhysicsCapabilityFlagsBits::Simulation2D | PhysicsCapabilityFlagsBits::Triggers;
     }
 
-    auto PhysicsBox2D::CookShape( const ColliderShapeDescription &, eastl::string &error ) const -> ShapeHandle {
-        error = "Box2D has no physics worlds yet.";
-        return {};
+    auto PhysicsBox2D::CookShape( const ColliderShapeDescription &description, eastl::string &error ) const -> ShapeHandle {
+        return Box2DShape::Cook( description, error );
     }
 
-    auto PhysicsBox2D::CreateWorld( const PhysicsWorldDescription & ) -> eastl::unique_ptr<IPhysicsWorld> {
-        return nullptr;
+    auto PhysicsBox2D::CreateWorld( const PhysicsWorldDescription &description ) -> eastl::unique_ptr<IPhysicsWorld> {
+        MKT_BEGIN_PROFILER();
+
+        if ( !IsInitialized() || !HasCapabilities( GetCapabilities(), description.GetRequired() ) ) {
+            return nullptr;
+        }
+
+        return eastl::make_unique<Box2DPhysicsWorld>( description, description.Resolve( GetCapabilities() ) );
     }
 
     auto CreateBox2DEngine() -> eastl::unique_ptr<IPhysicsEngine> {

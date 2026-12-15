@@ -1,6 +1,6 @@
 # GPU Particles Lab
 
-The phase 33 particle system: emitters as module stacks ( emitter spawn, emitter update, particle spawn, particle update ), simulated on the GPU by default with the CPU path kept as a fallback.
+The particle system: emitters as module stacks ( emitter spawn, emitter update, particle spawn, particle update ), simulated on the GPU by default with the CPU path kept as a fallback.
 
 Stations, left to right ( a black wall explains each one ):
 

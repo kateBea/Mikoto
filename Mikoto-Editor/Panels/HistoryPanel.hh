@@ -34,7 +34,7 @@ namespace mikoto::editor {
     };
 
     /**
-     * The editor's undo history ( phase 43h ): every step with the document it changed.
+     * The editor's undo history: every step with the document it changed.
      * Clicking a step undoes or redoes up to it; steps that can be redone are dimmed.
      * Like Qt's QUndoView: https://doc.qt.io/qt-6/qundoview.html
      */

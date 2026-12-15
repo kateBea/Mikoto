@@ -34,7 +34,7 @@ namespace mikoto::physics {
      * world update and, while playing or simulating, advances it in fixed steps from an
      * accumulator.
      *
-     * The last step of an update is left running on the backend's jobs ( phase 31e ): Update
+     * The last step of an update is left running on the backend's jobs: Update
      * starts it, the world's simulation phase runs alongside, and Complete joins it and presents
      * the poses. Every other entry point joins first, so no caller ever sees bodies mid-step.
      */

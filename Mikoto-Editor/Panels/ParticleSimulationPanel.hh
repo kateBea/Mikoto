@@ -69,7 +69,7 @@ namespace mikoto::editor {
         auto SaveAsset( bool saveAs ) -> void;
 
         // Emitters are immutable and every edit makes a new one, so an effect's state is the
-        // list of emitter handles: undo keeps them alive, no copies ( phase 43g ).
+        // list of emitter handles: undo keeps them alive, no copies.
         struct UndoState {
             filesystem::Path mPath{};
             eastl::vector<renderer::ParticleEmitterHandle> mEmitters{};

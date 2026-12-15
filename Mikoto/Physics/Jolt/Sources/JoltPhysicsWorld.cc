@@ -88,16 +88,40 @@ namespace mikoto::physics::jolt {
         return true;
     }
 
+    // The manifold's first point and its normal ( Jolt's points from body 1 toward body 2 ),
+    // and how fast b moves relative to a there.
+    static auto DescribeContact( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, bool trigger ) -> ContactEvent {
+        ContactEvent event{ ContactEvent::Type::eEnter, a.GetUserData(), b.GetUserData(), trigger };
+
+        if ( contact.mRelativeContactPointsOn1.empty() ) {
+            return event;
+        }
+
+        const auto point{ contact.GetWorldSpaceContactPointOn1( 0 ) };
+        event.mPoint = ToDouble3( point );
+        event.mNormal = ToFloat3( contact.mWorldSpaceNormal );
+        event.mRelativeVelocity = ToFloat3( b.GetPointVelocity( point ) - a.GetPointVelocity( point ) );
+        return event;
+    }
+
     auto ContactEventListener::OnContactAdded( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, JPH::ContactSettings &settings ) -> void {
         MKT_BEGIN_PROFILER();
+        const auto event{ DescribeContact( a, b, contact, settings.mIsSensor ) };
         const std::lock_guard lock{ mMutex };
-        const ContactEvent event{ ContactEvent::Type::eEnter, a.GetUserData(), b.GetUserData(), settings.mIsSensor };
         const auto [entry, inserted]{ mContacts.try_emplace(
             JPH::SubShapeIDPair{ a.GetID(), contact.mSubShapeID1, b.GetID(), contact.mSubShapeID2 }, event ) };
 
         if ( inserted ) {
-            mBuffer.AddContact( event.mEntityA, event.mEntityB, event.mIsTrigger );
+            mBuffer.AddContact( event.mEntityA, event.mEntityB, event.mIsTrigger, event );
         }
+    }
+
+    // Stay reports the newest contact of the pair.
+    auto ContactEventListener::OnContactPersisted( const JPH::Body &a, const JPH::Body &b, const JPH::ContactManifold &contact, JPH::ContactSettings &settings ) -> void {
+        MKT_BEGIN_PROFILER();
+        const auto event{ DescribeContact( a, b, contact, settings.mIsSensor ) };
+        const std::lock_guard lock{ mMutex };
+        mBuffer.UpdateContact( event.mEntityA, event.mEntityB, event.mIsTrigger, event );
     }
 
     auto ContactEventListener::OnContactRemoved( const JPH::SubShapeIDPair &pair ) -> void {
@@ -180,7 +204,7 @@ namespace mikoto::physics::jolt {
         mSimulation->mPhysicsSystem.SetContactListener( &mSimulation->mContactListener );
 
         // The empty system's trees are optimized once; streamed batches keep them balanced
-        // ( phase 31b: no full rebuild while streaming ).
+        // ( no full rebuild while streaming ).
         mSimulation->mPhysicsSystem.OptimizeBroadPhase();
 
         using Bits = PhysicsCapabilityFlagsBits;
@@ -257,7 +281,7 @@ namespace mikoto::physics::jolt {
         const auto collisionSteps{ cloth ? kClothCollisionSteps : kRigidCollisionSteps };
         auto *jobs{ mEngine.GetJobSystem() };
 
-        // PhysicsSystem::Update on Jolt's job system ( phase 31e ); the waiting thread helps
+        // PhysicsSystem::Update on Jolt's job system; the waiting thread helps
         // execute jobs, so FinishStep costs no idle worker.
         mStepBarrier = jobs->CreateBarrier();
         mStepBarrier->AddJob( jobs->CreateJob( "Mikoto.PhysicsStep", JPH::Color::sGreen, [this, collisionSteps, jobs] {

@@ -1,41 +1,34 @@
-local Player2 = {}
-Player2.Properties = {}
+-- Moves the actor with IJKL while Play runs, logging each key it reads.
+local Player2 = {
+    Properties = {
+        Speed = { Default = 20.0, Tooltip = "Metres per second." },
+    },
+}
 
-function Player2:OnCreate()
-    print("Hello from Player2")
+-- Each binding: the key and the direction it moves the actor.
+local kBindings = {
+    { key = Key.I, name = "I", direction = Vector3( 0, 0, -1 ) },
+    { key = Key.K, name = "K", direction = Vector3( 0, 0, 1 ) },
+    { key = Key.J, name = "J", direction = Vector3( -1, 0, 0 ) },
+    { key = Key.L, name = "L", direction = Vector3( 1, 0, 0 ) },
+}
 
-    local tag = Entity:GetTag()
-    local name = tag:GetTag()
-
-    Console.Debug(string.format("My name tag is '%s'", name))
+function Player2:Start()
+    Debug.Log( string.format( "Hello from Player2: my actor is '%s'", self.Actor.Name ) )
 end
 
-function Player2:OnUpdate(dt)
-    local speed = 20.0
-    local transform = Entity:GetTransform()
-    local position = transform:GetTranslation()
+function Player2:Update()
+    local step = self.Speed * Time.DeltaTime
+    local position = self.Transform.LocalPosition
 
-    if Input.IsKeyPressed(KeyCode.I) then
-        print("Pressed I")
-        position.z = position.z - speed * dt
-
+    for _, binding in ipairs( kBindings ) do
+        if Input.GetKey( binding.key ) then
+            Debug.Log( "Pressed " .. binding.name )
+            position = position + binding.direction * step
+        end
     end
 
-    if Input.IsKeyPressed(KeyCode.K) then
-        print("Pressed K")
-        position.z = position.z + speed * dt
-    end
-
-    if Input.IsKeyPressed(KeyCode.J) then
-        print("Pressed J")
-        position.x = position.x - speed * dt
-    end
-
-    if Input.IsKeyPressed(KeyCode.L) then
-        print("Pressed L")
-        position.x = position.x + speed * dt
-    end
-
-    transform:SetTranslation(position)
+    self.Transform.LocalPosition = position
 end
+
 return Player2

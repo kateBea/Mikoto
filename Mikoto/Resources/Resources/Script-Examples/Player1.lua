@@ -1,41 +1,34 @@
-local Player1 = {}
-Player1.Properties = {}
+-- Moves the actor with the arrow keys while Play runs, logging each key it reads.
+local Player1 = {
+    Properties = {
+        Speed = { Default = 20.0, Tooltip = "Metres per second." },
+    },
+}
 
-function Player1:OnCreate()
-	print("Hello from Player1")
+-- Each binding: the key and the direction it moves the actor.
+local kBindings = {
+    { key = Key.UpArrow, name = "UpArrow", direction = Vector3( 0, 0, -1 ) },
+    { key = Key.DownArrow, name = "DownArrow", direction = Vector3( 0, 0, 1 ) },
+    { key = Key.LeftArrow, name = "LeftArrow", direction = Vector3( -1, 0, 0 ) },
+    { key = Key.RightArrow, name = "RightArrow", direction = Vector3( 1, 0, 0 ) },
+}
 
-	local tag = Entity:GetTag()
-	local name = tag:GetTag()
-
-	Console.Debug(string.format("My name tag is '%s'", name))
+function Player1:Start()
+    Debug.Log( string.format( "Hello from Player1: my actor is '%s'", self.Actor.Name ) )
 end
 
-function Player1:OnUpdate(dt)
-	local speed = 20.0
-	local transform = Entity:GetTransform()
-	local position = transform:GetTranslation()
+function Player1:Update()
+    local step = self.Speed * Time.DeltaTime
+    local position = self.Transform.LocalPosition
 
-	if Input.IsKeyPressed(KeyCode.Up) then
-		print("Pressed Up")
-		position.z = position.z - speed * dt
+    for _, binding in ipairs( kBindings ) do
+        if Input.GetKey( binding.key ) then
+            Debug.Log( "Pressed " .. binding.name )
+            position = position + binding.direction * step
+        end
+    end
 
-	end
-
-	if Input.IsKeyPressed(KeyCode.Down) then
-		print("Pressed Down")
-		position.z = position.z + speed * dt
-	end
-
-	if Input.IsKeyPressed(KeyCode.Left) then
-		print("Pressed Left")
-		position.x = position.x - speed * dt
-	end
-
-	if Input.IsKeyPressed(KeyCode.Right) then
-		print("Pressed Right")
-		position.x = position.x + speed * dt
-	end
-
-	transform:SetTranslation(position)
+    self.Transform.LocalPosition = position
 end
+
 return Player1

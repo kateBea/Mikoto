@@ -24,6 +24,9 @@
 
 namespace mikoto::editor {
 
+    // The character's C# behaviour class ( Resources/Script-Examples/ThirdPersonPlayer.cs ).
+    static constexpr const char *kCharacterClass{ "ThirdPersonPlayer" };
+
     // The starter camera's look, shared by the scene camera and the launcher preview.
     static constexpr core::f32 kStarterGamma{ 2.2f };
     static constexpr core::f32 kStarterExposure{ 0.85f };
@@ -137,7 +140,7 @@ namespace mikoto::editor {
         const auto fallingCube{ [&]( core::cstr name, const core::float3 &position, const core::float4 &color ) {
             auto *box{ makeBox( name, position, core::float3{ 1.6f }, color, scene::RigidBodyComponent::BodyType::eDynamic ) };
             if ( !resources.mCubeController.IsEmpty() ) {
-                box->AddComponent<scene::ScriptComponent>( resources.mCubeController );
+                ( void )box->AddComponent<scene::BehaviourComponent>().Add( { .mLanguage = scripting::ScriptLanguage::eLua, .mSource = resources.mCubeController } );
             }
         } };
         fallingCube( "Blue cube (IJKL / U / R)", { -5.0f, 3.0f, -1.0f }, { 0.12f, 0.4f, 0.9f, 1.0f } );
@@ -182,8 +185,9 @@ namespace mikoto::editor {
             animator->PlayAnimation( "Idle" );
         }
 
-        if ( !resources.mCharacterController.IsEmpty() ) {
-            player->AddComponent<scene::ScriptComponent>( resources.mCharacterController, scripting::ScriptLanguage::eCSharp, "PlaygroundCharacterController" );
+        if ( !resources.mCharacterProject.IsEmpty() ) {
+            ( void )player->AddComponent<scene::BehaviourComponent>().Add(
+                { .mLanguage = scripting::ScriptLanguage::eCSharp, .mSource = resources.mCharacterProject, .mClassName = kCharacterClass } );
         }
 
         auto *controls{ scene->CreateActor( "Wall instructions" ) };

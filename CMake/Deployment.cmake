@@ -24,6 +24,11 @@ function(mikoto_deploy_application target)
                 "-DMIKOTO_DEMO_SOURCE=${CMAKE_SOURCE_DIR}/Mikoto/Resources/Resources/Demo Projects"
                 "-DMIKOTO_DEMO_DESTINATION=$<TARGET_FILE_DIR:${target}>/Resources/Demo Projects"
                 -P "${CMAKE_SOURCE_DIR}/CMake/MigrateDemoFolders.cmake"
+            COMMAND "${CMAKE_COMMAND}"
+                "-DMIKOTO_RESOURCE_SOURCE=${CMAKE_SOURCE_DIR}/Mikoto/Resources"
+                "-DMIKOTO_RESOURCE_DESTINATION=$<TARGET_FILE_DIR:${target}>"
+                "-DMIKOTO_RESOURCE_MANIFEST=$<TARGET_FILE_DIR:${target}>/MikotoResources.manifest"
+                -P "${CMAKE_SOURCE_DIR}/CMake/PruneDeployedResources.cmake"
             COMMAND "${CMAKE_COMMAND}" -E copy_directory
                 "${CMAKE_SOURCE_DIR}/Mikoto/Resources" "$<TARGET_FILE_DIR:${target}>"
             COMMENT "Synchronizing ${target} resources..."
@@ -31,16 +36,32 @@ function(mikoto_deploy_application target)
     endif()
     add_dependencies(${target} ${target}Resources)
 
-    # Both applications use scene scripting and deploy the header beside their resources.
+    # Both applications deploy the native scripting SDK beside their resources: Mikoto/ holds
+    # what a project's C++ script module includes ( MikotoScript.hh and the generated API ),
+    # bin/ the header tool its build runs ( ScriptBuilder.cc ).
+    set(MIKOTO_SDK_DIRECTORY "$<TARGET_FILE_DIR:${target}>/Resources/NativeScriptSDK")
+    set(MIKOTO_SDK_API "${CMAKE_SOURCE_DIR}/Mikoto/Scripting/Api")
+
+    # Spelled out: applications are declared before the engine sets MIKOTO_SCRIPT_API_GENERATED.
+    set(MIKOTO_SDK_GENERATED "${CMAKE_BINARY_DIR}/Generated/ScriptApi")
     add_custom_target(${target}NativeScriptSDK
-        COMMAND "${CMAKE_COMMAND}" -E make_directory
-            "$<TARGET_FILE_DIR:${target}>/Resources/NativeScriptSDK/Scripting/Native"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${MIKOTO_SDK_DIRECTORY}/Mikoto" "${MIKOTO_SDK_DIRECTORY}/bin"
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "${CMAKE_SOURCE_DIR}/Mikoto/Scripting/Native/NativeScriptApi.hh"
-            "$<TARGET_FILE_DIR:${target}>/Resources/NativeScriptSDK/Scripting/Native/NativeScriptApi.hh"
+            "${MIKOTO_SDK_API}/MikotoScript.hh"
+            "${MIKOTO_SDK_API}/MikotoBehaviourModule.hh"
+            "${MIKOTO_SDK_API}/MikotoBehaviourAbi.hh"
+            "${MIKOTO_SDK_API}/MikotoReflection.hh"
+            "${MIKOTO_SDK_API}/MikotoCoroutine.hh"
+            "${MIKOTO_SDK_API}/MikotoJson.hh"
+            "${MIKOTO_SDK_API}/MikotoMath.hh"
+            "${MIKOTO_SDK_GENERATED}/MikotoScriptApi.g.hh"
+            "${MIKOTO_SDK_GENERATED}/MikotoScriptAbi.g.hh"
+            "${MIKOTO_SDK_DIRECTORY}/Mikoto"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:MikotoHeaderTool>" "${MIKOTO_SDK_DIRECTORY}/bin"
         VERBATIM)
     add_dependencies(${target} ${target}NativeScriptSDK)
-    add_dependencies(${target}NativeScriptSDK ${target}Resources)
+    add_dependencies(${target}NativeScriptSDK ${target}Resources MikotoScriptApi MikotoHeaderTool)
 
     if(MIKOTO_USE_PRECOMPILED_SLANG)
         # Keep the SDK's compiler and matching plugins together. Applications

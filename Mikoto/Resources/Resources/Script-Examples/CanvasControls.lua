@@ -1,32 +1,27 @@
-local CanvasControls = {}
-CanvasControls.Properties = {}
+-- Reacts to the widgets of this actor's Canvas. In the Canvas Inspector add a Button named
+-- "Action", a Toggle named "Details", a Slider named "Volume" and a Text named "Status" ( a panel
+-- may hold them as children ). Clicks and value changes wait for the script until it reads them.
+local CanvasControls = {
+    RequireComponent = { "Canvas" },
+}
 
--- Attach to the entity owning the Canvas component. In its inspector, add:
--- Button named "Action", Toggle named "Details", Slider named "Volume",
--- and Text named "Status". A panel can own these widgets as children.
--- Names bind once; the resulting IDs survive widget reordering.
-local canvas
-local action, details, volume, status
-
-function CanvasControls:OnCreate()
-    canvas = Entity:GetCanvas()
-    if canvas == nil then return end
-    action = canvas:FindElement("Action")
-    details = canvas:FindElement("Details")
-    volume = canvas:FindElement("Volume")
-    status = canvas:FindElement("Status")
+function CanvasControls:Start()
+    self.canvas = self.Actor:GetComponent( "Canvas" )
 end
 
-function CanvasControls:OnUpdate(dt)
-    if canvas == nil then return end
-    if canvas:ConsumeElementClick(action) then
-        canvas:SetElementText(status, "Button activated")
+function CanvasControls:Update()
+    local canvas = self.canvas
+
+    if canvas:WasClicked( "Action" ) then
+        canvas:SetText( "Status", "Button activated" )
     end
-    if canvas:ConsumeValueChange(details) then
-        canvas:SetElementVisible(status, canvas:GetElementValue(details) > 0.5)
+
+    if canvas:WasValueChanged( "Details" ) then
+        canvas:SetVisible( "Status", canvas:GetValue( "Details" ) > 0.5 )
     end
-    if canvas:ConsumeValueChange(volume) then
-        canvas:SetElementText(status, string.format("Volume: %.0f%%", canvas:GetElementValue(volume) * 100))
+
+    if canvas:WasValueChanged( "Volume" ) then
+        canvas:SetText( "Status", string.format( "Volume: %.0f%%", canvas:GetValue( "Volume" ) * 100 ) )
     end
 end
 

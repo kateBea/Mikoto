@@ -99,7 +99,7 @@
       "ScriptComponent": {
         "Language": "CSharp",
         "ScriptPath": "../Assets/Scripts/CSharp/PhysicsCallbacks.cs",
-        "ClassName": "PhysicsCallbacks",
+        "ClassName": "CallbackLogger",
         "Properties": "{\"Label\":\"Checkerboard floor\",\"IsPlayer\":false}"
       }
     },
@@ -197,7 +197,7 @@
       "ScriptComponent": {
         "Language": "CSharp",
         "ScriptPath": "../Assets/Scripts/CSharp/PhysicsCallbacks.cs",
-        "ClassName": "PhysicsCallbacks",
+        "ClassName": "CallbackLogger",
         "Properties": "{\"Label\":\"Blue solid obstacle\",\"IsPlayer\":false}"
       }
     },
@@ -295,7 +295,7 @@
       "ScriptComponent": {
         "Language": "CSharp",
         "ScriptPath": "../Assets/Scripts/CSharp/PhysicsCallbacks.cs",
-        "ClassName": "PhysicsCallbacks",
+        "ClassName": "CallbackLogger",
         "Properties": "{\"Label\":\"Coral low step\",\"IsPlayer\":false}"
       }
     },
@@ -393,7 +393,7 @@
       "ScriptComponent": {
         "Language": "CSharp",
         "ScriptPath": "../Assets/Scripts/CSharp/PhysicsCallbacks.cs",
-        "ClassName": "PhysicsCallbacks",
+        "ClassName": "CallbackLogger",
         "Properties": "{\"Label\":\"Dynamic crate\",\"IsPlayer\":false}"
       }
     },
@@ -677,7 +677,7 @@
       "ScriptComponent": {
         "Language": "CSharp",
         "ScriptPath": "../Assets/Scripts/CSharp/PhysicsCallbacks.cs",
-        "ClassName": "PhysicsCallbacks",
+        "ClassName": "CallbackLogger",
         "Properties": "{\"Label\":\"Green trigger\",\"IsPlayer\":false}"
       }
     },
@@ -961,7 +961,7 @@
       "ScriptComponent": {
         "Language": "CSharp",
         "ScriptPath": "../Assets/Scripts/CSharp/PhysicsCallbacks.cs",
-        "ClassName": "PhysicsCallbacks",
+        "ClassName": "CallbackLogger",
         "Properties": "{\"Label\":\"Amber trigger\",\"IsPlayer\":false}"
       }
     },
@@ -1128,12 +1128,7 @@
         "StickToFloor": true,
         "Enabled": true
       },
-      "ScriptComponent": {
-        "Language": "CSharp",
-        "ScriptPath": "../Assets/Scripts/CSharp/PhysicsCallbacks.cs",
-        "ClassName": "PhysicsCallbacks",
-        "Properties": "{\"Label\":\"Player\",\"IsPlayer\":true}"
-      }
+      "Behaviours": [{"Id": 1, "Language": "CSharp", "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj", "Class": "ThirdPersonPlayer", "Enabled": true, "Fields": "{}"}, {"Id": 2, "Language": "CSharp", "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj", "Class": "CallbackLogger", "Enabled": true, "Fields": "{\"Label\":\"Player\",\"IsPlayer\":true}"}]
     },
     {
       "Type": 4,

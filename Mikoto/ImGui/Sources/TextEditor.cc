@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <cstddef>
 #include <string_view>
 
 #include <EASTL/string.h>
@@ -57,63 +58,47 @@ namespace mikoto::imgui {
         return palette;
     }
 
-    // Keep these names aligned with Scripting/Sources/*Binding*.cc and
-    // Scripting/Dotnet/{EntityScript,MathTypes}.cs. These are lexical hints,
-    // not symbol resolution or type inference for user-defined variables.
+    // The scripting API's types and statics ( Scripting/Api/ScriptApi.yaml ), the same names in
+    // every language. These are lexical hints, not symbol resolution or type inference.
+    static constexpr const char* kScriptApiNames[]{
+        "Actor", "Transform", "Component", "Behaviour", "ScriptableAsset", "Rigidbody", "Collider", "Light", "Camera",
+        "AudioSource", "Animator", "CharacterController", "Vehicle", "Canvas", "ParticleSystem", "Input", "Key",
+        "MouseButton", "Time", "Debug", "Physics", "Application", "Mathf", "Vector2", "Vector3", "Vector4",
+        "Quaternion", "Color", "RaycastHit", "Collision", "Coroutine", "WaitForSeconds", "WaitUntil"
+    };
+
+    template<std::size_t Count>
+    static auto MakeLanguage( const ::TextEditor::Language* base, const char* const ( &extras )[Count] ) -> ::TextEditor::Language {
+        auto language{ *base };
+
+        for ( const auto* name: kScriptApiNames ) {
+            language.identifiers.insert( name );
+        }
+
+        for ( const auto* name: extras ) {
+            language.identifiers.insert( name );
+        }
+
+        return language;
+    }
+
     static auto MikotoCppLanguage() -> const ::TextEditor::Language& {
-        static const auto definition = [] {
-            auto language{ *::TextEditor::Language::Cpp() };
-            constexpr const char* names[]{
-                "mikoto", "core", "scene", "scripting", "Entity", "ScriptComponent",
-                "TransformComponent", "TagComponent", "RigidBodyComponent",
-                "IScript", "LuaScript", "DotnetScript", "NativeScript", "ScriptHandle", "ScriptLanguage", "NativeScriptingService",
-                "ScriptingService", "f32", "f64", "i32", "u32", "u64"
-            };
-
-            for ( const auto* name: names ) {
-                language.identifiers.insert( name );
-            }
-
-            return language;
-        }();
+        static constexpr const char* kExtras[]{ "mikoto", "script", "MKT_CLASS", "MKT_PROPERTY", "MKT_FUNCTION", "MKT_ENUM", "MKT_GENERATED_BODY" };
+        static const auto definition{ MakeLanguage( ::TextEditor::Language::Cpp(), kExtras ) };
         return definition;
     }
 
     static auto MikotoLuaLanguage() -> const ::TextEditor::Language& {
-        static const auto definition = [] {
-            auto language{ *::TextEditor::Language::Lua() };
-            constexpr const char* names[]{
-                "Entity", "Canvas", "TagComponent", "TransformComponent", "RigidBodyComponent",
-                "PointLight", "SpotLight", "Vec2F", "Vec3F", "Vec4F", "Mat2F", "Mat3F", "Mat4F",
-                "Input", "KeyCode", "System", "Console", "LogLevel", "Math"
-            };
-
-            for ( const auto* name: names ) {
-                language.identifiers.insert( name );
-            }
-
-            return language;
-        }();
+        static constexpr const char* kExtras[]{ "self", "Properties", "ExecutionOrder" };
+        static const auto definition{ MakeLanguage( ::TextEditor::Language::Lua(), kExtras ) };
         return definition;
     }
 
     static auto MikotoCSharpLanguage() -> const ::TextEditor::Language& {
-        static const auto definition = [] {
-            auto language{ *::TextEditor::Language::Cs() };
-            constexpr const char* names[]{
-                "Mikoto", "EntityScript", "Input", "KeyCode", "Log",
-                "Vector2", "Vector3", "Vector4", "Matrix2", "Matrix3", "Matrix4"
-            };
-
-            for ( const auto* name: names ) {
-                language.identifiers.insert( name );
-            }
-
-            return language;
-        }();
+        static constexpr const char* kExtras[]{ "Mikoto", "SerializeField", "Header", "Tooltip", "Range", "HideInInspector", "RequireComponent" };
+        static const auto definition{ MakeLanguage( ::TextEditor::Language::Cs(), kExtras ) };
         return definition;
     }
-
 
     TextEditor::TextEditor() {
         mEditor.SetPalette(

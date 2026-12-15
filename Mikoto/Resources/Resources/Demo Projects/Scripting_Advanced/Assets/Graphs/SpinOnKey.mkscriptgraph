@@ -1,0 +1,334 @@
+{
+  "Version": 2,
+  "Nodes": [
+    {
+      "ID": 1,
+      "Type": 0,
+      "Name": "Start",
+      "Binding": "",
+      "X": 60,
+      "Y": 40,
+      "Values": [
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        }
+      ]
+    },
+    {
+      "ID": 2,
+      "Type": 5,
+      "Name": "Debug.Log",
+      "Binding": "",
+      "X": 300,
+      "Y": 40,
+      "Values": [
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        },
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": "Script graph: started ( Graphs/SpinOnKey.mkscriptgraph )"
+        },
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        }
+      ]
+    },
+    {
+      "ID": 3,
+      "Type": 7,
+      "Name": "Update",
+      "Binding": "",
+      "X": 60,
+      "Y": 220,
+      "Values": [
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        },
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        }
+      ]
+    },
+    {
+      "ID": 4,
+      "Type": 10,
+      "Name": "Input.GetKey",
+      "Binding": "",
+      "X": 60,
+      "Y": 380,
+      "Values": [
+        {
+          "Number": 12,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        },
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        }
+      ]
+    },
+    {
+      "ID": 5,
+      "Type": 4,
+      "Name": "Branch",
+      "Binding": "",
+      "X": 320,
+      "Y": 240,
+      "Values": [
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        },
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        },
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        },
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        }
+      ]
+    },
+    {
+      "ID": 6,
+      "Type": 11,
+      "Name": "Get Rotation",
+      "Binding": "",
+      "X": 320,
+      "Y": 440,
+      "Values": [
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        }
+      ]
+    },
+    {
+      "ID": 7,
+      "Type": 15,
+      "Name": "Vector3",
+      "Binding": "",
+      "X": 320,
+      "Y": 540,
+      "Values": [
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            3,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        }
+      ]
+    },
+    {
+      "ID": 8,
+      "Type": 16,
+      "Name": "Add Vector3",
+      "Binding": "",
+      "X": 560,
+      "Y": 460,
+      "Values": [
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        },
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        },
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        }
+      ]
+    },
+    {
+      "ID": 9,
+      "Type": 12,
+      "Name": "Set Rotation",
+      "Binding": "",
+      "X": 800,
+      "Y": 260,
+      "Values": [
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        },
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        },
+        {
+          "Number": 0.0,
+          "Vector": [
+            0,
+            0,
+            0
+          ],
+          "Boolean": false,
+          "Text": ""
+        }
+      ]
+    },
+    {
+      "ID": 10,
+      "Type": 6,
+      "Name": "While M is held, add 3 degrees a frame to the cube's rotation about Y.",
+      "Binding": "",
+      "X": 60,
+      "Y": 620,
+      "Values": []
+    }
+  ],
+  "Links": [
+    {
+      "Source": 17,
+      "Destination": 33
+    },
+    {
+      "Source": 49,
+      "Destination": 81
+    },
+    {
+      "Source": 66,
+      "Destination": 82
+    },
+    {
+      "Source": 83,
+      "Destination": 145
+    },
+    {
+      "Source": 97,
+      "Destination": 129
+    },
+    {
+      "Source": 113,
+      "Destination": 130
+    },
+    {
+      "Source": 131,
+      "Destination": 146
+    }
+  ]
+}

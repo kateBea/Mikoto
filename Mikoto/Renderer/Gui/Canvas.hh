@@ -56,6 +56,9 @@ namespace mikoto::renderer {
     using CanvasElementId = core::u64;
     inline constexpr CanvasElementId kInvalidCanvasElement{};
 
+    /** Menu navigation from keys or a gamepad. Decrease and Increase double as left and right:
+     * a slider or a closed dropdown takes them, any other control moves the focus that way.
+     */
     enum class CanvasNavigation : core::u8 {
         eNext,
         ePrevious,
@@ -63,7 +66,10 @@ namespace mikoto::renderer {
         eDecrease,
         eIncrease,
         eHome,
-        eEnd
+        eEnd,
+        eUp,
+        eDown,
+        eCancel
     };
 
     enum class CanvasCommandType : core::u32 {
@@ -74,8 +80,17 @@ namespace mikoto::renderer {
         eLine,
         eButton,
         eToggle,
-        eSlider
+        eSlider,
+        // A choice from options, the text's lines. A dropdown shows the chosen one and
+        // opens a list below it; a list shows them all.
+        eDropdown,
+        eList
     };
+
+    /** True for the widgets focus moves between: buttons, toggles, sliders, dropdowns, lists. */
+    MKT_NODISCARD constexpr auto IsCanvasControl( CanvasCommandType type ) -> bool {
+        return type >= CanvasCommandType::eButton;
+    }
 
     enum class CanvasLayoutMode : core::u32 {
         eNone,
@@ -187,6 +202,8 @@ namespace mikoto::renderer {
         core::f32 mOutlineWidth{};
         core::float4 mOutlineColor{ 0.0f, 0.0f, 0.0f, 1.0f };
         core::f32 mValue{};
+        /** The chosen option of a dropdown or list, an index into the text's lines. */
+        core::i32 mSelected{};
         bool mEnabled{ true };
         bool mVisible{ true };
         bool mInteractable{ true };
@@ -195,6 +212,19 @@ namespace mikoto::renderer {
         bool mFocused{};
         bool mClicked{};
         bool mValueChanged{};
+        /** An open dropdown, and the option its arrows or the pointer point at ( transient ). */
+        bool mExpanded{};
+        core::i32 mHighlighted{};
+        /** The first option a list shows ( transient ). */
+        core::i32 mScroll{};
+
+        /** A dropdown or list's options: the text's lines. */
+        MKT_NODISCARD auto GetOptionCount() const -> core::i32;
+        MKT_NODISCARD auto GetOption( core::i32 index ) const -> eastl::string_view;
+        /** The height of one option's row, in canvas pixels. */
+        MKT_NODISCARD auto GetRowHeight() const -> core::f32;
+        /** The rows a list shows at once. */
+        MKT_NODISCARD auto GetVisibleRows( core::f32 height ) const -> core::i32;
 
     private:
         asset::AssetHandle<asset::Texture> mTextureAsset{};
@@ -292,6 +322,13 @@ namespace mikoto::renderer {
         auto ConsumeValueChange( CanvasElementId id ) -> bool;
         /// Clamp values to [0,1] and latch a change only when the value differs.
         auto SetValue( CanvasElementId id, core::f32 value ) -> void;
+        /// Choose a dropdown's or list's option ( clamped ); latches a value change when it differs.
+        auto SetSelected( CanvasElementId id, core::i32 index ) -> void;
+        /// Give a control the navigation focus, as arrows or a gamepad would ( zero clears it ).
+        auto Focus( CanvasElementId id ) -> void;
+        MKT_NODISCARD auto GetFocusedElement() const -> CanvasElementId;
+        /// Read and clear the latched cancel ( Escape or the gamepad's back button ) a menu goes back on.
+        auto ConsumeCancel() -> bool;
 
         auto SetOverlay( bool isOverlay ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
@@ -319,6 +356,12 @@ namespace mikoto::renderer {
         auto RebuildIndex() const -> void;
         auto SetFocus( CanvasElementId id, bool navigation = false ) -> void;
         auto Activate( CanvasCommand& command ) -> void;
+        auto CloseDropdowns() -> void;
+        /** The control nearest the focused one in a direction ( x, y in canvas pixels, +Y down ). */
+        MKT_NODISCARD auto FindNeighbour( eastl::span<const CanvasResolvedElement> elements, core::float2 direction ) const -> CanvasElementId;
+        /** The option row of a dropdown's open list or a list under a local position; -1 for none. */
+        MKT_NODISCARD auto FindRow( const CanvasResolvedElement& element, core::float2 local ) const -> core::i32;
+        auto ScrollToSelection( CanvasCommand& command, core::f32 height ) const -> void;
         MKT_NODISCARD auto HitTest( const CanvasResolvedElement& element, core::float2 position ) const -> bool;
         MKT_NODISCARD auto ToLocal( const CanvasResolvedElement& element, core::float2 position ) const -> core::float2;
 
@@ -347,6 +390,7 @@ namespace mikoto::renderer {
         CanvasElementId mPressedElement{};
         CanvasElementId mFocusedElement{};
         bool mNavigationFocus{};
+        bool mCancelled{};
     };
 
 }// namespace mikoto::renderer

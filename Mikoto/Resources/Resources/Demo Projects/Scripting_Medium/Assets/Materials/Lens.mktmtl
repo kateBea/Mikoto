@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Lens",
+  "Material": {
+    "BaseColorFactor": [
+      0.05,
+      0.05,
+      0.05,
+      1
+    ],
+    "RoughnessFactor": 0.2,
+    "MetallicFactor": 0.0
+  }
+}

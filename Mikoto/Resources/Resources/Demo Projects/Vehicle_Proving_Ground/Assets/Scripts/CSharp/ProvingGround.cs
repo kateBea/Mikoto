@@ -1,12 +1,28 @@
-using System;
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 using System.Globalization;
 using Mikoto;
 
-/// <summary>Rimac test-park controls, instruments, motor/tire layers and a mouse orbit camera.</summary>
-// Test-park layout/handling inspiration: https://www.youtube.com/watch?v=QNQDtLFVQMY
-public sealed class ProvingGround : EntityScript
+/// <summary>The Rimac test park: driving, instruments, motor and tire sound layers and a mouse orbit
+/// camera. Keys 1 to 9 jump to a zone, R puts the car back at the current one.</summary>
+/// <remarks>Layout and handling inspiration: https://www.youtube.com/watch?v=QNQDtLFVQMY</remarks>
+[RequireComponent(typeof(Vehicle))]
+public sealed class ProvingGround : Behaviour
 {
     private const float KilometresPerHourPerMetrePerSecond = 3.6f;
+    private const float StandardGravity = 9.80665f;
     private const float DialMaximumSpeed = 360.0f;
     private const float MaximumSpeedKilometresPerHour = 300.0f;
     private const float SpeedLimiterFadeKilometresPerHour = 2.0f;
@@ -16,9 +32,28 @@ public sealed class ProvingGround : EntityScript
     private const float CameraPitchSensitivity = 0.12f;
     private const float MinimumCameraPitch = -80.0f;
     private const float MaximumCameraPitch = 80.0f;
-    private const float DegreesToRadians = MathF.PI / 180.0f;
+    private const float NearestCameraDistance = 4.0f;
+    private const float CameraDistanceRange = 12.0f;
+    private const float ZoomPerNotch = 0.12f;
+    private const float CameraTargetHeight = 0.25f;
+    private const float CameraWallMargin = 0.2f;
+    private const float CameraNearest = 0.25f;
 
-    private static readonly Vector3[] mSpawnPositions =
+    // The ground is 3.162 km across; a car below this fell off it.
+    private const float FallLimit = -30.0f;
+
+    // Steering keeps the full 38-degree lock up to this speed ( metres per second, 43 km/h ), then
+    // tapers by this much per metre per second, never below the minimum share.
+    private const float FullSteeringSpeed = 12.0f;
+    private const float HighSpeedSteeringReduction = 0.025f;
+    private const float MinimumSteeringShare = 0.45f;
+    private const float SteeringResponse = 20.0f;
+
+    // Instruments refresh their text this often; sound this often.
+    private const float TextInterval = 0.1f;
+    private const float AudioInterval = 0.05f;
+
+    private static readonly Vector3[] SpawnPositions =
     [
         new(0.0f, 1.1f, -58.0f),
         new(-100.0f, 1.1f, -35.0f),
@@ -30,270 +65,230 @@ public sealed class ProvingGround : EntityScript
         new(219.0f, 1.1f, 340.0f),
         new(-231.0f, 1.1f, 330.0f)
     ];
-    private static readonly string[] mZoneNames =
+
+    private static readonly string[] ZoneNames =
     ["CENTRAL STRUCTURES / RAISED DECKS", "SUSPENSION / SLALOM", "SMOOTH HILLS / WALL RAMPS", "VERTICAL LOOP / JUMPS", "HIGH-SPEED CIRCUIT", "SPIRAL CLIMB / SKY ROAD", "TUNNEL CHICANE", "PROGRESSIVE RHYTHM STRAIGHT", "LONG FLYOVER"];
-    private static readonly float[] mSpawnHeadings = [0, 0, 0, 0, 0, 90, 0, 0, 0];
-    private readonly bool[] mZoneKeysDown = new bool[mSpawnPositions.Length];
 
-    private VehicleComponent mVehicle = null!;
-    private TransformComponent mCar = null!;
-    private TransformComponent mCamera = null!;
-    private AudioSourceComponent mMotor = null!;
-    private AudioSourceComponent mTires = null!;
-    private CanvasElement mNeedle = null!;
-    private CanvasElement mSpeed = null!;
-    private CanvasElement mDirection = null!;
-    private CanvasElement mTelemetry = null!;
-    private CanvasElement mZone = null!;
-    private CanvasElement mPower = null!;
-    private CanvasElement mPowerLabel = null!;
-    private CanvasElement mDistance = null!;
-    private CanvasElement mDistanceLabel = null!;
-    private CanvasElement mThrottleMeter = null!;
-    private CanvasElement mBrakeMeter = null!;
+    private static readonly float[] SpawnHeadings = [0, 0, 0, 0, 0, 90, 0, 0, 0];
 
-    private int mCurrentZone;
-    private float mYaw = 180.0f;
-    private float mPitch = -6.0f;
-    private float mSteering;
-    private float mDisplaySpeed;
-    private float mDisplayTime;
-    private float mAudioTime;
-    private float mTripMetres;
-    private float mPeakSpeed;
-    private float mMeasuredAcceleration;
-    private float mPreviousForwardSpeed;
-    private Vector2 mPreviousMouse;
-    private bool mOrbiting;
-    private bool mRightMouseWasDown;
-    private bool mResetWasDown;
+    private Vehicle _vehicle = null!;
+    private Transform _car = null!;
+    private Transform _camera = null!;
+    private AudioSource _motor = null!;
+    private AudioSource _tires = null!;
+    private Canvas _hud = null!;
 
-    public override void OnCreate()
+    private int _currentZone;
+    private float _yaw = 180.0f;
+    private float _pitch = -6.0f;
+    private float _steering;
+    private float _displaySpeed;
+    private float _displayTime = TextInterval;
+    private float _audioTime;
+    private float _tripMetres;
+    private float _peakSpeed;
+    private float _measuredAcceleration;
+    private float _previousForwardSpeed;
+
+    private void Awake()
     {
-        mVehicle = Entity.GetComponent<VehicleComponent>();
-        mCar = Entity.GetComponent<TransformComponent>();
-        mCamera = Find("Driving Camera").GetComponent<TransformComponent>();
-        mMotor = Find("Motor audio").GetComponent<AudioSourceComponent>();
-        mTires = Find("Tire audio").GetComponent<AudioSourceComponent>();
-        CanvasComponent canvas = Find("Driving HUD").GetComponent<CanvasComponent>();
-        mNeedle = canvas.FindElement("Speedometer needle");
-        mSpeed = canvas.FindElement("Speed readout");
-        mDirection = canvas.FindElement("Direction readout");
-        mTelemetry = canvas.FindElement("Telemetry");
-        mZone = canvas.FindElement("Zone");
-        mPower = canvas.FindElement("Drive power");
-        mPowerLabel = canvas.FindElement("Drive power label");
-        mDistance = canvas.FindElement("Camera distance");
-        mDistanceLabel = canvas.FindElement("Camera distance label");
-        mThrottleMeter = canvas.FindElement("Throttle meter");
-        mBrakeMeter = canvas.FindElement("Brake meter");
-        mNeedle.Rotation = DialStartAngle;
-        mDisplayTime = 0.1f;
-        mZone.Text = mZoneNames[0];
+        _vehicle = GetComponent<Vehicle>()!;
+        _car = Transform;
+        _camera = Find("Driving Camera").Transform!;
+        _motor = Find("Motor audio").GetComponent<AudioSource>() ?? throw new InvalidOperationException("Motor audio has no AudioSource.");
+        _tires = Find("Tire audio").GetComponent<AudioSource>() ?? throw new InvalidOperationException("Tire audio has no AudioSource.");
+        _hud = Find("Driving HUD").GetComponent<Canvas>() ?? throw new InvalidOperationException("Driving HUD has no Canvas.");
+    }
+
+    private void Start()
+    {
+        _hud.SetRotation("Speedometer needle", DialStartAngle);
+        _hud.SetText("Zone", ZoneNames[0]);
         UpdateCamera();
     }
 
-    public override void OnUpdate(float timeStep)
+    private void Update()
     {
-        float dt = MathF.Max(0.0f, timeStep);
+        float dt = MathF.Max(0.0f, Time.DeltaTime);
         UpdateRespawn();
-        Vector3 velocity = mVehicle.Velocity;
-        float speedMetresPerSecond = MathF.Sqrt(velocity.X * velocity.X + velocity.Y * velocity.Y + velocity.Z * velocity.Z);
-        float forwardSpeed = mVehicle.ForwardSpeed;
-        float throttle = Axis(KeyCode.S, KeyCode.W);
-        float brake = Input.IsKeyPressed(KeyCode.Space) || !Input.IsFocused ? 1.0f : 0.0f;
-        float handBrake = Input.IsKeyPressed(KeyCode.LeftShift) || Input.IsKeyPressed(KeyCode.RightShift) ? 1.0f : 0.0f;
 
-        // Jolt's sample brakes before reversing. This keeps S useful as a brake
-        // while travelling forward rather than instantly applying reverse torque.
+        Vector3 velocity = _vehicle.Velocity;
+        float speed = velocity.Magnitude;
+        float forwardSpeed = _vehicle.ForwardSpeed;
+        float throttle = Axis(Key.S, Key.W);
+        float brake = Input.GetKey(Key.Space) || !Input.HasFocus ? 1.0f : 0.0f;
+        float handBrake = Input.GetKey(Key.LeftShift) || Input.GetKey(Key.RightShift) ? 1.0f : 0.0f;
+
+        // Brake before reversing, as Jolt's sample does: S stops the car before it backs up.
         // https://github.com/jrouwe/JoltPhysics/blob/master/Samples/Tests/Vehicle/VehicleConstraintTest.cpp
         if (throttle * forwardSpeed < -0.5f)
         {
             throttle = 0.0f;
             brake = 1.0f;
         }
+
         if (brake > 0.0f || handBrake > 0.0f)
         {
             throttle = 0.0f;
         }
-        throttle *= 0.25f + 0.75f * mPower.Value;
 
-        // A 300 km/h driving target, independent of the fixed 360 km/h dial.
-        // Fade drive torque over the final 2 km/h rather than snapping velocity;
-        // coasting, jumps and downhill motion remain physical. The scene's higher
-        // engine torque supplies the headroom the old 700 Nm tune lacked.
+        throttle *= 0.25f + 0.75f * _hud.GetValue("Drive power");
+
+        // A 300 km/h target, apart from the fixed 360 km/h dial: drive torque fades over the last
+        // 2 km/h instead of clamping velocity, so coasting, jumps and descents stay physical.
         if (throttle * forwardSpeed > 0.0f)
         {
             float speedKilometresPerHour = MathF.Abs(forwardSpeed) * KilometresPerHourPerMetrePerSecond;
-            throttle *= Math.Clamp((MaximumSpeedKilometresPerHour - speedKilometresPerHour) / SpeedLimiterFadeKilometresPerHour, 0.0f, 1.0f);
+            throttle *= Mathf.Clamp01((MaximumSpeedKilometresPerHour - speedKilometresPerHour) / SpeedLimiterFadeKilometresPerHour);
         }
 
-        // The earlier limiter reduced lock even at parking speeds. Retain the
-        // full 38-degree front-wheel lock up to 43 km/h, then taper gently for
-        // faster driving; the response filter removes keyboard steps without
-        // making a slalom input wait for the wheel to catch up.
-        const float fullSteeringSpeed = 12.0f;
-        const float highSpeedReduction = 0.025f;
-        float steeringLimit = MathF.Max(0.45f, 1.0f / (1.0f + MathF.Max(0.0f, speedMetresPerSecond - fullSteeringSpeed) * highSpeedReduction));
-        float desiredSteering = Axis(KeyCode.A, KeyCode.D) * steeringLimit;
-        mSteering += (desiredSteering - mSteering) * (1.0f - MathF.Exp(-dt * 20.0f));
-        mVehicle.SetInputs(throttle, mSteering, brake, handBrake);
-        UpdateCamera();
-        UpdateInstruments(dt, speedMetresPerSecond, forwardSpeed, throttle, MathF.Max(brake, handBrake));
-        UpdateAudio(dt, velocity, speedMetresPerSecond, forwardSpeed, throttle, brake, handBrake);
+        // Keyboard steps are filtered without making a slalom wait for the wheel.
+        float steeringLimit = MathF.Max(MinimumSteeringShare, 1.0f / (1.0f + MathF.Max(0.0f, speed - FullSteeringSpeed) * HighSpeedSteeringReduction));
+        float desiredSteering = Axis(Key.A, Key.D) * steeringLimit;
+        _steering += (desiredSteering - _steering) * (1.0f - MathF.Exp(-dt * SteeringResponse));
+        _vehicle.SetInputs(throttle, _steering, brake, handBrake);
+
+        UpdateInstruments(dt, speed, forwardSpeed, throttle, MathF.Max(brake, handBrake));
+        UpdateAudio(dt, velocity, speed, forwardSpeed, throttle, brake, handBrake);
     }
 
-    private Entity Find(string name)
+    // After physics moved the car.
+    private void LateUpdate() => UpdateCamera();
+
+    private void OnDestroy()
     {
-        return Entity.Find(name) ?? throw new InvalidOperationException($"Missing proving-ground entity: {name}");
+        _vehicle?.SetInputs(0.0f, 0.0f, 0.0f);
+        _motor?.Stop();
+        _tires?.Stop();
     }
+
+    private static Actor Find(string name) => Actor.Find(name) ?? throw new InvalidOperationException($"Missing proving-ground actor: {name}");
 
     private void UpdateRespawn()
     {
-        bool resetDown = Input.IsKeyPressed(KeyCode.R);
-        bool reset = resetDown && !mResetWasDown;
-        mResetWasDown = resetDown;
-        for (int zone = 0; zone < mZoneKeysDown.Length; ++zone)
+        bool reset = Input.GetKeyDown(Key.R);
+
+        // Alpha1 to Alpha9 are consecutive in the Key enum.
+        for (int zone = 0; zone < SpawnPositions.Length; ++zone)
         {
-            bool down = Input.IsKeyPressed((KeyCode)((int)KeyCode.D1 + zone));
-            if (down && !mZoneKeysDown[zone])
+            if (Input.GetKeyDown((Key)((int)Key.Alpha1 + zone)))
             {
-                mCurrentZone = zone;
+                _currentZone = zone;
                 reset = true;
             }
-            mZoneKeysDown[zone] = down;
         }
-        // The ground has a finite 3.162 km extent; recover from falls outside it.
-        if (mCar.Position.Y < -30.0f)
-        {
-            reset = true;
-        }
-        if (!reset)
+
+        if (!reset && _car.LocalPosition.Y >= FallLimit)
         {
             return;
         }
-        mVehicle.ResetPose(mSpawnPositions[mCurrentZone], new Vector3(0.0f, mSpawnHeadings[mCurrentZone], 0.0f));
-        mSteering = 0.0f;
-        mPreviousForwardSpeed = 0.0f;
-        mMeasuredAcceleration = 0.0f;
-        mYaw = 180.0f + mSpawnHeadings[mCurrentZone];
-        mOrbiting = false;
-        mZone.Text = mZoneNames[mCurrentZone];
-        UpdateCamera();
+
+        _vehicle.ResetPose(SpawnPositions[_currentZone], new Vector3(0.0f, SpawnHeadings[_currentZone], 0.0f));
+        _steering = 0.0f;
+        _previousForwardSpeed = 0.0f;
+        _measuredAcceleration = 0.0f;
+        _yaw = 180.0f + SpawnHeadings[_currentZone];
+        _hud.SetText("Zone", ZoneNames[_currentZone]);
     }
 
     private void UpdateCamera()
     {
-        float distance = 4.0f + 12.0f * mDistance.Value;
-        distance = Math.Clamp(distance * MathF.Exp(-Input.MouseScrollDelta.Y * 0.12f), 4.0f, 16.0f);
-        mDistance.Value = (distance - 4.0f) / 12.0f;
-        bool rightDown = Input.IsMouseButtonPressed(MouseButton.Right);
-        if (!rightDown || !Input.IsFocused)
+        float distance = NearestCameraDistance + CameraDistanceRange * _hud.GetValue("Camera distance");
+        distance = Mathf.Clamp(distance * MathF.Exp(-Input.MouseScrollDelta.Y * ZoomPerNotch), NearestCameraDistance, NearestCameraDistance + CameraDistanceRange);
+        _hud.SetValue("Camera distance", (distance - NearestCameraDistance) / CameraDistanceRange);
+
+        // The view stays where it was left after the drag; mouse deltas are per frame already.
+        if (Input.IsPointerOver && Input.GetMouseButton(MouseButton.Right))
         {
-            mOrbiting = false;
+            Vector2 delta = Input.MouseDelta;
+            _yaw -= delta.X * CameraYawSensitivity;
+            _pitch = Mathf.Clamp(_pitch - delta.Y * CameraPitchSensitivity, MinimumCameraPitch, MaximumCameraPitch);
         }
-        else if (!mRightMouseWasDown && Input.IsPointerOver)
-        {
-            mPreviousMouse = Input.MousePosition;
-            mOrbiting = true;
-        }
-        else if (mOrbiting)
-        {
-            Vector2 mouse = Input.MousePosition;
-            Vector2 delta = mouse - mPreviousMouse;
-            mPreviousMouse = mouse;
-            mYaw -= delta.X * CameraYawSensitivity;
-            // Match AnimationPlayground.UpdateOrbit: mouse pitch crosses the
-            // horizon, and collision limits how low the camera can physically go.
-            // Keep the chosen view after release instead of snapping behind the car.
-            mPitch = Math.Clamp(mPitch - delta.Y * CameraPitchSensitivity, MinimumCameraPitch, MaximumCameraPitch);
-        }
-        mRightMouseWasDown = rightDown;
-        mYaw = MathF.IEEERemainder(mYaw, 360.0f);
-        float yaw = mYaw * DegreesToRadians;
-        float pitch = mPitch * DegreesToRadians;
+
+        _yaw = Mathf.Repeat(_yaw + 180.0f, 360.0f) - 180.0f;
+        float yaw = _yaw * Mathf.Deg2Rad;
+        float pitch = _pitch * Mathf.Deg2Rad;
         Vector3 offset = new(MathF.Sin(yaw) * MathF.Cos(pitch), -MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch));
-        Vector3 target = mCar.Position + new Vector3(0.0f, 0.25f, 0.0f);
-        // Query static ramp/ground colliders so an orbit cannot continue behind
-        // the obstacle it looks at. The camera has no physics body of its own.
-        if (Entity.RaycastStatic(target, offset * distance, out Vector3 hit, out _))
+        Vector3 target = _car.LocalPosition + Vector3.Up * CameraTargetHeight;
+
+        // The level's static colliders stop the orbit going behind what it looks at.
+        if (Physics.RaycastStatic(target, offset, out RaycastHit hit, distance))
         {
-            Vector3 delta = hit - target;
-            distance = MathF.Max(0.25f, MathF.Sqrt(delta.X * delta.X + delta.Y * delta.Y + delta.Z * delta.Z) - 0.2f);
+            distance = MathF.Max(CameraNearest, hit.Distance - CameraWallMargin);
         }
-        mCamera.Position = target + offset * distance;
-        mCamera.Rotation = new Vector3(mPitch, mYaw, 0.0f);
+
+        _camera.LocalPosition = target + offset * distance;
+        _camera.LocalEulerAngles = new Vector3(_pitch, _yaw, 0.0f);
     }
 
     private void UpdateInstruments(float dt, float speed, float forwardSpeed, float throttle, float brake)
     {
         float kmh = speed * KilometresPerHourPerMetrePerSecond;
-        mTripMetres += speed * dt;
-        mPeakSpeed = MathF.Max(mPeakSpeed, kmh);
-        // Smooth only the gauge needle, never physics speed. A fixed scale
-        // keeps the dial's tick labels meaningful when drive power changes.
-        mDisplaySpeed += (kmh - mDisplaySpeed) * (1.0f - MathF.Exp(-dt * 14.0f));
-        mNeedle.Rotation = DialStartAngle + DialSweep * Math.Clamp(mDisplaySpeed / DialMaximumSpeed, 0.0f, 1.0f);
-        mThrottleMeter.Value = MathF.Abs(throttle);
-        mBrakeMeter.Value = brake;
+        _tripMetres += speed * dt;
+        _peakSpeed = MathF.Max(_peakSpeed, kmh);
+
+        // Only the needle is smoothed, never the physics; a fixed dial scale keeps its ticks true.
+        _displaySpeed += (kmh - _displaySpeed) * (1.0f - MathF.Exp(-dt * 14.0f));
+        _hud.SetRotation("Speedometer needle", DialStartAngle + DialSweep * Mathf.Clamp01(_displaySpeed / DialMaximumSpeed));
+        _hud.SetValue("Throttle meter", MathF.Abs(throttle));
+        _hud.SetValue("Brake meter", brake);
+
         if (dt > 0.0001f)
         {
-            mMeasuredAcceleration += ((forwardSpeed - mPreviousForwardSpeed) / dt - mMeasuredAcceleration) * (1.0f - MathF.Exp(-dt * 5.0f));
+            _measuredAcceleration += ((forwardSpeed - _previousForwardSpeed) / dt - _measuredAcceleration) * (1.0f - MathF.Exp(-dt * 5.0f));
         }
-        mPreviousForwardSpeed = forwardSpeed;
-        mDisplayTime += dt;
-        if (mDisplayTime < 0.1f)
+
+        _previousForwardSpeed = forwardSpeed;
+        _displayTime += dt;
+
+        if (_displayTime < TextInterval)
         {
             return;
         }
-        mDisplayTime = 0.0f;
-        mSpeed.Text = kmh.ToString("000", CultureInfo.InvariantCulture);
-        mDirection.Text = forwardSpeed < -0.5f ? "R" : forwardSpeed > 0.5f ? "D" : "N";
-        mTelemetry.Text = FormattableString.Invariant($"TRIP {mTripMetres / 1000.0f:0.00} km   PEAK {mPeakSpeed:0} km/h   {mMeasuredAcceleration / 9.80665f:+0.00;-0.00;0.00} g");
-        mPowerLabel.Text = FormattableString.Invariant($"DRIVE POWER  {25.0f + 75.0f * mPower.Value:0}%");
-        mDistanceLabel.Text = FormattableString.Invariant($"CAMERA DISTANCE  {4.0f + 12.0f * mDistance.Value:0.0} m");
+
+        _displayTime = 0.0f;
+        _hud.SetText("Speed readout", kmh.ToString("000", CultureInfo.InvariantCulture));
+        _hud.SetText("Direction readout", forwardSpeed < -0.5f ? "R" : forwardSpeed > 0.5f ? "D" : "N");
+        _hud.SetText("Telemetry", FormattableString.Invariant($"TRIP {_tripMetres / 1000.0f:0.00} km   PEAK {_peakSpeed:0} km/h   {_measuredAcceleration / StandardGravity:+0.00;-0.00;0.00} g"));
+        _hud.SetText("Drive power label", FormattableString.Invariant($"DRIVE POWER  {25.0f + 75.0f * _hud.GetValue("Drive power"):0}%"));
+        _hud.SetText("Camera distance label", FormattableString.Invariant($"CAMERA DISTANCE  {NearestCameraDistance + CameraDistanceRange * _hud.GetValue("Camera distance"):0.0} m"));
     }
 
     private void UpdateAudio(float dt, Vector3 velocity, float speed, float forwardSpeed, float throttle, float brake, float handBrake)
     {
-        mAudioTime += dt;
-        if (mAudioTime < 0.05f)
+        _audioTime += dt;
+
+        if (_audioTime < AudioInterval)
         {
             return;
         }
-        mAudioTime = 0.0f;
+
+        _audioTime = 0.0f;
         float planarSpeed = MathF.Sqrt(velocity.X * velocity.X + velocity.Z * velocity.Z);
         float lateralSpeed = MathF.Sqrt(MathF.Max(0.0f, planarSpeed * planarSpeed - forwardSpeed * forwardSpeed));
-        // These are speed/load-driven sound-design layers, not a measured Nevera
-        // motor model. Tire squeal uses lateral motion and braking as a proxy;
-        // the current managed vehicle API does not expose per-wheel slip/contact.
-        // Motor: https://opengameart.org/content/generator-loop (YCbCr, CC0).
-        // Tires: https://opengameart.org/content/car-tire-squeal-skid-loop
-        // (audible-edge/Tom Haigh, loop by qubodup, CC BY 3.0). See asset notices.
-        float motorGain = (0.03f + MathF.Abs(throttle) * 0.18f + Math.Clamp(speed / 100.0f, 0.0f, 1.0f) * 0.08f);
-        mMotor.SetPlayback(motorGain, 0.65f + Math.Clamp(speed / 75.0f, 0.0f, 1.0f) * 1.6f);
-        float skid = Math.Clamp((lateralSpeed - 2.0f) * 0.08f + (brake * 0.12f + handBrake * 0.5f) * Math.Clamp(planarSpeed / 15.0f, 0.0f, 1.0f), 0.0f, 0.6f);
-        mTires.SetPlayback(skid, 0.95f + Math.Clamp(planarSpeed / 90.0f, 0.0f, 1.0f) * 0.2f);
+
+        // Sound-design layers driven by speed and load, not a measured motor model. Tire squeal
+        // uses lateral motion and braking as a proxy for wheel slip, which the API does not give.
+        // Motor: https://opengameart.org/content/generator-loop ( YCbCr, CC0 ).
+        // Tires: https://opengameart.org/content/car-tire-squeal-skid-loop ( audible-edge / Tom Haigh,
+        // loop by qubodup, CC BY 3.0 ). See the asset notices.
+        float motorGain = 0.03f + MathF.Abs(throttle) * 0.18f + Mathf.Clamp01(speed / 100.0f) * 0.08f;
+        Play(_motor, motorGain, 0.65f + Mathf.Clamp01(speed / 75.0f) * 1.6f);
+
+        float skid = Mathf.Clamp((lateralSpeed - 2.0f) * 0.08f + (brake * 0.12f + handBrake * 0.5f) * Mathf.Clamp01(planarSpeed / 15.0f), 0.0f, 0.6f);
+        Play(_tires, skid, 0.95f + Mathf.Clamp01(planarSpeed / 90.0f) * 0.2f);
     }
 
-    public override void OnDestroy()
+    private static void Play(AudioSource source, float volume, float pitch)
     {
-        if (mVehicle != null)
+        source.Volume = volume;
+        source.Pitch = pitch;
+
+        if (!source.IsPlaying)
         {
-            mVehicle.SetInputs(0.0f, 0.0f, 0.0f);
-        }
-        if (mMotor != null)
-        {
-            mMotor.SetPlayback(0.0f, 1.0f, false);
-        }
-        if (mTires != null)
-        {
-            mTires.SetPlayback(0.0f, 1.0f, false);
+            source.Play();
         }
     }
 
-    private static float Axis(KeyCode negative, KeyCode positive)
-    {
-        return (Input.IsKeyPressed(positive) ? 1.0f : 0.0f) - (Input.IsKeyPressed(negative) ? 1.0f : 0.0f);
-    }
+    private static float Axis(Key negative, Key positive) => (Input.GetKey(positive) ? 1.0f : 0.0f) - (Input.GetKey(negative) ? 1.0f : 0.0f);
 }

@@ -1,0 +1,194 @@
+# Scripting in Mikoto
+
+Gameplay code in Mikoto is a **behaviour**: a class attached to an actor that the engine calls at set moments. You can write behaviours in **C#**, **Lua** or **C++**. All three languages share one API, and one actor can mix them. The model follows Unity's MonoBehaviour for the API and messages. Native C++ uses Unreal's reflection macros.
+
+- **API reference:** generated from `Api/ScriptApi.yaml` at build time as `<build>/Generated/ScriptApi/ScriptingApi.md`. It lists every type, property and function in all three languages.
+- **Demos:** Scripting Basic, Scripting Medium and Scripting Advanced (`Resources/Resources/Demo Projects/Scripting_*`). Each shows every feature in the three languages side by side.
+
+## Where scripts live
+
+A project keeps its scripts under `Assets/Scripts`:
+
+| Language | Folder | Built by | A class is |
+|---|---|---|---|
+| C# | `Assets/Scripts/CSharp` | `dotnet build` of `Mikoto.Scripts.csproj`, in the background | a `Behaviour` subclass |
+| Lua | `Assets/Scripts/Lua` | nothing: loaded as is | a file returning a class table |
+| C++ | `Assets/Scripts/Cpp` | CMake, in the background, as one module per project | an `MKT_CLASS` deriving from `mikoto::script::Behaviour` |
+
+Script graphs (`.mkscriptgraph`) compile to Lua and run as Lua behaviours.
+
+**Window > Compiler Status** shows the C# and C++ builds. Play waits while a language the scene uses is building, and refuses to start when that build failed.
+
+**To add a behaviour:** use the Inspector's *Behaviours* section, or *Add Component > Scripting*. *Add Component* also adds whatever the class's `RequireComponent` names. You can also drop a script file onto an actor.
+
+**To create a script:** right-click in the Content Browser and choose *Create > Script*. The menu writes a template in the chosen language.
+
+## Messages
+
+The engine calls these methods by name, in Unity's order:
+
+| Message | When |
+|---|---|
+| `Awake` | once, when the behaviour is created, before any `Start` |
+| `OnEnable` / `OnDisable` | when the behaviour or its actor becomes active / inactive |
+| `Start` | once, before the behaviour's first `Update` |
+| `FixedUpdate` | every physics step (`Time.FixedDeltaTime`) |
+| `Update` | every frame |
+| `LateUpdate` | every frame, after every `Update` (cameras go here) |
+| `OnDestroy` | when the behaviour or its actor is destroyed |
+| `OnCollisionEnter` / `Stay` / `Exit` | while touching another collider |
+| `OnTriggerEnter` / `Stay` / `Exit` | while overlapping a trigger collider |
+
+**Execution order.** Behaviours run in class order: a lower `ExecutionOrder` runs first, and the default is 0. The project table in *Preferences > Project > Script execution order* overrides the order a class declares.
+
+## The same class in three languages
+
+```csharp
+using Mikoto;
+
+[RequireComponent(typeof(Renderer))]
+public sealed class Spinner : Behaviour
+{
+    [Tooltip("Degrees per second.")]
+    [Range(0f, 360f)]
+    public float Speed = 90.0f;
+
+    private void Update() => Transform.Rotate(new Vector3(0.0f, Speed * Time.DeltaTime, 0.0f));
+}
+```
+
+```lua
+local Spinner = {
+    RequireComponent = { "Renderer" },
+    Properties = {
+        Speed = { Default = 90.0, Range = { 0, 360 }, Tooltip = "Degrees per second." },
+    },
+}
+
+function Spinner:Update()
+    self.Transform:Rotate( Vector3( 0, self.Speed * Time.DeltaTime, 0 ) )
+end
+
+return Spinner
+```
+
+```cpp
+#include <MikotoScript.hh>
+
+MKT_CLASS( RequireComponent = ( "Renderer" ) )
+class Spinner final : public mikoto::script::Behaviour {
+    MKT_GENERATED_BODY()
+
+public:
+    auto Update() -> void override {
+        GetTransform().Rotate( mikoto::script::Vector3{ 0.0f, Speed * mikoto::script::Time::GetDeltaTime(), 0.0f } );
+    }
+
+    MKT_PROPERTY( Tooltip = "Degrees per second.", Range = ( 0, 360 ) )
+    float Speed{ 90.0f };
+};
+```
+
+In C++, each property `X` has a getter `GetX()` and a setter `SetX( value )`. Component lookups return `std::optional`. `MikotoMath.hh` adds vector and colour operators, plus `Mathf`, `Dot`, `Cross`, `Lerp` and `Slerp`.
+
+## Fields and the Inspector
+
+Saved fields show in the Inspector. You can edit them during Play, and the running behaviour takes the new value at once.
+
+| What | C# | Lua | C++ |
+|---|---|---|---|
+| saved field | public field, or `[SerializeField]` private | an entry of `Properties` | `MKT_PROPERTY()` member |
+| group heading | `[Header("...")]` | `Header = "..."` | `Header = "..."` (or `Category`) |
+| hover text | `[Tooltip("...")]` | `Tooltip = "..."` | `Tooltip = "..."` |
+| slider | `[Range(a, b)]` | `Range = { a, b }` | `Range = ( a, b )` |
+| lower bound | `[Min(a)]` | `Min = a` | `ClampMin = a` |
+| text box | `[Multiline(n)]` | `Lines = n` | `Multiline = n` |
+| hidden | `[HideInInspector]` | `Hidden = true` | `HideInInspector` |
+| order in Lua | — | `Order = n` (tables have no order) | — |
+
+**Field types:**
+- values: bool, int, float, string, Vector2/3/4, Quaternion and Color;
+- enums: C# enums, Lua `Type = "Enum", Values = { ... }`, and C++ `MKT_ENUM()` enums;
+- references: an actor, an engine component (`Light`, `Rigidbody`, …), a behaviour, or a project file (`Texture`, `Material`, `Model`, `Prefab`, `SceneAsset`, `AudioClip`, `VideoClip`);
+- scriptable assets;
+- lists of any of these.
+
+**Class options:**
+
+| | C# | Lua | C++ |
+|---|---|---|---|
+| execution order | `[ExecutionOrder(n)]` | `ExecutionOrder = n` | `ExecutionOrder = n` |
+| needs a component | `[RequireComponent(typeof(T))]` | `RequireComponent = { "T" }` | `RequireComponent = ( "T" )` |
+| one per actor | `[DisallowMultipleComponent]` | `DisallowMultiple = true` | `DisallowMultiple` |
+| runs in the editor | `[ExecuteInEditMode]` | `ExecuteInEditMode = true` | `ExecuteInEditMode` |
+| Add Component path | `[AddComponentMenu("...")]` | `Menu = "..."` | `Menu = "..."` |
+
+## Other behaviours
+
+Behaviours find each other on an actor as they find components:
+- C#: `GetComponent<Spinner>()`;
+- Lua: `actor:GetBehaviour( "Spinner" )`;
+- C++: `GetBehaviour<Spinner>( actor )`.
+
+Each lookup finds behaviours of its own language only. Across languages, behaviours talk through the scene: components, active actors, triggers or text.
+
+## Waiting: coroutines and async
+
+| | C# | Lua | C++ |
+|---|---|---|---|
+| start | `StartCoroutine(Routine())`, `IEnumerator Routine()` | `self:StartCoroutine( function() ... end )` | `StartCoroutine( *this, Routine() )`, `auto Routine() -> Coroutine` |
+| wait | `yield return new WaitForSeconds(1)` | `coroutine.yield( WaitForSeconds( 1 ) )` | `co_await WaitForSeconds{ 1.0f }` |
+| stop | `StopCoroutine(handle)` | `self:StopCoroutine( handle )` | `StopCoroutine( handle )` |
+| async | `await Awaitable.WaitForSecondsAsync(1)` | — | — |
+
+The waits are `WaitForSeconds`, `WaitForSecondsRealtime`, `WaitForFixedUpdate`, `WaitForEndOfFrame`, `WaitUntil` and `WaitWhile`. Scaled waits follow `Time.TimeScale`. Coroutines stop when their behaviour is destroyed.
+
+## Scriptable assets
+
+A scriptable asset is data in a `.mktasset` file of its own, like Unity's ScriptableObject. Every field that names the same file shares one copy.
+
+| | C# | Lua | C++ |
+|---|---|---|---|
+| declare | `[CreateAssetMenu(MenuName = "...", FileName = "...")] class X : ScriptableAsset` | `Kind = "ScriptableAsset", Menu = "...", FileName = "..."` | `MKT_CLASS( Menu = "...", FileName = "..." ) class X : public mikoto::script::ScriptableAsset` |
+| refer to one | `public X? Data;` | `Data = { Type = "ScriptableAsset", Of = "X" }` | `MKT_PROPERTY() const X *Data{};` |
+
+- **To create one:** right-click in the Content Browser and choose *Create > Scriptable asset*.
+- **To edit one:** double-click the file.
+
+## Scenes and the game framework
+
+Mikoto follows Unreal's game framework. A game plays in one world from Play to Stop.
+
+**What lives where:**
+- **The game layer** outlives every level. It holds the project's **GameInstance** ( Project Settings > Game classes ) and every **GameInstanceSubsystem** class.
+- **Each level** gets its own **GameMode**, **GameState** and every **WorldSubsystem** class. A level uses the scene's own GameMode and GameState ( set in Project Settings > Game classes > This scene ), or the project's defaults.
+- These objects are script classes of their own kinds, and the engine creates them:
+  - in C#, derive from `GameInstance`, `GameInstanceSubsystem`, `GameMode`, `GameState` or `WorldSubsystem`;
+  - in Lua, set `Kind = "GameMode"` and so on;
+  - in C++, derive from `mikoto::script::GameMode` and so on.
+- Their `Awake` is Unreal's Init, and their `OnDestroy` is Shutdown.
+
+**Finding them.**
+- C#: `GameInstance.GetSubsystem<T>()` or `GameMode.Get<T>()`.
+- Lua: `Game.InstanceActor:GetBehaviour( "Name" )`.
+- C++: `GetSubsystem<T>()` or `GetLevelObject<T>()`.
+
+**Changing scenes.**
+- `SceneManager.LoadScene( path, fadeSeconds )` opens another level. `LoadSceneWithLoadingScreen` shows a loading scene in between.
+- `LoadSceneAdditive` and `UnloadScene` stream sub-scenes in and out.
+- `FadeOut`, `FadeIn`, `LoadingProgress`, `IsSceneLoaded` and `ActiveScene` complete the set.
+- Two scenes loaded together need different actor ids. The editor's ids are random, so this holds for scenes it saved.
+
+There is no DontDestroyOnLoad. Whatever must persist belongs in the Game Instance or a subsystem.
+
+## Hot reload
+
+You can save a script during Play:
+- **Lua** reloads at once.
+- **C# and C++** rebuild in the background, then swap in.
+
+Running behaviours are re-created with their fields kept.
+
+## Native modules
+
+The editor writes the C++ module's `CMakeLists.txt` into the project cache. Before compiling, MikotoHeaderTool reads the `MKT_` markers in the headers, the way Unreal Header Tool does. It writes each class's description and registers the class. Keep reflected classes in headers (`.hh`, `.h`, `.hpp`) and their code in `.cpp` or `.cc` files.

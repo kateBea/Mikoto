@@ -108,7 +108,7 @@ namespace mikoto::scene {
         auto SetCastShadows( bool value ) -> void;
         auto SetReceiveShadows( bool value ) -> void;
 
-        /** Clouds along a path ( 38j ): points relative to the entity, in metres. With two or more
+        /** Clouds along a path: points relative to the entity, in metres. With two or more
          * points, density fades out beyond the path width from the polyline, measured across the
          * ground plane. An empty path leaves the cloud unmasked.
          */

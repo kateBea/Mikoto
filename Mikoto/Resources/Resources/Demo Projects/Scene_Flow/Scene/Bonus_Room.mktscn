@@ -1,0 +1,608 @@
+# Scene Flow demo: Bonus room.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Bonus room",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 5,
+      "ID": 4133957262850856200,
+      "TagComponent": {
+        "Name": "Bonus floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          13,
+          0.02,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          3.0,
+          0.02,
+          3.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 791842169634895949,
+      "TagComponent": {
+        "Name": "Bonus wall north",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          13,
+          0.6,
+          -3
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          3.0,
+          0.6,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4032248748297730170,
+      "TagComponent": {
+        "Name": "Bonus wall south",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          13,
+          0.6,
+          3
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          3.0,
+          0.6,
+          0.1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 1482999647307025780,
+      "TagComponent": {
+        "Name": "Bonus wall east",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          16,
+          0.6,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.1,
+          0.6,
+          3.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 486017740823506646,
+      "TagComponent": {
+        "Name": "Bonus sign",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          11,
+          1.8,
+          -2.8
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "BONUS ROOM\n( a sub-scene )",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.25,
+        "WorldSize": 0.25,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 4428612321516684823,
+      "TagComponent": {
+        "Name": "Bonus coins",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 2561360748255122137,
+          "TagComponent": {
+            "Name": "Bonus coin 1",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              12,
+              0.8,
+              -1.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.25,
+              0.25,
+              0.04
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 6
+          },
+          "SphereColliderComponent": {
+            "Radius": 1,
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "RigidBodyComponent": {
+            "BodyType": 1,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 5,
+          "ID": 959463504064674288,
+          "TagComponent": {
+            "Name": "Bonus coin 2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              14,
+              0.8,
+              -1.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.25,
+              0.25,
+              0.04
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 6
+          },
+          "SphereColliderComponent": {
+            "Radius": 1,
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "RigidBodyComponent": {
+            "BodyType": 1,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 5,
+          "ID": 3336089204437774284,
+          "TagComponent": {
+            "Name": "Bonus coin 3",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              12,
+              0.8,
+              1.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.25,
+              0.25,
+              0.04
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 6
+          },
+          "SphereColliderComponent": {
+            "Radius": 1,
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "RigidBodyComponent": {
+            "BodyType": 1,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        },
+        {
+          "Type": 5,
+          "ID": 432567070733540239,
+          "TagComponent": {
+            "Name": "Bonus coin 4",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              14,
+              0.8,
+              1.5
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.25,
+              0.25,
+              0.04
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Sphere.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 6
+          },
+          "SphereColliderComponent": {
+            "Radius": 1,
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": true
+          },
+          "RigidBodyComponent": {
+            "BodyType": 1,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          },
+          "Behaviours": [
+            {
+              "Id": 1,
+              "Language": "CSharp",
+              "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+              "Class": "Coin",
+              "Enabled": true,
+              "Fields": "{}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Type": 3,
+      "ID": 1915920528399686564,
+      "TagComponent": {
+        "Name": "Bonus light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          13,
+          2.6,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 1,
+        "Point": {
+          "CastShadows": false,
+          "Color": [
+            1.0,
+            0.8,
+            0.5
+          ],
+          "Intensity": 10.0,
+          "Radius": 8.0
+        }
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Floor.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Wall.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pedestal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/CSharp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Lua.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Cpp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Coin.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Goal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Switch.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Room.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  }
+}

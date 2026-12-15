@@ -24,7 +24,7 @@ namespace mikoto::editor {
     struct EditorState;
 
     /**
-     * @brief The editor camera and renderer settings the project saves, as text ( phase 43j ).
+     * @brief The editor camera and renderer settings the project saves, as text.
      *
      * The Settings and Renderer panels edit them; both record into the project-settings
      * document. The camera's pose is left out, so undo never moves the view.

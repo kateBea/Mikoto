@@ -58,7 +58,7 @@ namespace mikoto::physics {
     };
 
     /** An absolute world pose. Backends work in absolute double positions; the scene's float
-     * matrices are relative to the world's origin ( phase 30b ), and the bridge converts.
+     * matrices are relative to the world's origin, and the bridge converts.
      */
     struct PhysicsPose {
         core::double3 mPosition{};
@@ -88,6 +88,7 @@ namespace mikoto::physics {
         // The scene actor's GUID: contacts, queries and debug drawing report it.
         core::u64 mUserData{};
         bool mTrigger{};
+        bool mFreezeRotation{};
     };
 
     /** An actor as the solver left it. The pose is the entity's origin, never the centre of mass. */
@@ -102,6 +103,7 @@ namespace mikoto::physics {
         core::f32 mRestitution{};
         bool mActive{};
         bool mTrigger{};
+        bool mFreezeRotation{};
         bool mInSimulation{};
         bool mMustBeStatic{};
     };
@@ -115,6 +117,16 @@ namespace mikoto::physics {
     struct PhysicsRay {
         core::double3 mOrigin{};
         core::float3 mDirection{};
+    };
+
+    /** How a force applies ( Unity's ForceMode ): Force and Acceleration act over the next
+     * step, Impulse and VelocityChange at once; Acceleration and VelocityChange ignore mass.
+     */
+    enum class PhysicsForceMode : core::u8 {
+        eForce,
+        eAcceleration,
+        eImpulse,
+        eVelocityChange
     };
 
     struct PhysicsQueryFilter {

@@ -1,0 +1,13 @@
+{
+    "Type": "MikotoScriptableAsset",
+    "Version": 1,
+    "Language": "Cpp",
+    "Source": "Assets/Scripts/Cpp",
+    "Class": "TurretTuning",
+    "Fields": {
+        "FireInterval": 1.1,
+        "BoltSpeed": 9.0,
+        "Range": 14.0,
+        "TurnSpeed": 160.0
+    }
+}

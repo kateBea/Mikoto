@@ -498,7 +498,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
         surface.mCoatDarkening = material.mLobes.w;
     }
 
-    // OpenPBR lobes ( phase 34i ); each stays zero in a specialized shader without it.
+    // OpenPBR lobes; each stays zero in a specialized shader without it.
     surface.mDiffuseRoughness = kPathDiffuseRoughness ? material.mLobes.x : 0.0;
 
     if ( kPathDispersion && surface.mModel == MATERIAL_DIELECTRIC ) {
@@ -522,7 +522,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
         surface.mSpecularAnisotropy = material.mLobes.y;
     }
 
-    // Layer weights from the graph ( phase 34j ) replace the material's own, as raster's
+    // Layer weights from the graph replace the material's own, as raster's
     // ApplySurfaceGraphFactors does; sheen scales its colour.
     if ( ( graph.mMask & GraphCoatWeight ) != 0 && surface.mModel == MATERIAL_CLEAR_COAT ) {
         surface.mCoatWeight = saturate( graph.mLayers.x );

@@ -25,6 +25,7 @@
 #include <EASTL/numeric_limits.h>
 #include <EASTL/optional.h>
 #include <EASTL/shared_ptr.h>
+#include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
@@ -47,6 +48,7 @@
 #include <Renderer/Text/Font.hh>
 
 #include <Scene/ActorArchive.hh>
+#include <Physics/ContactEvents.hh>
 #include <Physics/PhysicsWorldDescription.hh>
 
 #include <Scene/Component.hh>
@@ -75,6 +77,31 @@ namespace mikoto::scene {
         eEnvironmentMap,
         eSceneLightsOnly,
         eAtmosphere
+    };
+
+    /** A script class named by a scene or the project: its language ( CSharp, Lua,
+     * Cpp ), source ( project-relative ) and class, as behaviour slots name theirs.
+     */
+    struct GameClassReference {
+        eastl::string mLanguage{};
+        eastl::string mSource{};
+        eastl::string mClass{};
+
+        MKT_NODISCARD auto IsEmpty() const -> bool {
+            return mSource.empty();
+        }
+
+        auto operator==( const GameClassReference & ) const -> bool = default;
+    };
+
+    /** A scene's own GameMode and GameState classes ( Unreal's World Settings override ); empty
+     * ones fall back to the project's defaults.
+     */
+    struct SceneGameRules {
+        GameClassReference mGameMode{};
+        GameClassReference mGameState{};
+
+        auto operator==( const SceneGameRules & ) const -> bool = default;
     };
 
     struct ActorCreateInfo {
@@ -183,8 +210,6 @@ namespace mikoto::scene {
 
         auto MoveActorInHierarchy( core::u64 entityID, core::u64 targetID ) -> void;
 
-        auto DispatchPhysicsEvents() -> void;
-
         auto RemoveActor( core::u64 uniqueID ) -> void;
 
         /** Removes an actor and its transform children now, instead of at the next update as
@@ -225,7 +250,7 @@ namespace mikoto::scene {
         auto SetOrigin( const core::double3 &origin ) -> void;
         MKT_NODISCARD auto GetOrigin() const -> const core::double3 &;
 
-        // Camera-relative rendering ( phase 30b ): the origin stays within this distance of
+        // Camera-relative rendering: the origin stays within this distance of
         // the camera, on a grid of this size. A power-of-two grid keeps textures and spectra
         // that tile at a power-of-two size continuous across a shift.
         static constexpr core::f64 kOriginGrid{ 1024.0 };
@@ -279,6 +304,24 @@ namespace mikoto::scene {
          */
         auto LoadCell( const ActorArchive &cell ) -> eastl::vector<core::u64>;
 
+        /** A scene file for AddScene: decoded, with its relative asset paths made absolute.
+         * Touches no world, so it runs on any thread. Throws when the file cannot be read.
+         */
+        MKT_NODISCARD static auto ReadSceneDocument( const filesystem::Path &path ) -> YAML::Node;
+
+        /** Adds a scene's actors beside the live ones, keeping their saved ids, as Unreal streams
+         * a level into a world. With @p applySettings the world also takes the
+         * scene's name, lighting, atmosphere, tone mapping, partition, physics and game rules:
+         * opening a level. Throws, leaving the world unchanged, when the scene does not load or
+         * shares an actor id with a live actor.
+         * @return The scene's root actor ids.
+         */
+        auto AddScene( const YAML::Node &document, const filesystem::Path &path, bool applySettings ) -> eastl::vector<core::u64>;
+
+        /** The scene's own GameMode and GameState, saved with it. */
+        auto SetGameRules( const SceneGameRules &rules ) -> void;
+        MKT_NODISCARD auto GetGameRules() const -> const SceneGameRules &;
+
         /** Grid and streaming distances, saved with the scene. */
         auto SetPartitionSettings( const WorldPartitionSettings &settings ) -> void;
         MKT_NODISCARD auto GetPartitionSettings() const -> const WorldPartitionSettings &;
@@ -325,6 +368,20 @@ namespace mikoto::scene {
         /** The world's clock; only Update advances it, so every view samples the same time. */
         MKT_NODISCARD auto GetTime() const -> const WorldTime &;
 
+        /** How fast time runs outside Idle ( scripts' Time.TimeScale ): 0 pauses animation,
+         * physics and Update's step, 1 is real time. Going back to Idle resets it to 1.
+         */
+        auto SetTimeScale( core::f32 scale ) -> void;
+        MKT_NODISCARD auto GetTimeScale() const -> core::f32;
+
+        /** Runs every system's FixedUpdate; the physics system calls it before each step. */
+        auto RunFixedUpdate( WorldFrame &frame, core::f32 step ) -> void;
+
+        /** The contacts the physics steps reported since the last update, collected once for
+         * every system at the start of Update; empty outside Play.
+         */
+        MKT_NODISCARD auto GetContactEvents() const -> eastl::span<const physics::ContactEvent>;
+
         /** True while an archive or document is being instantiated; component observers
          * skip work the loader finishes itself.
          */
@@ -362,7 +419,7 @@ namespace mikoto::scene {
         MKT_NODISCARD auto CreateActor( Actor *root, eastl::string_view name ) -> Actor *;
         MKT_NODISCARD auto CreateActor( const ActorCreateInfo &createInfo = {} ) -> Actor *;
 
-        /** The scene's physics ( phase 31i ): the bridge to its physics world, null without one. */
+        /** The scene's physics: the bridge to its physics world, null without one. */
         MKT_NODISCARD auto GetPhysics() const -> physics::PhysicsSceneBridge *;
 
         /** Dimension, engine and capabilities of the scene's physics, saved with the scene. A
@@ -517,6 +574,8 @@ namespace mikoto::scene {
         physics::PhysicsSceneBridge *mPhysics{};
 
         WorldTime mTime{};
+        core::f32 mTimeScale{ 1.0f };
+        eastl::vector<physics::ContactEvent> mContactEvents{};
 
         // Installed from WorldSystemRegistry at construction, run by phase in Update.
         eastl::vector<eastl::unique_ptr<WorldSystem>> mSystems{};
@@ -535,6 +594,7 @@ namespace mikoto::scene {
         // Entities with no parent
         // used to calculate hierarchical transform
         ankerl::unordered_dense::set<Actor *> mRootEntities{};
+        SceneGameRules mGameRules{};
 
         // Parallel arrays in parent-first order. Entity handles remain valid
         // across EnTT storage compaction; component pointers would not.

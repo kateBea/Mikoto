@@ -1,4 +1,4 @@
-# MaterialX in the material graph ( phase 34 ): Perlin, fractal, cell and Worley noise, a material function and
+# MaterialX in the material graph: Perlin, fractal, cell and Worley noise, a material function and
 {
   "Version": 1,
   "Project": "MaterialX_Gallery",

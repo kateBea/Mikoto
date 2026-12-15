@@ -320,7 +320,7 @@ namespace mikoto::renderer {
         RegisterShadowMap( graph );
     }
 
-    // Sky and ground light from the atmosphere's environment ( 38c ), when the ambient uses it.
+    // Sky and ground light from the atmosphere's environment, when the ambient uses it.
     // Registered with the view passes: the environment cube is registered after cloud lighting.
     auto CloudsModule::RegisterAmbient( FrameGraph &graph ) -> void {
         struct AmbientParameters {

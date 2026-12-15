@@ -94,7 +94,10 @@ namespace mikoto::material::graph {
                 arguments.push_back( remap[argument] );
             }
 
-            const auto mapped{ [&]( core::usize index ) { return remap[instruction.mExtra[index]]; } };
+            const auto mapped{ [&]( core::usize index ) {
+                const auto extra{ instruction.mExtra[index] };
+                return extra < remap.size() ? remap[extra] : kInvalidIRValue;
+            } };
             const auto closure{ [&]( core::usize index ) -> const Fields & { return *closures[instruction.mArguments[index]]; } };
 
             builder.SetSource( instruction.mSource );
@@ -111,8 +114,11 @@ namespace mikoto::material::graph {
                     constexpr eastl::array kExtraFields{ Output::eEmissionColor, Output::eEmissionStrength, Output::eOpacity,
                         Output::eCoatWeight, Output::eSheenWeight, Output::eTransmission, Output::eThinFilmWeight };
 
+                    // An extra that failed to evaluate keeps the Principled default.
                     for ( core::usize extra{}; extra < instruction.mExtra.size() && extra < kExtraFields.size(); ++extra ) {
-                        fields[Field( kExtraFields[extra] )] = mapped( extra );
+                        if ( const auto value{ mapped( extra ) }; value != kInvalidIRValue ) {
+                            fields[Field( kExtraFields[extra] )] = value;
+                        }
                     }
 
                     closures[i] = fields;

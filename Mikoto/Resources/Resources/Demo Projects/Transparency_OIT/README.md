@@ -1,6 +1,6 @@
 # Transparency ( order-independent )
 
-Scene-wide order-independent transparency with AVBOIT ( phase 36 ). The project starts in Order independent; switch Renderer panel > Transparency > Method to Sorted to compare.
+Scene-wide order-independent transparency with AVBOIT. The project starts in Order independent; switch Renderer panel > Transparency > Method to Sorted to compare.
 
 Stations, left to right ( a black wall explains each one ):
 

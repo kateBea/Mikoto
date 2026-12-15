@@ -498,7 +498,7 @@ namespace mikoto::renderer {
 
         const auto *scene{ inputs.mWorld };
 
-        // Camera-relative rendering ( phase 30b ): when the world's origin moves, everything
+        // Camera-relative rendering: when the world's origin moves, everything
         // drawn moves at once. Histories that reproject world positions start over, and the
         // world's caches of world-space data are rebuilt. Motion vectors stay correct: the
         // previous frame's camera and objects were both in the old origin's space.

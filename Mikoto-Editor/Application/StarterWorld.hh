@@ -27,8 +27,9 @@ namespace mikoto::editor {
 
     struct StarterWorldResources {
         asset::ModelHandle mCube{};
+        /** The cubes' Lua behaviour and the C# project of the character's behaviour. */
         filesystem::Path mCubeController{};
-        filesystem::Path mCharacterController{};
+        filesystem::Path mCharacterProject{};
         material::VolumeMaterialHandle mCloudMaterial{};
     };
 

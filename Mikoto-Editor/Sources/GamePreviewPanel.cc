@@ -120,22 +120,8 @@ namespace mikoto::editor {
                                 { ( mouse.x - origin.x ) / size.x, ( mouse.y - origin.y ) / size.y },
                                 ImGui::IsMouseDown( ImGuiMouseButton_Left ), ImGui::IsMouseClicked( ImGuiMouseButton_Left ),
                                 ImGui::IsMouseReleased( ImGuiMouseButton_Left ), ImGui::IsItemHovered() );
-                            // The Game window owns keyboard navigation only while
-                            // focused; editing inspector text must not activate UI.
-                            if ( !ImGui::GetIO().WantTextInput ) {
-                                const auto navigate = [&]( ImGuiKey key, renderer::CanvasNavigation action ) {
-                                    if ( ImGui::IsKeyPressed( key, false ) ) {
-                                        renderer::NavigateCanvasInput( *mState->mActiveScene, action );
-                                    }
-                                };
-                                navigate( ImGuiKey_Tab, ImGui::GetIO().KeyShift ? renderer::CanvasNavigation::ePrevious : renderer::CanvasNavigation::eNext );
-                                navigate( ImGuiKey_Enter, renderer::CanvasNavigation::eActivate );
-                                navigate( ImGuiKey_Space, renderer::CanvasNavigation::eActivate );
-                                navigate( ImGuiKey_LeftArrow, renderer::CanvasNavigation::eDecrease );
-                                navigate( ImGuiKey_RightArrow, renderer::CanvasNavigation::eIncrease );
-                                navigate( ImGuiKey_Home, renderer::CanvasNavigation::eHome );
-                                navigate( ImGuiKey_End, renderer::CanvasNavigation::eEnd );
-                            }
+                            // Keys and the gamepad navigate the canvases from the game itself
+                            // ( scripting::GameUiInput ), gated by the input focus set above.
                         }
                         else if ( mState->mActiveScene ) {
                             renderer::CancelCanvasInput( *mState->mActiveScene );

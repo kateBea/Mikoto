@@ -33,7 +33,7 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
-    /** World partition ( phase 30c ): the grid and streaming distances of the active scene,
+    /** World partition: the grid and streaming distances of the active scene,
      * a top-down preview of the cells the camera would load, and live statistics in Play.
      * The editor itself keeps the whole scene loaded; only Play and the runtime stream.
      * Cooking saves the scene and writes its cells to files the runtime reads on workers.

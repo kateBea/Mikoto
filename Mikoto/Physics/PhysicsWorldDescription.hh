@@ -118,7 +118,7 @@ namespace mikoto::physics {
         PhysicsWorldLimits mLimits{};
     };
 
-    /** A scene's physics choice, saved with the scene ( phase 31i-i ). */
+    /** A scene's physics choice, saved with the scene. */
     struct PhysicsSceneSettings {
         PhysicsDimension mDimension{ PhysicsDimension::e3D };
         eastl::optional<PhysicsBackend> mBackend{};// unset: automatic

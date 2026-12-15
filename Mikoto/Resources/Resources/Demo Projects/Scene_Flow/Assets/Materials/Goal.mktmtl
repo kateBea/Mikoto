@@ -1,0 +1,21 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Goal",
+  "Material": {
+    "BaseColorFactor": [
+      0.25,
+      1.0,
+      0.55,
+      1
+    ],
+    "RoughnessFactor": 0.3,
+    "MetallicFactor": 0.0,
+    "EmissiveFactor": [
+      0.1,
+      0.6,
+      0.25
+    ],
+    "EmissiveStrength": 1.0
+  }
+}

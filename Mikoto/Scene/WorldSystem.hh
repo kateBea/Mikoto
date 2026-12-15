@@ -15,16 +15,20 @@
 // =================================================
 // The frame of a world. World::Update runs, in order:
 //
-//   1. entity commands                         (world)
+//   1. entity commands, this frame's contacts  (world)
 //   2. WorldPhase::eScripts                    (systems)
 //   3. WorldPhase::eAnimation                  (systems)
 //   4. transforms, residency                   (world)
-//   5. WorldPhase::ePhysics                    (systems: synchronize, fixed steps, write-back)
+//   5. WorldPhase::ePhysics                    (systems: synchronize, fixed steps, write-back;
+//                                               every system's FixedUpdate before each step)
 //   6. WorldPhase::eSimulation                 (systems: video, particles, audio, water)
-//   7. revision bump                           (world)
-//   8. WorldPhase::ePublish                    (systems: captures)
+//   7. Complete, then LateUpdate               (every system), transforms again if changed
+//   8. revision bump                           (world)
+//   9. WorldPhase::ePublish                    (systems: captures)
 //
-// Within a phase, and for state changes, systems run in registration order.
+// Within a phase, and for state changes, systems run in registration order. FixedUpdate,
+// Complete, LateUpdate and OnActorDestroying reach every system, whatever its phase: the
+// script behaviours ( Unity's FixedUpdate and LateUpdate ) need them.
 //
 // Systems belong to the module that owns their components. The owning service
 // registers a factory at Initialize; every world created afterwards installs one
@@ -44,6 +48,7 @@
 
 namespace mikoto::scene {
 
+    class Actor;
     class World;
 
     enum class WorldState {
@@ -69,8 +74,11 @@ namespace mikoto::scene {
         /** Seconds advanced by every update, idle included: water and contact previews. */
         core::f64 mPreviewTime{};
 
-        /** This update's step, never negative. */
+        /** This update's step, never negative, times the time scale outside Idle. */
         core::f32 mDelta{};
+
+        /** This update's step before the time scale ( a pause menu's animation ). */
+        core::f32 mUnscaledDelta{};
 
         core::u64 mFrame{};
     };
@@ -79,6 +87,9 @@ namespace mikoto::scene {
         World &mWorld;
         const WorldTime &mTime;
         WorldState mState{ WorldState::eIdle };
+
+        /** Set by a LateUpdate that moved actors, so the world updates transforms again. */
+        bool mTransformsChanged{};
     };
 
     class WorldSystem {
@@ -104,6 +115,27 @@ namespace mikoto::scene {
          */
         virtual auto Complete( WorldFrame &frame ) -> void {
             ( void )frame;
+        }
+
+        /** Runs before each physics step, which can happen several times in an update, or not
+         * at all. Called for every system, on the engine thread.
+         */
+        virtual auto FixedUpdate( WorldFrame &frame, core::f32 step ) -> void {
+            ( void )frame;
+            ( void )step;
+        }
+
+        /** Runs after every system's Complete: animation and physics are done for the frame.
+         * Called for every system; set frame.mTransformsChanged after moving actors.
+         */
+        virtual auto LateUpdate( WorldFrame &frame ) -> void {
+            ( void )frame;
+        }
+
+        /** Called before an actor's components are removed, while it can still be read. */
+        virtual auto OnActorDestroying( World &world, Actor &actor ) -> void {
+            ( void )world;
+            ( void )actor;
         }
 
         /** Called before the world destroys every entity (Clear, reload, destruction). */

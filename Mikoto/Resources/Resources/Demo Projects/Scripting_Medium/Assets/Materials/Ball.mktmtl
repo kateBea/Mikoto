@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Ball",
+  "Material": {
+    "BaseColorFactor": [
+      0.92,
+      0.92,
+      0.95,
+      1
+    ],
+    "RoughnessFactor": 0.25,
+    "MetallicFactor": 0.0
+  }
+}

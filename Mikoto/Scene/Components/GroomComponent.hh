@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // =================================================
-// Hair and fur on an entity ( phase 35 ). The groom comes from a cooked .mkgroom file or one of
+// Hair and fur on an entity. The groom comes from a cooked .mkgroom file or one of
 // the procedural generators; it is simulated on the GPU ( guides ), drawn as strands in raster
 // views and traced as DOTS strips with the Chiang hair BSDF in the path tracer.
 // =================================================

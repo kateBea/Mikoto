@@ -118,7 +118,7 @@ namespace mikoto::renderer {
         // Created before the context, whose presentation shaders compile through it.
         eastl::unique_ptr<ShaderLibrary> mShaderLibrary{};
 
-        // Compiled materials ( 23e ): the shapes last written, and when they last changed.
+        // Compiled materials: the shapes last written, and when they last changed.
         std::atomic<core::u64> mShaderRevision{};
         core::u64 mFrameIndex{};
         core::u64 mCompiledShapesWritten{};

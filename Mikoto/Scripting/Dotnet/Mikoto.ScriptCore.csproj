@@ -9,4 +9,9 @@
     <RollForward>LatestMinor</RollForward>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
+  <!-- The scripting API: Api/ by hand, ScriptApi.g.cs generated from ScriptApi.yaml.
+       CMake passes MikotoScriptApiGenerated, the generator's output folder ( Dotnet.cmake ). -->
+  <ItemGroup>
+    <Compile Include="$(MikotoScriptApiGenerated)/ScriptApi.g.cs" Condition="'$(MikotoScriptApiGenerated)' != ''" />
+  </ItemGroup>
 </Project>

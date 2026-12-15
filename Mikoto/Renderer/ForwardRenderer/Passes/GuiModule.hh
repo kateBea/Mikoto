@@ -37,7 +37,14 @@ namespace mikoto::renderer {
 
         static constexpr core::usize kMaxQuads{ 65536 };
 
+        // The canvas shader's quad kinds: a textured sprite samples its texture by UV.
+        static constexpr core::u32 kSpriteQuadKind{ 1 };
+
         auto Upload( TransferContext& ctx ) -> void;
+
+        /** Adds the scene's sprites and tile maps to the world quads. */
+        template<typename TextureID>
+        auto EmitSprites( TextureID &&textureID, bool &truncated ) -> void;
 
     private:
         FGBufferHandle mBuffer{};

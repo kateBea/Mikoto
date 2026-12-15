@@ -15,9 +15,13 @@
 #ifndef MIKOTO_PLATFORM_INPUT_SYSTEM_HH
 #define MIKOTO_PLATFORM_INPUT_SYSTEM_HH
 
+#include <EASTL/array.h>
+#include <EASTL/bitset.h>
+#include <EASTL/optional.h>
 #include <EASTL/utility.h>
 #include <EASTL/string.h>
 #include <EASTL/hash_map.h>
+#include <EASTL/vector.h>
 
 #include <Core/Core.hh>
 #include <Core/Service.hh>
@@ -27,6 +31,7 @@
 #include <Platform/KeyCodes.hh>
 #include <Platform/MouseCodes.hh>
 #include <Platform/GamepadCodes.hh>
+#include <Platform/InputActions.hh>
 #include <Platform/SteeringWheelCodes.hh>
 
 struct SDL_Gamepad;
@@ -58,6 +63,34 @@ namespace mikoto::platform {
         MKT_NODISCARD auto GetMousePos() const -> eastl::pair<core::f64, core::f64>;
         /// Wheel movement accumulated during this frame, shared by all readers.
         MKT_NODISCARD auto GetMouseScrollDelta() const -> eastl::pair<core::f32, core::f32>;
+
+        /** Pressed or released between the last two Updates: true for exactly one frame,
+         * however many readers ask ( Unity's GetKeyDown / GetKeyUp ).
+         */
+        MKT_NODISCARD auto WasKeyPressedThisFrame( KeyCode key ) const -> bool;
+        MKT_NODISCARD auto WasKeyReleasedThisFrame( KeyCode key ) const -> bool;
+        MKT_NODISCARD auto WasMouseButtonPressedThisFrame( MouseButton button ) const -> bool;
+        MKT_NODISCARD auto WasMouseButtonReleasedThisFrame( MouseButton button ) const -> bool;
+        MKT_NODISCARD auto WasGamepadButtonPressedThisFrame( core::u32 deviceID, GamepadButton button ) const -> bool;
+        MKT_NODISCARD auto WasGamepadButtonReleasedThisFrame( core::u32 deviceID, GamepadButton button ) const -> bool;
+
+        /** How far the mouse moved between the last two Updates, in window pixels. */
+        MKT_NODISCARD auto GetMouseDelta() const -> eastl::pair<core::f64, core::f64>;
+
+        /** Gamepads by player slot: the first connected is slot 0; a disconnect frees its slot. */
+        MKT_NODISCARD auto GetGamepadID( core::u32 slot ) const -> eastl::optional<core::u32>;
+
+        /** The project's input actions ( Project Settings ), read at every Update. */
+        auto SetActionMap( InputActionMap map ) -> void;
+        MKT_NODISCARD auto GetActionMap() const -> const InputActionMap &;
+
+        /** An action's value in [-1, 1]; 0 for a name the map does not have. Every gamepad counts. */
+        MKT_NODISCARD auto GetActionValue( eastl::string_view name ) const -> core::f32;
+
+        /** Held, or pressed / released this frame, from half way along the action's range. */
+        MKT_NODISCARD auto IsActionPressed( eastl::string_view name ) const -> bool;
+        MKT_NODISCARD auto WasActionPressedThisFrame( eastl::string_view name ) const -> bool;
+        MKT_NODISCARD auto WasActionReleasedThisFrame( eastl::string_view name ) const -> bool;
         auto AddMouseScroll( const platform::IWindow* window, core::f32 x, core::f32 y ) -> void;
 
         /** @brief Tests whether the gamepad with this connection ID is available. */
@@ -92,6 +125,36 @@ namespace mikoto::platform {
         eastl::pair<core::f32, core::f32> mMouseScroll{};
 
         eastl::hash_map<core::u32, SDL_Gamepad*> mGamepads{};
+
+        // Control states at each Update, the last and the one before, for the frame edges.
+        static constexpr core::usize kKeyCount{ MKT_KEY_MENU + 1 };
+        static constexpr core::usize kMouseButtonCount{ MKT_MOUSE_BUTTON_LAST + 1 };
+        static constexpr core::usize kGamepadButtonCount{ static_cast<core::usize>( GamepadButton::eCount ) };
+        static constexpr core::usize kGamepadSlots{ 4 };
+
+        struct ControlFrame {
+            eastl::bitset<kKeyCount> mKeys{};
+            eastl::bitset<kMouseButtonCount> mMouseButtons{};
+            eastl::array<eastl::bitset<kGamepadButtonCount>, kGamepadSlots> mGamepadButtons{};
+            eastl::pair<core::f64, core::f64> mMouse{};
+
+            // Each action's value, in the map's order.
+            eastl::vector<core::f32> mActions{};
+        };
+
+        MKT_NODISCARD auto ReadBinding( const InputBinding &binding ) const -> core::f32;
+        MKT_NODISCARD auto ReadAction( const ControlFrame &frame, eastl::string_view name ) const -> core::f32;
+
+        auto SampleControls() -> void;
+        MKT_NODISCARD auto FindGamepadSlot( core::u32 deviceID ) const -> eastl::optional<core::usize>;
+
+        ControlFrame mCurrent{};
+        ControlFrame mPrevious{};
+
+        // A slot holds a connection ID, or nothing.
+        eastl::array<eastl::optional<core::u32>, kGamepadSlots> mGamepadSlots{};
+
+        InputActionMap mActionMap{ InputActionMap::CreateDefault() };
         eastl::hash_map<core::u32, SDL_Joystick*> mSteeringWheels{};
         bool mControllerBackendInitialized{};
     };

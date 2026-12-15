@@ -304,6 +304,7 @@ namespace mikoto::editor {
         }
 
         auto MapSurface( const mx::NodePtr &shader, SurfaceProperties &properties ) -> void;
+        auto MirrorUnlinkedSurface( NodeID principled, material::SurfaceMaterialDescription &description ) const -> void;
         auto Layout() -> void;
 
         /** A value as the parameter node of its type stores it; nullopt for types with no parameter node. */
@@ -836,7 +837,7 @@ namespace mikoto::editor {
         return fallback ? fallback->getValueString() : std::string{};
     }
 
-    // An image's uaddressmode, vaddressmode and filtertype as Texture.Sample2D settings ( phase 34k ).
+    // An image's uaddressmode, vaddressmode and filtertype as Texture.Sample2D settings.
     // Cubic filtering reads as linear; a constant border reads zero, not the node's default.
     auto MaterialXTranslator::GetImageAddressing( const mx::NodePtr &node, const Scope &scope ) -> core::u32 {
         static constexpr eastl::array<eastl::pair<core::cstr, SampleAddress>, 4> kModes{ {
@@ -1201,7 +1202,7 @@ namespace mikoto::editor {
 
         // Anything else: its node-graph implementation, as a material function. The document's own
         // definitions are written beside it; the data library's ( place2d, checkerboard, ramp4, ... )
-        // once into a folder every document there shares ( phase 34g ). A definition whose pins
+        // once into a folder every document there shares. A definition whose pins
         // functions cannot carry is inlined instead.
         const auto definition{ node->getNodeDef() };
         const auto implementation{ definition ? definition->getImplementation() : mx::InterfaceElementPtr{} };
@@ -1318,7 +1319,7 @@ namespace mikoto::editor {
     }
 
     // A layer's weight. A graph drives Principled's weight pin, and the layer is on at full weight
-    // for the graph to scale per pixel ( phase 34j ); otherwise the weight is a constant.
+    // for the graph to scale per pixel; otherwise the weight is a constant.
     auto MaterialXTranslator::LayerWeight( const mx::NodePtr &shader, const std::string &name, NodeID principled, eastl::string_view pin ) -> SurfaceLayerWeight {
         const auto operand{ Input( shader, name, mRoot ) };
 
@@ -1819,6 +1820,47 @@ namespace mikoto::editor {
         lobes.mAnisotropy = kDisneyAnisotropyStretch * value( "anisotropic" ).x;
     }
 
+    // The renderer takes only linked Principled pins from the graph; the others fall back to the
+    // material's own settings ( MaterialGraphState::GetConnectedOutputs ). A document's constants
+    // land on unlinked pins, so they become those settings too: a constant-only document such
+    // as physicallybased.info's set would otherwise render with white defaults.
+    auto MaterialXTranslator::MirrorUnlinkedSurface( const NodeID principled, material::SurfaceMaterialDescription &description ) const -> void {
+        const auto *node{ mDocument.FindNode( principled ) };
+
+        if ( !node ) {
+            return;
+        }
+
+        for ( const auto &pin: mDocument.GetInputs( *node ) ) {
+            if ( mDocument.FindLinkTo( principled, pin.mName ) ) {
+                continue;
+            }
+
+            const auto value{ mDocument.GetInputValue( *node, pin ).AsFloat4() };
+
+            if ( pin.mName == "Base Color" ) {
+                description.BaseColorFactor = core::float4{ core::float3{ value }, description.BaseColorFactor.a };
+                description.DiffuseFactor = core::float4{ core::float3{ value }, description.DiffuseFactor.a };
+            }
+            else if ( pin.mName == "Opacity" ) {
+                description.BaseColorFactor.a = value.x;
+                description.DiffuseFactor.a = value.x;
+            }
+            else if ( pin.mName == "Metallic" ) {
+                description.MetallicFactor = value.x;
+            }
+            else if ( pin.mName == "Roughness" ) {
+                description.RoughnessFactor = value.x;
+            }
+            else if ( pin.mName == "Emission" ) {
+                description.EmissiveFactor = core::float3{ value };
+            }
+            else if ( pin.mName == "Emission Strength" ) {
+                description.EmissiveStrength = value.x;
+            }
+        }
+    }
+
     auto MaterialXTranslator::MapSurface( const mx::NodePtr &shader, SurfaceProperties &properties ) -> void {
         const auto principled{ Add( "Shader.Principled" ) };
         const auto *output{ mDocument.FindOutputNode() };
@@ -1844,6 +1886,8 @@ namespace mikoto::editor {
         else {
             Report( shader, string::Format( "surface shader '{}' is not supported; the material keeps Principled defaults", category.c_str() ) );
         }
+
+        MirrorUnlinkedSurface( principled, properties.mDescription );
 
         // Anything below full opacity needs blending.
         if ( const auto *link{ mDocument.FindLinkTo( principled, "Opacity" ) } ) {

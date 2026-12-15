@@ -37,6 +37,7 @@
 
 #include <Application/BackgroundTasks.hh>
 #include <Application/ThumbnailCache.hh>
+#include <Application/ScriptableAssetEditor.hh>
 
 #include <Panels/Panel.hh>
 
@@ -171,6 +172,8 @@ namespace mikoto::editor {
         filesystem::Path mProjectBasePath{};
         filesystem::Path mResourcesBasePath{};
         filesystem::Path mCurrentDirectory{};
+
+        ScriptableAssetEditor mScriptableAssets{};
 
         bool mShowFileTypeHint{ true };
         bool mShowItemShadows{ true };

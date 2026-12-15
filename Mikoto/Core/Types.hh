@@ -87,7 +87,7 @@ namespace mikoto::core {
     using float4x4 = glm::mat4;
     using float3x3 = glm::mat3;
 
-    // Large-world positions ( phase 30 ): world translations are kept in double precision.
+    // Large-world positions: world translations are kept in double precision.
     using double3 = glm::dvec3;
     using double3x3 = glm::dmat3;
 

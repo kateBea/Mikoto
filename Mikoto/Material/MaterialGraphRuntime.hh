@@ -64,7 +64,7 @@ namespace mikoto::material {
         eNormal,
         eDensity,
 
-        // Layer weights over the material's own lobe settings ( phase 34j ): each scales or
+        // Layer weights over the material's own lobe settings: each scales or
         // replaces its lobe, whose colour, roughness and IOR stay material properties.
         eCoatWeight,
         eSheenWeight,

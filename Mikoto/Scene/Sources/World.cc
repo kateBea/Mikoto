@@ -83,8 +83,8 @@
 #include <Scene/World.hh>
 #include <Scene/Utility.hh>
 
+#include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Script.hh>
-#include <Scripting/ScriptingService.hh>
 
 #include <Text/Utility.hh>
 
@@ -432,7 +432,7 @@ namespace mikoto::scene {
         { "SunAngularRadius", &renderer::AtmosphereSettings::mSunAngularRadius },
         { "AerialDistance", &renderer::AtmosphereSettings::mAerialDistance } } };
 
-    // The scene's physics choice ( phase 31i-i ). Capabilities are stored as their bits; the
+    // The scene's physics choice. Capabilities are stored as their bits; the
     // backend by name, "Automatic" when the service picks one.
     static constexpr const char *kAutomaticPhysicsBackend{ "Automatic" };
 
@@ -483,6 +483,35 @@ namespace mikoto::scene {
         output << YAML::Key << "UseDirectionalLight" << YAML::Value << settings.mUseDirectionalLight;
         output << YAML::Key << "AerialPerspective" << YAML::Value << settings.mAerialPerspective;
         output << YAML::EndMap;
+    }
+
+    // A scene's GameMode and GameState: written only when the scene names one.
+    static auto SerializeGameClass( YAML::Emitter &output, const char *key, const GameClassReference &reference ) -> void {
+        if ( reference.IsEmpty() ) {
+            return;
+        }
+
+        output << YAML::Key << key << YAML::Value << YAML::BeginMap;
+        output << YAML::Key << "Language" << YAML::Value << reference.mLanguage.c_str();
+        output << YAML::Key << "Source" << YAML::Value << reference.mSource.c_str();
+        output << YAML::Key << "Class" << YAML::Value << reference.mClass.c_str();
+        output << YAML::EndMap;
+    }
+
+    static auto DeserializeGameClass( const YAML::Node &node ) -> GameClassReference {
+        if ( !node || !node.IsMap() ) {
+            return {};
+        }
+
+        return {
+            .mLanguage = node["Language"].as<std::string>( "" ).c_str(),
+            .mSource = node["Source"].as<std::string>( "" ).c_str(),
+            .mClass = node["Class"].as<std::string>( "" ).c_str(),
+        };
+    }
+
+    static auto DeserializeGameRules( const YAML::Node &document ) -> SceneGameRules {
+        return { .mGameMode = DeserializeGameClass( document["GameMode"] ), .mGameState = DeserializeGameClass( document["GameState"] ) };
     }
 
     static auto DeserializeAtmosphere( const YAML::Node &node ) -> renderer::AtmosphereSettings {
@@ -720,6 +749,10 @@ namespace mikoto::scene {
             c["Rounding"] = command.mRounding;
             c["Value"] = command.mValue;
 
+            if ( command.mType == renderer::CanvasCommandType::eDropdown || command.mType == renderer::CanvasCommandType::eList ) {
+                c["Selected"] = command.mSelected;
+            }
+
             if ( !command.GetTextureAsset().GetRef().GetPath().IsEmpty() ) {
                 c["TexturePath"] = command.GetTextureAsset().GetRef().GetPath().GetC_Str();
             }
@@ -773,7 +806,7 @@ namespace mikoto::scene {
             const int type = c["Type"].as<int>();
             const int layout = c["Layout"].as<int>( 0 );
 
-            if ( type < 0 || type > static_cast<int>( renderer::CanvasCommandType::eSlider ) || layout < 0 || layout > 2 ) {
+            if ( type < 0 || type > static_cast<int>( renderer::CanvasCommandType::eList ) || layout < 0 || layout > 2 ) {
                 MKT_THROW_RUNTIME_ERROR( "Invalid Canvas element type or layout." );
             }
 
@@ -837,6 +870,7 @@ namespace mikoto::scene {
             command.mThickness = glm::max( 0.0f, CanvasScalar( c["Thickness"] ) );
             command.mRounding = glm::max( 0.0f, CanvasScalar( c["Rounding"] ) );
             command.mValue = glm::clamp( CanvasScalar( c["Value"] ), 0.0f, 1.0f );
+            command.mSelected = glm::max( 0, c["Selected"].as<int>( 0 ) );
             const auto texture = c["TexturePath"].as<std::string>( "" );
             const auto font = c["FontPath"].as<std::string>( "" );
 
@@ -1081,6 +1115,7 @@ namespace mikoto::scene {
         node["Friction"] = rb.GetFriction();
         node["Restitution"] = rb.GetRestitution();
         node["UseGravity"] = rb.UseGravity();
+        node["FreezeRotation"] = rb.IsRotationFrozen();
         node["LinearVelocity"] = PhysicsVector( rb.GetLinearVelocity() );
         node["AngularVelocity"] = PhysicsVector( rb.GetAngularVelocity() );
         return node;
@@ -1116,6 +1151,8 @@ namespace mikoto::scene {
         if ( node["UseGravity"] ) {
             rb.SetUseGravity( node["UseGravity"].as<bool>() );
         }
+
+        rb.SetFreezeRotation( node["FreezeRotation"].as<bool>( false ) );
 
         if ( node["LinearVelocity"] ) {
             rb.SetLinearVelocity( ReadPhysicsVector( node["LinearVelocity"] ) );
@@ -2315,15 +2352,233 @@ namespace mikoto::scene {
         emitter << node;
     }
 
-    static auto SerializeComponent( const ScriptComponent &scriptComponent, YAML::Emitter &emitter ) -> void {
-        MKT_BEGIN_PROFILER();
+    // The names scene files give script languages.
+    static constexpr const char *kLuaLanguageName{ "Lua" };
+    static constexpr const char *kCSharpLanguageName{ "CSharp" };
+    static constexpr const char *kNativeLanguageName{ "Cpp" };
+
+    static auto GetLanguageName( scripting::ScriptLanguage language ) -> const char * {
+        switch ( language ) {
+            case scripting::ScriptLanguage::eNative: return kNativeLanguageName;
+            case scripting::ScriptLanguage::eCSharp: return kCSharpLanguageName;
+            default: return kLuaLanguageName;
+        }
+    }
+
+    static auto ParseLanguageName( eastl::string_view name ) -> scripting::ScriptLanguage {
+        if ( name == kLuaLanguageName ) {
+            return scripting::ScriptLanguage::eLua;
+        }
+
+        if ( name == kCSharpLanguageName ) {
+            return scripting::ScriptLanguage::eCSharp;
+        }
+
+        if ( name == kNativeLanguageName ) {
+            return scripting::ScriptLanguage::eNative;
+        }
+
+        MKT_THROW_RUNTIME_ERROR( "Unknown scene script language." );
+    }
+
+    static auto SerializeComponent( const BehaviourComponent &component, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginSeq;
+
+        for ( const auto &slot: component.GetSlots() ) {
+            emitter << YAML::BeginMap;
+            emitter << YAML::Key << "Id" << YAML::Value << slot.mId;
+            emitter << YAML::Key << "Language" << YAML::Value << GetLanguageName( slot.mLanguage );
+            // Relative to the project, so the project can move ( ProjectScripts ).
+            emitter << YAML::Key << "Source" << YAML::Value << scripting::ProjectScripts::MakeRelative( slot.mSource ).c_str();
+            emitter << YAML::Key << "Class" << YAML::Value << slot.mClassName.c_str();
+            emitter << YAML::Key << "Enabled" << YAML::Value << slot.mEnabled;
+            emitter << YAML::Key << "Fields" << YAML::Value << slot.mFields.c_str();
+            emitter << YAML::EndMap;
+        }
+
+        emitter << YAML::EndSeq;
+    }
+
+    // 2D. Sources use the TexturePath key, which ConvertSceneAssetPaths keeps
+    // relative to the scene.
+    static auto EmitFloats( YAML::Emitter &emitter, std::initializer_list<core::f32> values ) -> void {
+        emitter << YAML::Flow << YAML::BeginSeq;
+
+        for ( const auto value: values ) {
+            emitter << value;
+        }
+
+        emitter << YAML::EndSeq;
+    }
+
+    static auto ReadFloat4( const YAML::Node &node, core::float4 fallback ) -> core::float4 {
+        if ( !node || !node.IsSequence() || node.size() != 4 ) {
+            return fallback;
+        }
+
+        return { node[0].as<core::f32>(), node[1].as<core::f32>(), node[2].as<core::f32>(), node[3].as<core::f32>() };
+    }
+
+    static auto SerializeComponent( const SpriteRendererComponent &sprite, YAML::Emitter &emitter ) -> void {
         emitter << YAML::BeginMap;
-        emitter << YAML::Key << "ScriptPath" << YAML::Value << scriptComponent.GetFilePath().GetC_Str();
-        emitter << YAML::Key << "Language" << YAML::Value << ( scriptComponent.GetLanguage() == scripting::ScriptLanguage::eNative ? "Cpp" : scriptComponent.GetLanguage() == scripting::ScriptLanguage::eCSharp ? "CSharp"
-                                                                                                                                                                                                                 : "Lua" );
-        emitter << YAML::Key << "ClassName" << YAML::Value << scriptComponent.GetScriptClassName().c_str();
-        emitter << YAML::Key << "Properties" << YAML::Value << scriptComponent.GetProperties().c_str();
-        emitter << YAML::EndMap;
+        emitter << YAML::Key << "TexturePath" << YAML::Value << sprite.mSource.GetC_Str();
+        emitter << YAML::Key << "Frame" << YAML::Value << sprite.mFrame.c_str();
+        emitter << YAML::Key << "Color" << YAML::Value;
+        EmitFloats( emitter, { sprite.mColor.r, sprite.mColor.g, sprite.mColor.b, sprite.mColor.a } );
+        emitter << YAML::Key << "PixelsPerUnit" << YAML::Value << sprite.mPixelsPerUnit;
+        emitter << YAML::Key << "Pivot" << YAML::Value;
+        EmitFloats( emitter, { sprite.mPivot.x, sprite.mPivot.y } );
+        emitter << YAML::Key << "SortingOrder" << YAML::Value << sprite.mSortingOrder;
+        emitter << YAML::Key << "FlipX" << YAML::Value << sprite.mFlipX;
+        emitter << YAML::Key << "FlipY" << YAML::Value << sprite.mFlipY;
+        emitter << YAML::Key << "DefaultAnimation" << YAML::Value << sprite.mDefaultAnimation.c_str();
+        emitter << YAML::Key << "Animations" << YAML::Value << YAML::BeginSeq;
+
+        for ( const auto &animation: sprite.mAnimations ) {
+            emitter << YAML::BeginMap;
+            emitter << YAML::Key << "Name" << YAML::Value << animation.mName.c_str();
+            emitter << YAML::Key << "Frames" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+
+            for ( const auto &frame: animation.mFrames ) {
+                emitter << frame.c_str();
+            }
+
+            emitter << YAML::EndSeq;
+            emitter << YAML::Key << "FramesPerSecond" << YAML::Value << animation.mFramesPerSecond;
+            emitter << YAML::Key << "Looping" << YAML::Value << animation.mLooping;
+            emitter << YAML::EndMap;
+        }
+
+        emitter << YAML::EndSeq << YAML::EndMap;
+    }
+
+    static auto DeserializeSprite( const YAML::Node &node ) -> SpriteRendererComponent {
+        SpriteRendererComponent sprite{};
+        sprite.mSource = filesystem::Path{ node["TexturePath"].as<std::string>( "" ).c_str() };
+        sprite.mFrame = node["Frame"].as<std::string>( "" ).c_str();
+        sprite.mColor = ReadFloat4( node["Color"], core::float4{ 1.0f } );
+        sprite.mPixelsPerUnit = std::max( node["PixelsPerUnit"].as<core::f32>( sprite.mPixelsPerUnit ), 0.001f );
+
+        if ( const auto pivot{ node["Pivot"] }; pivot && pivot.IsSequence() && pivot.size() == 2 ) {
+            sprite.mPivot = { pivot[0].as<core::f32>(), pivot[1].as<core::f32>() };
+        }
+
+        sprite.mSortingOrder = node["SortingOrder"].as<core::i32>( 0 );
+        sprite.mFlipX = node["FlipX"].as<bool>( false );
+        sprite.mFlipY = node["FlipY"].as<bool>( false );
+        sprite.mDefaultAnimation = node["DefaultAnimation"].as<std::string>( "" ).c_str();
+
+        if ( const auto animations{ node["Animations"] }; animations && animations.IsSequence() ) {
+            for ( const auto &entry: animations ) {
+                SpriteAnimation animation{
+                    .mName = entry["Name"].as<std::string>( "" ).c_str(),
+                    .mFramesPerSecond = entry["FramesPerSecond"].as<core::f32>( 10.0f ),
+                    .mLooping = entry["Looping"].as<bool>( true ),
+                };
+
+                for ( const auto &frame: entry["Frames"] ) {
+                    animation.mFrames.push_back( frame.as<std::string>( "" ).c_str() );
+                }
+
+                sprite.mAnimations.push_back( eastl::move( animation ) );
+            }
+        }
+
+        sprite.ResetAnimation();
+        return sprite;
+    }
+
+    static auto SerializeComponent( const TilemapComponent &tilemap, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "TexturePath" << YAML::Value << tilemap.mSource.GetC_Str();
+        emitter << YAML::Key << "CellSize" << YAML::Value << tilemap.mCellSize;
+        emitter << YAML::Key << "Color" << YAML::Value;
+        EmitFloats( emitter, { tilemap.mColor.r, tilemap.mColor.g, tilemap.mColor.b, tilemap.mColor.a } );
+        emitter << YAML::Key << "SortingOrder" << YAML::Value << tilemap.mSortingOrder;
+        emitter << YAML::Key << "Legend" << YAML::Value << YAML::BeginSeq;
+
+        for ( const auto &entry: tilemap.mLegend ) {
+            emitter << YAML::Flow << YAML::BeginMap;
+            emitter << YAML::Key << "Symbol" << YAML::Value << std::string( 1, entry.mSymbol );
+            emitter << YAML::Key << "Frame" << YAML::Value << entry.mFrame.c_str();
+            emitter << YAML::Key << "Solid" << YAML::Value << entry.mSolid;
+            emitter << YAML::EndMap;
+        }
+
+        emitter << YAML::EndSeq;
+        emitter << YAML::Key << "Rows" << YAML::Value << YAML::BeginSeq;
+
+        // Quoted, so leading spaces survive.
+        for ( const auto &row: tilemap.mRows ) {
+            emitter << YAML::DoubleQuoted << row.c_str();
+        }
+
+        emitter << YAML::EndSeq << YAML::EndMap;
+    }
+
+    static auto DeserializeTilemap( const YAML::Node &node ) -> TilemapComponent {
+        TilemapComponent tilemap{};
+        tilemap.mSource = filesystem::Path{ node["TexturePath"].as<std::string>( "" ).c_str() };
+        tilemap.mCellSize = std::max( node["CellSize"].as<core::f32>( 1.0f ), 0.001f );
+        tilemap.mColor = ReadFloat4( node["Color"], core::float4{ 1.0f } );
+        tilemap.mSortingOrder = node["SortingOrder"].as<core::i32>( 0 );
+
+        if ( const auto legend{ node["Legend"] }; legend && legend.IsSequence() ) {
+            for ( const auto &entry: legend ) {
+                const auto symbol{ entry["Symbol"].as<std::string>( "" ) };
+
+                if ( !symbol.empty() ) {
+                    tilemap.mLegend.push_back( { .mSymbol = symbol.front(), .mFrame = entry["Frame"].as<std::string>( "" ).c_str(), .mSolid = entry["Solid"].as<bool>( true ) } );
+                }
+            }
+        }
+
+        if ( const auto rows{ node["Rows"] }; rows && rows.IsSequence() ) {
+            for ( const auto &row: rows ) {
+                tilemap.mRows.push_back( row.as<std::string>( "" ).c_str() );
+            }
+        }
+
+        return tilemap;
+    }
+
+    static auto DeserializeBehaviours( const YAML::Node &node ) -> BehaviourComponent {
+        if ( !node.IsSequence() ) {
+            MKT_THROW_RUNTIME_ERROR( "Behaviours must be a sequence." );
+        }
+
+        BehaviourComponent component{};
+
+        for ( const auto &entry: node ) {
+            component.Restore( BehaviourSlot{
+                .mId = entry["Id"].as<core::u64>( 0 ),
+                .mLanguage = ParseLanguageName( entry["Language"].as<std::string>( kCSharpLanguageName ).c_str() ),
+                .mSource = filesystem::Path{ entry["Source"].as<std::string>( "" ).c_str() },
+                .mClassName = entry["Class"].as<std::string>( "" ).c_str(),
+                .mFields = entry["Fields"].as<std::string>( "{}" ).c_str(),
+                .mEnabled = entry["Enabled"].as<bool>( true ),
+            } );
+        }
+
+        return component;
+    }
+
+    // Older scenes held one ScriptComponent per actor; it loads as a behaviour.
+    // Its C# and C++ sources become the project's C# project and C++ scripts folder, as a slot
+    // names them now; its saved properties are the behaviour's fields.
+    static auto ConvertScriptComponent( const YAML::Node &script ) -> BehaviourSlot {
+        static constexpr const char *kCSharpProject{ "Assets/Scripts/CSharp/Mikoto.Scripts.csproj" };
+        static constexpr const char *kNativeScripts{ "Assets/Scripts/Cpp" };
+
+        const auto language{ ParseLanguageName( script["Language"].as<std::string>( kLuaLanguageName ).c_str() ) };
+        const filesystem::Path path{ script["ScriptPath"].as<std::string>( "" ).c_str() };
+
+        return BehaviourSlot{
+            .mLanguage = language,
+            .mSource = language == scripting::ScriptLanguage::eLua ? path : filesystem::Path{ language == scripting::ScriptLanguage::eCSharp ? kCSharpProject : kNativeScripts },
+            .mClassName = language == scripting::ScriptLanguage::eLua ? eastl::string{} : eastl::string{ script["ClassName"].as<std::string>( "" ).c_str() },
+            .mFields = script["Properties"].as<std::string>( "{}" ).c_str(),
+        };
     }
 
     static auto SerializeComponent( const KeyframeAnimationComponent &component, YAML::Emitter &emitter ) -> void {
@@ -2497,7 +2752,9 @@ namespace mikoto::scene {
             SerializeComponent( root->GetComponent<LandscapeComponent>(), emitter, materialFiles );
         }
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( CameraComponent, "CameraComponent" );
-        MKT_SERIALIZE_COMPONENT_IF_PRESENT( ScriptComponent, "ScriptComponent" );
+        MKT_SERIALIZE_COMPONENT_IF_PRESENT( BehaviourComponent, "Behaviours" );
+        MKT_SERIALIZE_COMPONENT_IF_PRESENT( SpriteRendererComponent, "SpriteRendererComponent" );
+        MKT_SERIALIZE_COMPONENT_IF_PRESENT( TilemapComponent, "TilemapComponent" );
 
         if ( root->HasComponent<TextComponent>() ) {
             emitter << YAML::Key << "TextComponent" << YAML::Value;
@@ -2705,6 +2962,89 @@ namespace mikoto::scene {
         eastl::vector<core::u64> roots{};
         ( void )LoadActorDocument( cell.mDocument, cell.mSourcePath, &cell.mMaterials, ActorDocumentMode::eCell, nullptr, {}, &roots );
         return roots;
+    }
+
+    auto World::ReadSceneDocument( const filesystem::Path &path ) -> YAML::Node {
+        MKT_BEGIN_PROFILER();
+
+        if ( path.IsEmpty() || !std::filesystem::is_regular_file( path.GetPathTyped<std::filesystem::path>() ) ) {
+            MKT_THROW_RUNTIME_ERROR( std::string{ "Scene file " } + path.GetC_Str() + " does not exist." );
+        }
+
+        // As Deserialize reads it, whole: a scene added at runtime has no cooked cells.
+        constexpr core::usize kMaximumWorldBytes{ 1024ull * 1024 * 1024 };
+        const auto file{ filesystem::FileHandle::New( path ) };
+        auto document{ YAML::Load( file->GetDecodedContents( kMaximumWorldBytes ).c_str() ) };
+
+        if ( document["RelativeAssetPaths"].as<bool>( false ) ) {
+            ConvertSceneAssetPaths( document, path, false );
+        }
+
+        return document;
+    }
+
+    auto World::AddScene( const YAML::Node &document, const filesystem::Path &path, bool applySettings ) -> eastl::vector<core::u64> {
+        MKT_BEGIN_PROFILER();
+
+        if ( !document.IsMap() || !document["Objects"].IsSequence() ) {
+            MKT_THROW_RUNTIME_ERROR( std::string{ path.GetC_Str() } + " is not a scene file." );
+        }
+
+        // Saved ids are kept, so references inside the scene hold; two scenes loaded together
+        // must not share one ( the editor gives every actor a random 64-bit id ).
+        const auto clash = [&]( auto &&self, const YAML::Node &objects ) -> core::u64 {
+            for ( const auto &object: objects ) {
+                if ( const auto id{ object["ID"].as<core::u64>( 0 ) }; id != 0 && FindByID( id ) ) {
+                    return id;
+                }
+
+                if ( const auto children{ object["Children"] }; children && children.IsSequence() ) {
+                    if ( const auto id{ self( self, children ) } ) {
+                        return id;
+                    }
+                }
+            }
+
+            return 0;
+        };
+
+        if ( const auto id{ clash( clash, document["Objects"] ) } ) {
+            MKT_THROW_RUNTIME_ERROR( std::string{ path.GetC_Str() } + " has actor " + std::to_string( id ) + ", which a loaded scene already has: two scenes loaded together need different actor ids." );
+        }
+
+        eastl::vector<core::u64> roots{};
+        ( void )LoadActorDocument( document, path, nullptr, ActorDocumentMode::eCell, nullptr, {}, &roots );
+
+        if ( applySettings ) {
+            // As LoadActorDocument applies them when it replaces the scene, without the Clear,
+            // which would end every behaviour session.
+            const core::i32 environment{ document["EnvironmentLightingSource"].as<core::i32>( 0 ) };
+            const core::i32 toneMapping{ document["ToneMapping"].as<core::i32>( 0 ) };
+
+            if ( environment >= 0 && environment <= static_cast<core::i32>( EnvironmentLightingSource::eAtmosphere ) ) {
+                SetEnvironmentLightingSource( core::as<EnvironmentLightingSource>( environment ) );
+            }
+
+            if ( toneMapping >= 0 && toneMapping < static_cast<core::i32>( renderer::ToneMapper::eCount ) ) {
+                SetToneMapping( core::as<renderer::ToneMapper>( toneMapping ) );
+            }
+
+            SetAtmosphereSettings( DeserializeAtmosphere( document["Atmosphere"] ) );
+            SetPartitionSettings( WorldPartitionSettings::Deserialize( document["WorldPartition"] ) );
+            SetPhysicsSettings( DeserializePhysicsSettings( document["Physics"] ) );
+            SetGameRules( DeserializeGameRules( document ) );
+            SetName( document["Scene"].as<std::string>( "" ).c_str() );
+        }
+
+        return roots;
+    }
+
+    auto World::SetGameRules( const SceneGameRules &rules ) -> void {
+        mGameRules = rules;
+    }
+
+    auto World::GetGameRules() const -> const SceneGameRules & {
+        return mGameRules;
     }
 
     auto World::SetPartitionSettings( const WorldPartitionSettings &settings ) -> void {
@@ -2949,6 +3289,8 @@ namespace mikoto::scene {
         mPartitionSettings.Serialize( emitter );
         emitter << YAML::Key << "Physics" << YAML::Value;
         SerializePhysicsSettings( emitter, mPhysicsSettings );
+        SerializeGameClass( emitter, "GameMode", mGameRules.mGameMode );
+        SerializeGameClass( emitter, "GameState", mGameRules.mGameState );
         emitter << YAML::Key << "Objects" << YAML::Value << YAML::BeginSeq;
 
         for ( const auto &root: mRootEntities ) {
@@ -3103,11 +3445,9 @@ namespace mikoto::scene {
             material::MaterialHandle mVolumeMaterial{};
             core::u64 mVolumeSceneMaterialID{};
 
-            filesystem::Path mScriptPath{};
-            bool mHasScript{};
-            scripting::ScriptLanguage mScriptLanguage{ scripting::ScriptLanguage::eLua };
-            eastl::string mScriptClass{};
-            eastl::string mScriptProperties{ "{}" };
+            eastl::optional<BehaviourComponent> mBehaviours{};
+            eastl::optional<SpriteRendererComponent> mSprite{};
+            eastl::optional<TilemapComponent> mTilemap{};
 
             YAML::Node mCameraNode{};
             material::MaterialHandle mMaterial{};
@@ -4099,26 +4439,24 @@ namespace mikoto::scene {
                     record.mKeyframeClip.emplace().DecodeKeyframeClip( keys );
                 }
 
+                if ( const auto behaviours{ object["Behaviours"] } ) {
+                    record.mBehaviours = DeserializeBehaviours( behaviours );
+                }
+
+                if ( const auto sprite{ object["SpriteRendererComponent"] } ) {
+                    record.mSprite = DeserializeSprite( sprite );
+                }
+
+                if ( const auto tilemap{ object["TilemapComponent"] } ) {
+                    record.mTilemap = DeserializeTilemap( tilemap );
+                }
+
                 if ( const auto script{ object["ScriptComponent"] } ) {
-                    record.mHasScript = true;
-                    const auto language{ script["Language"].as<std::string>( "Lua" ) };
-
-                    if ( language != "Lua" && language != "CSharp" && language != "Cpp" ) {
-                        MKT_THROW_RUNTIME_ERROR( "Unknown scene script language." );
+                    if ( !record.mBehaviours ) {
+                        record.mBehaviours.emplace();
                     }
 
-                    record.mScriptLanguage = language == "Cpp"
-                                                 ? scripting::ScriptLanguage::eNative
-                                             : language == "CSharp"
-                                                 ? scripting::ScriptLanguage::eCSharp
-                                                 : scripting::ScriptLanguage::eLua;
-                    record.mScriptClass = script["ClassName"].as<std::string>( "" ).c_str();
-                    record.mScriptProperties = script["Properties"].as<std::string>( "{}" ).c_str();
-                    record.mScriptPath = filesystem::Path{ script["ScriptPath"].as<std::string>( "" ).c_str() };
-
-                    if ( record.mScriptLanguage == scripting::ScriptLanguage::eLua && !record.mScriptPath.IsEmpty() && !record.mScriptPath.Exists() ) {
-                        MKT_THROW_RUNTIME_ERROR( "Scene script could not be found." );
-                    }
+                    ( void )record.mBehaviours->Add( ConvertScriptComponent( script ) );
                 }
 
                 const int index = static_cast<int>( records.size() );
@@ -4211,6 +4549,7 @@ namespace mikoto::scene {
                 scene.SetToneMapping( core::as<renderer::ToneMapper>( toneMapping ) );
                 scene.SetPartitionSettings( WorldPartitionSettings::Deserialize( data["WorldPartition"] ) );
                 scene.SetPhysicsSettings( DeserializePhysicsSettings( data["Physics"] ) );
+                scene.SetGameRules( DeserializeGameRules( data ) );
                 scene.SetName( name.c_str() );
             }
 
@@ -4410,12 +4749,16 @@ namespace mikoto::scene {
                     }
                 }
 
-                if ( record.mHasScript ) {
-                    // Keep missing C# assemblies editable: a project may be opened
-                    // before its managed scripts have been built on this machine.
-                    entity->AddComponent<ScriptComponent>( record.mScriptPath, record.mScriptLanguage,
-                              record.mScriptClass )
-                        .SetProperties( record.mScriptProperties );
+                if ( record.mBehaviours ) {
+                    entity->AddComponent<BehaviourComponent>( eastl::move( *record.mBehaviours ) );
+                }
+
+                if ( record.mSprite ) {
+                    entity->AddComponent<SpriteRendererComponent>( eastl::move( *record.mSprite ) );
+                }
+
+                if ( record.mTilemap ) {
+                    entity->AddComponent<TilemapComponent>( eastl::move( *record.mTilemap ) );
                 }
 
                 if ( record.mText ) {
@@ -4650,7 +4993,9 @@ namespace mikoto::scene {
 
             scene.UpdateWorldTransformations();
 
-            if ( scene.mPhysics ) {
+            // A scene that changed engine gets its new world on the next update, which
+            // synchronizes then; the old one must not take ( and warn about ) these actors.
+            if ( scene.mPhysics && scene.mPhysics->Serves( scene.GetPhysicsSettings() ) ) {
                 scene.mPhysics->Synchronize();
             }
 
@@ -4990,69 +5335,30 @@ namespace mikoto::scene {
         return mRegistry;
     }
 
-    auto World::DispatchPhysicsEvents() -> void {
-        if ( !mPhysics ) {
-            return;
-        }
-
-        // Drain even in Simulate/Idle so those modes cannot retain a stale event batch.
-        const auto events{ mPhysics->GetContactEvents() };
-        if ( events.empty() ) {
-            return;
-        }
-        const auto generation{ mCommandGeneration };
-        for ( const auto &event: events ) {
-            for ( const auto id: { event.mEntityA, event.mEntityB } ) {
-                if ( !IsPlaying() || generation != mCommandGeneration ) {
-                    return;
-                }
-
-                const auto otherID{ id == event.mEntityA ? event.mEntityB : event.mEntityA };
-                auto *entity{ FindByID( id ) };
-                auto *other{ FindByID( otherID ) };
-                if ( !entity || !other || !entity->GetComponent<TagComponent>().IsActive() ||
-                     !entity->HasComponent<ScriptComponent>() ) {
-                    continue;
-                }
-
-                // A callback may queue deletion of either participant or a parent.
-                // Resolve again for each recipient and never hold registry references
-                // across user code. The retained script handle outlives the invocation.
-                const auto pendingRemoval{ [&]( Actor *candidate ) {
-                    std::lock_guard lock{ mCommandQueueMutex };
-                    for ( core::usize remaining{ mEntities.size() }; candidate && remaining; --remaining ) {
-                        const auto candidateID{ candidate->GetComponent<TagComponent>().GetGuid() };
-                        for ( const auto *commands: { &mEntityCommands, &mPendingEntityCommands } ) {
-                            for ( const auto &command: *commands ) {
-                                if ( command.mType == ActorCommand::Type::eDestroy && command.mEntityID == candidateID ) {
-                                    return true;
-                                }
-                            }
-                        }
-                        const auto parent{ candidate->GetComponent<RelationComponent>().GetParent() };
-                        candidate = parent ? FindByID( *parent ) : nullptr;
-                    }
-                    return false;
-                } };
-                if ( pendingRemoval( entity ) || pendingRemoval( other ) ) {
-                    continue;
-                }
-
-                auto script{ entity->GetComponent<ScriptComponent>().GetHandle() };
-                if ( script ) {
-                    script->OnPhysicsEvent( event, *other );
-                }
-            }
-        }
-        UpdateWorldTransformations();
-    }
-
     auto World::IsPlaying() const -> bool {
         return mWorldState == WorldState::ePlaying;
     }
 
     auto World::GetTime() const -> const WorldTime & {
         return mTime;
+    }
+
+    auto World::SetTimeScale( core::f32 scale ) -> void {
+        mTimeScale = glm::max( scale, 0.0f );
+    }
+
+    auto World::GetTimeScale() const -> core::f32 {
+        return mTimeScale;
+    }
+
+    auto World::RunFixedUpdate( WorldFrame &frame, core::f32 step ) -> void {
+        for ( auto &system: mSystems ) {
+            system->FixedUpdate( frame, step );
+        }
+    }
+
+    auto World::GetContactEvents() const -> eastl::span<const physics::ContactEvent> {
+        return { mContactEvents.data(), mContactEvents.size() };
     }
 
     auto World::IsLoadingActorArchive() const -> bool {
@@ -5066,6 +5372,8 @@ namespace mikoto::scene {
 
         if ( state == WorldState::eIdle ) {
             mTime = WorldTime{};
+            mTimeScale = 1.0f;
+            mContactEvents.clear();
         }
 
         mWorldState = state;
@@ -5142,13 +5450,27 @@ namespace mikoto::scene {
 
         ProcessPendingCommands();
 
-        // One clock per world: every view samples it and rendering never advances it.
-        mTime.mDelta = glm::max( timeStep, 0.0f );
-        mTime.mPreviewTime += mTime.mDelta;
+        // One clock per world: every view samples it and rendering never advances it. The time
+        // scale slows everything that simulates; previews keep real time.
+        mTime.mUnscaledDelta = glm::max( timeStep, 0.0f );
+        mTime.mDelta = mWorldState != WorldState::eIdle ? mTime.mUnscaledDelta * mTimeScale : mTime.mUnscaledDelta;
+        mTime.mPreviewTime += mTime.mUnscaledDelta;
         ++mTime.mFrame;
 
         if ( mWorldState != WorldState::eIdle ) {
             mTime.mSimulationTime += mTime.mDelta;
+        }
+
+        // The last steps' contacts, drained in every state so a stale batch never reaches
+        // scripts, and kept for this update's systems only while playing.
+        mContactEvents.clear();
+
+        if ( mPhysics ) {
+            auto events{ mPhysics->GetContactEvents() };
+
+            if ( IsPlaying() ) {
+                mContactEvents = eastl::move( events );
+            }
         }
 
         WorldFrame frame{ .mWorld = *this, .mTime = mTime, .mState = mWorldState };
@@ -5168,6 +5490,15 @@ namespace mikoto::scene {
 
         for ( auto &system: mSystems ) {
             system->Complete( frame );
+        }
+
+        // Late scripts follow what animation and physics moved; what they move is shown this frame.
+        for ( auto &system: mSystems ) {
+            system->LateUpdate( frame );
+        }
+
+        if ( frame.mTransformsChanged ) {
+            UpdateWorldTransformations();
         }
 
         // This revision belongs to the world update, independent of how many views render.
@@ -5667,11 +5998,10 @@ namespace mikoto::scene {
                 parent->GetComponent<RelationComponent>().mChildrenIDs.erase( entityID );
             }
         }
-        // Managed OnDestroy can still read transforms here, before any component is removed.
-        if ( entity->HasComponent<ScriptComponent>() ) {
-            if ( auto script{ entity->GetComponent<ScriptComponent>().GetHandle() } ) {
-                script->Stop();
-            }
+        // Behaviours' OnDestroy and managed OnDestroy can still read transforms here, before any
+        // component is removed.
+        for ( auto &system: mSystems ) {
+            system->OnActorDestroying( *this, *entity );
         }
 
         // Removal callbacks still need the owning Entity. Dense-map iterators
@@ -6152,6 +6482,8 @@ namespace mikoto::scene {
                 copy.template operator()<AudioMixerComponent>();
                 copy.template operator()<AudioMixerGroupComponent>();
                 copy.template operator()<AudioListenerComponent>();
+                copy.template operator()<SpriteRendererComponent>();
+                copy.template operator()<TilemapComponent>();
                 // Instance copying shares the recipe but starts with no live particles.
                 copy.template operator()<ParticleSimulatorComponent>();
                 copy.template operator()<CloudComponent>();
@@ -6184,12 +6516,9 @@ namespace mikoto::scene {
                     skybox.SetMaterial( source->GetComponent<SkyboxMaterialComponent>().GetMaterial() );
                 }
 
-                if ( source->HasComponent<ScriptComponent>() ) {
-                    // Rebind a fresh script instance to the duplicate, never copy the
-                    // original entity's runtime script handle.
-                    const auto &script{ source->GetComponent<ScriptComponent>() };
-                    result->AddComponent<ScriptComponent>( script.GetFilePath(), script.GetLanguage(), script.GetScriptClassName() )
-                        .SetProperties( script.GetProperties() );
+                // Behaviours are plain data: the copy gets its own instances from the behaviour system.
+                if ( source->HasComponent<BehaviourComponent>() ) {
+                    result->AddComponent<BehaviourComponent>( source->GetComponent<BehaviourComponent>() );
                 }
 
                 core::u64 sourceAnimator{};

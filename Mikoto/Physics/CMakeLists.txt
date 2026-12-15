@@ -17,7 +17,7 @@ file(GLOB SOURCE_FILES CONFIGURE_DEPENDS Sources/*.cc)
 
 target_sources(Mikoto PRIVATE ${SOURCE_FILES})
 
-# A backend's sources are the only ones that see its SDK ( phase 31i-h ). Dependencies.cmake
+# A backend's sources are the only ones that see its SDK. Dependencies.cmake
 # links each SDK as link-only; its usage requirements ( include directories, definitions,
 # options, including transitive ones ) are applied here to that backend's sources alone, so
 # an SDK type in any other file fails to compile instead of quietly leaking.

@@ -18,7 +18,7 @@
 #include <Renderer/Clouds/CloudLighting.hh>
 
 /**
- * The cloud shadow map ( 38a ): sun-space cascades of optical depth through the clouds, read by
+ * The cloud shadow map: sun-space cascades of optical depth through the clouds, read by
  * every surface, fog and water receiver. A shared cloud shadow for surfaces and fog follows
  * Hillaire, "Physically Based Sky, Atmosphere and Cloud Rendering in Frostbite", SIGGRAPH 2016
  * Physically Based Shading course.

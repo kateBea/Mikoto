@@ -241,7 +241,7 @@ namespace mikoto::renderer {
         bool mCollisionUsed{};
 
         // Live particles are positioned relative to the world's origin: when it moves, the
-        // simulate pass moves them back by the shift before stepping ( phase 30b ).
+        // simulate pass moves them back by the shift before stepping.
         core::double3 mOrigin{};
         core::float3 mOriginShift{};
 

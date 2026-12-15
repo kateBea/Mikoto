@@ -21,8 +21,10 @@
 #include <Scene/Components/GroomComponent.hh>
 #include <Scene/Components/AudioComponents.hh>
 #include <Scene/Components/PhysicsComponents.hh>
+#include <Scene/Components/Physics2DComponents.hh>
 #include <Scene/Components/EnvironmentComponents.hh>
 #include <Scene/Components/AnimationComponents.hh>
 #include <Scene/Components/ScriptingComponents.hh>
+#include <Scene/Components/SpriteComponents.hh>
 
 #endif// MIKOTO_SCENE_COMPONENT_HH

@@ -171,6 +171,12 @@ namespace mikoto::scene {
         auto SetUseGravity( const bool enabled ) -> void;
         auto SetBodyType( const BodyType type ) -> void;
 
+        /** Keeps the body from turning ( Unity's Rigidbody2D.freezeRotation ): characters stay
+         * upright. Box2D honours it; 3D backends do not yet ( pending.md ).
+         */
+        auto SetFreezeRotation( bool value ) -> void;
+        MKT_NODISCARD auto IsRotationFrozen() const -> bool;
+
         auto SetLinearVelocity( float x, float y, float z ) -> void;
 
         auto SetLinearVelocity( const core::float3 &velocity ) -> void;
@@ -205,6 +211,7 @@ namespace mikoto::scene {
         float mRestitution{ 0.01f };
         float mFriction{ 1.0f };
         bool mUseGravity{ true };
+        bool mFreezeRotation{};
         BodyType mBodyType{ BodyType::eKinematic };
 
         core::float3 mLinearVelocity{};

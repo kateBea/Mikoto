@@ -56,13 +56,20 @@ namespace mikoto::renderer {
         core::u32 mRayGiSamplesPerFrame{ 1 };
         core::u32 mRayGiMaxBounces{ 2 };
 
-        core::u32 mPathSamplesPerFrame{ 2 };
-        core::u32 mPathMaxBounces{ 8 };
+        // Interactive defaults, as vk_gltf_renderer's ( numSamples 1, maxDepth 5 ): more samples
+        // accumulate over frames, and Russian roulette ends most paths well before the cap.
+        // https://github.com/nvpro-samples/vk_gltf_renderer/blob/main/shaders/shaderio.h
+        core::u32 mPathSamplesPerFrame{ 1 };
+        core::u32 mPathMaxBounces{ 5 };
         core::u32 mPathMaxSamples{ 4096 };
 
         // Path tracing carries four sampled wavelengths instead of RGB ( PBRT chapter 4 ). Hybrid
         // lighting stays RGB; the film converts back to linear RGB before tone mapping and denoising.
         bool mSpectralRenderingEnabled{};
+
+        // Traces with a path tracer compiled for the features the scene uses ( kPathFeature* ), built
+        // in the background while the universal one traces: vk_gltf_renderer's "Optimize Shader".
+        bool mShaderSpecializationEnabled{ true };
 
         auto Sanitize() -> void;
     };
@@ -75,7 +82,7 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kInstanceTransformRows{ 3 };
     inline constexpr core::u32 kInstanceTransformColumns{ 4 };
     inline constexpr core::i32 kInvalidTextureIndex{ -1 };
-    inline constexpr core::u32 kRayHitPayloadBytes{ 56 };// Hit in PathTracing_Common.slang.
+    inline constexpr core::u32 kRayHitPayloadBytes{ 20 };// Hit in PathTracing_Common.slang.
     inline constexpr core::u32 kOcclusionHistoryLimit{ 4096 };
     inline constexpr core::u32 kHybridHistoryLimit{ 256 };
 
@@ -122,6 +129,21 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kHybridReflectionsOption{ 1u << 0 };
     inline constexpr core::u32 kHybridGiOption{ 1u << 1 };
     inline constexpr core::u32 kHybridShadowHistoryOption{ 1u << 2 };
+
+    // Path tracer features, mirrored by kPathFeature* in PathTracing_Constants.slang: the path tracer
+    // specialized for a scene compiles only those its materials, surfaces and view use.
+    inline constexpr core::u32 kPathFeatureSheen{ 1u << 0 };
+    inline constexpr core::u32 kPathFeatureClearCoat{ 1u << 1 };
+    inline constexpr core::u32 kPathFeatureIridescence{ 1u << 2 };
+    inline constexpr core::u32 kPathFeatureSpecular{ 1u << 3 };// KHR_materials_specular and specular-glossiness
+    inline constexpr core::u32 kPathFeatureTransmission{ 1u << 4 };
+    inline constexpr core::u32 kPathFeatureSubsurface{ 1u << 5 };
+    inline constexpr core::u32 kPathFeatureHair{ 1u << 6 };
+    inline constexpr core::u32 kPathFeatureTerrain{ 1u << 7 };
+    inline constexpr core::u32 kPathFeatureMaterialGraph{ 1u << 8 };
+    inline constexpr core::u32 kPathFeatureVolumes{ 1u << 9 };
+    inline constexpr core::u32 kPathFeatureAtmosphere{ 1u << 10 };
+    inline constexpr core::u32 kPathFeaturesAll{ ~0u };// the universal path tracer
 
     // Path tracing reads the material record every renderer shares. Its texture
     // indices address this scene's texture list until the frame resolves them.

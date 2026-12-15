@@ -18,6 +18,9 @@
 // and the fence-based retirement of replaced storage.
 // =================================================
 
+#include <chrono>
+#include <future>
+
 #include <EASTL/algorithm.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
@@ -93,6 +96,57 @@ namespace mikoto::renderer {
             .mVersions = { ResourceVersion{} }
         };
         return { resource.mResourceID };
+    }
+
+    auto FrameGraph::BuildPipelineVariant( FGPipelineHandle pipeline, eastl::span<const shaders::ShaderMacro> macros )
+        -> std::shared_future<rhi::PipelineHandle> {
+        MKT_BEGIN_PROFILER();
+
+        auto description{ eastl::any_cast<const FGPipelineDescription &>( mNodeControl->mResources.at( pipeline.mHandle ).mDescription ) };
+        description.mMacros.insert( description.mMacros.end(), macros.begin(), macros.end() );
+
+        eastl::erase_if( mPipelineBuilds, []( const std::shared_future<rhi::PipelineHandle> &build ) {
+            return build.wait_for( std::chrono::seconds{ 0 } ) == std::future_status::ready;
+        } );
+
+        // The worker uses the device, the shader library and the bindless layout, all of which
+        // the graph keeps until its destructor has waited for every build.
+        auto build{ std::async( std::launch::async, [this, description = eastl::move( description )] {
+            return CreatePipeline( description );
+        } ).share() };
+
+        mPipelineBuilds.push_back( build );
+        return build;
+    }
+
+    auto FrameGraph::BindPipelineVariant( FGPipelineHandle pipeline, const rhi::PipelineHandle &variant ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        const auto &resource{ mResourceManager->Get( pipeline.mHandle ) };
+        const auto base{ mBasePipelines.try_emplace( pipeline.mHandle, rhi::PipelineHandle{ resource.mResource } ).first->second };
+        auto bound{ variant ? variant : base };
+
+        if ( resource.mResource.GetPtr() == bound.GetPtr() ) {
+            return;
+        }
+
+        const auto &node{ mNodeControl->mResources.at( pipeline.mHandle ) };
+        core::checked_cast<rhi::DeviceObject *>( bound.GetPtr() )->SetDebugName( node.mName );
+        mResourceManager->SetResource( pipeline.mHandle, bound );
+
+        // A shader table holds the shader identifiers of one pipeline: each table of this one is
+        // made again for the pipeline now bound.
+        for ( const auto &[handle, table]: mNodeControl->mResources ) {
+            const auto *description{ eastl::any_cast<FGShaderTableDescription>( &table.mDescription ) };
+
+            if ( !description || description->mPipeline.mHandle != pipeline.mHandle ) {
+                continue;
+            }
+
+            auto native{ mDevice->CreateShaderTable( rhi::ShaderTableDescription{}.SetPipeline( bound.GetPtr() ) ) };
+            core::checked_cast<rhi::DeviceObject *>( native.GetPtr() )->SetDebugName( table.mName );
+            mResourceManager->SetResource( handle, native );
+        }
     }
 
     auto FrameGraph::Create( const FGDenoiserDescription &desc ) -> FGDenoiserHandle {
@@ -497,8 +551,8 @@ namespace mikoto::renderer {
             MKT_THROW_INVALID_ARGUMENT( "Frame graph pipeline creation requires a shader library." );
         }
 
-        const auto loadShader{ [this]( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entry ) {
-            return mShaderLibrary->LoadShader( path.GetPath(), stage, entry );
+        const auto loadShader{ [this, &desc]( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entry ) {
+            return mShaderLibrary->LoadShader( path.GetPath(), stage, entry, desc.mMacros );
         } };
 
         const auto entryPoint{ [&]( FGStageType stage ) -> eastl::string_view {

@@ -160,6 +160,13 @@ namespace mikoto::renderer {
         mGraphCompiler = eastl::make_unique<FGCompiler>( mDevice );
     }
 
+    FrameGraph::~FrameGraph() {
+        // Pipeline variants build on workers that use this graph's device, shader library and layout.
+        for ( const auto &build: mPipelineBuilds ) {
+            build.wait();
+        }
+    }
+
     auto FrameGraph::CreateBindlessTable() -> void {
         // Every graph pipeline uses the same bindless layout and table.
         auto layoutDescription{ rhi::DescriptorTableLayoutDescription{}

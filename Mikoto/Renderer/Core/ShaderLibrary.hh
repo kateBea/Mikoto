@@ -16,7 +16,7 @@
 // Turns shader sources into native modules for the active device. The library
 // picks the compiler target the device accepts (SPIR-V for Vulkan and OpenGL,
 // HLSL for D3D11 and D3D12), compiles through the application's ShaderCompiler,
-// keeps one module per (file, stage, entry point) in memory, and persists
+// keeps one module per (file, stage, entry point, macros) in memory, and persists
 // Vulkan SPIR-V and D3D12 DXIL in one disk cache validated by content hashes.
 // Backends only ever receive native code.
 // =================================================
@@ -30,6 +30,7 @@
 
 #include <ankerl/unordered_dense.h>
 
+#include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 #include <EASTL/vector.h>
@@ -42,9 +43,7 @@
 #include <Renderer/Rhi/Shader.hh>
 #include <Renderer/Rhi/Types.hh>
 
-namespace mikoto::shaders {
-    class ShaderCompiler;
-}
+#include <Shaders/ShaderCompiler.hh>
 
 namespace mikoto::renderer {
 
@@ -89,15 +88,19 @@ namespace mikoto::renderer {
         /** Compiles one entry point to native code without caching it. For code needed
          * before the device exists, e.g. a context's presentation shaders.
          */
-        MKT_NODISCARD auto Compile( eastl::string_view uri, rhi::ShaderType stage, eastl::string_view entryPoint = "main" ) -> NativeShaderCode;
+        MKT_NODISCARD auto Compile( eastl::string_view uri, rhi::ShaderType stage, eastl::string_view entryPoint = "main",
+            eastl::span<const shaders::ShaderMacro> macros = {} ) -> NativeShaderCode;
 
-        /** Returns the module for a file, stage and entry point, compiling it on first use.
-         * Concurrent requests for one variant share a single compilation.
+        /** Returns the module for a file, stage, entry point and macros, compiling it on first use.
+         * Each set of macros is a variant of its own ( e.g. the path tracer specialized for a scene ),
+         * added after the device's own. Concurrent requests for one variant share a single compilation.
          */
-        MKT_NODISCARD auto LoadShader( eastl::string_view uri, rhi::ShaderType stage, eastl::string_view entryPoint = "main" ) -> rhi::ShaderModuleHandle;
+        MKT_NODISCARD auto LoadShader( eastl::string_view uri, rhi::ShaderType stage, eastl::string_view entryPoint = "main",
+            eastl::span<const shaders::ShaderMacro> macros = {} ) -> rhi::ShaderModuleHandle;
 
         /** Returns an already loaded module, or an empty handle. Never compiles. */
-        MKT_NODISCARD auto GetShader( eastl::string_view uri, rhi::ShaderType stage, eastl::string_view entryPoint = "main" ) -> rhi::ShaderModuleHandle;
+        MKT_NODISCARD auto GetShader( eastl::string_view uri, rhi::ShaderType stage, eastl::string_view entryPoint = "main",
+            eastl::span<const shaders::ShaderMacro> macros = {} ) -> rhi::ShaderModuleHandle;
 
         /** Forgets loaded modules so the next request reloads them (the disk cache still
          * decides whether that recompiles). Modules in use stay alive through their handles.
@@ -112,15 +115,21 @@ namespace mikoto::renderer {
             filesystem::Path mPath{};
             rhi::ShaderType mStage{ rhi::ShaderType::eInvalid };
             eastl::string mEntryPoint{};
+            eastl::vector<shaders::ShaderMacro> mMacros{};
             std::shared_future<rhi::ShaderModuleHandle> mResult{};
+
+            MKT_NODISCARD auto Matches( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
+                eastl::span<const shaders::ShaderMacro> macros ) const -> bool;
         };
 
     private:
         MKT_NODISCARD auto Resolve( eastl::string_view uri ) const -> filesystem::Path;
-        MKT_NODISCARD auto FindVariant( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint ) -> Variant *;
-        MKT_NODISCARD auto CreateModule( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint ) -> rhi::ShaderModuleHandle;
+        MKT_NODISCARD auto FindVariant( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
+            eastl::span<const shaders::ShaderMacro> macros ) -> Variant *;
+        MKT_NODISCARD auto CreateModule( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
+            eastl::span<const shaders::ShaderMacro> macros ) -> rhi::ShaderModuleHandle;
         MKT_NODISCARD auto CompileNative( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
-            eastl::vector<eastl::string> *dependencies ) -> NativeShaderCode;
+            eastl::span<const shaders::ShaderMacro> macros, eastl::vector<eastl::string> *dependencies ) -> NativeShaderCode;
 
     private:
         rhi::GraphicsAPI mApi{ rhi::GraphicsAPI::eVulkan };

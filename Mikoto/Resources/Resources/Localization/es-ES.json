@@ -1778,6 +1778,7 @@
   "renderer_maximum_bounces": "Rebotes máximos",
   "renderer_restart_accumulation": "Reiniciar acumulación",
   "renderer_spectral_rendering": "Renderizado espectral",
+  "renderer_optimize_shader": "Optimizar shader",
   "renderer_ray_traced_shadows": "Sombras por trazado de rayos",
   "renderer_ray_traced_reflections": "Reflejos por trazado de rayos",
   "renderer_ray_traced_global_illumination": "Iluminación global por trazado de rayos",

@@ -1771,6 +1771,7 @@
   "renderer_maximum_bounces": "最大バウンス数",
   "renderer_restart_accumulation": "蓄積を再開始",
   "renderer_spectral_rendering": "スペクトルレンダリング",
+  "renderer_optimize_shader": "シェーダー最適化",
   "renderer_ray_traced_shadows": "レイトレーシングの影",
   "renderer_ray_traced_reflections": "レイトレーシングの反射",
   "renderer_ray_traced_global_illumination": "レイトレーシングの大域照明",

@@ -78,7 +78,9 @@ namespace mikoto::renderer {
     };
 
     struct DenoiserSettings {
-        bool mEnabled{ true };
+        // Off by default: the denoiser runs every frame at full resolution and is a large share
+        // of a path-traced frame. Projects that save it on keep it.
+        bool mEnabled{ false };
         DenoiserBackend mBackend{ DenoiserBackend::eOidn };
         OidnQuality mOidnQuality{ OidnQuality::eHigh };
         DenoiserType mType{ DenoiserType::eReblur };

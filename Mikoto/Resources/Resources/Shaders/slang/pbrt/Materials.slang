@@ -146,10 +146,10 @@ float GetInterfaceAlpha( float roughness ) {
 DielectricReflectance GetSurfaceReflectance( Surface surface, SampledWavelengths lambda ) {
     DielectricReflectance reflectance = ExactDielectricReflectance( lambda );
     SampledSpectrum f0 = lambda.Albedo( surface.mDielectricF0 * surface.mSpecularStrength );
-    reflectance.mHasSpecular = surface.mHasCustomSpecular;
+    reflectance.mHasSpecular = kPathSpecular && surface.mHasCustomSpecular;
     reflectance.mSpecularF0 = f0;
     reflectance.mSpecularF90 = surface.mSpecularStrength;
-    reflectance.mFilm = surface.mIridescence;
+    reflectance.mFilm = kPathIridescence ? surface.mIridescence : float3( 0.0 );
     reflectance.mFilmF0 = f0;
     return reflectance;
 }
@@ -342,10 +342,19 @@ struct MaterialBSDF {
                 pdf = mMetal.PDF( wo, wi );
                 return mTint * mMetal.f( wo, wi );
             }
+            // Kinds the specialized shader leaves out ( kPathFeatures ) fold to nothing.
             case kMaterialBsdfDielectric:
+                if ( !kPathDielectric ) {
+                    return SampledSpectrum( 0.0 );
+                }
+
                 pdf = mDielectric.PDF( wo, wi );
                 return mDielectric.f( wo, wi );
             case kMaterialBsdfSubsurfaceExit:
+                if ( !kPathSubsurface ) {
+                    return SampledSpectrum( 0.0 );
+                }
+
                 pdf = mExit.PDF( wo, wi );
                 return mExit.f( wo, wi );
             case kMaterialBsdfOpaque:
@@ -459,11 +468,24 @@ struct MaterialBSDF {
         switch ( mKind ) {
             case kMaterialBsdfConductor:
                 return ( lobes & kLobeSpecular ) != 0 ? FromBxDFSample( mMetal.Sample_f( wo, uc, u ), mTint ) : InvalidMaterialSample();
+            // Kinds the specialized shader leaves out ( kPathFeatures ) fold to nothing.
             case kMaterialBsdfDielectric:
+                if ( !kPathDielectric ) {
+                    return InvalidMaterialSample();
+                }
+
                 return FromBxDFSample( mDielectric.Sample_f( wo, uc, u ), SampledSpectrum( 1.0 ) );
             case kMaterialBsdfThinDielectric:
+                if ( !kPathDielectric ) {
+                    return InvalidMaterialSample();
+                }
+
                 return FromBxDFSample( mThinDielectric.Sample_f( wo, uc, u ), SampledSpectrum( 1.0 ) );
             case kMaterialBsdfSubsurfaceExit:
+                if ( !kPathSubsurface ) {
+                    return InvalidMaterialSample();
+                }
+
                 return FromBxDFSample( mExit.Sample_f( wo, uc, u ), SampledSpectrum( 1.0 ) );
             case kMaterialBsdfOpaque:
                 break;
@@ -523,7 +545,7 @@ MaterialBSDF MakeMaterialBSDF( Surface surface, SampledWavelengths lambda ) {
         return bsdf;
     }
 
-    if ( surface.mIsSubsurfaceExit ) {
+    if ( kPathSubsurface && surface.mIsSubsurfaceExit ) {
         bsdf.mKind = kMaterialBsdfSubsurfaceExit;
         bsdf.mExit.mEta = surface.mIOR;
         return bsdf;
@@ -531,7 +553,7 @@ MaterialBSDF MakeMaterialBSDF( Surface surface, SampledWavelengths lambda ) {
 
     // The integrator has already made mIOR relative to the outside medium; the shading normal
     // faces the viewer, so the index is inverted when the ray arrives from inside.
-    if ( surface.mModel == MATERIAL_DIELECTRIC || surface.mModel == MATERIAL_SUBSURFACE ) {
+    if ( kPathDielectric && ( surface.mModel == MATERIAL_DIELECTRIC || surface.mModel == MATERIAL_SUBSURFACE ) ) {
         DielectricReflectance reflectance = GetSurfaceReflectance( surface, lambda );
         reflectance.mTransmission = surface.mTransmission;
 
@@ -566,7 +588,7 @@ MaterialBSDF MakeMaterialBSDF( Surface surface, SampledWavelengths lambda ) {
 
     bsdf.mMetal.mDistribution = MakeDistribution( alpha );
     GetMetalComplexIndex( bsdf.mBaseColor, bsdf.mMetal.mEta, bsdf.mMetal.mK );
-    bsdf.mMetal.mFilm = surface.mIridescence;
+    bsdf.mMetal.mFilm = kPathIridescence ? surface.mIridescence : float3( 0.0 );
     bsdf.mMetal.mFilmF0 = bsdf.mBaseColor;
     bsdf.mMetal.mLambda = lambda.IsSpectral() ? lambda.mLambda : float4( 0.0 );
 
@@ -581,13 +603,15 @@ MaterialBSDF MakeMaterialBSDF( Surface surface, SampledWavelengths lambda ) {
         bsdf.mCoated.mThickness = kCoatedBaseThickness;
     }
 
-    bsdf.mSheenColor = lambda.Albedo( surface.mSheenColor );
-    bsdf.mSheenRoughness = surface.mSheenRoughness;
-    bsdf.mSheenAlbedo = surface.mSheenAlbedo;
-    bsdf.mUseSimplerSheen = surface.mUseSimplerVisibilityTerm;
-    bsdf.mSheenBaseScale = any( surface.mSheenColor > 0.0 ) ? GetSheenBaseScale( surface.mSheenColor, surface.mSheenAlbedo, surface.mUseSimplerVisibilityTerm ) : 1.0;
+    if ( kPathSheen ) {
+        bsdf.mSheenColor = lambda.Albedo( surface.mSheenColor );
+        bsdf.mSheenRoughness = surface.mSheenRoughness;
+        bsdf.mSheenAlbedo = surface.mSheenAlbedo;
+        bsdf.mUseSimplerSheen = surface.mUseSimplerVisibilityTerm;
+        bsdf.mSheenBaseScale = any( surface.mSheenColor > 0.0 ) ? GetSheenBaseScale( surface.mSheenColor, surface.mSheenAlbedo, surface.mUseSimplerVisibilityTerm ) : 1.0;
+    }
 
-    if ( surface.mModel == MATERIAL_CLEAR_COAT ) {
+    if ( kPathClearCoat && surface.mModel == MATERIAL_CLEAR_COAT ) {
         bsdf.mCoatWeight = saturate( surface.mCoatWeight );
         bsdf.mCoat = MakeDistribution( max( surface.mCoatRoughness * surface.mCoatRoughness, kMinOpaqueAlpha ) );
     }

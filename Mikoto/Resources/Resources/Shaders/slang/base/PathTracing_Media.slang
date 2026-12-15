@@ -147,7 +147,7 @@ bool CrossMediumBoundary( inout MediumStack media, Surface boundary ) {
 // crossings do not consume the surface-scattering bounce budget.
 bool IsNullMediumBoundary( Surface surface, MediumStack media ) {
     uint outside = surface.mIsFrontFace ? media.mCount : ( media.mCount > 1 ? media.mCount - 1 : 0 );
-    return surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled &&
+    return kPathTransmission && surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled &&
            surface.mIOR == GetMediumState( media, outside ).mIOR && surface.mTransmission == 1.0;
 }
 
@@ -198,6 +198,11 @@ bool SampleHomogeneousMedium( MediumState medium, SampledWavelengths lambda, flo
 // Empty density therefore has a unit weight, even inside a chromatic grid box. Spectral
 // rendering doubles the RGB majorants, which then bound the unbounded spectra.
 // https://jannovak.info/publications/SDTracking/index.html
+// Scene fog and cloud volumes; none in the specialized shader that leaves them out ( kPathVolumes ).
+uint GetSceneVolumeCount() {
+    return kPathVolumes ? VolumeCount( Parameters.mVolumes ) : 0;
+}
+
 // Find the earliest candidate among overlapping scene volumes, then classify it as scattering,
 // absorption or a null event. Majorants bound density while null events preserve unbiased
 // continuation.
@@ -206,7 +211,7 @@ bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout PcgRn
     distance = maximum;
     weight = 1.0;
     mediumIndex = kInvalidVolumeIndex;
-    uint count = VolumeCount( Parameters.mVolumes );
+    uint count = GetSceneVolumeCount();
     float cursor = 0;
     float majorantScale = GetMediumMajorantScale( lambda );
 
@@ -289,7 +294,7 @@ bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout PcgRn
 // disabled for shadow transport are skipped.
 SampledSpectrum SceneFogTransmittance( float3 origin, float3 direction, float maximum, inout PcgRng random, SampledWavelengths lambda ) {
     SampledSpectrum transmittance = 1.0;
-    uint count = VolumeCount( Parameters.mVolumes );
+    uint count = GetSceneVolumeCount();
     for ( uint index = 0; index < count; ++index ) {
         VolumeRecord medium = LoadVolume( Parameters.mVolumes, index );
         float entry;
@@ -330,7 +335,7 @@ float3 GetLightContextNormal( Surface surface ) {
 // Follow a shadow segment through transparent null boundaries and active media. Opaque/non-null
 // boundaries block the connection; medium extinction attenuates each traversed interval.
 SampledSpectrum ShadowTransmittance( Surface surface, float3 direction, float maximum, MediumStack media, inout PathSampler random, SampledWavelengths lambda ) {
-    if ( surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled && dot( surface.mGeometricNormal, direction ) < 0.0 ) {
+    if ( kPathTransmission && surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled && dot( surface.mGeometricNormal, direction ) < 0.0 ) {
         if ( !CrossMediumBoundary( media, surface ) ) {
             return SampledSpectrum( 0 );
         }
@@ -355,7 +360,7 @@ SampledSpectrum ShadowTransmittance( Surface surface, float3 direction, float ma
         float distance = hasBoundaryIntersection ? hit.mDistance : maximum;
         MediumState medium = GetMediumState( media, media.mCount );
         transmittance *= exp( -GetMediumCoefficients( medium.mAbsorption, medium.mScattering, lambda ).mExtinction * distance );
-        if ( media.mCount == 0 && VolumeCount( Parameters.mVolumes ) != 0 ) {
+        if ( media.mCount == 0 && GetSceneVolumeCount() != 0 ) {
             transmittance *= SceneFogTransmittance( origin, direction, distance, tracking, lambda );
         }
         if ( !hasBoundaryIntersection ) {

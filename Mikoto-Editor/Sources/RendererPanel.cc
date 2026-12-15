@@ -299,6 +299,20 @@ namespace mikoto::editor {
         }
     }
 
+    // The path tracer the renderer traces with ( PathShaderSpecialization ).
+    static auto GetPathShaderStateText( renderer::PathShaderState state ) -> const char * {
+        switch ( state ) {
+            case renderer::PathShaderState::eBuilding:
+                return "Universal, optimized one building";
+            case renderer::PathShaderState::eSpecialized:
+                return "Optimized for this scene";
+            case renderer::PathShaderState::eFailed:
+                return "Universal, optimized build failed ( see log )";
+            default:
+                return "Universal";
+        }
+    }
+
     static auto RendererMetricRow( const char *label, const char *value ) -> void {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
@@ -600,6 +614,9 @@ namespace mikoto::editor {
                         changed |= ImGui::SliderInt( "##renderer_maximum_bounces", &bounces, 1, 32 );
                         RendererControlRow( MKT_LOC( "renderer_spectral_rendering" ).c_str() );
                         changed |= imgui::CheckBox( "##renderer_spectral_rendering", tracing.mSpectralRenderingEnabled );
+                        RendererControlRow( MKT_LOC( "renderer_optimize_shader" ).c_str() );
+                        changed |= imgui::CheckBox( "##renderer_optimize_shader", tracing.mShaderSpecializationEnabled );
+                        RendererMetricRow( "Path tracer", GetPathShaderStateText( GetDiagnostics( renderer ).GetPathShaderState() ) );
                         const bool temporal{ settings.mDenoiser.mEnabled &&
                             ( settings.mDenoiser.mBackend == renderer::DenoiserBackend::eDlss ||
                                 ( settings.mDenoiser.mBackend == renderer::DenoiserBackend::eNrd && GetDiagnostics( renderer ).IsDenoiserActive() ) ) };

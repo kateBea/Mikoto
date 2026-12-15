@@ -74,7 +74,8 @@ namespace mikoto::renderer {
     // Slang; OpenGL takes SPIR-V that its backend cross-compiles to GLSL (keeping
     // combined samplers); D3D11 and D3D12 take HLSL that their backends compile.
     // reorder: the device runs shader execution reordering, which ray generation then uses.
-    static auto GetCompileTarget( GraphicsAPI api, ShaderType stage, bool reorder ) -> shaders::ShaderTargetDescription {
+    // macros: the variant's own, after the backend's.
+    static auto GetCompileTarget( GraphicsAPI api, ShaderType stage, bool reorder, eastl::span<const shaders::ShaderMacro> macros ) -> shaders::ShaderTargetDescription {
         shaders::ShaderTargetDescription target{};
 
 #if defined( NDEBUG )
@@ -133,6 +134,7 @@ namespace mikoto::renderer {
                 MKT_THROW_INVALID_ARGUMENT( "No shader target for this graphics API." );
         }
 
+        target.mMacros.insert( target.mMacros.end(), macros.begin(), macros.end() );
         return target;
     }
 
@@ -310,21 +312,28 @@ namespace mikoto::renderer {
         return filesystem::PathBuilder{}.SetPath( mRootPath ).SetPath( eastl::string{ uri } ).Build();
     }
 
-    auto ShaderLibrary::FindVariant( const filesystem::Path &path, ShaderType stage, eastl::string_view entryPoint ) -> Variant * {
+    auto ShaderLibrary::Variant::Matches( const filesystem::Path &path, ShaderType stage, eastl::string_view entryPoint,
+        eastl::span<const shaders::ShaderMacro> macros ) const -> bool {
+        return mStage == stage && mEntryPoint == entryPoint && mPath == path && mMacros.size() == macros.size() &&
+               eastl::equal( mMacros.begin(), mMacros.end(), macros.begin() );
+    }
+
+    auto ShaderLibrary::FindVariant( const filesystem::Path &path, ShaderType stage, eastl::string_view entryPoint,
+        eastl::span<const shaders::ShaderMacro> macros ) -> Variant * {
         const auto found{ eastl::find_if( mVariants.begin(), mVariants.end(), [&]( const Variant &variant ) {
-            return variant.mStage == stage && variant.mEntryPoint == entryPoint && variant.mPath == path;
+            return variant.Matches( path, stage, entryPoint, macros );
         } ) };
 
         return found != mVariants.end() ? found : nullptr;
     }
 
     auto ShaderLibrary::CompileNative( const filesystem::Path &path, ShaderType stage, eastl::string_view entryPoint,
-        eastl::vector<eastl::string> *dependencies ) -> NativeShaderCode {
+        eastl::span<const shaders::ShaderMacro> macros, eastl::vector<eastl::string> *dependencies ) -> NativeShaderCode {
         if ( !mCompiler ) {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Shader '{}' is not cached and no shader compiler was given.", path.GetPath() ) );
         }
 
-        const auto target{ GetCompileTarget( mApi, stage, UsesExecutionReordering() ) };
+        const auto target{ GetCompileTarget( mApi, stage, UsesExecutionReordering(), macros ) };
         auto compiled{ mCompiler->Compile( shaders::ShaderCompileRequest{
             .mSourcePath{ path.GetAbsolute() },
             .mEntryPoint = eastl::string{ entryPoint },
@@ -344,12 +353,14 @@ namespace mikoto::renderer {
         };
     }
 
-    auto ShaderLibrary::Compile( eastl::string_view uri, ShaderType stage, eastl::string_view entryPoint ) -> NativeShaderCode {
+    auto ShaderLibrary::Compile( eastl::string_view uri, ShaderType stage, eastl::string_view entryPoint,
+        eastl::span<const shaders::ShaderMacro> macros ) -> NativeShaderCode {
         MKT_BEGIN_PROFILER_NAMED();
-        return CompileNative( Resolve( uri ), stage, entryPoint, nullptr );
+        return CompileNative( Resolve( uri ), stage, entryPoint, macros, nullptr );
     }
 
-    auto ShaderLibrary::CreateModule( const filesystem::Path &path, ShaderType stage, eastl::string_view entryPoint ) -> ShaderModuleHandle {
+    auto ShaderLibrary::CreateModule( const filesystem::Path &path, ShaderType stage, eastl::string_view entryPoint,
+        eastl::span<const shaders::ShaderMacro> macros ) -> ShaderModuleHandle {
         if ( !mDevice ) {
             MKT_THROW_RUNTIME_ERROR( "The shader library has no device to create modules on." );
         }
@@ -361,7 +372,7 @@ namespace mikoto::renderer {
 
         if ( mCacheShaders ) {
             identity = string::Format( "mktshader|{}|{}|{}|{}|{}", absolute.c_str(), static_cast<u32>( mApi ), static_cast<u32>( stage ), entryPoint,
-                mCompiler ? mCompiler->GetTargetKey( GetCompileTarget( mApi, stage, UsesExecutionReordering() ) ).c_str() : "" ).c_str();
+                mCompiler ? mCompiler->GetTargetKey( GetCompileTarget( mApi, stage, UsesExecutionReordering(), macros ) ).c_str() : "" ).c_str();
 
             metadataPath = mCachePath.GetPathTyped<std::filesystem::path>() / ( Hash( identity.data(), identity.size() ) + std::string{ kCacheExtension.data(), kCacheExtension.size() } );
 
@@ -378,7 +389,7 @@ namespace mikoto::renderer {
         }
 
         eastl::vector<eastl::string> dependencies{};
-        auto native{ CompileNative( path, stage, entryPoint, &dependencies ) };
+        auto native{ CompileNative( path, stage, entryPoint, macros, &dependencies ) };
 
         auto module{ mDevice->CreateShader( ShaderModuleCreateDescription{}
                 .SetContents( native.mCode.data(), native.mCode.size() )
@@ -398,7 +409,8 @@ namespace mikoto::renderer {
         return module;
     }
 
-    auto ShaderLibrary::GetShader( eastl::string_view uri, ShaderType stage, eastl::string_view entryPoint ) -> ShaderModuleHandle {
+    auto ShaderLibrary::GetShader( eastl::string_view uri, ShaderType stage, eastl::string_view entryPoint,
+        eastl::span<const shaders::ShaderMacro> macros ) -> ShaderModuleHandle {
         MKT_BEGIN_PROFILER();
 
         const auto path{ Resolve( uri ) };
@@ -407,7 +419,7 @@ namespace mikoto::renderer {
         {
             const std::lock_guard lock{ mMutex };
 
-            if ( const auto *variant{ FindVariant( path, stage, entryPoint ) } ) {
+            if ( const auto *variant{ FindVariant( path, stage, entryPoint, macros ) } ) {
                 result = variant->mResult;
             }
         }
@@ -423,7 +435,8 @@ namespace mikoto::renderer {
         return ShaderModuleHandle::CreateEmpty();
     }
 
-    auto ShaderLibrary::LoadShader( eastl::string_view uri, ShaderType stage, eastl::string_view entryPoint ) -> ShaderModuleHandle {
+    auto ShaderLibrary::LoadShader( eastl::string_view uri, ShaderType stage, eastl::string_view entryPoint,
+        eastl::span<const shaders::ShaderMacro> macros ) -> ShaderModuleHandle {
         MKT_BEGIN_PROFILER_NAMED();
 
         const auto path{ Resolve( uri ) };
@@ -434,12 +447,18 @@ namespace mikoto::renderer {
         {
             const std::lock_guard lock{ mMutex };
 
-            if ( const auto *variant{ FindVariant( path, stage, entryPoint ) } ) {
+            if ( const auto *variant{ FindVariant( path, stage, entryPoint, macros ) } ) {
                 result = variant->mResult;
             }
             else {
                 result = compilation.get_future().share();
-                mVariants.push_back( Variant{ .mPath = path, .mStage = stage, .mEntryPoint = eastl::string{ entryPoint }, .mResult = result } );
+                mVariants.push_back( Variant{
+                    .mPath = path,
+                    .mStage = stage,
+                    .mEntryPoint = eastl::string{ entryPoint },
+                    .mMacros = { macros.begin(), macros.end() },
+                    .mResult = result,
+                } );
                 ++mPendingCompilations;
                 ownsCompilation = true;
             }
@@ -453,7 +472,7 @@ namespace mikoto::renderer {
         bool failed{};
 
         try {
-            auto module{ CreateModule( path, stage, entryPoint ) };
+            auto module{ CreateModule( path, stage, entryPoint, macros ) };
             failed = !module;
             compilation.set_value( eastl::move( module ) );
         } catch ( ... ) {
@@ -467,7 +486,7 @@ namespace mikoto::renderer {
             // Every waiter sees the same failure; a later request retries.
             if ( failed ) {
                 eastl::erase_if( mVariants, [&]( const Variant &variant ) {
-                    return variant.mStage == stage && variant.mEntryPoint == entryPoint && variant.mPath == path;
+                    return variant.Matches( path, stage, entryPoint, macros );
                 } );
             }
 

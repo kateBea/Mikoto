@@ -24,6 +24,7 @@
 #ifndef MIKOTO_RENDERER_CORE_FRAME_GRAPH_HH
 #define MIKOTO_RENDERER_CORE_FRAME_GRAPH_HH
 
+#include <future>
 #include <source_location>
 
 #include <ankerl/unordered_dense.h>
@@ -31,6 +32,7 @@
 #include <EASTL/fixed_hash_map.h>
 #include <EASTL/fixed_vector.h>
 #include <EASTL/functional.h>
+#include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 #include <EASTL/unique_ptr.h>
@@ -246,6 +248,9 @@ namespace mikoto::renderer {
     public:
         explicit FrameGraph( rhi::IGpuDevice *device, ShaderLibrary *shaderLibrary );
 
+        /** Waits for the pipeline variants still building ( BuildPipelineVariant ). */
+        ~FrameGraph();
+
         /** Resolves imports and cooks CPU data before rendering, without GPU commands.
          * Buffer replacements retain the graph's normal retirement and access history.
          * @param prepare Callback for CPU extraction and resource sizing. Uploads and
@@ -456,6 +461,22 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto CreateShaderTable( FGPipelineHandle pipeline ) -> FGShaderTableHandle;
 
+        /** Builds a variant of a graph pipeline on a worker thread: its stages compiled again with
+         * @p macros added, e.g. the path tracer specialized for a scene ( vk_gltf_renderer's
+         * "Optimize Shader" ). The graph keeps binding what it binds meanwhile, and waits for the
+         * worker when it is destroyed. A failed build's future holds the exception.
+         * https://github.com/nvpro-samples/vk_gltf_renderer/blob/main/docs/user-guide.md
+         */
+        MKT_NODISCARD auto BuildPipelineVariant( FGPipelineHandle pipeline, eastl::span<const shaders::ShaderMacro> macros )
+            -> std::shared_future<rhi::PipelineHandle>;
+
+        /** Binds @p variant ( built by BuildPipelineVariant ) wherever @p pipeline is bound, from the
+         * next recorded frame, and rebuilds the pipeline's shader tables for it. An empty handle
+         * binds the graph's own pipeline again. What it replaces retires once the GPU is done with
+         * it. Between frames, on the render thread.
+         */
+        auto BindPipelineVariant( FGPipelineHandle pipeline, const rhi::PipelineHandle &variant ) -> void;
+
         template<typename T, typename... Args>
         MKT_NODISCARD auto GetOrCreate( Args &&...args ) -> T & {
             MKT_BEGIN_PROFILER();
@@ -661,6 +682,11 @@ namespace mikoto::renderer {
         bool mFineGrainedBarriers{};
         eastl::vector<BarrierGroup> mBarrierGroups{};
         ankerl::unordered_dense::map<const FGBarrierHistory *, FGBarrierHistory> mBarrierGroupUses{};
+
+        // Pipeline variants: the graph's own pipeline behind each swapped one, and the builds the
+        // destructor waits for.
+        ankerl::unordered_dense::map<FGResourceHandle, rhi::PipelineHandle> mBasePipelines{};
+        eastl::vector<std::shared_future<rhi::PipelineHandle>> mPipelineBuilds{};
     };
 }// namespace mikoto::renderer
 

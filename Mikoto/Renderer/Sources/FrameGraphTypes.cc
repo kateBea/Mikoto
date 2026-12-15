@@ -281,6 +281,11 @@ namespace mikoto::renderer {
         return *this;
     }
 
+    auto FGPipelineDescription::AddMacro( eastl::string_view name, eastl::string_view value ) -> FGPipelineDescription & {
+        mMacros.push_back( shaders::ShaderMacro{ .mName = eastl::string{ name }, .mValue = eastl::string{ value } } );
+        return *this;
+    }
+
     auto FGPipelineDescription::SetTopology( renderer::rhi::PrimitiveTopology topology ) -> FGPipelineDescription & {
         MKT_BEGIN_PROFILER();
         mTopology = topology;

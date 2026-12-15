@@ -87,14 +87,15 @@ MKT_DECLARE_PUSH_CONSTANT_BUFFER( PushParameters, Push );
 // possible: one scattering site in the path loop ( PathTracing_Integrator.slang ) and one
 // connection for every light kind ( ConnectLightSample, pbrt/Lights.slang ).
 
+// The payload names the hit and nothing more, as vk_gltf_renderer's: ray generation rebuilds the
+// position, its error bound and the geometric normal from these while it evaluates the surface
+// ( EvaluateSurface ), so closest hit loads no vertices and the trace call keeps fewer live values.
+// https://github.com/nvpro-samples/vk_gltf_renderer/blob/main/shaders/raytracer_interface.h.slang
 [raypayload] struct Hit {
     float mDistance : read( caller ) : write( caller, closesthit, miss );
-    uint mTriangle : read( caller ) : write( caller, closesthit );// global triangle id: InstanceID() + PrimitiveIndex()
+    uint mTriangle : read( caller ) : write( caller, closesthit );// global triangle id: the instance's first triangle + PrimitiveIndex()
     uint mInstance : read( caller ) : write( caller, closesthit );// TLAS instance index
     float2 mBarycentrics : read( caller ) : write( caller, closesthit );
-    float3 mPosition : read( caller ) : write( closesthit );
-    float3 mPositionError : read( caller ) : write( closesthit );
-    float3 mGeometricNormal : read( caller ) : write( closesthit );
 };
 
 // These records mirror RayTracingModule's packed scene upload.

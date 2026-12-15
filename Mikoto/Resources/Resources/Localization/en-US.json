@@ -1789,6 +1789,7 @@
   "renderer_maximum_bounces": "Maximum bounces",
   "renderer_restart_accumulation": "Restart accumulation",
   "renderer_spectral_rendering": "Spectral rendering",
+  "renderer_optimize_shader": "Optimize shader",
   "renderer_ray_traced_shadows": "Ray-traced shadows",
   "renderer_ray_traced_reflections": "Ray-traced reflections",
   "renderer_ray_traced_global_illumination": "Ray-traced global illumination",

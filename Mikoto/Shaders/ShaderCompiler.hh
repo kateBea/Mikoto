@@ -60,6 +60,8 @@ namespace mikoto::shaders {
     struct ShaderMacro {
         eastl::string mName{};
         eastl::string mValue{ "1" };
+
+        MKT_NODISCARD auto operator==( const ShaderMacro & ) const -> bool = default;
     };
 
     /** Everything that shapes generated code apart from the source itself. Requests with

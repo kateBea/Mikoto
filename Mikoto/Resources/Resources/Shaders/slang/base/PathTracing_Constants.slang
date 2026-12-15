@@ -61,6 +61,47 @@ static const uint OCCLUSION_SEED_SALT = 0x85ebca6bu;
 static const uint kPathMediumStackCapacity = 8;
 static const uint kPathBoundaryCrossingLimit = 256;
 static const uint kPathRouletteStartDepth = 2;
+// Highest survival chance once roulette applies: bright paths ( white walls, glass ) also end
+// at some point instead of running to the bounce cap, which shortens the slowest lane of a warp.
+static const float kPathRouletteSurvivalCap = 0.95;
+
+// Per-scene specialization, as vk_gltf_renderer's "Optimize Shader" ( its MAT_EXT_* gates ): the
+// renderer compiles the path tracer again with MKT_PATH_FEATURES set to the features its scene uses,
+// and the code behind every other feature folds away. A megakernel's registers follow its largest
+// code path, so a scene of plain opaque materials stops paying for hair, subsurface scattering or
+// volumes. Without the macro every feature is compiled: the universal shader, which traces while a
+// specialized one builds. Mirrored by kPathFeature* in RayTracing.hh.
+#if !defined( MKT_PATH_FEATURES )
+#define MKT_PATH_FEATURES 0xffffffffu
+#endif
+
+static const uint kPathFeatures = MKT_PATH_FEATURES;
+static const uint kPathFeatureSheen = 1u << 0;         // KHR_materials_sheen
+static const uint kPathFeatureClearCoat = 1u << 1;     // the clear coat model ( KHR_materials_clearcoat )
+static const uint kPathFeatureIridescence = 1u << 2;   // KHR_materials_iridescence
+static const uint kPathFeatureSpecular = 1u << 3;      // KHR_materials_specular and the specular-glossiness workflow
+static const uint kPathFeatureTransmission = 1u << 4;  // dielectrics: refraction, thin walls, interior media
+static const uint kPathFeatureSubsurface = 1u << 5;    // BSSRDF entry and exit
+static const uint kPathFeatureHair = 1u << 6;          // traced strands and the Chiang fibre BSDF
+static const uint kPathFeatureTerrain = 1u << 7;       // traced terrain layers
+static const uint kPathFeatureMaterialGraph = 1u << 8; // material graphs on meshes
+static const uint kPathFeatureVolumes = 1u << 9;       // fog and cloud volumes ( delta and ratio tracking )
+static const uint kPathFeatureAtmosphere = 1u << 10;   // the planetary atmosphere's air and sun
+
+static const bool kPathSheen = ( kPathFeatures & kPathFeatureSheen ) != 0;
+static const bool kPathClearCoat = ( kPathFeatures & kPathFeatureClearCoat ) != 0;
+static const bool kPathIridescence = ( kPathFeatures & kPathFeatureIridescence ) != 0;
+static const bool kPathSpecular = ( kPathFeatures & kPathFeatureSpecular ) != 0;
+static const bool kPathTransmission = ( kPathFeatures & kPathFeatureTransmission ) != 0;
+static const bool kPathSubsurface = ( kPathFeatures & kPathFeatureSubsurface ) != 0;
+static const bool kPathHair = ( kPathFeatures & kPathFeatureHair ) != 0;
+static const bool kPathTerrain = ( kPathFeatures & kPathFeatureTerrain ) != 0;
+static const bool kPathMaterialGraph = ( kPathFeatures & kPathFeatureMaterialGraph ) != 0;
+static const bool kPathVolumes = ( kPathFeatures & kPathFeatureVolumes ) != 0;
+static const bool kPathAtmosphere = ( kPathFeatures & kPathFeatureAtmosphere ) != 0;
+
+// A subsurface entry refracts through the same dielectric interface as glass.
+static const bool kPathDielectric = kPathTransmission || kPathSubsurface;
 
 // RGB channel mixtures sample one of three extinction/diffusion channels.
 static const uint kRgbChannelCount = 3u;

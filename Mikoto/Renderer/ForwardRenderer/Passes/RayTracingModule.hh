@@ -39,6 +39,7 @@
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/RayTracing/LightTree.hh>
+#include <Renderer/RayTracing/PathShaderSpecialization.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 
 #include <Scene/Camera.hh>
@@ -175,6 +176,7 @@ namespace mikoto::renderer {
             core::float3 mWorldMaximum{ std::numeric_limits<core::f32>::lowest() };
             core::u32 mTriangleCount{};// global triangle ids handed out so far
             core::u32 mLightTree{};// byte offset of the LightTreeHeader in mSceneData; zero without bounded lights
+            core::u32 mPathFeatures{};// kPathFeature* its materials and surfaces use
         };
 
         GeometryData mPackedScene{};
@@ -228,6 +230,9 @@ namespace mikoto::renderer {
         auto SetEnvironmentFaces( const eastl::array<rhi::TextureHandle, 6> &textures ) -> void;
         auto SetAtmosphere( const AtmosphereData *data, const eastl::array<rhi::TextureHandle, 3> &textures ) -> void;
 
+        /** This frame's fog and cloud volumes ( VolumeModule ), a feature of the specialized path tracer. */
+        auto SetVolumeCount( core::u32 count ) -> void;
+
         auto ResetAccumulation() -> void;
         // Use on scene replacement or camera cuts, independently of SPP restarts.
         auto ResetReconstructionHistory() -> void;
@@ -250,6 +255,11 @@ namespace mikoto::renderer {
 
         // Latest ray tracing exception message, cleared by successful frame preparation.
         MKT_NODISCARD auto GetError() const -> const eastl::string &;
+
+        // Whether the path tracer specialized for the scene traces ( PathShaderSpecialization ).
+        MKT_NODISCARD auto GetShaderState() const -> PathShaderState {
+            return mShaderSpecialization.GetState();
+        }
 
     private:
         // GPU records mirror the declarations in PathTracing_Common.slang.
@@ -390,6 +400,10 @@ namespace mikoto::renderer {
         auto PrepareScene( const scene::World *scene, const rhi::TextureHandle &environment ) -> void;
         auto CollectEnvironment( const rhi::TextureHandle &environment, SceneInputs &inputs ) const -> void;
         auto PrepareView( const scene::Camera &camera, core::f32 environmentScale, core::f32 exposure, core::f32 gamma ) -> void;
+
+        // The kPathFeature* this frame needs: the scene's materials and surfaces, and the view's
+        // atmosphere and volumes.
+        MKT_NODISCARD auto GetPathFeatures() const -> core::u32;
 
         auto CreateTracePipeline( FrameGraph &graph ) -> void;
 
@@ -548,6 +562,8 @@ namespace mikoto::renderer {
         FGShaderTableHandle mReconstructionShaderTable{};
         FGPipelineHandle mEnvironmentPipeline{};
         FGShaderTableHandle mEnvironmentShaderTable{};
+        PathShaderSpecialization mShaderSpecialization{};
+        core::u32 mVolumeCount{};
         FGBufferHandle mEnvironmentDistributionBuffer{};
         FGAccelerationStructureHandle mSceneAccelerationStructure{};
 

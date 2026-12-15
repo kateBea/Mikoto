@@ -38,6 +38,7 @@ namespace mikoto::editor {
         auto GetDroppedPhysicsDebugLineCount() const -> core::usize override { return {}; }
         auto GetPathSampleCount() const -> core::u32 override { return {}; }
         auto IsDenoiserActive() const -> bool override { return false; }
+        auto GetPathShaderState() const -> renderer::PathShaderState override { return renderer::PathShaderState::eUniversal; }
         auto GetRayTracingError() const -> const eastl::string & override { return mError; }
         auto GetRenderStateError() const -> const eastl::string & override { return mError; }
         auto GetTraceDimensions() const -> core::uint2 override { return {}; }

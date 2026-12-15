@@ -60,16 +60,21 @@ float3 EvaluateCameraBackground( float3 direction, inout PathSampler random ) {
 }
 
 // Russian roulette after kPathRouletteStartDepth bounces: survive with
-// q = max( beta * etaScale ) and divide beta by q, which keeps the estimator
-// unbiased. etaScale undoes the eta^2 radiance scaling of refractions so paths
-// inside glass are not killed early.
+//
+//   q = min( max( beta * etaScale ), kPathRouletteSurvivalCap )
+//
+// and divide beta by q, which keeps the estimator unbiased. etaScale undoes the eta^2 radiance
+// scaling of refractions so paths inside glass are not killed early. PBRT only rolls when
+// q < 1; the cap ( as vk_gltf_renderer's RR_PCONT_CAP ) also ends bright paths, so a warp is
+// not held by its one path that bounces to the limit.
+// https://github.com/nvpro-samples/vk_gltf_renderer/blob/main/shaders/pathtrace_functions.h.slang
 bool ApplyRussianRoulette( inout SampledSpectrum throughput, float etaScale, uint depth, inout PathSampler random ) {
-    float survive = MaxComponent( throughput * etaScale );
+    float survive = min( MaxComponent( throughput * etaScale ), kPathRouletteSurvivalCap );
     if ( survive <= 0.0 ) {
         return false;
     }
 
-    if ( depth > kPathRouletteStartDepth && survive < 1.0 ) {
+    if ( depth > kPathRouletteStartDepth ) {
         if ( random.Get1D() >= survive ) {
             return false;
         }
@@ -120,7 +125,7 @@ SampledSpectrum TracePathWithHitDistance(
         SampledSpectrum mediumWeight;
         uint fogMedium = kInvalidVolumeIndex;
 
-        if ( media.mCount == 0 && VolumeCount( Parameters.mVolumes ) != 0 ) {
+        if ( media.mCount == 0 && GetSceneVolumeCount() != 0 ) {
             // Delta tracking takes a varying number of steps: they draw from a generator seeded by
             // two fixed sampler dimensions ( PBRT VolPathIntegrator::Li ).
             PcgRng tracking = MakeSegmentRng( random.Get1D(), random.Get1D() );
@@ -212,7 +217,7 @@ SampledSpectrum TracePathWithHitDistance(
             }
 
             float materialIOR = surface.mIOR;
-            if ( surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled ) {
+            if ( kPathTransmission && surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled ) {
                 float outside = GetMediumState( media, surface.mIsFrontFace ? media.mCount : ( media.mCount > 1 ? media.mCount - 1 : 0 ) ).mIOR;
                 surface.mIOR = materialIOR / outside;
             }
@@ -238,7 +243,7 @@ SampledSpectrum TracePathWithHitDistance(
 
             throughput *= sample.mValue * GetScatteringCosine( surface, sample.mDirection ) / sample.mPDF;
 
-            if ( isMediumVertex || isSubsurfaceExit || !sample.mIsTransmitted || surface.mModel != MATERIAL_SUBSURFACE ) {
+            if ( !kPathSubsurface || isMediumVertex || isSubsurfaceExit || !sample.mIsTransmitted || surface.mModel != MATERIAL_SUBSURFACE ) {
                 break;
             }
 
@@ -275,7 +280,7 @@ SampledSpectrum TracePathWithHitDistance(
                 // ThinDielectric has no interior segment; thickness supplies optional absorption.
                 throughput *= exp( -lambda.Unbounded( surface.mAbsorption ) * surface.mThickness / max( abs( dot( surface.mNormal, sample.mDirection ) ), 1e-6 ) );
             }
-            else if ( surface.mModel == MATERIAL_DIELECTRIC ) {
+            else if ( kPathTransmission && surface.mModel == MATERIAL_DIELECTRIC ) {
                 if ( !CrossMediumBoundary( media, surface ) ) {
                     break;
                 }

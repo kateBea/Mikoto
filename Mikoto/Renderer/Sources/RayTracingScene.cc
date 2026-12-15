@@ -110,6 +110,38 @@ namespace mikoto::renderer {
     // Repeat + bilinear sampling matches the material sampler's level-zero height.
     // Displacement changes traversal geometry, not just the shading normal.
     // https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-18-using-vertex-texture-displacement
+    // The path tracer features ( kPathFeature* ) a scene's materials and surfaces use, which pick its
+    // specialized path tracer. Each test covers its gate in the shaders: a material a gate would
+    // skip always sets the gate's feature here.
+    static auto GetScenePathFeatures( eastl::span<const Material> materials, eastl::span<const SurfaceInstance> surfaces ) -> u32 {
+        const auto isModel{ []( const Material &material, material::ShadingModel model ) {
+            return material.mOpticalProperties.x == as<u32>( model );
+        } };
+
+        u32 features{};
+
+        for ( const auto &material: materials ) {
+            const auto &sheen{ material.mSheenColorRoughness };
+            const bool specularGlossiness{ material.mWorkflow == as<i32>( material::Workflow::eSpecularGlossiness ) };
+
+            features |= glm::max( glm::max( sheen.r, sheen.g ), sheen.b ) > 0.0f ? kPathFeatureSheen : 0u;
+            features |= isModel( material, material::ShadingModel::eClearCoat ) ? kPathFeatureClearCoat : 0u;
+            features |= material.mIridescence.x > 0.0f ? kPathFeatureIridescence : 0u;
+            features |= material.mSpecularOptions.x != 0 || specularGlossiness ? kPathFeatureSpecular : 0u;
+            features |= isModel( material, material::ShadingModel::eDielectric ) ? kPathFeatureTransmission : 0u;
+            features |= isModel( material, material::ShadingModel::eSubsurfaceScattering ) ? kPathFeatureSubsurface : 0u;
+            features |= material.mOpticalProperties.x == kHairMaterialModel ? kPathFeatureHair : 0u;
+            features |= material.mGraph.mProgram != 0 ? kPathFeatureMaterialGraph : 0u;
+        }
+
+        for ( const auto &surface: surfaces ) {
+            features |= surface.mKind == RaySurfaceKind::eTerrain ? kPathFeatureTerrain : 0u;
+            features |= surface.mKind == RaySurfaceKind::eHair ? kPathFeatureHair : 0u;
+        }
+
+        return features;
+    }
+
     static auto SampleDisplacementHeight( const asset::Image &image, float2 uv ) -> f32 {
         const auto size{ glm::ivec2{ image.mWidth, image.mHeight } };
         const auto pixel{ uv * float2{ size } - 0.5f };
@@ -1413,9 +1445,10 @@ namespace mikoto::renderer {
             .mVertexOffset = shape.mStreams[0],
             .mVertexCount = shape.mVertexCount,
             .mVertexStride = deformed ? kRayDeformedStride : as<u32>( kPositionStreamStride ),
-            // Unused by the shaders: the custom index has 24 bits, global triangle ids need 32
-            // and come from the instance record ( PathTracing_ClosestHit ).
-            .mInstanceID = 0,
+            // The material: shader execution reordering groups threads by it ( TraceSurfaceRay ).
+            // Global triangle ids need more than the custom index's 24 bits and come from the
+            // instance record ( PathTracing_ClosestHit ).
+            .mInstanceID = material,
             .mRevision = shape.mRevision,
         };
 
@@ -1767,6 +1800,8 @@ namespace mikoto::renderer {
         for ( const auto* graph: inputs.mGraphPrograms ) {
             next.mGraphPrograms.push_back( *graph );
         }
+
+        next.mPathFeatures = GetScenePathFeatures( materials, inputs.mSurfaces );
 
         AppendSceneBytes( next.mSceneData, &header, sizeof( header ) );
         AppendSceneBytes( next.mSceneData, materials.data(), materials.size_bytes() );

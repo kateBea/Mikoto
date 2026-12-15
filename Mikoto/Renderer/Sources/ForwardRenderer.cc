@@ -877,6 +877,15 @@ namespace mikoto::renderer {
             }
         }
 
+        // Volumes are a feature of the specialized path tracer ( PathShaderSpecialization ).
+        if ( state.mPathTracing ) {
+            state.mPathTracing->GetRayTracingModule().SetVolumeCount( state.mVolumeModule.GetCount() );
+        }
+
+        if ( state.mRayTracingPass ) {
+            state.mRayTracingPass->SetVolumeCount( state.mVolumeModule.GetCount() );
+        }
+
         const auto environment{ state.mSkyboxType == material::SkyboxType::eEquirectangular
             ? state.mSkyboxTextures[0] : rhi::TextureHandle::CreateEmpty() };
 
@@ -1147,6 +1156,14 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::IsDenoiserActive() const -> bool {
         return mState->mDenoiserModule.IsActive();
+    }
+
+    auto ForwardRenderer::GetPathShaderState() const -> PathShaderState {
+        if ( mState->mPathTracing ) {
+            return mState->mPathTracing->GetRayTracingModule().GetShaderState();
+        }
+
+        return mState->mRayTracingPass ? mState->mRayTracingPass->GetShaderState() : PathShaderState::eUniversal;
     }
 
     auto ForwardRenderer::GetRenderStateError() const -> const eastl::string & {

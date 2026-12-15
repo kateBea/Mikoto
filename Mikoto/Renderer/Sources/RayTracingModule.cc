@@ -1092,6 +1092,24 @@ namespace mikoto::renderer {
             mReconstructionPipeline = graph.Create( reconstruction );
             mReconstructionShaderTable = graph.CreateShaderTable( mReconstructionPipeline );
         }
+
+        // Both trace the same transport, so they are specialized for the same features.
+        eastl::fixed_vector<FGPipelineHandle, PathShaderSpecialization::kMaxPipelines> pipelines{ mTracePipeline };
+
+        if ( mReconstructionPipeline.mHandle ) {
+            pipelines.push_back( mReconstructionPipeline );
+        }
+
+        mShaderSpecialization.Attach( graph, pipelines );
+    }
+
+    auto RayTracingModule::GetPathFeatures() const -> u32 {
+        return mSharedRay->mPackedScene.mPathFeatures | ( mViewEffects.mControl.x != 0.0f ? kPathFeatureAtmosphere : 0u ) |
+               ( mVolumeCount != 0 ? kPathFeatureVolumes : 0u );
+    }
+
+    auto RayTracingModule::SetVolumeCount( u32 count ) -> void {
+        mVolumeCount = count;
     }
 
     auto RayTracingModule::RegisterHistoryPass( FrameGraph &graph ) -> void {
@@ -1242,6 +1260,11 @@ namespace mikoto::renderer {
             // ForwardRenderer records this view immediately after preparation.
             // Current geometry is shared; previous rendered positions stay per view.
             PrepareScene( scene, environment );
+
+            // Swaps in the path tracer specialized for this frame's features, or the universal one
+            // when they grew past it. Both draw the same image: the accumulation carries on.
+            mShaderSpecialization.Update( GetPathFeatures(), settings.mShaderSpecializationEnabled );
+
             mGeometryUploadPending = mSharedRay->mUploadedRevision != mSharedRay->mGeometryRevision;
             mAccelerationBuildPending = mSharedRay->mBuiltRevision != mSharedRay->mGeometryRevision;
             mCanTraceFrame = true;

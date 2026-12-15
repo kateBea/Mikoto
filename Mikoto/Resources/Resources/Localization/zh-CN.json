@@ -1771,6 +1771,7 @@
   "renderer_maximum_bounces": "最大反弹次数",
   "renderer_restart_accumulation": "重新开始累积",
   "renderer_spectral_rendering": "光谱渲染",
+  "renderer_optimize_shader": "优化着色器",
   "renderer_ray_traced_shadows": "光线追踪阴影",
   "renderer_ray_traced_reflections": "光线追踪反射",
   "renderer_ray_traced_global_illumination": "光线追踪全局光照",

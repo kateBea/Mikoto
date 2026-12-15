@@ -18,8 +18,9 @@
 
 #pragma once
 
+// The specialized shader without an atmosphere ( kPathAtmosphere ) compiles none of its integrals.
 bool HasAtmosphere() {
-    return GetViewEffects().mControl.x != 0.0;
+    return kPathAtmosphere && GetViewEffects().mControl.x != 0.0;
 }
 
 // Camera position in planet space, clamped above the ground sphere.

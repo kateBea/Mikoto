@@ -47,6 +47,7 @@
 #include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 #include <Renderer/Particle/ParticleEmitter.hh>
 #include <Renderer/Postprocess/AmbientOcclusion.hh>
+#include <Renderer/RayTracing/PathShaderSpecialization.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/Types.hh>
@@ -247,6 +248,9 @@ namespace mikoto::renderer {
         /** Samples accumulated since the last reset; zero outside path tracing. */
         MKT_NODISCARD virtual auto GetPathSampleCount() const -> core::u32 = 0;
         MKT_NODISCARD virtual auto IsDenoiserActive() const -> bool = 0;
+
+        /** Whether the path tracer specialized for the scene traces ( RayTracingConfiguration::mShaderSpecializationEnabled ). */
+        MKT_NODISCARD virtual auto GetPathShaderState() const -> PathShaderState = 0;
 
         /** @return The ray-tracing or denoiser diagnostic, empty when there is none. */
         MKT_NODISCARD virtual auto GetRayTracingError() const -> const eastl::string & = 0;

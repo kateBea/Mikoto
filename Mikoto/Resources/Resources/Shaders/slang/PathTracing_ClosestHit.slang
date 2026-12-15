@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Reconstruct the hit triangle from its instance's object-space BLAS positions. The
-// payload carries the instance, the global triangle id and the error-bounded world
-// position back to the integrator, which shades the hit from those.
+// Name the hit for the integrator: its instance, global triangle id and barycentrics. Ray
+// generation rebuilds the triangle's error-bounded world position from those while it shades
+// the hit ( EvaluateSurface ), so nothing here loads a vertex.
 
 #include "PathTracing_Common.slang"
 
@@ -27,28 +27,8 @@ void main( inout Hit payload, BuiltInTriangleIntersectionAttributes attributes )
     // wrong vertices ) and selects the shape's index range.
     uint instance = InstanceIndex();
     InstanceRecord record = LoadInstanceRecord( instance );
-    uint triangle = record.mTriangleOffset + PrimitiveIndex();
-    float2 barycentrics = attributes.barycentrics;
-    uint3 indices = LoadInstanceTriangle( record, triangle );
 
-    float3 a = LoadInstancePosition( record, indices.x );
-    float3 b = LoadInstancePosition( record, indices.y );
-    float3 c = LoadInstancePosition( record, indices.z );
-
-    // Slang lowers these out arguments through inout temporaries. Reconstruct
-    // locally so DXC never reads payload fields that closest hit only writes.
-    // https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#payload-access-qualifiers
-    float3 position = 0.0;
-    float3 positionError = 0.0;
-    float3 geometricNormal = 0.0;
-
-    ReconstructHit( a, b, c, barycentrics, ObjectToWorld3x4(), WorldToObject3x4(),
-        position, positionError, geometricNormal );
-
-    payload.mTriangle = triangle;
+    payload.mTriangle = record.mTriangleOffset + PrimitiveIndex();
     payload.mInstance = instance;
-    payload.mBarycentrics = barycentrics;
-    payload.mPosition = position;
-    payload.mPositionError = positionError;
-    payload.mGeometricNormal = geometricNormal;
+    payload.mBarycentrics = attributes.barycentrics;
 }

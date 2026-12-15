@@ -78,6 +78,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetDroppedPhysicsDebugLineCount() const -> core::usize override { return {}; }
         MKT_NODISCARD auto GetPathSampleCount() const -> core::u32 override { return {}; }
         MKT_NODISCARD auto IsDenoiserActive() const -> bool override { return false; }
+        MKT_NODISCARD auto GetPathShaderState() const -> PathShaderState override { return PathShaderState::eUniversal; }
         MKT_NODISCARD auto GetRayTracingError() const -> const eastl::string& override;
         MKT_NODISCARD auto GetRenderStateError() const -> const eastl::string& override { return GetRayTracingError(); }
         MKT_NODISCARD auto GetTraceDimensions() const -> core::uint2 override;

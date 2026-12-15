@@ -49,6 +49,8 @@
 #include <Renderer/Rhi/Pipeline.hh>
 #include <Renderer/Rhi/Types.hh>
 
+#include <Shaders/ShaderCompiler.hh>
+
 namespace mikoto::renderer {
 
     // Shader define
@@ -306,6 +308,9 @@ namespace mikoto::renderer {
         core::u32 mRayRecursionDepth{ 1 };
         eastl::fixed_hash_map<FGStageType, eastl::string, core::as<core::u32>( FGStageType::eCount )> mEntryPoints{};
 
+        // Preprocessor macros for every stage, after the device's own ( ShaderLibrary ).
+        eastl::vector<shaders::ShaderMacro> mMacros{};
+
         bool mEnableDepthTest{ true };
         bool mEnableDepthWrite{ true };
         rhi::BlendState mAlphaBlendState{};
@@ -333,6 +338,7 @@ namespace mikoto::renderer {
         auto SetName( eastl::string_view name ) -> FGPipelineDescription &;
         auto SetPipelineType( renderer::rhi::PipelineType type ) -> FGPipelineDescription &;
         auto PushShader( const filesystem::Path &path, FGStageType stage, eastl::string_view entryPoint = "main" ) -> FGPipelineDescription &;
+        auto AddMacro( eastl::string_view name, eastl::string_view value = "1" ) -> FGPipelineDescription &;
         auto SetTopology( renderer::rhi::PrimitiveTopology ) -> FGPipelineDescription &;
 
         auto AddBinding( const rhi::BindingLayoutItem &item ) -> FGPipelineDescription &;

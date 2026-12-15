@@ -225,13 +225,13 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
 
     MaterialRecord material = LoadMaterialRecord( placement.mMaterial );
     MaterialGraphBinding graphBinding = {};
-    if ( ( material.mProperties.w & RayMaterialGraphBit ) != 0 ) {
+    if ( kPathMaterialGraph && ( material.mProperties.w & RayMaterialGraphBit ) != 0 ) {
         graphBinding = GetRayMaterialGraph( placement.mMaterial );
     }
     float3 weights = float3( 1.0 - barycentrics.x - barycentrics.y, barycentrics );
 
-    // Position, its rounding bound and the geometric normal come from the object-space
-    // triangle exactly as closest hit reconstructs them; light samples get the same bounds.
+    // Position, its rounding bound and the geometric normal come from the object-space triangle
+    // ( closest hit only names it ); light samples get the same bounds.
     Surface surface = ( Surface )0;
     ReconstructHit( a.mPosition.xyz, b.mPosition.xyz, c.mPosition.xyz, barycentrics, objectToWorld, worldToObject,
         surface.mPosition, surface.mPositionError, surface.mGeometricNormal );
@@ -268,11 +268,11 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
         return surface;
     }
 
-    if ( IsSurfaceInstance( placement ) && GetSurfaceKind( placement ) == RaySurfaceHair && surface.mModel == MATERIAL_HAIR ) {
+    if ( kPathHair && IsSurfaceInstance( placement ) && GetSurfaceKind( placement ) == RaySurfaceHair && surface.mModel == MATERIAL_HAIR ) {
         return EvaluateHairSurface( surface, material, a, b, c, weights, toEye );
     }
 
-    if ( IsSurfaceInstance( placement ) && GetSurfaceKind( placement ) == RaySurfaceTerrain && Parameters.mTerrainSurfaces != 0 ) {
+    if ( kPathTerrain && IsSurfaceInstance( placement ) && GetSurfaceKind( placement ) == RaySurfaceTerrain && Parameters.mTerrainSurfaces != 0 ) {
         return EvaluateTerrainSurface( surface, placement, indices, weights, a, b, c, toEye, winding );
     }
 
@@ -340,8 +340,11 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     float2 edgeUV2 = uvC.xy - uvA.xy;
     SetMaterialGraphTangentFrame( graphInput, edgeUV1, edgeUV2,
         b.mPosition.xyz - a.mPosition.xyz, c.mPosition.xyz - a.mPosition.xyz );
-    MaterialGraphResult graph = EvaluateMaterialGraph( graphBinding, graphInput, GetMaterialSampler(),
-        isVisibilityQuery ? GraphOpacity : GraphAllOutputs );
+    // An empty mask overrides nothing; the specialized shader without graphs never interprets one.
+    MaterialGraphResult graph = ( MaterialGraphResult )0;
+    if ( kPathMaterialGraph ) {
+        graph = EvaluateMaterialGraph( graphBinding, graphInput, GetMaterialSampler(), isVisibilityQuery ? GraphOpacity : GraphAllOutputs );
+    }
     base = ApplyMaterialGraphColor( base, graph );
     if ( ( graph.mMask & GraphOpacity ) != 0 ) {
         base.a = saturate( graph.mColorOpacity.a );
@@ -416,7 +419,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     surface.mF90 = 1.0;
     surface.mSpecularStrength = 1.0;
     surface.mDielectricF0 = float3( 0.04 );
-    surface.mHasCustomSpecular = material.mSpecularOptions.x != 0 && material.mExtra.w == 0.0 &&
+    surface.mHasCustomSpecular = kPathSpecular && material.mSpecularOptions.x != 0 && material.mExtra.w == 0.0 &&
         ( surface.mModel == MATERIAL_PBR || surface.mModel == MATERIAL_CLEAR_COAT || surface.mModel == MATERIAL_DIELECTRIC );
     if ( surface.mHasCustomSpecular ) {
         // KHR_materials_specular: preserve independent UVs and explicit mip
@@ -432,7 +435,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
         surface.mF90 = lerp( surface.mSpecularStrength, 1.0, surface.mMetallic );
     }
     surface.mF0 = lerp( surface.mDielectricF0 * surface.mSpecularStrength, surface.mBase, surface.mMetallic );
-    if ( material.mExtra.w > 0.0 ) {
+    if ( kPathSpecular && material.mExtra.w > 0.0 ) {
         // Specular-glossiness: the specular colour is the dielectric interface's own F0.
         surface.mF0 = material.mSpecular.rgb * SrgbToLinear( mr.rgb );
         surface.mDielectricF0 = surface.mF0;
@@ -441,7 +444,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
     }
     // KHR_materials_iridescence shares raster's linear channels and independent
     // texture transforms. Ray-cone gradients choose the thickness/factor mips.
-    if ( material.mIridescence.x > 0.0 && material.mExtra.w == 0.0 &&
+    if ( kPathIridescence && material.mIridescence.x > 0.0 && material.mExtra.w == 0.0 &&
          ( surface.mModel == MATERIAL_PBR || surface.mModel == MATERIAL_CLEAR_COAT || surface.mModel == MATERIAL_DIELECTRIC ) ) {
         int4 info = material.mIridescenceTextureInfo;
         float factorSample = GetMaterialMap( surface.mMaterial, info.x, MaterialMapIridescence, info.z, uv, uvDx, uvDy ).r;
@@ -471,7 +474,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
 
     // KHR_materials_sheen. Ray stages use the same selected visibility model
     // and directional-albedo table as raster, with explicit texture gradients.
-    surface.mSheenColor = material.mSheenColorRoughness.rgb;
+    surface.mSheenColor = kPathSheen ? material.mSheenColorRoughness.rgb : float3( 0.0 );
     surface.mSheenRoughness = material.mSheenColorRoughness.a;
     surface.mUseSimplerVisibilityTerm = material.mSheenOptions.x != 0;
     if ( any( surface.mSheenColor > 0.0 ) ) {
@@ -482,7 +485,7 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
             saturate( abs( dot( surface.mNormal, toEye ) ) ), surface.mSheenRoughness, surface.mUseSimplerVisibilityTerm );
     }
 
-    if ( surface.mModel == MATERIAL_CLEAR_COAT ) {
+    if ( kPathClearCoat && surface.mModel == MATERIAL_CLEAR_COAT ) {
         surface.mCoatWeight = saturate( material.mCoat.x );
         surface.mCoatRoughness = saturate( material.mCoat.y );
     }
@@ -505,9 +508,10 @@ float3 GetOffsetRayOrigin( Surface surface, float3 direction ) {
 }
 
 // Shader execution reordering ( SER ): the hit is found first, the threads of the wave are
-// regrouped by the instance they hit ( a stand-in for the material, whose evaluation follows in
-// ray generation ), and only then is the closest-hit shader invoked. Neighbouring threads then
-// shade the same material instead of diverging. The engine defines
+// regrouped by the material they hit, and only then is the closest-hit shader invoked.
+// Neighbouring threads then shade the same material in ray generation instead of diverging. The
+// material index rides in the instance's custom index ( RayTracingModule::AppendInstance ), so the
+// key costs no memory load; misses sort apart under key zero. The engine defines
 // MKT_SHADER_EXECUTION_REORDERING for ray generation when the configuration asks for SER and the
 // device offers it: VK_EXT_ray_tracing_invocation_reorder on Vulkan, Shader Model 6.9 ( DXR 1.2 )
 // on D3D12.
@@ -518,7 +522,7 @@ void TraceSurfaceRay( RayDesc ray, inout Hit hit ) {
     RaytracingAccelerationStructure scene = LoadRayScene( Parameters.mSceneIndex );
     HitObject hitObject = HitObject::TraceRay( scene, RAY_FLAG_NONE, RAY_ALL_INSTANCES, kSurfaceHitGroupOffset, kGeometryHitGroupStride,
         kSurfaceMissShaderIndex, ray, hit );
-    uint hint = hitObject.IsHit() ? hitObject.GetInstanceIndex() + 1u : 0u;
+    uint hint = hitObject.IsHit() ? hitObject.GetInstanceID() + 1u : 0u;
     ReorderThread( hitObject, hint, kReorderHintBits );
 
     // The SPIR-V hit object invokes with its acceleration structure; HLSL's native one without.
@@ -551,9 +555,6 @@ bool IntersectSurface( float3 origin, float3 direction, float maximum, inout Pat
         }
 
         surface = EvaluateSurface( hit.mInstance, hit.mTriangle, hit.mBarycentrics, isVisibilityQuery, -direction );
-        surface.mPosition = hit.mPosition;
-        surface.mPositionError = hit.mPositionError;
-        surface.mGeometricNormal = hit.mGeometricNormal;
         bool isBackFace = dot( surface.mGeometricNormal, direction ) > 0.0;
         surface.mIsFrontFace = !isBackFace;
         bool isTranslucentSurface = surface.mAlphaMode == kAlphaModeBlend && surface.mAlpha < 1.0 - kAlphaOpaqueTolerance;

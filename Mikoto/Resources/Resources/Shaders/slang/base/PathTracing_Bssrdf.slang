@@ -140,9 +140,6 @@ bool SampleBssrdf( Surface entry, inout PathSampler random, SampledWavelengths l
             ++count;
             if ( reservoir.Uniform() * count < 1.0 ) {
                 exit = candidate;
-                exit.mPosition = hit.mPosition;
-                exit.mPositionError = hit.mPositionError;
-                exit.mGeometricNormal = hit.mGeometricNormal;
             }
         }
         ray.TMin = NextFloat( hit.mDistance, true );

@@ -15,6 +15,8 @@
 #ifndef MIKOTO_APPLICATION_EDITOR_APP_HH
 #define MIKOTO_APPLICATION_EDITOR_APP_HH
 
+#include <EASTL/functional.h>
+#include <EASTL/string_view.h>
 #include <EASTL/unique_ptr.h>
 
 #include <Engine/Engine.hh>
@@ -27,6 +29,14 @@
 
 namespace mikoto::editor {
 
+    /** Startup progress for the splash window: a fraction from 0 to 1 and the current step. */
+    using StartupProgressTask = eastl::function<void( core::f32, eastl::string_view )>;
+
+    // The splash's progress bar: the engine's services fill the first part, then the editor.
+    inline constexpr core::f32 kStartupEngineShare{ 0.8f };
+    inline constexpr core::f32 kStartupThemeProgress{ 0.85f };
+    inline constexpr core::f32 kStartupEditorProgress{ 0.9f };
+
     class EditorApp final : public engine::Application, public platform::Subscriber {
     public:
         explicit EditorApp( platform::IWindow* window, core::u32 textureCompressionWorkerCount = 0 );
@@ -35,6 +45,9 @@ namespace mikoto::editor {
         auto Run() -> void override;
         auto Shutdown() -> void override;
         auto Update() -> void override;
+
+        /** Receives Init's progress; set before Init. */
+        auto SetStartupProgress( StartupProgressTask progress ) -> void;
 
     private:
         // [Internal usage]
@@ -50,6 +63,7 @@ namespace mikoto::editor {
         eastl::string mOriginalTitle{};
         eastl::unique_ptr<engine::Engine> mEngine{};
         eastl::unique_ptr<ThemeManager> mThemeManager{};
+        StartupProgressTask mStartupProgressTask{};
 
         // Time in ms since last time
         // frame-time was updated

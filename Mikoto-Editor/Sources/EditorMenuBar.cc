@@ -219,6 +219,11 @@ namespace mikoto::editor {
                 mContext.mWorkspace->OpenProject();
             }
 
+            if ( EditorMenuItem( MKT_LOC( "start_screen_menu" ).c_str(), nullptr, false,
+                     !mContext.mEditorState->mRuntimeActive && !mContext.mWorkspace->IsWorkspaceBusy() ) ) {
+                mContext.mWorkspace->OpenStartScreen();
+            }
+
             if ( EditorMenuItem( MKT_LOC( "world_selector_button" ).c_str(), nullptr, false,
                      !mContext.mEditorState->mRuntimeActive && !mContext.mWorkspace->IsWorkspaceBusy() ) ) {
                 mContext.mWorldSelector.Open();

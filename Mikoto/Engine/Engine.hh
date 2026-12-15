@@ -15,8 +15,12 @@
 #ifndef MIKOTO_ENGINE_ENGINE_HH
 #define MIKOTO_ENGINE_ENGINE_HH
 
+#include <atomic>
 #include <exception>
 #include <thread>
+
+#include <EASTL/functional.h>
+#include <EASTL/string_view.h>
 
 #include <EASTL/unique_ptr.h>
 #include <EASTL/vector.h>
@@ -38,6 +42,13 @@ namespace mikoto::platform {
 
 namespace mikoto::engine {
 
+    /** How far Initialize has come: services started out of the total, and the one starting. */
+    struct EngineProgress {
+        core::usize mStarted{};
+        core::usize mTotal{};
+        eastl::string_view mService{};// its class name without namespaces; empty before the first
+    };
+
     struct EngineDescription {
         bool mEnableAllServices{ false };
         bool mEnableAllSubsystems{ false };
@@ -50,6 +61,9 @@ namespace mikoto::engine {
 #if MIKOTO_MODULE_TEXT
         text::ISOLanguage mIsoLanguage{ text::ISOLanguage::EN_US };
 #endif
+
+        /** Called on the calling thread while Initialize runs ( a splash window's progress ). */
+        eastl::function<void( const EngineProgress& )> mProgress{};
     };
 
     class Engine final : public core::Singleton<Engine> {
@@ -106,6 +120,9 @@ namespace mikoto::engine {
         auto InitializeService( core::usize index ) -> void;
         auto ShutdownService( core::usize index ) -> void;
 
+        /** Reports mProgress; called on the owning thread while services start. */
+        auto ReportProgress() const -> void;
+
         auto CheckOwnerThread() const -> void;
 
         auto ClearServices() -> void;
@@ -124,6 +141,12 @@ namespace mikoto::engine {
         // Destroy the executor before the services captured by background work.
         tf::Executor mExecutor{};
         std::thread::id mOwnerThread{};
+
+        // Startup progress: workers write, the owning thread reads.
+        eastl::function<void( const EngineProgress& )> mProgress{};
+        std::atomic<core::usize> mStartedServices{};
+        std::atomic<core::usize> mStartingService{ kNoService };
+        static constexpr core::usize kNoService{ ~core::usize{} };
 
         core::f32 mTimeStep{};
 

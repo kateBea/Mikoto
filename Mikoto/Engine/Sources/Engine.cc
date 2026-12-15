@@ -119,7 +119,8 @@ namespace mikoto::engine {
           mEnableImGui{ config.mEnableImGui },
           mCompressTextures{ config.mCompressTextures },
           mTextureCompressionWorkerCount{ config.mTextureCompressionWorkerCount },
-          mWindow{ config.mWindow } {
+          mWindow{ config.mWindow },
+          mProgress{ config.mProgress } {
         MKT_BEGIN_PROFILER();
 #if defined( MIKOTO_ENABLE_TRACY )
         mExecutor.make_observer<threading::ProfilerObserver>();
@@ -244,8 +245,18 @@ namespace mikoto::engine {
             // debug resources, but the renderer's tick waits for physics.
             BuildSchedules();
 
-            mInitialization.Run( mExecutor );
+            // A main-thread service is named before it starts: nothing redraws while it runs.
+            const auto poll{ mProgress ? eastl::function<void( core::usize )>{ [this]( core::usize mainThreadNode ) {
+                if ( mainThreadNode != ServiceSchedule::kNoNode ) {
+                    mStartingService.store( mainThreadNode, std::memory_order_relaxed );
+                }
+
+                ReportProgress();
+            } }
+                                       : eastl::function<void( core::usize )>{} };
+            mInitialization.Run( mExecutor, poll );
             mInitialized = true;
+            ReportProgress();
         } catch ( ... ) {
             // Taskflow has joined the failing batch. Roll back every service
             // that became ready, preserving the original startup exception.
@@ -357,13 +368,37 @@ namespace mikoto::engine {
         MKT_CORE_LOGGER_DEBUG( "Service schedules ready; worker count: {}", mExecutor.num_workers() );
     }
 
+    // A type's name without "class " and namespaces: "mikoto::renderer::RenderSystem" is RenderSystem.
+    static auto GetShortTypeName( core::cstr name ) -> eastl::string_view {
+        const eastl::string_view full{ name };
+        const auto separator{ full.rfind( "::" ) };
+        const auto start{ separator == eastl::string_view::npos ? full.rfind( ' ' ) : separator + 1 };
+        return start == eastl::string_view::npos ? full : full.substr( start + 1 );
+    }
+
+    auto Engine::ReportProgress() const -> void {
+        if ( !mProgress ) {
+            return;
+        }
+
+        const auto starting{ mStartingService.load( std::memory_order_relaxed ) };
+        mProgress( EngineProgress{
+            .mStarted = mStartedServices.load( std::memory_order_relaxed ),
+            .mTotal = mNodes.size(),
+            .mService = starting < mNodes.size() ? GetShortTypeName( mNodes[starting].mType.name() ) : eastl::string_view{},
+        } );
+    }
+
     auto Engine::InitializeService( core::usize index ) -> void {
         auto& node{ mNodes[index] };
+        mStartingService.store( index, std::memory_order_relaxed );
 
         try {
             if ( !node.mService->IsInitialized() ) {
                 node.mService->Initialize();
             }
+
+            mStartedServices.fetch_add( 1, std::memory_order_relaxed );
 
             if ( !node.mService->IsInitialized() ) {
                 MKT_THROW_RUNTIME_ERROR( "Initialize returned without marking the service ready" );

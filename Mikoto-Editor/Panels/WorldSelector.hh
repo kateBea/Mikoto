@@ -63,7 +63,7 @@ namespace mikoto::editor {
         MKT_NODISCARD auto PassesFilter( const World& world ) const -> bool;
         MKT_NODISCARD static auto GetTitle( const World& world ) -> const eastl::string&;
         MKT_NODISCARD static auto GetDescription( const World& world ) -> const eastl::string&;
-        MKT_NODISCARD static auto GetPreviewID( World& world, renderer::rhi::IGpuDevice* device ) -> ImTextureID;
+        MKT_NODISCARD static auto LoadPreview( World& world, renderer::rhi::IGpuDevice* device ) -> const renderer::rhi::TextureHandle&;
 
     private:
         eastl::vector<World> mWorlds{};

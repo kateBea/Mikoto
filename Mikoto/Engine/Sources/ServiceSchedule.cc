@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <chrono>
+
 #include <EASTL/string.h>
 #include <EASTL/algorithm.h>
 
@@ -138,15 +140,28 @@ namespace mikoto::engine {
         }
     }
 
-    auto ServiceSchedule::Run( tf::Executor& executor ) -> void {
+    // How often a waiting caller is polled: one frame at 60 Hz.
+    static constexpr std::chrono::milliseconds kPollInterval{ 16 };
+
+    auto ServiceSchedule::Run( tf::Executor& executor, const eastl::function<void( core::usize )>& poll ) -> void {
         MKT_BEGIN_PROFILER();
 
         for ( auto& batch: mBatches ) {
             if ( batch.mWorkers ) {
+                auto running{ executor.run( *batch.mWorkers ) };
+
+                while ( poll && running.wait_for( kPollInterval ) != std::future_status::ready ) {
+                    poll( kNoNode );
+                }
+
                 // get(), unlike wait(), also propagates the task exception.
-                executor.run( *batch.mWorkers ).get();
+                running.get();
             }
             else {
+                if ( poll ) {
+                    poll( batch.mMainThreadNode );
+                }
+
                 mCallback( batch.mMainThreadNode );
             }
         }

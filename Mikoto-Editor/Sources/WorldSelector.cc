@@ -30,13 +30,14 @@
 
 #include <Filesystem/FileSystem.hh>
 
-#include <Assets/ImageProcessing.hh>
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/IconsMaterialDesign.h>
 
+#include <Application/EditorFolders.hh>
+#include <Application/PreviewImage.hh>
 #include <Panels/WorldSelector.hh>
 
 namespace mikoto::editor {
@@ -44,28 +45,10 @@ namespace mikoto::editor {
     using renderer::rhi::IGpuDevice;
     using renderer::rhi::TextureHandle;
 
-    static constexpr core::cstr kDemoProjectsPath{ "Resources/Demo Projects" };
+
     static constexpr core::f32 kPreviewAspectRatio{ 16.0f / 9.0f };
     static constexpr core::f32 kCardPreferredWidth{ 200.0f };
 
-    MKT_NODISCARD static auto CreatePreviewTexture( IGpuDevice* device, const asset::ImageHandle& image ) -> TextureHandle {
-        if ( !device || !image || image->mFormat != asset::ImageFormat::eRGBA8_UINT ) {
-            return {};
-        }
-
-        using namespace renderer::rhi;
-
-        // Use the same raw UI image upload as the editor title bar (EditorLayer::InitTitleBar).
-        return device->CreateTexture( TextureCreateDescription{}
-            .SetName( "World selector preview" )
-            .SetImageData( image )
-            .SetWidth( image->mWidth )
-            .SetHeight( image->mHeight )
-            .SetDimensions( TextureDimension::eTexture2D )
-            .SetUsage( TextureUsageFlagsBits::ShaderResource |
-                TextureUsageFlagsBits::CopyDest )
-            .SetFormat( Format::eRGBA8_UNORM ) );
-    }
 
     static auto DrawWorkspaceBackdrop( ImVec2 workspaceMin, ImVec2 workspaceSize ) -> void {
         const ImVec2 workspaceMax{ workspaceMin.x + workspaceSize.x, workspaceMin.y + workspaceSize.y };
@@ -91,27 +74,6 @@ namespace mikoto::editor {
         drawList->PopClipRect();
     }
 
-    static auto DrawPreview( ImDrawList* drawList, ImVec2 min, ImVec2 max, ImTextureID image,
-        const TextureHandle& texture, core::f32 rounding ) -> void {
-        if ( image ) {
-            // Center the image in the preview and crop only the excess along its longer axis.
-            const core::f32 imageAspect{ core::as<core::f32>( texture->GetWidth() ) / texture->GetHeight() };
-            const core::f32 previewAspect{ ( max.x - min.x ) / ( max.y - min.y ) };
-            const core::f32 cropX{ eastl::min( 1.0f, previewAspect / imageAspect ) };
-            const core::f32 cropY{ eastl::min( 1.0f, imageAspect / previewAspect ) };
-            const ImVec2 uvMin{ ( 1.0f - cropX ) * 0.5f, ( 1.0f - cropY ) * 0.5f };
-            const ImVec2 uvMax{ 1.0f - uvMin.x, 1.0f - uvMin.y };
-
-            drawList->AddImageRounded( image, min, max, uvMin, uvMax, ImGui::GetColorU32( IM_COL32_WHITE ), rounding );
-            return;
-        }
-
-        const ImVec2 iconSize{ ImGui::CalcTextSize( ICON_MD_LANDSCAPE ) };
-        const ImVec2 iconPosition{ ( min.x + max.x - iconSize.x ) * 0.5f, ( min.y + max.y - iconSize.y ) * 0.5f };
-
-        drawList->AddRectFilled( min, max, ImGui::GetColorU32( ImGuiCol_FrameBg ), rounding );
-        drawList->AddText( iconPosition, ImGui::GetColorU32( ImGuiCol_TextDisabled ), ICON_MD_LANDSCAPE );
-    }
 
     auto WorldSelector::Open() -> void {
         mSearch.Clear();
@@ -135,7 +97,7 @@ namespace mikoto::editor {
         constexpr auto options{ fs::directory_options::skip_permission_denied };
         eastl::vector<filesystem::Path> projects{};
 
-        for ( fs::directory_iterator directory{ kDemoProjectsPath, options, rootError }, end;
+        for ( fs::directory_iterator directory{ fs::path{ kDemoProjectsFolder }, options, rootError }, end;
               !rootError && directory != end; directory.increment( rootError ) ) {
             std::error_code typeError{};
             if ( !directory->is_directory( typeError ) ) {
@@ -372,8 +334,7 @@ namespace mikoto::editor {
 
             const ImVec2 imageMin{ min.x + kCardInset, min.y + kCardInset };
             const ImVec2 imageMax{ imageMin.x + imageWidth, imageMin.y + imageHeight };
-            const ImTextureID preview{ GetPreviewID( world, device ) };
-            DrawPreview( drawList, imageMin, imageMax, preview, world.mPreview, kCardRounding );
+            DrawPreviewImage( drawList, imageMin, imageMax, LoadPreview( world, device ), kCardRounding );
             drawList->AddText( nullptr, 0.0f, { imageMin.x, imageMax.y + kCardInset },
                 ImGui::GetColorU32( ImGuiCol_Text ), GetTitle( world ).c_str(), nullptr, imageWidth );
 
@@ -402,8 +363,7 @@ namespace mikoto::editor {
 
                     ImGui::Dummy( size );
                     if ( ImGui::IsItemVisible() ) {
-                        const ImTextureID preview{ GetPreviewID( *world, device ) };
-                        DrawPreview( ImGui::GetWindowDrawList(), min, max, preview, world->mPreview, kPreviewRounding );
+                        DrawPreviewImage( ImGui::GetWindowDrawList(), min, max, LoadPreview( *world, device ), kPreviewRounding );
                     }
 
                     ImGui::Spacing();
@@ -463,20 +423,12 @@ namespace mikoto::editor {
         return description == world.mDescriptionKey ? MKT_LOC( fallbackKey ) : description;
     }
 
-    auto WorldSelector::GetPreviewID( World& world, IGpuDevice* device ) -> ImTextureID {
+    auto WorldSelector::LoadPreview( World& world, IGpuDevice* device ) -> const TextureHandle& {
         if ( !world.mPreviewChecked ) {
             world.mPreviewChecked = true;
-
-            if ( world.mPreviewPath.IsFile() ) {
-                try {
-                    const auto image{ asset::ProcessImage2D( filesystem::FileHandle::New( world.mPreviewPath ) ) };
-                    world.mPreview = CreatePreviewTexture( device, image );
-                } catch ( const std::exception& error ) {
-                    MKT_CORE_LOGGER_WARN( "Cannot load demo preview {}: {}", world.mPreviewPath.GetC_Str(), error.what() );
-                }
-            }
+            world.mPreview = LoadPreviewTexture( device, world.mPreviewPath, "World selector preview" );
         }
 
-        return world.mPreview ? imgui::ImGuiService::Get()->GetTextureID( world.mPreview ) : ImTextureID{};
+        return world.mPreview;
     }
 }// namespace mikoto::editor

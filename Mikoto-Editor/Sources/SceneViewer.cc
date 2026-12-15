@@ -21,13 +21,11 @@
 
 #include <imgui.h>
 
-#include <SDL3/SDL_filesystem.h>
-#include <SDL3/SDL_stdinc.h>
-
 #include <glm/glm.hpp>
 
 #include <yaml-cpp/yaml.h>
 
+#include <Application/EditorFolders.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/SceneViewer.hh>
 
@@ -43,10 +41,7 @@ namespace mikoto::editor {
 
     static constexpr const char *kViewerFolder{ "MikotoViewer" };
 
-    // The remembered choices: SDL's preference folder ( %APPDATA%/Mikoto/Editor on Windows ).
-    // https://wiki.libsdl.org/SDL3/SDL_GetPrefPath
-    static constexpr const char *kOrganization{ "Mikoto" };
-    static constexpr const char *kApplication{ "Editor" };
+    // The remembered choices, in the editor's preference folder.
     static constexpr const char *kSettingsFile{ "Scene viewer.yaml" };
     static constexpr core::i32 kSettingsVersion{ 1 };
 
@@ -54,18 +49,6 @@ namespace mikoto::editor {
     static constexpr const char *kCompressedSceneExtension{ ".mktscn.zst" };
     static constexpr const char *kImageFilter{ "hdr,exr,png,jpg,jpeg" };
 
-    static auto GetSettingsPath() -> std::filesystem::path {
-        char *folder{ SDL_GetPrefPath( kOrganization, kApplication ) };
-
-        if ( folder == nullptr ) {
-            return {};
-        }
-
-        // SDL gives UTF-8.
-        const std::filesystem::path path{ std::u8string{ reinterpret_cast<const char8_t *>( folder ) } };
-        SDL_free( folder );
-        return path / kSettingsFile;
-    }
 
     // An enum read back from the file, or the fallback when the number is out of range.
     template<typename Enum>
@@ -76,7 +59,7 @@ namespace mikoto::editor {
 
     auto SceneViewerSettings::Load() -> SceneViewerSettings {
         SceneViewerSettings settings{};
-        const auto path{ GetSettingsPath() };
+        const auto path{ GetEditorPreferencePath( kSettingsFile ) };
         std::error_code error{};
 
         if ( path.empty() || !std::filesystem::is_regular_file( path, error ) ) {
@@ -111,7 +94,7 @@ namespace mikoto::editor {
     }
 
     auto SceneViewerSettings::Save() const -> void {
-        const auto path{ GetSettingsPath() };
+        const auto path{ GetEditorPreferencePath( kSettingsFile ) };
 
         if ( path.empty() ) {
             return;
@@ -165,14 +148,7 @@ namespace mikoto::editor {
     }
 
     auto IsSceneViewerProject( const filesystem::Path &projectFile ) -> bool {
-        const auto root{ GetViewerRoot() };
-
-        if ( root.empty() || projectFile.IsEmpty() ) {
-            return false;
-        }
-
-        const auto relative{ projectFile.ToAbsolute().GetPathTyped<std::filesystem::path>().lexically_relative( root ) };
-        return !relative.empty() && *relative.begin() != ".." && !relative.is_absolute();
+        return !projectFile.IsEmpty() && IsInsideFolder( projectFile.GetPathTyped<std::filesystem::path>(), GetViewerRoot() );
     }
 
     auto RemoveSceneViewerFolders( const std::filesystem::path &keep ) -> void {

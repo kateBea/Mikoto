@@ -6,3 +6,8 @@
 [visual]
 # The editor's window and title-bar icon: an RGBA PNG, read at startup.
 logo = "Resources/Editor/Branding/Mikoto_Branding02/Mikoto Icon 256.png"
+
+# The splash shown while the editor starts: a 1440 x 920 background ( logo, credits, art; the
+# art is Mikoto's render of the Sponza courtyard ) and the font for its version and progress.
+splash = "Resources/Editor/Branding/Mikoto_Branding02/Splash.png"
+splash_font = "Resources/Fonts/Inter/static/Inter-Regular.ttf"

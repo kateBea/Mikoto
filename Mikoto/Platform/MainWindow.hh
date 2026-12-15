@@ -48,6 +48,7 @@ namespace mikoto::platform {
         auto Minimize() -> void override;
         auto RequestClose() -> void override;
         auto ToggleMaximized() -> void override;
+        auto Show() -> void override;
 
         auto SetCustomTitleBar( bool enabled ) -> bool override;
         auto SetTitleBarDragArea( core::f32 x, core::f32 y, core::f32 width, core::f32 height ) -> void override;
@@ -132,6 +133,7 @@ namespace mikoto::platform {
 
         bool mShouldClose{};
         bool mCustomTitleBarRequested{};
+        bool mStartHidden{};
 
         core::f64 mMouseX{};
         core::f64 mMouseY{};

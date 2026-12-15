@@ -203,7 +203,8 @@ namespace mikoto::platform {
           mHeight{ properties.mHeight },
           mBackend{ properties.mBackend },
           mIsResizable{ properties.mResizable },
-          mCustomTitleBarRequested{ properties.mCustomTitleBar } {
+          mCustomTitleBarRequested{ properties.mCustomTitleBar },
+          mStartHidden{ properties.mStartHidden } {
     }
 
     MainWindow::~MainWindow() {
@@ -223,6 +224,10 @@ namespace mikoto::platform {
         if ( mCustomTitleBarRequested ) {
             // Configure native hit testing and decorations before the first show.
             flags |= SDL_WINDOW_HIDDEN | SDL_WINDOW_BORDERLESS;
+        }
+
+        if ( mStartHidden ) {
+            flags |= SDL_WINDOW_HIDDEN;
         }
 
         if ( mIsResizable ) {
@@ -284,9 +289,19 @@ namespace mikoto::platform {
                 MKT_THROW_RUNTIME_ERROR( SDL_GetError() );
             }
 
-            if ( !SDL_ShowWindow( mWindow ) ) {
+            if ( !mStartHidden && !SDL_ShowWindow( mWindow ) ) {
                 MKT_THROW_RUNTIME_ERROR( SDL_GetError() );
             }
+        }
+    }
+
+    auto MainWindow::Show() -> void {
+        if ( mWindow && !SDL_ShowWindow( mWindow ) ) {
+            MKT_THROW_RUNTIME_ERROR( SDL_GetError() );
+        }
+
+        if ( mWindow ) {
+            SDL_RaiseWindow( mWindow );
         }
     }
 

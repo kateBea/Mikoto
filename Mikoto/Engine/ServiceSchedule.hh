@@ -42,7 +42,17 @@ namespace mikoto::engine {
         DISABLE_COPY_AND_MOVE_FOR( ServiceSchedule );
 
         auto Build( eastl::span<const ServiceScheduleNode> nodes, eastl::function<void( core::usize )> callback, core::cstr name ) -> void;
-        auto Run( tf::Executor& executor ) -> void;
+
+        /**
+         * @brief Runs every batch in order.
+         * @param executor Runs the worker batches.
+         * @param poll Called on the calling thread while a worker batch runs ( with kNoNode ) and
+         * before each main-thread call ( with its node ), so the caller can keep a window
+         * responsive ( the editor's splash ).
+         */
+        auto Run( tf::Executor& executor, const eastl::function<void( core::usize )>& poll = {} ) -> void;
+
+        static constexpr core::usize kNoNode{ ~core::usize{} };
         auto Clear() -> void;
 
     private:

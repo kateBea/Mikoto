@@ -426,6 +426,14 @@ namespace mikoto::imgui {
         auto AccentButton( core::cstr label, ImVec2 size = { 0, 0 } ) -> bool;
 
         /**
+         * @brief Draws a button for an action that removes something: a light red tint with pink text.
+         * @param label Visible widget label and interaction identifier.
+         * @param size Widget dimensions in pixels; zero uses the default size.
+         * @returns True when activated.
+         */
+        auto DangerButton( core::cstr label, ImVec2 size = { 0, 0 } ) -> bool;
+
+        /**
          * @brief Draws a circular-style integer control.
          * @param id Stable interaction identifier.
          * @param[in,out] value Integer edited by the control.

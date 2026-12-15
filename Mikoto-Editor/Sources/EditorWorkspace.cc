@@ -20,6 +20,7 @@
 #include <limits>
 #include <memory>
 #include <ranges>
+#include <system_error>
 #include <utility>
 
 #include <imgui.h>
@@ -39,6 +40,7 @@
 
 #include <Animation/AnimationWorld.hh>
 
+#include <Application/EditorFolders.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/SceneViewer.hh>
@@ -395,6 +397,8 @@ namespace mikoto::editor {
 
         ActivateScene( scene, project->GetScenePath() );
         mContext.mWorldSelector.Close();
+        mStartScreen.Close();
+        mPreviewCaptureTime = kNoPreviewCapture;
 
         mContext.mProject = eastl::move( project );
         mContext.mEditorState->mHasProject = true;
@@ -574,6 +578,8 @@ namespace mikoto::editor {
             // current workspace. Canceling the form never creates project files.
             project->Serialize( target );
             ActivateProject( project, createdScene );
+            mStartScreen.GetRecentProjects().MarkOpened( target, settings.mName );
+            SchedulePreviewCapture();
             core::CVarRegistry::Get().SetValue<eastl::string>( "project_name", settings.mName );
             mContext.mNewProjectDialog.Close();
         } catch ( const std::exception &error ) {
@@ -596,11 +602,7 @@ namespace mikoto::editor {
                 return;
             }
 
-            const auto root{ std::filesystem::weakly_canonical( "Resources/Demo Projects" ) };
-            const auto target{ std::filesystem::weakly_canonical( path.GetPathTyped<std::filesystem::path>() ) };
-            const auto relative{ target.lexically_relative( root ) };
-
-            if ( relative.empty() || relative.is_absolute() || *relative.begin() == ".." ) {
+            if ( !IsDemoProject( path ) ) {
                 return;
             }
         }
@@ -664,6 +666,10 @@ namespace mikoto::editor {
                                                                                                                                     if ( sandbox ) {
                                                                                                                                         MatchEditorCameraToScene();
                                                                                                                                         mShowSandboxNotice = true;
+                                                                                                                                    }
+                                                                                                                                    else {
+                                                                                                                                        mStartScreen.GetRecentProjects().MarkOpened( state->mProject->GetLocation(), state->mProject->GetName() );
+                                                                                                                                        SchedulePreviewCapture();
                                                                                                                                     }
                                                                                                                                 } } } ) };
 
@@ -833,6 +839,11 @@ namespace mikoto::editor {
                         mContext.mProject->SetScenePath( target );
                         PersistEditorCamera();
                     }
+
+                    // Any save of a project refreshes its entry and preview on the start screen.
+                    if ( mContext.mProject ) {
+                        RecordProjectSave();
+                    }
                 } },
             },
             [this, nextAction, nextPath]() {
@@ -893,9 +904,10 @@ namespace mikoto::editor {
 
         if ( mContext.mEditorState->mRuntimeActive ) {
             mContext.mWorldSelector.Close();
+            mStartScreen.Close();
         }
-        else if ( !mContext.mEditorState->HasWorkspace() && !mContext.mWorldSelector.IsOpen() && !mContext.mNewProjectDialog.IsOpen() ) {
-            DrawWelcomeWindow();
+        else if ( !mContext.mWorldSelector.IsOpen() && !mContext.mNewProjectDialog.IsOpen() ) {
+            DrawStartScreen();
         }
 
         auto project{ mContext.mWorldSelector.Draw( mContext.mDevice, mContext.mWorkspacePosition, mContext.mWorkspaceSize, mContext.mEditorState->HasWorkspace() ) };
@@ -913,6 +925,7 @@ namespace mikoto::editor {
         }
 
         UpdateSceneViewer();
+        UpdatePreviewCapture();
 
         const auto creation{ mContext.mNewProjectDialog.Draw( mContext.mDevice, mContext.mNewProjectDialog.IsOpen() ? mContext.mEditorState->GetPrefab( PrefabModelType::eCube ) : asset::ModelHandle{} ) };
         if ( creation == ProjectCreationAction::eCreate ) {
@@ -1033,69 +1046,95 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorWorkspace::DrawWelcomeWindow() -> void {
-        MKT_BEGIN_PROFILER();
-        const auto *viewport{ ImGui::GetMainViewport() };
-        constexpr core::f32 preferredWidth{ 440.0f };
-        constexpr core::f32 viewportMargin{ 32.0f };
-        const core::f32 width{ eastl::min( preferredWidth, eastl::max( 1.0f, mContext.mWorkspaceSize.x - viewportMargin ) ) };
-        const core::f32 maxHeight{ eastl::max( 1.0f, mContext.mWorkspaceSize.y - viewportMargin ) };
-        const ImVec2 center{ mContext.mWorkspacePosition.x + mContext.mWorkspaceSize.x * 0.5f, mContext.mWorkspacePosition.y + mContext.mWorkspaceSize.y * 0.5f };
+    auto EditorWorkspace::RecordProjectSave() -> void {
+        const auto &location{ mContext.mProject->GetLocation() };
 
-        // Recenter as the workspace or the height of the wrapped text changes.
-        ImGui::SetNextWindowViewport( viewport->ID );
-        ImGui::SetNextWindowPos( center, ImGuiCond_Always, { 0.5f, 0.5f } );
-        ImGui::SetNextWindowSizeConstraints( { width, 0.0f }, { width, maxHeight } );
-        constexpr ImGuiWindowFlags windowFlags{
-            ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_AlwaysAutoResize |
-            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
-        };
-
-        if ( imgui::BeginWindow( imgui::widget::LocalizedLabel( "editor_layer_welcome_to_mikoto", "Welcome to Mikoto" ).c_str(), nullptr, windowFlags ) ) {
-            ImGui::TextWrapped( "%s", MKT_LOC( "editor_layer_open_a_project_create_one_or_enter_sandbox_to_test" ).c_str() );
-
-            constexpr core::f32 buttonHeight{ 36.0f };
-            const core::f32 availableWidth{ ImGui::GetContentRegionAvail().x };
-            const core::f32 buttonWidth{ eastl::max( 1.0f, ( availableWidth - ImGui::GetStyle().ItemSpacing.x ) * 0.5f ) };
-            const ImVec2 fullButtonSize{ eastl::max( 1.0f, availableWidth ), buttonHeight };
-
-            if ( imgui::widget::AccentButton( MKT_LOC( "editor_layer_new_project" ).c_str(), { buttonWidth, buttonHeight } ) ) {
-                CreateProject();
-            }
-
-            imgui::SetCursorHandOnLastItemHovered();
-
-            ImGui::SameLine();
-
-            if ( imgui::widget::AccentButton( MKT_LOC( "editor_layer_open_project" ).c_str(), { buttonWidth, buttonHeight } ) ) {
-                OpenProject();
-            }
-
-            imgui::SetCursorHandOnLastItemHovered();
-
-            if ( !mContext.mEditorState->HasWorkspace() &&
-                 imgui::widget::AccentButton( MKT_LOC( "editor_layer_sandbox" ).c_str(), fullButtonSize ) ) {
-                EnterSandbox();
-            }
-
-            imgui::SetCursorHandOnLastItemHovered();
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "editor_layer_sandbox_description" ).c_str() );
-
-            if ( imgui::widget::AccentButton( MKT_LOC( "world_selector_button" ).c_str(), fullButtonSize ) ) {
-                mContext.mWorldSelector.Open();
-            }
-
-            imgui::SetCursorHandOnLastItemHovered();
-
-            if ( imgui::widget::AccentButton( MKT_LOC( "scene_viewer_open" ).c_str(), fullButtonSize ) ) {
-                OpenSceneFile();
-            }
-
-            imgui::SetCursorHandOnLastItemHovered();
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "scene_viewer_description" ).c_str() );
+        if ( !RecentProjects::IsListable( location ) ) {
+            return;
         }
 
-        ImGui::End();
+        mStartScreen.GetRecentProjects().MarkSaved( location, mContext.mProject->GetName() );
+        CaptureProjectPreview();
+    }
+
+    auto EditorWorkspace::CaptureProjectPreview() -> bool {
+        if ( !mContext.mProject || !RecentProjects::IsListable( mContext.mProject->GetLocation() ) ) {
+            return true;
+        }
+
+        // The start screen's preview: the scene view as it is now, kept in the editor's cache.
+        auto *capture{ mContext.mEditorState->mEditorRenderer ? mContext.mEditorState->mEditorRenderer->GetCapture() : nullptr };
+        const auto preview{ RecentProjects::GetPreviewPath( mContext.mProject->GetLocation() ) };
+        std::error_code error{};
+        std::filesystem::create_directories( preview.GetPathTyped<std::filesystem::path>().parent_path(), error );
+
+        // Busy with another capture: the caller may try again later.
+        return !capture || error || capture->RequestCapture( preview );
+    }
+
+    auto EditorWorkspace::SchedulePreviewCapture() -> void {
+        std::error_code error{};
+        const auto &location{ mContext.mProject->GetLocation() };
+        const bool cached{ std::filesystem::is_regular_file( RecentProjects::GetPreviewPath( location ).GetPathTyped<std::filesystem::path>(), error ) };
+
+        mPreviewCaptureTime = RecentProjects::IsListable( location ) && !cached ? ImGui::GetTime() + kPreviewCaptureDelay : kNoPreviewCapture;
+    }
+
+    auto EditorWorkspace::UpdatePreviewCapture() -> void {
+        if ( mPreviewCaptureTime == kNoPreviewCapture || ImGui::GetTime() < mPreviewCaptureTime ) {
+            return;
+        }
+
+        // Wait for a still, loaded scene in the editor: not while playing, saving or opening, and
+        // not before the scene's queued actors ( models still streaming in ) are created.
+        const auto *scene{ mContext.mEditorState->mActiveScene };
+
+        if ( !mContext.mProject || mContext.mEditorState->mSandboxMode ) {
+            mPreviewCaptureTime = kNoPreviewCapture;
+            return;
+        }
+
+        if ( mContext.mEditorState->mRuntimeActive || mContext.mWorkspaceOperation.IsVisible() || !scene || scene->HasPendingActorCommands() ) {
+            return;
+        }
+
+        if ( CaptureProjectPreview() ) {
+            mPreviewCaptureTime = kNoPreviewCapture;
+        }
+    }
+
+    auto EditorWorkspace::DrawStartScreen() -> void {
+        MKT_BEGIN_PROFILER();
+
+        switch ( mStartScreen.Draw( mContext.mDevice, mContext.mWorkspacePosition, mContext.mWorkspaceSize, mContext.mEditorState->HasWorkspace() ) ) {
+            case StartScreenAction::eNewProject:
+                CreateProject();
+                break;
+            case StartScreenAction::eOpenProject:
+                OpenProject();
+                break;
+            case StartScreenAction::eOpenRecentProject:
+                OpenProject( mStartScreen.GetChosenProject() );
+                break;
+            case StartScreenAction::eOpenSceneFile:
+                OpenSceneFile();
+                break;
+            case StartScreenAction::eDemoProjects:
+                mContext.mWorldSelector.Open();
+                break;
+            case StartScreenAction::eSandbox:
+                EnterSandbox();
+                break;
+            case StartScreenAction::eNone:
+                break;
+        }
+    }
+
+    auto EditorWorkspace::OpenStartScreen() -> void {
+        if ( !mContext.mEditorState->mRuntimeActive ) {
+            mContext.mWorldSelector.Close();
+            mStartScreen.Open();
+        }
     }
 
     auto EditorWorkspace::DrawSandboxNotice() -> void {

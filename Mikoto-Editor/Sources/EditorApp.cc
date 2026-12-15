@@ -41,6 +41,7 @@
 
 #include <Platform/Utility.hh>
 
+#include <Core/String.hh>
 #include <Renderer/Core/RenderSystem.hh>
 
 namespace mikoto::editor {
@@ -53,6 +54,10 @@ namespace mikoto::editor {
         : mWindow{ window },
           mTextureCompressionWorkerCount{ textureCompressionWorkerCount } {
         MKT_ASSERT( mWindow, "Window must not be null" );
+    }
+
+    auto EditorApp::SetStartupProgress( StartupProgressTask progress ) -> void {
+        mStartupProgressTask = eastl::move( progress );
     }
 
     auto EditorApp::Init() -> void {
@@ -72,10 +77,23 @@ namespace mikoto::editor {
             .mWindow = mWindow,
             .mTextureCompressionWorkerCount = mTextureCompressionWorkerCount,
             .mIsoLanguage = iso,
+            .mProgress = [this]( const engine::EngineProgress &progress ) {
+                if ( !mStartupProgressTask || progress.mTotal == 0 ) {
+                    return;
+                }
+
+                const auto fraction{ kStartupEngineShare * static_cast<core::f32>( progress.mStarted ) / static_cast<core::f32>( progress.mTotal ) };
+                mStartupProgressTask( fraction, progress.mService.empty() ? eastl::string{ "Starting the engine" }
+                                                                      : string::Format( "Starting {}", eastl::string{ progress.mService }.c_str() ) );
+            },
         };
 
         mEngine = eastl::make_unique<engine::Engine>( config );
         mEngine->Initialize();
+
+        if ( mStartupProgressTask ) {
+            mStartupProgressTask( kStartupThemeProgress, "Loading the theme" );
+        }
 
         mThemeManager = eastl::make_unique<ThemeManager>();
         mThemeManager->Initialize();

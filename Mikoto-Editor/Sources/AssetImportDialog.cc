@@ -308,12 +308,7 @@ namespace mikoto::editor {
         }
 
         ImGui::BeginDisabled( upload.mDroppedPaths.empty() );
-        ImGui::PushStyleColor( ImGuiCol_Button, { .85f, .45f, .45f, .18f } );
-        ImGui::PushStyleColor( ImGuiCol_ButtonHovered, { .85f, .45f, .45f, .27f } );
-        ImGui::PushStyleColor( ImGuiCol_ButtonActive, { .85f, .45f, .45f, .34f } );
-        ImGui::PushStyleColor( ImGuiCol_Text, { .95f, .76f, .76f, 1.0f } );
-        const bool removeSelected{ ImGui::Button( removeLabel.c_str(), { removeWidth, buttonHeight } ) };
-        ImGui::PopStyleColor( 4 );
+        const bool removeSelected{ imgui::widget::DangerButton( removeLabel.c_str(), { removeWidth, buttonHeight } ) };
         imgui::widget::TooltipText( MKT_LOC( "asset_import_remove_help" ) );
         ImGui::EndDisabled();
 

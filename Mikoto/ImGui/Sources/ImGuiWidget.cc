@@ -590,6 +590,22 @@ namespace mikoto::imgui {
         return pressed;
     }
 
+    auto widget::DangerButton( core::cstr label, ImVec2 size ) -> bool {
+        // A soft red at rising opacity per state, so it reads on any theme's background.
+        static constexpr ImVec4 kIdle{ 0.85f, 0.45f, 0.45f, 0.18f };
+        static constexpr ImVec4 kHovered{ 0.85f, 0.45f, 0.45f, 0.27f };
+        static constexpr ImVec4 kActive{ 0.85f, 0.45f, 0.45f, 0.34f };
+        static constexpr ImVec4 kText{ 0.95f, 0.76f, 0.76f, 1.0f };
+
+        ImGui::PushStyleColor( ImGuiCol_Button, kIdle );
+        ImGui::PushStyleColor( ImGuiCol_ButtonHovered, kHovered );
+        ImGui::PushStyleColor( ImGuiCol_ButtonActive, kActive );
+        ImGui::PushStyleColor( ImGuiCol_Text, kText );
+        const bool pressed{ ImGui::Button( label, size ) };
+        ImGui::PopStyleColor( 4 );
+        return pressed;
+    }
+
     auto widget::CircleInt( eastl::string_view id, core::i32* value, core::i32 min, core::i32 max ) -> bool {
         if ( value == nullptr || min >= max ) {
             return false;

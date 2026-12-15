@@ -18,6 +18,7 @@
 #include <filesystem>
 
 #include <Application/SceneViewer.hh>
+#include <Application/StartScreen.hh>
 #include <Layers/EditorContext.hh>
 
 namespace mikoto::editor {
@@ -88,9 +89,27 @@ namespace mikoto::editor {
         auto ExecuteWorkspaceAction( WorkspaceAction action, const filesystem::Path &path ) -> void;
 
         /**
-         * @brief Draws project creation, project opening, Sandbox and World selector on the empty workspace.
+         * @brief Draws the start screen ( always on the empty workspace ) and carries out what is chosen there.
          */
-        auto DrawWelcomeWindow() -> void;
+        auto DrawStartScreen() -> void;
+
+        /** Shows the start screen over the workspace ( File > Start screen ). */
+        auto OpenStartScreen() -> void;
+
+        /** After a save of the project's scene or settings: the recent list's saved time and a new preview. */
+        auto RecordProjectSave() -> void;
+
+        /**
+         * @brief Captures the scene view as the project's start screen preview ( RecentProjects::GetPreviewPath ).
+         * @return False when another viewport capture is still running, so it should be tried again.
+         */
+        auto CaptureProjectPreview() -> bool;
+
+        /** After a project opens: a preview is captured shortly after, if it has none yet. */
+        auto SchedulePreviewCapture() -> void;
+
+        /** Takes the scheduled preview once the editor shows a loaded scene; called every frame. */
+        auto UpdatePreviewCapture() -> void;
 
         /**
          * @brief Shows the Sandbox explanation and the location of the standalone demo projects.
@@ -129,6 +148,13 @@ namespace mikoto::editor {
         auto FrameSceneViewer() -> void;
 
         EditorContext &mContext;
+        StartScreen mStartScreen{};
+
+        // A project opened without a preview gets one this long after it opens, so the first
+        // frames ( textures still streaming, exposure adapting ) are not what is kept.
+        static constexpr core::f64 kPreviewCaptureDelay{ 3.0 };
+        static constexpr core::f64 kNoPreviewCapture{ -1.0 };
+        core::f64 mPreviewCaptureTime{ kNoPreviewCapture };
         SceneViewerDialog mSceneViewerDialog{};
         SceneViewerSettings mViewerSettings{};
         std::filesystem::path mViewerFolder{};

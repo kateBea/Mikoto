@@ -41,6 +41,7 @@
 
 #include <Application/EditorApp.hh>
 #include <Application/Configuration.hh>
+#include <Application/SplashWindow.hh>
 
 #include <Layers/EditorLayer.hh>
 #include <Layers/TextDebugLayer.hh>
@@ -67,6 +68,10 @@ mikoto::editor::EditorApp* gApplication{ nullptr };
 
 mikoto::platform::IWindow* gWindow{ nullptr };
 mikoto::platform::WindowsService* gWindowsService{ nullptr };
+
+// Shown from the window service's start until the editor's first frame.
+eastl::unique_ptr<mikoto::editor::SplashWindow> gSplash{};
+eastl::string gStartupError{};
 
 constexpr eastl::string_view kConfigPath{ "app-config.toml" };
 mikoto::editor::BaseConfiguration gConfiguration{};
@@ -111,6 +116,13 @@ auto InitCVariables() -> void {
         "Window title.",
         gConfiguration.Get<eastl::string>( "application.title", "Mikoto - Engine" ),
         mikoto::core::CVarFlags::eArchive );
+
+    // The start screen shows the splash art while there are no recent projects.
+    mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
+        "editor.splash",
+        "The editor's splash image, also the start screen's welcome art.",
+        gEditorConfiguration.Get<eastl::string>( "visual.splash", "" ),
+        mikoto::core::CVarFlags::eReadOnly );
 
     mikoto::core::CVarRegistry::Get()->Register<eastl::string>(
         "engine.version",
@@ -277,6 +289,20 @@ auto InitWindow() -> bool {
         return false;
     }
 
+    // The splash needs the window service ( SDL's video ) and nothing else; it is optional.
+    gSplash = mikoto::editor::SplashWindow::Create( mikoto::editor::SplashDescription{
+        .mImage = mikoto::filesystem::Path{ gEditorConfiguration.Get<eastl::string>( "visual.splash", "" ) },
+        .mFont = mikoto::filesystem::Path{ gEditorConfiguration.Get<eastl::string>( "visual.splash_font", "" ) },
+        .mVersion = mikoto::string::Format( "Version {}.{}.{}",
+            gConfiguration.Get<mikoto::core::i64>( "engine.version_major" ),
+            gConfiguration.Get<mikoto::core::i64>( "engine.version_minor" ),
+            gConfiguration.Get<mikoto::core::i64>( "engine.version_patch" ) ),
+    } );
+
+    if ( gSplash ) {
+        gSplash->SetProgress( 0.0f, "Starting the engine" );
+    }
+
     // Load main window properties.
     const mikoto::core::i64 configuredWidth{ gConfiguration.Get<mikoto::core::i64>( "application.width" ) };
     const mikoto::core::i64 configuredHeight{ gConfiguration.Get<mikoto::core::i64>( "application.height" ) };
@@ -290,7 +316,8 @@ auto InitWindow() -> bool {
         .mHeight = gConfiguration.Get<mikoto::core::i32>( "application.height", defaultHeight ),
         .mBackend = mikoto::renderer::rhi::InferAPI( gConfiguration.Get<eastl::string>( "renderer.api" ) ),
         .mResizable = gConfiguration.Get<bool>( "application.resizable" ),
-        .mCustomTitleBar = true
+        .mCustomTitleBar = true,
+        .mStartHidden = gSplash != nullptr,
     };
     gWindow = gWindowsService->Create( properties );
 
@@ -313,10 +340,20 @@ auto InitializeApplication() -> void {
         mikoto::core::as<mikoto::core::u32>( compressionWorkers ) 
     };
 
+    if ( gSplash ) {
+        gApplication->SetStartupProgress( []( mikoto::core::f32 fraction, eastl::string_view step ) {
+            gSplash->SetProgress( fraction, step );
+        } );
+    }
+
     gApplication->Init();
 }
 
 auto InitializeMainLayers() -> void {
+    if ( gSplash ) {
+        gSplash->SetProgress( mikoto::editor::kStartupEditorProgress, "Loading the editor" );
+    }
+
     // Editor layer always gets pushed
     gApplication->PushLayer<mikoto::editor::EditorLayer>( gWindow );
 }
@@ -347,6 +384,7 @@ auto InitEditor() -> bool {
         MKT_FILE_LOGGER_ERROR( "StackTrace\n{}", mikoto::logging::stacktrace::ToString() );
         MKT_FILE_LOGGER_ERROR( "Exception message\n{}", e.what() );
 
+        gStartupError = e.what();
         return false;
     }
 
@@ -355,6 +393,9 @@ auto InitEditor() -> bool {
 
 auto Cleanup() -> void {
     MKT_BEGIN_PROFILER();
+
+    // Before the window service, which owns SDL's video.
+    gSplash.reset();
 
     // Cleanup app
     if ( gApplication ) {
@@ -422,8 +463,21 @@ auto RunEditor( const int argc, char** argv ) -> int {
     InitCVariables();
 
     if ( !InitEditor() ) {
+        // The splash keeps the reason on screen until the user closes it.
+        if ( gSplash ) {
+            gSplash->ShowFailure( gStartupError.empty() ? eastl::string{ "See the log for details." } : gStartupError );
+            gSplash.reset();
+        }
+
         Cleanup();
         return EXIT_FAILURE;
+    }
+
+    // The editor is ready: its window takes over from the splash.
+    if ( gSplash ) {
+        gSplash->SetProgress( 1.0f, "Opening the editor" );
+        gWindow->Show();
+        gSplash.reset();
     }
 
     Run();

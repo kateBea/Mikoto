@@ -106,6 +106,9 @@ namespace mikoto::platform {
         bool mResizable{ false };
         // Opt in per window. Unsupported platforms retain native decorations.
         bool mCustomTitleBar{ false };
+
+        // Created hidden, shown by IWindow::Show ( the editor waits until it has loaded ).
+        bool mStartHidden{ false };
     };
 
     /**
@@ -189,6 +192,12 @@ namespace mikoto::platform {
          * @brief Restores a maximized window or maximizes a restored window.
          */
         virtual auto ToggleMaximized() -> void = 0;
+
+        /**
+         * @brief Shows a window created with WindowProperties::mStartHidden.
+         */
+        virtual auto Show() -> void {
+        }
 
 
         /**

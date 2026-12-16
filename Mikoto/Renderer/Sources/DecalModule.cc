@@ -76,6 +76,23 @@ namespace mikoto::renderer {
         return mDiagnostics;
     }
 
+    auto DecalModule::GetTexture( const filesystem::Path &path ) -> rhi::TextureHandle {
+        if ( path.IsEmpty() ) {
+            return {};
+        }
+
+        const auto key{ path.GetPathTyped<std::string>() };
+        auto found{ mTextures.find( key ) };
+
+        if ( found == mTextures.end() ) {
+            auto handle{ asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::AssetRef<asset::Texture>{ path }, rhi::TextureDimension::eTexture2D ) };
+            found = mTextures.emplace( key, eastl::move( handle ) ).first;
+        }
+
+        const auto texture{ found->second ? found->second.GetIfReady() : core::Ref<asset::Texture>{} };
+        return texture ? texture->GetResource() : rhi::TextureHandle{};
+    }
+
     // The texture's bindless index, and whether its values need converting ( the record's flags ).
     struct DecalTextureBinding {
         core::u32 mIndex{ kDecalInvalidTexture };
@@ -83,9 +100,7 @@ namespace mikoto::renderer {
         bool mUnormFormat{};
     };
 
-    static auto BindTexture( TransferContext &ctx, const filesystem::Path &path ) -> DecalTextureBinding {
-        const auto texture{ scene::GetDecalTexture( path ) };
-
+    static auto BindTexture( TransferContext &ctx, const rhi::TextureHandle &texture ) -> DecalTextureBinding {
         if ( !texture || texture->GetDimension() != rhi::TextureDimension::eTexture2D ) {
             return {};
         }
@@ -98,10 +113,13 @@ namespace mikoto::renderer {
         };
     }
 
+    // The look's textures, in scene::DecalTexture order.
+    using DecalTextureSet = eastl::array<rhi::TextureHandle, scene::kDecalTextureCount>;
+
     // One decal's record: the box ( box space to world, the size folded in ), its look and options.
     // @p seconds is how long its flipbook has played.
     static auto MakeRecord( TransferContext &ctx, const core::float4x4 &box, const scene::DecalComponent &decal,
-        core::f32 opacity, core::f32 seconds ) -> DecalRecord {
+        const DecalTextureSet &textures, core::f32 opacity, core::f32 seconds ) -> DecalRecord {
         const auto &look{ decal.GetLook() };
         const auto inverse{ glm::inverse( box ) };
 
@@ -132,10 +150,13 @@ namespace mikoto::renderer {
         record.mLayers = decal.mLayers & scene::kDecalLayersAll;
 
         // Colour in UNORM holding sRGB is decoded in the shader; data in an sRGB format is encoded back.
-        const auto baseColor{ BindTexture( ctx, look.GetTexture( scene::DecalTexture::eBaseColor ) ) };
-        const auto normal{ BindTexture( ctx, look.GetTexture( scene::DecalTexture::eNormal ) ) };
-        const auto orm{ BindTexture( ctx, look.GetTexture( scene::DecalTexture::eOrm ) ) };
-        const auto emission{ BindTexture( ctx, look.GetTexture( scene::DecalTexture::eEmission ) ) };
+        const auto texture = [&]( scene::DecalTexture slot ) {
+            return BindTexture( ctx, textures[static_cast<core::usize>( slot )] );
+        };
+        const auto baseColor{ texture( scene::DecalTexture::eBaseColor ) };
+        const auto normal{ texture( scene::DecalTexture::eNormal ) };
+        const auto orm{ texture( scene::DecalTexture::eOrm ) };
+        const auto emission{ texture( scene::DecalTexture::eEmission ) };
 
         record.mTextures = { baseColor.mIndex, normal.mIndex, orm.mIndex, emission.mIndex };
         record.mFlags |= baseColor.mUnormFormat ? kDecalDecodeBaseColorBit : 0u;
@@ -164,7 +185,12 @@ namespace mikoto::renderer {
         core::u32 sequence{};
 
         const auto add = [&]( const core::float4x4 &box, const scene::DecalComponent &decal, core::f32 opacity, core::f32 seconds ) {
-            auto record{ MakeRecord( ctx, box, decal, opacity, seconds ) };
+            DecalTextureSet textures{};
+            for ( core::usize slot{}; slot < scene::kDecalTextureCount; ++slot ) {
+                textures[slot] = GetTexture( decal.GetLook().GetTexture( static_cast<scene::DecalTexture>( slot ) ) );
+            }
+
+            auto record{ MakeRecord( ctx, box, decal, textures, opacity, seconds ) };
             record.mSampler = samplerIndex;
 
             // A material decal draws through the DBuffer with its material's row.

@@ -15,15 +15,20 @@
 #ifndef MIKOTO_RENDERER_FORWARD_RENDERER_DECAL_MODULE_HH
 #define MIKOTO_RENDERER_FORWARD_RENDERER_DECAL_MODULE_HH
 
+#include <string>
+
 #include <EASTL/array.h>
 #include <EASTL/vector.h>
 
 #include <glm/glm.hpp>
 
+#include <ankerl/unordered_dense.h>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
 #include <Assets/AssetMaterial.hh>
+#include <Assets/AssetTexture.hh>
 #include <Material/SurfaceMaterial.hh>
 
 #include <Renderer/Core/CommandContext.hh>
@@ -187,6 +192,10 @@ namespace mikoto::renderer {
          * path names no surface material. */
         auto GetMaterialRow( const filesystem::Path &path ) -> core::u32;
 
+        /** A decal texture, loaded in the background on first use and shared by every decal using
+         * the file; empty until it has loaded, or when it cannot. */
+        auto GetTexture( const filesystem::Path &path ) -> rhi::TextureHandle;
+
         /** Packs this frame's decal materials and their graph programs into the material buffer. */
         auto UploadMaterials( TransferContext &ctx, FGBufferHandle buffer ) -> core::u64;
 
@@ -197,6 +206,9 @@ namespace mikoto::renderer {
         eastl::vector<DecalBvhNode> mNodes{};
         eastl::vector<core::u32> mIndices{};
         eastl::vector<core::u8> mBvhBytes{};
+
+        // Decal textures by path. The view owns them, so they are released before the device.
+        ankerl::unordered_dense::map<std::string, asset::AssetHandle<asset::Texture>> mTextures{};
 
         // Decal materials: loaded once per path, packed each frame for the ones in use.
         eastl::vector<filesystem::Path> mMaterialPaths{};

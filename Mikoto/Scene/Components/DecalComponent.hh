@@ -230,11 +230,6 @@ namespace mikoto::scene {
         mutable eastl::shared_ptr<const DecalAsset> mAssetData{};
     };
 
-    /**
-     * A decal's texture, loaded in the background on first use and shared by every decal using the
-     * file. Empty until it has loaded, or when it cannot.
-     */
-    MKT_NODISCARD auto GetDecalTexture( const filesystem::Path &path ) -> renderer::rhi::TextureHandle;
 
     /** One decal spawned at runtime ( DecalPool ). */
     struct PooledDecal {

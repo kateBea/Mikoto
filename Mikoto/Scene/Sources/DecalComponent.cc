@@ -29,8 +29,6 @@
 
 #include <ankerl/unordered_dense.h>
 
-#include <Assets/AssetRegistryService.hh>
-#include <Assets/AssetTexture.hh>
 
 #include <Logging/Logger.hh>
 
@@ -322,25 +320,6 @@ namespace mikoto::scene {
         return frames;
     }
 
-    auto GetDecalTexture( const filesystem::Path &path ) -> renderer::rhi::TextureHandle {
-        static ankerl::unordered_dense::map<std::string, asset::AssetHandle<asset::Texture>> textures{};
-
-        if ( path.IsEmpty() ) {
-            return {};
-        }
-
-        const auto key{ path.GetPathTyped<std::string>() };
-        auto found{ textures.find( key ) };
-
-        if ( found == textures.end() ) {
-            auto handle{ asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::AssetRef<asset::Texture>{ path },
-                renderer::rhi::TextureDimension::eTexture2D ) };
-            found = textures.emplace( key, eastl::move( handle ) ).first;
-        }
-
-        const auto texture{ found->second ? found->second.GetIfReady() : core::Ref<asset::Texture>{} };
-        return texture ? texture->GetResource() : renderer::rhi::TextureHandle{};
-    }
 
     // Box to world for a decal laid on a surface: its -Y against the surface normal, turned by the
     // rotation about it, scaled by its size.

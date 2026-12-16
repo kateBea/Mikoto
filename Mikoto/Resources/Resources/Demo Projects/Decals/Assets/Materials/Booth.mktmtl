@@ -1,0 +1,16 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Booth",
+  "Material": {
+    "BaseColorFactor": [
+      0.07,
+      0.07,
+      0.08,
+      1
+    ],
+    "RoughnessFactor": 0.85,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 0
+  }
+}

@@ -693,6 +693,45 @@ namespace mikoto::scene {
         mAnimatorID = id;
     }
 
+    auto MeshComponent::SetDecalLayers( core::u32 layers ) -> void {
+        if ( layers != mDecalLayers ) {
+            mDecalLayers = layers;
+            NotifyGeometryChanged( false );
+        }
+    }
+
+    auto MeshComponent::GetDecalLayers() const -> core::u32 {
+        return mDecalLayers;
+    }
+
+    auto MeshComponent::SetDecalMeshMode( DecalMeshMode mode ) -> void {
+        if ( mode != mDecalMeshMode ) {
+            mDecalMeshMode = mode;
+            NotifyGeometryChanged( false );
+        }
+    }
+
+    auto MeshComponent::GetDecalMeshMode() const -> DecalMeshMode {
+        return mDecalMeshMode;
+    }
+
+    auto MeshComponent::IsDecalMesh() const -> bool {
+        return mDecalMeshMode != DecalMeshMode::eNone;
+    }
+
+    auto MeshComponent::SetDecalMeshChannels( core::u32 channels ) -> void {
+        channels &= kDecalChannelAll;
+
+        if ( channels != mDecalMeshChannels ) {
+            mDecalMeshChannels = channels;
+            NotifyGeometryChanged( false );
+        }
+    }
+
+    auto MeshComponent::GetDecalMeshChannels() const -> core::u32 {
+        return mDecalMeshChannels;
+    }
+
     auto MeshComponent::HasAnimations() const -> bool {
         MKT_BEGIN_PROFILER();
         return mModel && mModel->HasAnimations();

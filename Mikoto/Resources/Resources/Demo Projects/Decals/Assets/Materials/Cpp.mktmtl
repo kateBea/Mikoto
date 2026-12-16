@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Cpp",
+  "Material": {
+    "BaseColorFactor": [
+      0.15,
+      0.75,
+      0.65,
+      1
+    ],
+    "RoughnessFactor": 0.45,
+    "MetallicFactor": 0.0
+  }
+}

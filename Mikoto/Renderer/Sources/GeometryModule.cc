@@ -847,6 +847,7 @@ namespace mikoto::renderer {
         // The world graph prepared the world earlier this frame ( PrepareWorldGraph ).
         info.mCameraDraws = &mWorld->mCameraDraws;
         info.mLightDraws = &mWorld->mLightDraws;
+        info.mDecalMeshDraws = &mWorld->mDecalMeshDraws;
         info.mInstanceSlotCount = as<u32>( mWorld->mInstances.size() );
         info.mMeshesVisible = mMeshesVisible && mScene;
     }

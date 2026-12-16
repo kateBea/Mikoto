@@ -1,0 +1,24 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Trim",
+  "Material": {
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "RoughnessFactor": 0.5,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 2,
+    "Textures": [
+      {
+        "Map": 1,
+        "Present": true,
+        "Used": true,
+        "TexturePath": "../Textures/Decals/Trim_BaseColor.png"
+      }
+    ]
+  }
+}

@@ -62,7 +62,8 @@ GeometryVertexOutput GetGeometryVertex( uint vertexIndex, GeometryInstance meshI
     o.mPosition = CameraClipPosition( worldPos, camera[0] );
 
     o.mMaterialIndex = meshInfo.mMaterialIndex;
-    o.mFaceFlags = meshInfo.mFaceFlags;
+    // The face flags' low byte, with the instance's decal layers above for the DBuffer pass.
+    o.mFaceFlags = meshInfo.mFaceFlags | ( GetGeometryDecalLayers( meshInfo.mFlags ) << kDepthDecalLayerShift );
     o.mUv0 = vertex.mUv0;
     o.mUv1 = vertex.mUv1;
     o.mVertexAlpha = vertex.mColor.a;

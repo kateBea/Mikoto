@@ -15,6 +15,7 @@
 // Terrain depth with the visibility buffer bound. Terrain has no mesh record,
 // so covered pixels are marked foreign: the visibility-buffer shading pass then
 // leaves them to the terrain colour pass instead of decoding a stale mesh ID.
+// The foreign ID carries the terrain's decal layers for the resolve.
 
 #define MKT_TERRAIN_DEPTH_VISIBILITY
 
@@ -27,5 +28,5 @@ uint2 main( TerrainVaryings input ) : SV_Target0 {
         discard;
     }
 
-    return kVisibilityForeign;
+    return PackVisibilityForeign( GetTerrainDecalLayers( LoadBufferValue<TerrainSurfaceData>( parameters.mSurface, 0 ) ) );
 }

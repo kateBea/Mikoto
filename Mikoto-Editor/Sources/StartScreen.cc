@@ -34,29 +34,36 @@ namespace mikoto::editor {
 
     static constexpr ImVec2 kPreferredSize{ 1080.0f, 660.0f };
     static constexpr core::f32 kWorkspaceMargin{ 32.0f };
+
     // The share of the width the recent projects' window takes; Start has the rest.
     static constexpr core::f32 kProjectsShare{ 0.64f };
     static constexpr core::f32 kWindowGap{ 12.0f };
     static constexpr core::f32 kPreviewAspectRatio{ 16.0f / 9.0f };
+    
     // The welcome art leaves at least this share of the height to the welcome text.
     static constexpr core::f32 kWelcomeMaxHeightShare{ 0.75f };
     static constexpr core::f32 kPreviewRounding{ 6.0f };
     static constexpr core::f32 kButtonHeight{ 36.0f };
+    
     // A row's Open and Remove buttons: a frame's height plus this, and at least this wide.
     static constexpr core::f32 kRowButtonPadding{ 4.0f };
     static constexpr core::f32 kRowButtonMinWidth{ 72.0f };
+    
     // The share of the left side's width the chosen project's preview takes; its details have the rest.
     static constexpr core::f32 kPreviewWidthShare{ 0.56f };
+    
     // The project's name over its details.
     static constexpr core::f32 kTitleScale{ 1.5f };
     static constexpr core::f32 kSectionSpacing{ 10.0f };
     static constexpr core::f32 kLineSpacing{ 4.0f };
+    
     // Recent list rows.
     static constexpr core::f32 kRowPadding{ 6.0f };
     static constexpr core::f32 kRowRounding{ 4.0f };
     static constexpr core::f32 kSelectedRowAlpha{ 0.5f };
     static constexpr core::f32 kHoveredRowAlpha{ 0.3f };
     static constexpr core::f32 kThumbnailRounding{ 3.0f };
+    
     // The splash art's size ( Splash.png, 1440 x 920 ).
     static constexpr core::f32 kWelcomeAspectRatio{ 1440.0f / 920.0f };
 
@@ -121,8 +128,7 @@ namespace mikoto::editor {
         return mPreviews[key] = LoadPreviewTexture( device, RecentProjects::FindPreview( projectFile ), "Start screen preview" );
     }
 
-    auto StartScreen::Draw( renderer::rhi::IGpuDevice *device, ImVec2 workspacePosition, ImVec2 workspaceSize,
-        bool hasWorkspace ) -> StartScreenAction {
+    auto StartScreen::Draw( renderer::rhi::IGpuDevice *device, ImVec2 workspacePosition, ImVec2 workspaceSize, bool hasWorkspace ) -> StartScreenAction {
         MKT_BEGIN_PROFILER();
 
         // Textures replaced during the last frame have been drawn for the last time.
@@ -138,6 +144,7 @@ namespace mikoto::editor {
             eastl::min( kPreferredSize.x, eastl::max( 1.0f, workspaceSize.x - kWorkspaceMargin ) ),
             eastl::min( kPreferredSize.y, eastl::max( 1.0f, workspaceSize.y - kWorkspaceMargin ) )
         };
+
         const ImVec2 origin{ workspacePosition.x + ( workspaceSize.x - size.x ) * 0.5f, workspacePosition.y + ( workspaceSize.y - size.y ) * 0.5f };
         const core::f32 projectsWidth{ eastl::max( 1.0f, ( size.x - kWindowGap ) * kProjectsShare ) };
         const core::f32 startWidth{ eastl::max( 1.0f, size.x - kWindowGap - projectsWidth ) };
@@ -267,6 +274,7 @@ namespace mikoto::editor {
         const auto projects{ mRecent.GetProjects() };
         const core::f32 line{ ImGui::GetTextLineHeight() };
         const core::f32 buttonHeight{ ImGui::GetFrameHeight() + kRowButtonPadding };
+
         // The left holds the name over the folder; the right the date over the Open and Remove
         // buttons. The row is as tall as the taller side, and the thumbnail fills its height.
         const core::f32 contentHeight{ eastl::max( line * 2.0f + style.ItemSpacing.y, line + style.ItemSpacing.y + buttonHeight ) };

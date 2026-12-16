@@ -18,6 +18,7 @@
 #pragma once
 
 #include "base/Animation_Helpers.slang"
+#include "base/DecalBuffer_Helpers.slang"
 #include "base/Base.slang"
 #include "base/Camera_Helpers.slang"
 #include "base/Lighting_Helpers.slang"
@@ -95,13 +96,8 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     // Linear depth visualization
     float depth = LinearDepth( input.mScreenPos.z, camera.mPlanes.xy );
 
-    float near = camera.mPlanes.x;
-    float far = camera.mPlanes.y;
-
-    float depthNormalized = ( depth - near ) / ( far - near );
-
-    // Visualize inverted depth for better visibility
-    o.mColor = float4( abs( 1 - depthNormalized ), abs( 1 - depthNormalized ), abs( 1 - depthNormalized ), 1.0 );
+    // Alpha carries the decal layers ( DecalBuffer_Comp ).
+    o.mColor = GetDepthPrepassColor( depth, camera.mPlanes.xy, ( input.mFaceFlags >> kDepthDecalLayerShift ) & kGeometryDecalLayerMask );
 
     return o;
 }

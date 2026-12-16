@@ -39,6 +39,7 @@
 #include <Material/SurfaceMaterial.hh>
 
 #include <Renderer/Core/CommandContext.hh>
+#include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
@@ -768,6 +769,11 @@ namespace mikoto::renderer {
             task.CopySource( mEnvironmentDistributionBuffer )
                 .CopySource( mRgbToSpectrumTable );
 
+            // Decals on traced hits ( base/Decal_Helpers' BVH walk ).
+            if ( const auto *decals{ graph.TryGetData<DecalModuleInfo>() } ) {
+                task.CopySource( decals->mFrame );
+            }
+
             if ( mDenoiserDataBuffer.mHandle ) {
                 task.CopyDestination( mDenoiserDataBuffer )
                     .CopyDestination( mPreviousPositionsBuffer );
@@ -793,6 +799,7 @@ namespace mikoto::renderer {
                                                        : 0;
                 mFrameConstants.mEnvironmentDistribution = context.GetAddress( mEnvironmentDistributionBuffer );
                 mFrameConstants.mRgbToSpectrumTable = context.GetAddress( mRgbToSpectrumTable );
+                mFrameConstants.mDecals = b.Contains<DecalModuleInfo>() ? context.GetAddress( b.Get<DecalModuleInfo>().mFrame ) : 0;
                 mFrameUploads.Clear();
 
                 if ( !mCanTraceFrame ) {
@@ -889,6 +896,12 @@ namespace mikoto::renderer {
             task.Reads( FGPipelineStage::eRayTracingShader, mLightingHistory )
                 .Reads( FGPipelineStage::eRayTracingShader, mEnvironmentDistributionBuffer )
                 .Reads( FGPipelineStage::eRayTracingShader, mRgbToSpectrumTable );
+
+            if ( const auto *decals{ graph.TryGetData<DecalModuleInfo>() } ) {
+                for ( const auto buffer: { decals->mFrame, decals->mRecords, decals->mBvh } ) {
+                    task.Reads( FGPipelineStage::eRayTracingShader, buffer );
+                }
+            }
             // eWrite includes shader-storage read/modify/write access.
             // Hybrid shadow history is updated in place, so the graph must
             // order the previous trace and raster consumers before this use.

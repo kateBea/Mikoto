@@ -61,6 +61,9 @@ namespace mikoto::renderer {
 
         // Order-independent transparency's frame record ( TransparencyModule ); 0 without.
         core::u64 mTransparency{};
+
+        // The decals' frame record ( DecalModule ); 0 without.
+        core::u64 mDecals{};
     };
 
     struct CameraModuleInfo {

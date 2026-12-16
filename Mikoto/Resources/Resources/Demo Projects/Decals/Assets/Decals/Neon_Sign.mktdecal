@@ -1,0 +1,18 @@
+Decal: 1
+BaseColor: "../Textures/Decals/Neon_BaseColor.png"
+Normal: ""
+Orm: ""
+Emission: "../Textures/Decals/Neon_Emission.png"
+AlbedoMix: 1.0
+NormalStrength: 1.0
+EmissionStrength: 6.0
+Roughness: 0.2
+Metallic: 0.0
+Channels: 37
+AngleFadeStart: 60.0
+AngleFadeEnd: 85.0
+DepthFade: 0.25
+Tiling: [1.0, 1.0]
+Offset: [0.0, 0.0]
+AffectsTransparent: false
+Material: ""

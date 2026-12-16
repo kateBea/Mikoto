@@ -34,6 +34,15 @@ bool IsVisibilityForeign( uint2 packed ) {
     return packed.x == kVisibilityForeign.x;
 }
 
+// A foreign pixel ( terrain ) with the decal layers it receives in y.
+uint2 PackVisibilityForeign( uint decalLayers ) {
+    return uint2( kVisibilityForeign.x, decalLayers );
+}
+
+uint GetVisibilityForeignDecalLayers( uint2 packed ) {
+    return packed.y;
+}
+
 struct VisibilitySample {
     uint mSlot;
     uint mTriangle;

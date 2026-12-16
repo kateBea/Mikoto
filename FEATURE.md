@@ -38,7 +38,7 @@ the next priorities from longer-term candidates; release versions are not assign
 - [ ] Improve the renderer's dedicated 2D rendering path
 - [ ] Hi-Z occlusion culling
 - [ ] Automatic mesh LOD selection and generation
-- [ ] Deferred decals
+- [x] Projected decals: boxes binned in the light clusters and applied to the surface before lighting (colour, normal, roughness, metallic, occlusion, emission), with sort order, decal layers, angle/depth/distance fades, `.mktdecal` assets, editor placement with box handles, runtime spawning from scripts, atlas frames and flipbooks, per-material decal response, terrain and transparent receivers, and the same decals in ray tracing and the path tracer; material decals (a surface material evaluated in decal space) through a compute DBuffer in raster; mesh decals blended over the surface beneath or drawn through the DBuffer; a decal cluster heatmap and binning statistics (EXPERIMENTAL)
 - [ ] Foliage and grass rendering with authoring tools
 - [ ] Fur rendering
 - [ ] Water simulation (module scaffold only)

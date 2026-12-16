@@ -20,6 +20,7 @@
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
+#include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
@@ -90,6 +91,10 @@ namespace mikoto::renderer {
                 task.CopySource( transparency->mFrame );
             }
 
+            if ( const auto *decals{ graph.TryGetData<DecalModuleInfo>() } ) {
+                task.CopySource( decals->mFrame );
+            }
+
             graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard &b ) -> void {
                 const auto &data{ b.Get<CameraModuleInfo>() };
 
@@ -123,6 +128,9 @@ namespace mikoto::renderer {
 
                 const auto *transparency{ b.TryGet<TransparencyModuleInfo>() };
                 mCameraData.mTransparency = transparency ? ctx.GetAddress( transparency->mFrame ) : 0;
+
+                const auto *decals{ b.TryGet<DecalModuleInfo>() };
+                mCameraData.mDecals = decals ? ctx.GetAddress( decals->mFrame ) : 0;
                 mCameraData.mAtmosphere = 0;
                 if ( const auto *atmosphere{ b.TryGet<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mSunLight ) {
                     // Surface passes consume these bindings after the LUT bake.

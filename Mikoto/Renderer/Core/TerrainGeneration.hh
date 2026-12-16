@@ -110,6 +110,11 @@ namespace mikoto::renderer {
         // Bake the blended layers into a virtual texture ( TerrainVirtualTexture ) instead of
         // evaluating them per pixel.
         bool mVirtualTexture{};
+
+        // The decals the terrain receives: its decal layers ( scene::kDecalLayer* ) and the channels it
+        // takes ( scene::kDecalChannel* ). Every bit set takes them all.
+        core::u32 mDecalLayers{ ~0u };
+        core::u32 mDecalChannels{ ~0u };
     };
 
     /** Immutable normalized RGBA layer weights shared by scene copies and undo. */

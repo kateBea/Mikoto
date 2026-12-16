@@ -1,0 +1,19 @@
+Decal: 1
+BaseColor: "../../../Sprites_2D/Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-characters-default.png"
+Normal: ""
+Orm: ""
+Emission: ""
+AlbedoMix: 1.0
+NormalStrength: 1.0
+EmissionStrength: 0.0
+Roughness: 0.6
+Metallic: 0.0
+Channels: 5
+AngleFadeStart: 60.0
+AngleFadeEnd: 85.0
+DepthFade: 0.25
+Tiling: [1.0, 1.0]
+Offset: [0.0, 0.0]
+AffectsTransparent: false
+Material: ""
+Frames: {"Source": "Sheet", "SheetPath": "../../../Sprites_2D/Assets/ThirdParty/Kenney/NewPlatformerPack/Spritesheets/spritesheet-characters-default.xml", "FrameName": "character_pink_walk_a", "FrameCount": 2, "FramesPerSecond": 6.0, "Loop": true}

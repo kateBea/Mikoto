@@ -177,7 +177,11 @@ namespace mikoto::renderer {
             core::u32 mSimulation{ kGeometryInvalidIndex };// simulated surface
             core::u32 mWindSlot{ kGeometryInvalidIndex };
             core::u32 mObjectID{};
+            core::u32 mDecalLayers{};// scene::kDecalLayer*: the decals this instance receives
             bool mHighlighted{};
+            bool mDecalMesh{};  // over the surface beneath it, no shadow ( MeshComponent::IsDecalMesh )
+            bool mDecalBuffer{};// a mesh decal drawn into the DBuffer, outside the camera draws
+            core::u32 mDecalChannels{};// the channels a DBuffer mesh decal writes
             bool mDynamic{};// re-examined every preparation (skinned, deformed mesh, video, capture)
         };
 
@@ -284,6 +288,7 @@ namespace mikoto::renderer {
         // Draw tables.
         GeometryDrawTable mCameraDraws{};
         GeometryDrawTable mLightDraws{};
+        eastl::vector<GeometryDecalMeshDraw> mDecalMeshDraws{};// DBuffer mesh decals ( kGeometryDecalBufferBit )
 
         GeometryArena mArena{};
         eastl::shared_ptr<SceneGeometryCache> mSharedCache{};

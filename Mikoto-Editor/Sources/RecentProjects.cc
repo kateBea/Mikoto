@@ -32,10 +32,11 @@
 
 namespace mikoto::editor {
 
-    static constexpr const char *kListFile{ "Recent projects.yaml" };
     static constexpr core::i32 kListVersion{ 1 };
-    static constexpr const char *kPreviewFolder{ "ProjectPreviews" };
     static constexpr const char *kPreviewExtension{ ".png" };
+    static constexpr const char *kListFile{ "Recent projects.yaml" };
+    static constexpr const char *kPreviewFolder{ "ProjectPreviews" };
+
     // The preview "Save project preview" writes beside a project, which the World selector also reads.
     static constexpr const char *kProjectPreviewExtension{ ".preview.png" };
 

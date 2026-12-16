@@ -1,0 +1,17 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Polished_Panel",
+  "Material": {
+    "BaseColorFactor": [
+      0.8,
+      0.82,
+      0.85,
+      1
+    ],
+    "RoughnessFactor": 0.15,
+    "MetallicFactor": 1.0,
+    "AlphaMask": 0,
+    "DecalChannels": 0
+  }
+}

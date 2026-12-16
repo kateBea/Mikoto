@@ -52,6 +52,7 @@
 #include <Panels/ContentBrowserPanel.hh>
 
 #include <Application/AnimationAssignment.hh>
+#include <Application/DecalInspector.hh>
 #include <Application/FileUndo.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/MaterialFunctionFile.hh>
@@ -1313,8 +1314,9 @@ namespace mikoto::editor {
         const bool video{ entry.mType == filesystem::FileType::eMp4 };
         const bool groom{ IsGroomFile( entry.mPath ) };
         const bool animation{ animationSource || entry.mType == filesystem::FileType::eMikoto_Animation };
+        const bool decal{ entry.mPath.IsExtension( scene::DecalAsset::kExtension ) };
 
-        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video || groom || audio || scriptableAsset ) && ImGui::BeginDragDropSource() ) {
+        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video || groom || audio || scriptableAsset || decal ) && ImGui::BeginDragDropSource() ) {
             // ImGui copies bytes, not C++ objects. Payloads own UTF-8 text rather
             // than shallow-copying Path's strings and native filesystem storage.
             const auto path{ entry.mPath.GetPath() };
@@ -1328,6 +1330,7 @@ namespace mikoto::editor {
                 scene ? "CONTENT_BROWSER_TEXT_SCENE" :
                 video ? "CONTENT_BROWSER_VIDEO" :
                 groom ? "CONTENT_BROWSER_GROOM" :
+                decal ? kDecalDragPayload :
                 audio ? kAudioDragPayload :
                 scriptableAsset ? kScriptableAssetDragPayload : "CONTENT_BROWSER_TEXT_PROJECT"
             };
@@ -1429,6 +1432,8 @@ namespace mikoto::editor {
                 return ".mfunc";
             case NewFileType::eParameterCollection:
                 return ".mpc";
+            case NewFileType::eDecal:
+                return scene::DecalAsset::kExtension;
             default:
                 return ".mktmtl";
         }
@@ -1467,6 +1472,7 @@ namespace mikoto::editor {
             ImGui::EndMenu();
         }
 
+        fileItem( MKT_LOC( "content_browser_decal" ).c_str(), NewFileType::eDecal );
         fileItem( MKT_LOC( "content_browser_text_file" ).c_str(), NewFileType::eText );
 
         if ( mScriptableAssets.DrawCreateMenu( mCurrentDirectory ) ) {
@@ -1541,6 +1547,9 @@ namespace mikoto::editor {
                     break;
                 case NewFileType::eParameterCollection:
                     baseName = "NewParameterCollection";
+                    break;
+                case NewFileType::eDecal:
+                    baseName = "NewDecal";
                     break;
                 default:
                     break;
@@ -1759,6 +1768,14 @@ namespace mikoto::editor {
 
                     case NewFileType::eParameterCollection: {
                         ( void )WriteParameterCollection( material::graph::ParameterCollection{}, assetPath );
+                        break;
+                    }
+
+                    case NewFileType::eDecal: {
+                        if ( !scene::DecalAsset::Save( assetPath, scene::DecalSettings{} ) ) {
+                            MKT_THROW_RUNTIME_ERROR( "Cannot create the decal asset." );
+                        }
+
                         break;
                     }
 

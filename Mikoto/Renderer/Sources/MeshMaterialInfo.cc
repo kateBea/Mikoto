@@ -96,6 +96,7 @@ namespace mikoto::renderer {
 
         info.mOpticalProperties.x = core::as<core::u32>( model );
         info.mOpticalProperties.w = source.IsDoubleSided() ? kMaterialDoubleSidedBit : 0u;
+        info.mOpticalProperties.w |= ( material::kDecalChannelsAll & ~source.GetDecalChannels() ) << kMaterialDecalRefusedShift;
 
         if ( model == material::ShadingModel::eDielectric ) {
             const auto &optical{ source.GetDielectric() };

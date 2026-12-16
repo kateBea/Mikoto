@@ -71,11 +71,13 @@ VSOutput main( VSInput input ) {
 
     BufferReference<CameraInfo> camera = ( BufferReference<CameraInfo> )parameters.mCameraBda;
 
-    // Final position
-    o.mPosition = CameraClipPosition( worldPos, camera[0] );
+    // Final position; mesh decals pulled toward the eye as in PBR_Shading_Vert.
+    o.mPosition = ( meshInfo.mFlags & kGeometryDecalMeshBit ) != 0 ? CameraClipPositionTowardEye( worldPos, camera[0], kMeshDecalRelativePull, kMeshDecalMinimumPull )
+                                                                  : CameraClipPosition( worldPos, camera[0] );
 
     o.mMaterialIndex = meshInfo.mMaterialIndex;
-    o.mFaceFlags = meshInfo.mFaceFlags;
+    // The face flags' low byte, with the instance's decal layers above for the DBuffer pass.
+    o.mFaceFlags = meshInfo.mFaceFlags | ( GetGeometryDecalLayers( meshInfo.mFlags ) << kDepthDecalLayerShift );
     o.mUv0 = vertex.mUv0;
     o.mUv1 = vertex.mUv1;
     o.mVertexAlpha = vertex.mColor.a;

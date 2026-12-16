@@ -28,6 +28,8 @@
 
 #include <Panels/Panel.hh>
 
+#include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
+
 namespace mikoto::renderer {
     class GpuQueryProfiler;
 }
@@ -86,6 +88,9 @@ namespace mikoto::editor {
             core::usize meshes{};
             core::usize lights{};
             core::usize texts{};
+            core::usize decals{};       // decal components
+            core::usize spawnedDecals{};// the decal pool's, spawned by scripts
+            renderer::DecalDiagnostics decalBinning{};// the renderer's last raster frame
             core::usize rigidBodies{};
             core::usize colliders{};
             core::usize audioSources{};

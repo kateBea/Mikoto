@@ -31,6 +31,7 @@
 
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
+#include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
@@ -40,6 +41,8 @@
 #include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
 #include <Renderer/Rhi/Utility.hh>
+
+#include <Scene/Components/DecalComponent.hh>
 
 namespace mikoto::renderer {
 
@@ -904,6 +907,8 @@ namespace mikoto::renderer {
 
             surface.mControls.x = ctx.GetSampler( info.mLayerSampler );
             surface.mControls.y = terrain.mWorld.GetResolutionY();
+            surface.mControls.z = settings.mDecalLayers & scene::kDecalLayersAll;
+            surface.mControls.w = settings.mDecalChannels & scene::kDecalChannelAll;
             if ( ibl ) {
                 surface.mEnvironment = { ctx.GetSRV( lighting->mIrradianceCubeRT ),
                     ctx.GetSRV( atmosphere ? lighting->mAtmospherePrefilter : lighting->mPrefilterCubeRT ),
@@ -1287,6 +1292,11 @@ namespace mikoto::renderer {
                 hair->DeclareReads( task );
             }
 
+            // Decals on the ground, in the main view only.
+            if ( hdr && !refraction ) {
+                ReadDecals( task, graph );
+            }
+
             task.Reads( FGPipelineStage::eVertexShader, info.mSurfaces )
                 .Reads( info.mSurfaces )
                 .Reads( info.mPaintWeights )
@@ -1401,8 +1411,11 @@ namespace mikoto::renderer {
         // Reuse the terrain draw layout, but fetch positions only in this stage.
         // With the visibility buffer, terrain also marks the IDs it covers as
         // foreign: terrain has no mesh record, and visibility shading must not
-        // decode the occluded (or cleared) mesh ID left under it.
-        const bool visibilityBuffer{ graph.GetData<PrepassModuleInfo>().mVisibilityBufferEnabled };
+        // decode the occluded (or cleared) mesh ID left under it. Without it,
+        // terrain writes the prepass colour like ZPass_Frag. Either way its
+        // decal layers reach the DBuffer pass.
+        const auto &prepassInfo{ graph.GetData<PrepassModuleInfo>() };
+        const bool visibilityBuffer{ prepassInfo.mVisibilityBufferEnabled };
         auto terrainDepthPipeline{ FGPipelineDescription{}
             .SetName( "Terrain_Depth" )
             .SetPipelineType( rhi::PipelineType::eGraphics )
@@ -1414,9 +1427,7 @@ namespace mikoto::renderer {
             .PushShader( "TerrainDepth_Vert.slang", FGStageType::eVertex )
             .PushShader( visibilityBuffer ? "TerrainDepthVisibility_Frag.slang" : "TerrainDepth_Frag.slang", FGStageType::ePixel ) };
 
-        if ( visibilityBuffer ) {
-            terrainDepthPipeline.AddColorFormat( rhi::Format::eRG32_UINT );
-        }
+        terrainDepthPipeline.AddColorFormat( visibilityBuffer ? rhi::Format::eRG32_UINT : rhi::Format::eRGBA8_UNORM );
 
         info.mTerrainDepthPipeline = graph.Create( terrainDepthPipeline );
         {
@@ -1430,11 +1441,8 @@ namespace mikoto::renderer {
                 .Reads( FGPipelineStage::eVertexShader, data.mSurfaces )
                 .Reads( data.mSurfaces )
                 .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
-                .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget );
-
-            if ( visibilityBuffer ) {
-                task.ColorAttachment( graph.GetData<PrepassModuleInfo>().mVisibilityTarget );
-            }
+                .DepthAttachment( prepassInfo.mPrepassDepthTarget )
+                .ColorAttachment( visibilityBuffer ? prepassInfo.mVisibilityTarget : prepassInfo.mDepthPrepassColorTarget );
 
             graph.AddTask( task.Executes( [this, viewportWidth, viewportHeight, visibilityBuffer]( RasterContext &ctx, core::Blackboard &b ) {
                 if ( !mScene || mTerrains.empty() ) {
@@ -1446,9 +1454,8 @@ namespace mikoto::renderer {
                     .SetRenderArea( rhi::Rect{ core::as<core::i32>( viewportWidth ), core::as<core::i32>( viewportHeight ) } )
                     .AddDepthTarget( prepassData.mPrepassDepthTarget, rhi::LoadOp::eLoad ) };
 
-                if ( visibilityBuffer ) {
-                    render.AddRenderTarget( prepassData.mVisibilityTarget, rhi::Color{ 0, 0, 0, 0 }, rhi::LoadOp::eLoad );
-                }
+                render.AddRenderTarget( visibilityBuffer ? prepassData.mVisibilityTarget : prepassData.mDepthPrepassColorTarget,
+                    rhi::Color{ 0, 0, 0, 0 }, rhi::LoadOp::eLoad );
 
                 ctx.BeginRender( render );
                 ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(

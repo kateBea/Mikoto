@@ -582,6 +582,7 @@ namespace mikoto::renderer {
 
         state.mGuiModule.SetScene( scene );
         state.mRenderPrepass.SetScene( scene );
+        state.mDecalModule.SetScene( scene );
         state.mWeatherModule.SetScene( scene );
         state.mWaterSimulation.SetScene( scene );
         state.mPostEffectsPasses.SetScene( scene );
@@ -613,6 +614,7 @@ namespace mikoto::renderer {
         state.mCameraPass.SetCamera( camera );
         state.mWeatherModule.SetCamera( camera );
         state.mRenderPrepass.SetCamera( camera );
+        state.mDecalModule.SetCamera( camera );
         state.mTextRendering.SetCamera( camera );
         state.mParticleSimulation.SetCamera( camera );
         state.mShadowMapping.SetCamera( camera );
@@ -1136,6 +1138,10 @@ namespace mikoto::renderer {
 
     auto ForwardRenderer::GetShadowDiagnostics() const -> const ShadowDiagnostics & {
         return mState->mShadowMapping.GetDiagnostics();
+    }
+
+    auto ForwardRenderer::GetDecalDiagnostics() const -> DecalDiagnostics {
+        return mState->mDecalModule.GetDiagnostics();
     }
 
     auto ForwardRenderer::GetSharedMaterialCount() const -> core::usize {

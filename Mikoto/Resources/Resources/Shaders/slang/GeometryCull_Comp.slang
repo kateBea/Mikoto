@@ -226,6 +226,11 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     GeometryMeshRecord mesh = LoadGeometryMeshRecord( scene, record.mMesh );
 
     if ( parameters.mMode == kCullModeLight ) {
+        // Mesh decals cast no shadow; their light draw is invalid.
+        if ( ( record.mFlags & kGeometryDecalMeshBit ) != 0 ) {
+            return;
+        }
+
         // Position-only views draw only the static and cached paths.
         bool isStatic = ( record.mFlags & kGeometryStaticBit ) != 0 && GetGeometryAlphaMode( record.mFlags ) == kGeometryClassOpaque;
         bool isOpaque = GetGeometryAlphaMode( record.mFlags ) == kGeometryClassOpaque;
@@ -254,6 +259,11 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         // The entry carries the LOD, so the shadow vertex shader offsets the caster by its error.
         GeometryDrawRecord draw = LoadBufferValue<GeometryDrawRecord>( parameters.mDraws, drawIndex * sizeof( GeometryDrawRecord ) );
         Emit( commands, parameters.mInstances, 0, 0, drawIndex, draw, slot | ( lod << kGeometryDrawLodShift ), mesh, true );
+        return;
+    }
+
+    // DBuffer mesh decals have no camera draw: the DecalModule draws them itself.
+    if ( ( record.mFlags & kGeometryDecalBufferBit ) != 0 ) {
         return;
     }
 

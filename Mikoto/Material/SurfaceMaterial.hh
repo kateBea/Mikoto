@@ -346,6 +346,10 @@ namespace mikoto::material {
         ColorGradientSettings mColorGradient{};
     };
 
+    // Every decal channel a surface can take: colour, normal, roughness, metallic, occlusion and
+    // emission, one bit each in that order ( scene::kDecalChannel* in Scene/Components/DecalComponent.hh ).
+    inline constexpr core::u32 kDecalChannelsAll{ ( 1u << 6 ) - 1 };
+
     class SurfaceMaterial final : public IMaterial, public core::RevisionTracked {
     public:
         auto SetCompressionEnabled( bool enabled ) -> void override;
@@ -412,6 +416,10 @@ namespace mikoto::material {
         auto SetEmissiveStrength( core::f32 v ) -> void;
         auto SetAlphaMaskCutoff( core::f32 v ) -> void;
         auto SetIsDoubleSided( bool value ) -> void;
+
+        /** The decal channels this material takes ( scene::kDecalChannel* bits, Unreal's Decal Response ):
+         * decals change only these on its surfaces, in every renderer. All by default; none refuses decals. */
+        auto SetDecalChannels( core::u32 channels ) -> void;
 
         // ===============================
         // UV Set Setters
@@ -491,6 +499,7 @@ namespace mikoto::material {
         MKT_NODISCARD auto GetEmissiveTextureSet() const -> core::i32;
 
         MKT_NODISCARD auto IsDoubleSided() const -> bool;
+        MKT_NODISCARD auto GetDecalChannels() const -> core::u32;
         MKT_NODISCARD auto IsBloomy() const -> bool;
 
         MKT_NODISCARD auto HasTexture( MapType type ) const -> bool;
@@ -582,6 +591,7 @@ namespace mikoto::material {
 
         bool mIsBloomy{ false };
         bool mIsDoubleSided{ false };
+        core::u32 mDecalChannels{ kDecalChannelsAll };
 
         // Note: Materials reference both textures and samplers.
         // Textures provide the image data, while samplers define how that data is read

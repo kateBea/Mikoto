@@ -62,6 +62,7 @@ struct FrameParameters {
     uint64_t mRgbToSpectrumTable;// the RGB-to-spectrum table ( pbrt/Spectrum.slang ), or zero
     uint mSpectral;// nonzero: path tracing carries sampled wavelengths instead of RGB
     uint mFramePadding;
+    uint64_t mDecals;// the view's DecalFrame ( base/Decal_Helpers ), or zero
 };
 
 struct PushParameters {
@@ -138,7 +139,7 @@ struct InstanceRecord {
     uint mUv1Offset;
     uint mHistoryVertex;// First previous-position slot: packed history, or the deformed buffer ( float4 index ).
     uint mSurface;      // Surface instances: kind << RaySurfaceKindShift | record in the kind's buffer.
-    uint mPadding;
+    uint mDecalLayers;  // the decal layers the instance receives ( base/Decal_Helpers )
 };
 
 // InstanceRecord::mSurface; mirrors RaySurfaceKind and kRaySurfaceKindShift.
@@ -216,6 +217,8 @@ struct MaterialRecord {
 // MaterialRecord::mProperties.w: tables the hit must fetch from the stored record.
 static const uint RayMaterialGradientBit = 1u << 0;
 static const uint RayMaterialGraphBit = 1u << 1;
+// The decal channels the material refuses, as in MaterialParameters ( MaterialDecalRefusedShift ).
+static const uint RayMaterialDecalRefusedShift = 8;
 
 struct LightRecord {
     // Spot.xy: spot cone cosines; Spot.z: emitting sphere radius or solar half-angle (radians).
@@ -427,7 +430,8 @@ MaterialRecord GetRayMaterial( MaterialParameters source ) {
 
     float emitterSides = ( flags & MaterialAreaEmitterBit ) == 0 ? 0.0 : ( flags & MaterialTwoSidedEmissionBit ) != 0 ? 2.0 : 1.0;
     uint tables = ( source.mColorGradient.mOptions.x != 0 ? RayMaterialGradientBit : 0u ) |
-                  ( source.mGraph.mProgram != 0 ? RayMaterialGraphBit : 0u );
+                  ( source.mGraph.mProgram != 0 ? RayMaterialGraphBit : 0u ) |
+                  ( ( ( flags >> MaterialDecalRefusedShift ) & MaterialDecalRefusedMask ) << RayMaterialDecalRefusedShift );
 
     MaterialRecord material;
     material.mBase = isSpecularWorkflow ? source.mDiffuseFactor : source.mBaseColorFactor;

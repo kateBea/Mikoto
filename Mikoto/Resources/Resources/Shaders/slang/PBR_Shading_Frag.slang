@@ -29,6 +29,8 @@
 #include "base/WaterRefractionFrame_Helpers.slang"
 #include "base/Clouds_Shadow.slang"
 #include "base/ClusteringLights_Helpers.slang"
+#include "base/Decal_Helpers.slang"
+#include "base/DecalBuffer_Helpers.slang"
 #include "base/Fog_Helpers.slang"
 #include "base/HeightMapping_Helpers.slang"
 #include "base/Hair_Types.slang"
@@ -92,6 +94,13 @@ MKT_DECLARE_SAMPLERS samplers;
 MKT_DECLARE_STRUCTURED_SRV buffers;
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures2D;
 MKT_DECLARE_TEXTURE_SRV( TextureCube ) texturesCube;
+
+// Decal textures come from the same bindless arrays as the material's.
+struct PbrDecalTextures : IDecalTextures {
+    float4 SampleGrad( uint texture, uint sampler, float2 uv, float2 dx, float2 dy ) {
+        return textures2D[NonUniformResourceIndex( texture )].SampleGrad( samplers[NonUniformResourceIndex( sampler )], uv, dx, dy );
+    }
+};
 
 #if defined( MKT_PBR_VISIBILITY )
 // The visibility-buffer compute entry assembles these per thread from its own
@@ -868,6 +877,38 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
         baseColor.a = 1.0f;
     }
 
+    // Decals over the material, before lighting ( base/Decal_Helpers ): colour, roughness, metallic,
+    // occlusion and emission here, their normals once the shading normal is known. A draw names its
+    // instance's slot, whose flags carry the decal layers it receives; water refraction captures
+    // have no clusters of their own and take none.
+    uint64_t decalFrame = waterRefraction ? 0 : camera.mDecals;
+    PbrDecalTextures decalTextures;
+    DecalReceiver decalReceiver;
+    decalReceiver.mPosition = input.mFragmentWorldPos;
+    decalReceiver.mPositionDx = derivatives.mWorldDx;
+    decalReceiver.mPositionDy = derivatives.mWorldDy;
+    // The face normal from the position derivatives has the screen's winding, not the surface's: turn
+    // it toward the viewer, the side a decal's angle fade is measured from ( as the ray hit's is ).
+    decalReceiver.mGeometricNormal = dot( receiverNormal, camera.mViewPosition.xyz - input.mFragmentWorldPos ) < 0.0 ? -receiverNormal : receiverNormal;
+    decalReceiver.mViewPosition = camera.mViewPosition.xyz;
+    decalReceiver.mLayers = decalFrame != 0 && input.mDrawIdentity != 0
+        ? GetGeometryDecalLayers( LoadGeometryInstanceRecord( LoadGeometryScene( parameters.mScene ), input.mDrawIdentity - 1 ).mFlags )
+        : kGeometryDecalLayerMask;
+    decalReceiver.mTransparent = material.mAlphaMask == PBR_ALPHA_BLEND;
+    // The channels the material takes ( its Decal Response ).
+    uint decalChannels = GetMaterialDecalChannels( material.mOpticalProperties.w );
+
+    DecalSurface decals = MakeDecalSurface( baseColor.rgb, perceptualRoughness, metallic, normalize( input.mNormal ) );
+    // Material decals from the DBuffer first ( opaque surfaces of the depth prepass only ), then the texture decals.
+    uint dbufferChannels = decalReceiver.mTransparent ? 0u : decalChannels & ~kDecalChannelNormal;
+    ApplyDecalBuffer( decalFrame, input.mScreenPos.xy, dbufferChannels, decals );
+    ApplyClusteredDecals( decalTextures, decalFrame, input.mFragmentViewPos, input.mScreenPos, camera.mPlanes.xy,
+        camera.mScreenDimensions.xy, decalReceiver, decalChannels & ~kDecalChannelNormal, decals );
+
+    baseColor.rgb = decals.mBaseColor;
+    perceptualRoughness = clamp( decals.mRoughness, MIN_ROUGHNESS, 1.0 );
+    metallic = saturate( decals.mMetallic );
+
     uint cullingClass = ( input.mFaceFlags >> 2 ) & 3u;
     if ( cullingClass != 0 ) {
         float3 tint = cullingClass == 1   ? float3( 0.3, 0.9, 0.06 )
@@ -1001,6 +1042,13 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
             n = -n;
         }
     }
+
+    // The decals' normals, over the finished shading normal.
+    decals.mNormal = n;
+    ApplyDecalBuffer( decalFrame, input.mScreenPos.xy, decalReceiver.mTransparent ? 0u : decalChannels & kDecalChannelNormal, decals );
+    ApplyClusteredDecals( decalTextures, decalFrame, input.mFragmentViewPos, input.mScreenPos, camera.mPlanes.xy,
+        camera.mScreenDimensions.xy, decalReceiver, decalChannels & kDecalChannelNormal, decals );
+    n = decals.mNormal;
 
     // Finish the world-space shading frame and derive the view/reflection directions. The
     // direct-light and environment terms consume this same normal/roughness convention.
@@ -1278,6 +1326,8 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
         }
     }
 
+    ambientOcclusion *= decals.mOcclusion;
+
     // Hair over this surface hides most of the sky above it.
     float3 hairOcclusion = 1.0;
     if ( camera.mHairGroomCount != 0 && ( parameters.mPrefilterMipLevelsAndSkybox & 0x80000000u ) != 0u ) {
@@ -1332,7 +1382,7 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
         emissiveContrib *= 1 - material.mSurfaceShading.x * SurfaceCoatFresnel( coatNdotV );
     }
 
-    color += emissiveContrib;
+    color += emissiveContrib + decals.mEmission;
     if ( camera.mVisualizeCascades != 0 ) {
         // Visualize the first shadowed directional light, using precisely the
         // same split selection and blend interval as LightShadow.

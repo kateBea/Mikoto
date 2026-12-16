@@ -26,6 +26,7 @@
 #include "Checkerboard_Helpers.slang"
 #include "TerrainMaterial_Helpers.slang"
 #include "../pbrt/RayDifferentials.slang"
+#include "Decal_Helpers.slang"
 
 // Authoring clamp: alpha_min = 0.025^2 in the opaque GGX BSDF.
 static const float kMinPerceptualRoughness = 0.025;
@@ -167,6 +168,9 @@ Surface EvaluateTerrainSurface( Surface surface, InstanceRecord placement, uint3
     surface.mF90 = 1.0;
     surface.mSpecularStrength = 1.0;
     surface.mDielectricF0 = float3( 0.04 );
+
+    // Terrain takes decals on its layers and channels, as raster terrain does.
+    ApplyRayDecals( surface, GetTerrainDecalLayers( terrain ), GetTerrainDecalChannels( terrain ), toEye, worldDx, worldDy );
     surface.mF0 = lerp( surface.mDielectricF0, surface.mBase, surface.mMetallic );
 
     return surface;
@@ -213,6 +217,46 @@ Surface EvaluateHairSurface( Surface surface, MaterialRecord material, VertexRec
 // position (with its floating-point error bound), normals, texture coordinates and
 // their footprint, and the material model's BSDF coefficients. The instance places
 // the shape's object-space triangle in the world and selects the material.
+// Decal textures come from the same bindless arrays as the materials'.
+struct RayDecalTextures : IDecalTextures {
+    float4 SampleGrad( uint texture, uint sampler, float2 uv, float2 dx, float2 dy ) {
+        return GetMaterialTexture( texture ).SampleGrad( RaySamplers[NonUniformResourceIndex( sampler )], uv, dx, dy );
+    }
+};
+
+// Decals over a hit's material, as raster applies them ( base/Decal_Helpers ), found through the
+// decal BVH. Their footprint is the camera ray's, so primary hits filter as raster does.
+// channels: the decal channels the surface's material takes.
+void ApplyRayDecals( inout Surface surface, uint layers, uint channels, float3 toEye, float3 worldDx, float3 worldDy ) {
+    if ( Parameters.mDecals == 0 || layers == 0 || channels == 0 ) {
+        return;
+    }
+
+    float3 facing = dot( surface.mGeometricNormal, toEye ) < 0.0 ? -surface.mGeometricNormal : surface.mGeometricNormal;
+    if ( all( worldDx == 0.0 ) && all( worldDy == 0.0 ) && any( toEye != 0.0 ) ) {
+        GetWorldFootprint( surface.mPosition, surface.mGeometricNormal, toEye, worldDx, worldDy );
+    }
+
+    DecalReceiver receiver;
+    receiver.mPosition = surface.mPosition;
+    receiver.mPositionDx = worldDx;
+    receiver.mPositionDy = worldDy;
+    receiver.mGeometricNormal = facing;
+    receiver.mViewPosition = Parameters.mCamera.xyz;
+    receiver.mLayers = layers;
+    receiver.mTransparent = surface.mAlphaMode == kAlphaModeBlend;
+
+    RayDecalTextures textures;
+    DecalSurface decals = MakeDecalSurface( surface.mBase, surface.mRoughness, surface.mMetallic, surface.mNormal );
+    ApplyDecalsAtPoint( textures, Parameters.mDecals, receiver, channels, decals );
+
+    surface.mBase = max( decals.mBaseColor, 0.0 );
+    surface.mRoughness = clamp( decals.mRoughness, kMinPerceptualRoughness, 1.0 );
+    surface.mMetallic = saturate( decals.mMetallic );
+    surface.mNormal = decals.mNormal;
+    surface.mEmission += decals.mEmission;
+}
+
 Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool isVisibilityQuery = false, float3 toEye = float3( 0 ) ) {
     InstanceRecord placement = LoadInstanceRecord( instance );
     float3x4 objectToWorld = GetObjectToWorld( placement );
@@ -475,6 +519,13 @@ Surface EvaluateSurface( uint instance, uint triangle, float2 barycentrics, bool
             surface.mEmission *= SrgbToLinear( GetMaterialMap( surface.mMaterial, material.mMaps.z, MaterialMapEmissive, material.mUVSets.z, uv, uvDx, uvDy ).rgb );
         }
     }
+
+    // Shadow rays only need coverage, which decals do not change.
+    if ( !isVisibilityQuery ) {
+        uint refused = ( material.mProperties.w >> RayMaterialDecalRefusedShift ) & MaterialDecalRefusedMask;
+        ApplyRayDecals( surface, placement.mDecalLayers, kDecalChannelAll & ~refused, toEye, worldDx, worldDy );
+    }
+
     surface.mF0 = lerp( surface.mDielectricF0 * surface.mSpecularStrength, surface.mBase, surface.mMetallic );
 
     // KHR_materials_sheen. Ray stages use the same selected visibility model

@@ -1,0 +1,18 @@
+Decal: 1
+BaseColor: "../Textures/Decals/Puddle_BaseColor.png"
+Normal: "../Textures/Decals/Puddle_Normal.png"
+Orm: "../Textures/Decals/Puddle_ORM.png"
+Emission: ""
+AlbedoMix: 0.45
+NormalStrength: 1.0
+EmissionStrength: 0.0
+Roughness: 0.5
+Metallic: 0.0
+Channels: 7
+AngleFadeStart: 60.0
+AngleFadeEnd: 85.0
+DepthFade: 0.25
+Tiling: [1.0, 1.0]
+Offset: [0.0, 0.0]
+AffectsTransparent: false
+Material: ""

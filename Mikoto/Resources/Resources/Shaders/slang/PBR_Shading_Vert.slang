@@ -121,7 +121,9 @@ VSOutput main( VSInput input ) {
     o.mMaterialIndex = meshInfo.mMaterialIndex;
     o.mFaceFlags = meshInfo.mFaceFlags;
 
-    o.mPositionH = CameraClipPosition( worldPos, camera );
+    // Mesh decals are pulled toward the eye in depth so they win against the surface they lie on.
+    o.mPositionH = ( meshInfo.mFlags & kGeometryDecalMeshBit ) != 0 ? CameraClipPositionTowardEye( worldPos, camera, kMeshDecalRelativePull, kMeshDecalMinimumPull )
+                                                                   : CameraClipPosition( worldPos, camera );
 
     return o;
 }

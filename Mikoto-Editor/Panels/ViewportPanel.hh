@@ -25,6 +25,7 @@
 #include <EASTL/vector.h>
 
 #include <Application/SceneUndo.hh>
+#include <Application/SurfacePick.hh>
 
 #include <Assets/AssetLoadRegistry.hh>
 #include <Assets/AssetMaterial.hh>
@@ -134,6 +135,18 @@ namespace mikoto::editor {
         auto InitOverlayIcons() -> void;
         auto DrawFinalImage() -> void;
         auto DrawCameraFrustum() -> void;
+        auto DrawClipSpaceLine( ImDrawList &draw, core::float4 a, core::float4 b, ImU32 color, core::f32 width ) const -> void;
+        auto DrawDecalBoxes() -> void;
+
+        /** The world-space ray under the mouse; false without a camera or image. Its length reaches the far plane. */
+        MKT_NODISCARD auto GetCursorRay( core::float3 &origin, core::float3 &direction ) const -> bool;
+        auto PlaceDecal( scene::Actor &actor, const SurfaceHit &hit ) -> void;
+        MKT_NODISCARD auto UpdateDecalPlacement() -> bool;
+
+        /** Dragging a face handle of the selected decal's box; true while hovering or dragging one,
+         * so the click does not also select. */
+        MKT_NODISCARD auto UpdateDecalHandles() -> bool;
+        auto DropDecal( const filesystem::Path &asset ) -> void;
         auto ApplyPickingResult() -> void;
         auto SetCursorTool( CursorTool tool ) -> void;
         auto UpdateCursorTool() -> void;
@@ -217,6 +230,17 @@ namespace mikoto::editor {
         core::u64 mGizmoUndoActor{};
         eastl::vector<eastl::pair<core::u64, core::float4x4>> mGizmoUndoPoses{};
         eastl::optional<ActorSnapshot> mGizmoUndoText{};
+
+        // A decal box face handle: hovered ( -1 none ), then the drag from its start.
+        struct DecalHandleDrag {
+            core::u64 mActor{};
+            core::i32 mFace{ -1 };
+            core::f32 mGrab{};           // the mouse's position along the face axis at the start
+            core::float3 mSize{};        // DecalComponent::mSize at the start
+            core::float4x4 mWorld{ 1.0f };// the decal's world transform at the start
+        };
+        core::i32 mDecalHandleHovered{ -1 };
+        DecalHandleDrag mDecalHandleDrag{};
 
         ankerl::unordered_dense::map<core::u64, CachedMeshBounds> mGizmoMeshBounds{};
         const scene::World *mGizmoBoundsScene{};

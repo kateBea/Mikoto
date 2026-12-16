@@ -119,6 +119,7 @@ namespace mikoto::editor {
             ComponentMenuItem<scene::GroomComponent>( state, *entity, filter, "Hair and fur", "component_menu_groom" );
             ComponentMenuItem<scene::SpriteRendererComponent>( state, *entity, filter, "Sprite renderer", "inspector_sprite_renderer" );
             ComponentMenuItem<scene::TilemapComponent>( state, *entity, filter, "Tilemap", "inspector_tilemap" );
+            ComponentMenuItem<scene::DecalComponent>( state, *entity, filter, "Decal", "inspector_decal" );
 
             if ( !filter.IsActive() ) {
                 ImGui::EndMenu();

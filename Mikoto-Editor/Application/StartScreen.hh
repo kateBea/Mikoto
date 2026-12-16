@@ -34,7 +34,6 @@ namespace mikoto::editor {
         eNone,
         eNewProject,
         eOpenProject,
-        /** Open the project GetChosenProject names. */
         eOpenRecentProject,
         eOpenSceneFile,
         eDemoProjects,
@@ -45,42 +44,40 @@ namespace mikoto::editor {
      * @brief The windows the editor starts on: Recent projects on the left, Start on the right.
      *
      * The left side shows the chosen recent project ( its cached preview, name, folder and dates )
-     * above the rest of the list; every row of the list has its own Open and Remove buttons; with no recent projects yet, the splash art and a welcome. The
+     * above the rest of the list; every row of the list has its own Open and Remove buttons; 
+     * with no recent projects yet, the splash art and a welcome. The
      * right side has the buttons: New project, Open project, Open a scene file, Demo projects and,
      * before any workspace is open, Sandbox. With a workspace open it is reached from
      * File > Start screen and can be closed.
      */
     class StartScreen final {
     public:
-        /** Shows it over the workspace and reads the list again ( previews may have changed ). */
         auto Open() -> void;
         auto Close() -> void;
+        
         MKT_NODISCARD auto IsOpen() const -> bool;
+        MKT_NODISCARD auto GetRecentProjects() -> RecentProjects &;
+        MKT_NODISCARD auto GetChosenProject() const -> const filesystem::Path &;
 
         /**
          * @param hasWorkspace Without one the screen always shows and cannot be closed.
          * @return What the user chose this frame; the screen closes for every choice.
          */
-        MKT_NODISCARD auto Draw( renderer::rhi::IGpuDevice *device, ImVec2 workspacePosition, ImVec2 workspaceSize,
-            bool hasWorkspace ) -> StartScreenAction;
-
-        /** @return The recent project to open, for eOpenRecentProject. */
-        MKT_NODISCARD auto GetChosenProject() const -> const filesystem::Path &;
-
-        /** The list the workspace updates when a project is created, opened or saved. */
-        MKT_NODISCARD auto GetRecentProjects() -> RecentProjects &;
+        MKT_NODISCARD auto Draw( renderer::rhi::IGpuDevice *device, ImVec2 workspacePosition, ImVec2 workspaceSize, bool hasWorkspace ) -> StartScreenAction;
 
     private:
         auto Reload() -> void;
-        // One of the two windows, fixed in place; End is always the caller's.
-        MKT_NODISCARD auto BeginPanel( const char *title, ImVec2 position, ImVec2 size, bool *open ) -> bool;
-        auto DrawProject( renderer::rhi::IGpuDevice *device, const RecentProject &project ) -> void;
-        auto DrawList( renderer::rhi::IGpuDevice *device, StartScreenAction &action ) -> void;
         auto DrawWelcome( renderer::rhi::IGpuDevice *device ) -> void;
         auto DrawButtons( bool hasWorkspace, StartScreenAction &action ) -> void;
+        auto DrawList( renderer::rhi::IGpuDevice *device, StartScreenAction &action ) -> void;
+        auto DrawProject( renderer::rhi::IGpuDevice *device, const RecentProject &project ) -> void;
+
+        MKT_NODISCARD auto BeginPanel( const char *title, ImVec2 position, ImVec2 size, bool *open ) -> bool;
         MKT_NODISCARD auto GetPreview( renderer::rhi::IGpuDevice *device, const filesystem::Path &projectFile ) -> const renderer::rhi::TextureHandle &;
 
+    private:
         RecentProjects mRecent{ RecentProjects::Load() };
+
         // Previews by project path, an empty handle for a project without one. A replaced
         // texture is kept one more frame: ImGui may still draw it.
         eastl::hash_map<eastl::string, renderer::rhi::TextureHandle> mPreviews{};

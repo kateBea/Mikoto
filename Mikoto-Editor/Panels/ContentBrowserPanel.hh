@@ -118,6 +118,7 @@ namespace mikoto::editor {
             eVolumeMaterial,
             eMaterialFunction,
             eParameterCollection,
+            eDecal,
         };
 
     private:

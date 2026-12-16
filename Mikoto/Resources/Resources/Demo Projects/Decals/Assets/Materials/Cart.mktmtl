@@ -1,0 +1,16 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Cart",
+  "Material": {
+    "BaseColorFactor": [
+      0.2,
+      0.32,
+      0.45,
+      1
+    ],
+    "RoughnessFactor": 0.45,
+    "MetallicFactor": 0.3,
+    "AlphaMask": 0
+  }
+}

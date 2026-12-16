@@ -1,0 +1,18 @@
+Decal: 1
+BaseColor: "../Textures/Decals/Graffiti_BaseColor.png"
+Normal: ""
+Orm: ""
+Emission: ""
+AlbedoMix: 1.0
+NormalStrength: 1.0
+EmissionStrength: 0.0
+Roughness: 0.45
+Metallic: 0.0
+Channels: 5
+AngleFadeStart: 60.0
+AngleFadeEnd: 85.0
+DepthFade: 0.25
+Tiling: [1.0, 1.0]
+Offset: [0.0, 0.0]
+AffectsTransparent: false
+Material: ""

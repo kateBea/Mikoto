@@ -41,6 +41,7 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
+#include <Application/DecalInspector.hh>
 #include <Application/EditorState.hh>
 
 #include <Material/ParticleMaterial.hh>
@@ -1269,6 +1270,13 @@ namespace mikoto::editor {
 
             if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "material_editor_double_sided", "Double sided" ).c_str(), doubleSided ) ) {
                 mMaterial->SetIsDoubleSided( doubleSided );
+                changed = true;
+            }
+
+            auto decalChannels{ mMaterial->GetDecalChannels() };
+
+            if ( DecalInspector::DrawDecalResponse( decalChannels ) ) {
+                mMaterial->SetDecalChannels( decalChannels );
                 changed = true;
             }
         }

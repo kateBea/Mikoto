@@ -28,6 +28,15 @@
 #include "base/TerrainVirtual_Helpers.slang"
 #include "base/HairOpacityShadow_Helpers.slang"
 #include "base/WaterRefractionFrame_Helpers.slang"
+#include "base/Decal_Helpers.slang"
+#include "base/DecalBuffer_Helpers.slang"
+
+// Decal textures come from the same heap as the layers.
+struct TerrainDecalTextures : IDecalTextures {
+    float4 SampleGrad( uint texture, uint sampler, float2 uv, float2 dx, float2 dy ) {
+        return terrainTextures[NonUniformResourceIndex( texture )].SampleGrad( terrainSamplers[NonUniformResourceIndex( sampler )], uv, dx, dy );
+    }
+};
 
 // Layer textures come from the terrain heap; implicit derivatives choose mip levels.
 struct TerrainFragmentSampler : ITerrainTextureSampler {
@@ -106,6 +115,33 @@ float4 main( float height : TEXCOORD0, float2 grid : TEXCOORD1, float3 world : T
         n = normalize( graph.mNormal.xyz );
     }
     float metallic = ( graph.mMask & GraphMetallic ) != 0 ? saturate( graph.mSurface.x ) : 0;
+
+    // Decals on the ground ( base/Decal_Helpers ), on the terrain's decal layers and channels: road
+    // markings, tracks, puddles. Water refraction captures take none.
+    DecalSurface decals = MakeDecalSurface( albedo, roughness, metallic, n );
+    if ( !waterRefraction ) {
+        TerrainDecalTextures decalTextures;
+        DecalReceiver receiver;
+        receiver.mPosition = world;
+        receiver.mPositionDx = ddx( world );
+        receiver.mPositionDy = ddy( world );
+        receiver.mGeometricNormal = normalize( normal );
+        receiver.mViewPosition = camera.mViewPosition.xyz;
+        receiver.mLayers = GetTerrainDecalLayers( surface );
+        receiver.mTransparent = false;
+
+        float3 viewPosition = mul( camera.mViewMatrix, float4( world, 1.0 ) ).xyz;
+        uint channels = GetTerrainDecalChannels( surface );
+        ApplyDecalBuffer( camera.mDecals, position.xy, channels, decals );
+        ApplyClusteredDecals( decalTextures, camera.mDecals, viewPosition, position, camera.mPlanes.xy, camera.mScreenDimensions.xy,
+            receiver, channels, decals );
+
+        albedo = decals.mBaseColor;
+        roughness = decals.mRoughness;
+        metallic = decals.mMetallic;
+        n = decals.mNormal;
+    }
+
     float3 f0 = lerp( float3( .04 ), albedo, metallic );
     roughness = clamp( roughness, .04, 1 );
     // Path tracing presents this legacy terrain overlay after tone mapping;
@@ -114,6 +150,7 @@ float4 main( float height : TEXCOORD0, float2 grid : TEXCOORD1, float3 world : T
     if ( ( graph.mMask & GraphEmissionColor ) != 0 ) {
         color += graph.mEmission.rgb * graph.mSurface.z;
     }
+    color += decals.mEmission;
     float viewDepth = -mul( camera.mViewMatrix, float4( world, 1 ) ).z;
     for ( uint index = 0; index < uint( surface.mLighting.x ); ++index ) {
         LightInfo light = LoadBufferValue<LightInfo>( surface.mLightBuffer, index * sizeof( LightInfo ) );
@@ -167,7 +204,7 @@ float4 main( float height : TEXCOORD0, float2 grid : TEXCOORD1, float3 world : T
         SamplerState environmentSampler = terrainSamplers[surface.mEnvironment.z];
         float3 irradiance = terrainEnvironments[surface.mEnvironment.x].SampleLevel( environmentSampler, n, 0 ).rgb;
         float3 reflected = terrainEnvironments[surface.mEnvironment.y].SampleLevel( environmentSampler, reflect( -v, n ), roughness * surface.mEnvironment.w ).rgb;
-        color += surface.mLighting.y * ( albedo * irradiance / 3.14159265 + reflected * f0 );
+        color += surface.mLighting.y * decals.mOcclusion * ( albedo * irradiance / 3.14159265 + reflected * f0 );
     }
     if ( !waterRefraction && surface.mOptions.w > .5 ) {
         TerrainElevationColors palette = parameters.mElevationColors[0];

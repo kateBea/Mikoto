@@ -30,6 +30,7 @@
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugOverlayModule.hh>
+#include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DenoiserModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
@@ -148,6 +149,7 @@ namespace mikoto::renderer {
         GrassModule mGrassModule{ mTargetResolution };
         HairModule mHairModule{ mTargetResolution };
         TransparencyModule mTransparencyModule{ mTargetResolution };
+        DecalModule mDecalModule{};
         MousePickingModule mMousePickingModule{ mTargetResolution };
         OutlineModule mOutlineModule{ mTargetResolution };
         IndirectLightingModule mIndirectIlluminationModule{ mTargetResolution };

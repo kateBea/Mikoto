@@ -44,6 +44,7 @@
 #include <Renderer/MediaPlayer/Video.hh>
 
 #include <Scene/Component.hh>
+#include <Scene/Components/DecalComponent.hh>
 #include <Scene/World.hh>
 
 namespace mikoto::renderer {
@@ -607,6 +608,28 @@ namespace mikoto::renderer {
         instance.mHighlighted = highlight && highlight->IsHighlighted();
         instance.mObjectID = tag.GetGuid();
 
+        // Automatic decal layers: the default layer for still meshes; none for skinned ones, on which
+        // projected decals would swim as they deform. A mesh decal takes none.
+        const auto decalLayers{ meshComponent.GetDecalLayers() };
+        instance.mDecalLayers = decalLayers == scene::MeshComponent::kDecalLayersAutomatic ? ( meshComponent.IsSkinned() ? 0u : scene::kDecalLayerDefault )
+                                                                                          : decalLayers & scene::kDecalLayersAll;
+
+        // A mesh decal changes its draw class and leaves the light views; a DBuffer one leaves the
+        // camera draws too: rebuild membership.
+        const bool decalBuffer{ meshComponent.GetDecalMeshMode() == scene::MeshComponent::DecalMeshMode::eBuffer };
+
+        if ( meshComponent.IsDecalMesh() != instance.mDecalMesh || decalBuffer != instance.mDecalBuffer ) {
+            instance.mDecalMesh = meshComponent.IsDecalMesh();
+            instance.mDecalBuffer = decalBuffer;
+            mMembershipDirty = true;
+        }
+
+        instance.mDecalChannels = decalBuffer ? meshComponent.GetDecalMeshChannels() : 0u;
+
+        if ( instance.mDecalMesh ) {
+            instance.mDecalLayers = 0;
+        }
+
         // Only these change without a geometry notification.
         const bool dynamic{ surface || posed || video || capture };
 
@@ -651,12 +674,20 @@ namespace mikoto::renderer {
         const bool cullable{ affine && !skinnedMesh && !material.mDisplacement && extent.x >= 0 && extent.y >= 0 && extent.z >= 0 };
         const bool isStatic{ instance.mJob == kGeometryInvalidIndex && instance.mPalette == kGeometryInvalidIndex && !wind };
 
-        u32 flags{ kGeometryLiveBit | material.mFaceFlags | ( material.mClass << kGeometryAlphaShift ) };
+        // Mesh decals blend over the surface beneath them whatever their material's alpha mode.
+        const u32 geometryClass{ instance.mDecalMesh ? as<u32>( GeometryClass::eBlend ) : material.mClass };
+
+        u32 flags{ kGeometryLiveBit | material.mFaceFlags | ( geometryClass << kGeometryAlphaShift ) };
+        flags |= instance.mDecalMesh ? kGeometryDecalMeshBit : 0u;
+        flags |= instance.mDecalBuffer ? kGeometryDecalBufferBit : 0u;
         flags |= derived.mMirrored ? kGeometryMirroredBit : 0u;
         flags |= instance.mHighlighted ? kGeometryHighlightedBit : 0u;
         flags |= cullable ? kGeometryCullableBit : 0u;
         flags |= isStatic ? kGeometryStaticBit : 0u;
         flags |= wind ? kGeometryWindBit : 0u;
+        // A DBuffer mesh decal receives no decals: the layer bits carry the channels it writes.
+        const u32 decalBits{ instance.mDecalBuffer ? instance.mDecalChannels : instance.mDecalLayers };
+        flags |= ( decalBits & kGeometryDecalLayerMask ) << kGeometryDecalLayerShift;
 
         auto &record{ mRecords[slot] };
         const auto previous{ record };
@@ -1152,6 +1183,20 @@ namespace mikoto::renderer {
             return ( mRecords[slot].mFlags & kGeometryAlphaMask ) >> kGeometryAlphaShift;
         } };
 
+        // DBuffer mesh decals: drawn one by one into the DecalModule's ID target, never by the camera passes.
+        const auto inCameraSet{ [&]( u32 slot ) {
+            return ( mRecords[slot].mFlags & kGeometryDecalBufferBit ) == 0;
+        } };
+
+        mDecalMeshDraws.clear();
+
+        for ( const auto slot: mLiveInstances ) {
+            if ( !inCameraSet( slot ) ) {
+                const auto &record{ mArena.GetRecord( mInstances[slot].mMesh ) };
+                mDecalMeshDraws.push_back( GeometryDecalMeshDraw{ .mSlot = slot, .mIndexCount = record.mIndexCount, .mFirstIndex = record.mFirstIndex } );
+            }
+        }
+
         // Camera set: [ opaque per mesh ][ mask per mesh ][ blend per instance ].
         auto &camera{ mCameraDraws };
         camera.mDraws.clear();
@@ -1200,6 +1245,11 @@ namespace mikoto::renderer {
             const auto mesh{ mInstances[slot].mMesh };
             auto drawIndex{ geometryClass < 2 ? draws[usize{ mesh } * 2 + geometryClass] : as<u32>( camera.mDraws.size() ) };
 
+            if ( !inCameraSet( slot ) ) {
+                mRecords[slot].mCameraDraw = kGeometryInvalidIndex;
+                continue;
+            }
+
             if ( geometryClass == as<u32>( GeometryClass::eBlend ) ) {
                 const auto &record{ mArena.GetRecord( mesh ) };
                 camera.mDraws.push_back( GeometryDrawRecord{
@@ -1237,6 +1287,11 @@ namespace mikoto::renderer {
         light.mDraws.clear();
         cursor = 0;
 
+        // Mesh decals cast no shadow: they stay out of every light draw.
+        const auto castsShadow{ [&]( u32 slot ) {
+            return ( mRecords[slot].mFlags & kGeometryDecalMeshBit ) == 0;
+        } };
+
         const auto pathOf{ [&]( u32 slot ) {
             const auto &record{ mRecords[slot] };
 
@@ -1257,6 +1312,10 @@ namespace mikoto::renderer {
         eastl::vector<u32> generalDraws( meshCount, kGeometryInvalidIndex );
 
         for ( const auto slot: mLiveInstances ) {
+            if ( !castsShadow( slot ) ) {
+                continue;
+            }
+
             const auto path{ pathOf( slot ) };
             const auto mesh{ mInstances[slot].mMesh };
 
@@ -1302,7 +1361,7 @@ namespace mikoto::renderer {
         light.mFirstDraw[1] = as<u32>( light.mDraws.size() );
 
         for ( const auto slot: mLiveInstances ) {
-            if ( pathOf( slot ) != GeometryLightPath::eCached ) {
+            if ( !castsShadow( slot ) || pathOf( slot ) != GeometryLightPath::eCached ) {
                 continue;
             }
 
@@ -1350,7 +1409,10 @@ namespace mikoto::renderer {
             const auto path{ pathOf( slot ) };
             const auto mesh{ mInstances[slot].mMesh };
 
-            if ( path == GeometryLightPath::eStatic ) {
+            if ( !castsShadow( slot ) ) {
+                mRecords[slot].mLightDraw = kGeometryInvalidIndex;
+            }
+            else if ( path == GeometryLightPath::eStatic ) {
                 mRecords[slot].mLightDraw = staticDraws[mesh];
             }
             else if ( path == GeometryLightPath::eGeneral ) {

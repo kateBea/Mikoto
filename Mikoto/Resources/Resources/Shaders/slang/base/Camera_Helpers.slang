@@ -47,6 +47,9 @@ struct CameraInfo {
 
     // Order-independent transparency's frame record ( Transparency_Helpers.slang ); 0 without.
     uint64_t mTransparency;
+
+    // The decals' frame record ( Decal_Helpers.slang ); 0 without.
+    uint64_t mDecals;
 };
 
 // Depth prepass and shaded passes must agree down to the last depth bit.
@@ -55,5 +58,31 @@ float4 CameraClipPosition( float4 worldPosition, CameraInfo camera ) {
     precise float4 viewPosition = mul( camera.mViewMatrix, worldPosition );
     precise float4 clipPosition = mul( camera.mProjection, viewPosition );
 
+    return clipPosition;
+}
+
+// Below this view distance a point is at the eye and is not moved.
+static const float kCameraMinPullDistance = 1e-6;
+
+// CameraClipPosition, with the point pulled toward the eye by max( distance * relativePull, minimumPull )
+// metres. A perspective camera moves it along its view ray ( a scale of the view-space position about
+// the eye ), so it keeps its pixel and only its depth changes; an orthographic one moves it along the
+// view axis. It is a polygon offset in view space that grows with distance, as depth precision falls.
+// Never past the eye. For overlays lying on a surface: mesh decals ( kGeometryDecalMeshBit ).
+float4 CameraClipPositionTowardEye( float4 worldPosition, CameraInfo camera, float relativePull, float minimumPull ) {
+    precise float4 viewPosition = mul( camera.mViewMatrix, worldPosition );
+
+    // A perspective projection's last row is ( 0, 0, ±1, 0 ); an orthographic one's is ( 0, 0, 0, 1 ).
+    if ( camera.mProjection[3][3] == 0.0 ) {
+        float distance = length( viewPosition.xyz );
+        float pull = max( distance * relativePull, minimumPull );
+        viewPosition.xyz *= distance > kCameraMinPullDistance ? saturate( 1.0 - pull / distance ) : 1.0;
+    }
+    else {
+        float depth = abs( viewPosition.z );
+        viewPosition.z -= sign( viewPosition.z ) * min( max( depth * relativePull, minimumPull ), depth );
+    }
+
+    precise float4 clipPosition = mul( camera.mProjection, viewPosition );
     return clipPosition;
 }

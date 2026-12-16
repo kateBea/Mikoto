@@ -38,6 +38,14 @@ static const uint MaterialDoubleSidedBit = 1u << 0;
 static const uint MaterialAreaEmitterBit = 1u << 1;
 static const uint MaterialTwoSidedEmissionBit = 1u << 2;
 static const uint MaterialPureEmitterBit = 1u << 3;
+// The decal channels the material refuses ( kDecalChannel* bits ), from this bit up; 0 takes them all.
+static const uint MaterialDecalRefusedShift = 8;
+static const uint MaterialDecalRefusedMask = 0x3Fu;
+
+// The decal channels a material takes ( kDecalChannelAll minus those it refuses ).
+uint GetMaterialDecalChannels( uint flags ) {
+    return ~( flags >> MaterialDecalRefusedShift ) & MaterialDecalRefusedMask;
+}
 
 struct MaterialParameters {
     float4 mBaseColorFactor;

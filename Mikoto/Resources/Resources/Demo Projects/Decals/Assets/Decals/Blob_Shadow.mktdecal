@@ -1,0 +1,18 @@
+Decal: 1
+BaseColor: "../Textures/Decals/BlobShadow_BaseColor.png"
+Normal: ""
+Orm: ""
+Emission: ""
+AlbedoMix: 1.0
+NormalStrength: 1.0
+EmissionStrength: 0.0
+Roughness: 0.5
+Metallic: 0.0
+Channels: 1
+AngleFadeStart: 70.0
+AngleFadeEnd: 89.0
+DepthFade: 0.5
+Tiling: [1.0, 1.0]
+Offset: [0.0, 0.0]
+AffectsTransparent: false
+Material: ""

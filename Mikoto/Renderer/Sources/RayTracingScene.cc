@@ -54,6 +54,7 @@
 #include <Renderer/MediaPlayer/Video.hh>
 
 #include <Scene/Camera.hh>
+#include <Scene/Components/DecalComponent.hh>
 #include <Scene/World.hh>
 #include <Scene/Wind.hh>
 
@@ -528,6 +529,11 @@ namespace mikoto::renderer {
                 continue;
             }
 
+            // DBuffer mesh decals change only the raster DBuffer; traced, they would be a surface of their own.
+            if ( mesh.GetDecalMeshMode() == scene::MeshComponent::DecalMeshMode::eBuffer ) {
+                continue;
+            }
+
             MeshInstance item{};
             const auto *node{ mesh.GetMesh() };
             // Simulated surfaces ( soft bodies, cloth ) only exist in the raster deformation cache.
@@ -540,6 +546,14 @@ namespace mikoto::renderer {
             }
 
             item.mTransform = transform.GetWorldTransform();
+
+            // The same decal layers raster gives the instance ( GeometryWorld ): automatic means the
+            // default layer for still meshes and none for skinned ones; mesh decals take none. A mesh
+            // decal is traced as the surface its material makes it, without raster's depth pull.
+            const auto decalLayers{ mesh.GetDecalLayers() };
+            item.mDecalLayers = decalLayers == scene::MeshComponent::kDecalLayersAutomatic ? ( mesh.IsSkinned() ? 0u : scene::kDecalLayerDefault )
+                                                                                           : decalLayers & scene::kDecalLayersAll;
+            item.mDecalLayers = mesh.IsDecalMesh() ? 0u : item.mDecalLayers;
 
             // Instances the raster scene holds are posed on the GPU from the same data its
             // geometry passes read ( RayTracing_Deform ), so skinning, displacement and wind
@@ -1338,7 +1352,7 @@ namespace mikoto::renderer {
 
                 // Emitters weigh rest-pose triangles: close enough for light selection.
                 sources.push_back( instance.mMesh.GetPtr() );
-                AppendInstance( next, instance.mTransform, materialIndex, shape );
+                AppendInstance( next, instance.mTransform, materialIndex, shape, instance.mDecalLayers );
                 continue;
             }
 
@@ -1389,7 +1403,7 @@ namespace mikoto::renderer {
                 range = placed.emplace( revision, shape ).first;
             }
 
-            AppendInstance( next, instance.mTransform, materialIndex, range->second );
+            AppendInstance( next, instance.mTransform, materialIndex, range->second, instance.mDecalLayers );
         }
 
         // Shapes no instance uses any more are dropped with the old cache.
@@ -1426,7 +1440,8 @@ namespace mikoto::renderer {
         return range;
     }
 
-    auto RayTracingModule::AppendInstance( GeometryData &next, const float4x4 &transform, u32 material, const ShapeRange &shape ) -> void {
+    auto RayTracingModule::AppendInstance( GeometryData &next, const float4x4 &transform, u32 material, const ShapeRange &shape,
+        u32 decalLayers ) -> void {
         const auto inverse{ glm::inverse( transform ) };
         const bool arena{ ( shape.mFlags & kRayInstanceArenaBit ) != 0 };
         const bool deformed{ ( shape.mFlags & kRayInstanceDeformedBit ) != 0 };
@@ -1440,6 +1455,7 @@ namespace mikoto::renderer {
             .mStreams = shape.mStreams,
             .mHistoryVertex = shape.mHistoryVertex,
             .mSurface = shape.mSurface,
+            .mDecalLayers = decalLayers,
         };
 
         FGAccelerationGeometry geometry{

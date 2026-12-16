@@ -179,6 +179,7 @@ namespace mikoto::renderer {
         const material::SurfaceMaterial *mMaterialSource{};
 
         core::u32 mSlot{ ~0u };// raster instance slot, for GPU deformation
+        core::u32 mDecalLayers{};// the decal layers it receives ( scene::kDecalLayer* )
 
         bool mMeshEmitter{};
         bool mDeformed{};   // skinned, wind-blown or displaced

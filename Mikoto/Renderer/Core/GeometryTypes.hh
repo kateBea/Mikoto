@@ -75,6 +75,10 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kGeometryStaticBit{ 1u << 12 };  // arena positions are final: position-only fast path
     inline constexpr core::u32 kGeometryWindBit{ 1u << 13 };    // foliage wind deforms the vertices
     inline constexpr core::u32 kGeometryLiveBit{ 1u << 14 };    // the slot holds an instance
+    inline constexpr core::u32 kGeometryDecalMeshBit{ 1u << 15 };// a mesh decal: blended over the surface beneath, casts no shadow
+    inline constexpr core::u32 kGeometryDecalLayerShift{ 16 };  // 8 bits: the decal layers received ( scene::kDecalLayer* )
+    inline constexpr core::u32 kGeometryDecalLayerMask{ 0xFFu };// a DBuffer mesh decal receives none: they hold the channels it writes
+    inline constexpr core::u32 kGeometryDecalBufferBit{ 1u << 24 };// a mesh decal drawn into the DBuffer, not by the camera passes
 
     // Alpha classes, in the order of a view's draw segments.
     enum class GeometryClass : core::u32 {
@@ -166,6 +170,13 @@ namespace mikoto::renderer {
 
     /** One draw of a draw set: what its indirect command draws, and where its instances go.
      * The command template is { mIndexCount, 0, mFirstIndex, mVertexOffset, mFirstInstance }. */
+    // One DBuffer mesh decal's indexed draw: the arena range of its mesh ( mesh-local vertex indices ).
+    struct GeometryDecalMeshDraw {
+        core::u32 mSlot{};
+        core::u32 mIndexCount{};
+        core::u32 mFirstIndex{};
+    };
+
     struct GeometryDrawRecord {
         core::u32 mIndexCount{};
         core::u32 mFirstIndex{};

@@ -35,6 +35,7 @@
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
+#include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
 #include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
@@ -1282,6 +1283,7 @@ namespace mikoto::renderer {
 
             task.Reads( prePassData.mClusterBuffer )
                 .Reads( prePassData.mLightsBuffer );
+            ReadDecals( task, graph );
 
             if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
                 DeclareCloudShadowReads( task, *clouds );
@@ -1708,6 +1710,8 @@ namespace mikoto::renderer {
                       prePassData.mLightsBuffer, shadowMapData.mRecordsBuffer } ) {
                 task.Reads( buffer );
             }
+
+            ReadDecals( task, graph );
 
             if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
                 DeclareCloudShadowReads( task, *clouds );

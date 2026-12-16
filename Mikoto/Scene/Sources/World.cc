@@ -1473,6 +1473,16 @@ namespace mikoto::scene {
         emitter << YAML::Key << "MeshIndex" << YAML::Value << meshComponent.GetMeshIndex();
         emitter << YAML::Key << "ModelPath" << YAML::Value << meshComponent.GetModelPath().GetC_Str();
 
+        // Only chosen layers are written; automatic is the default.
+        if ( meshComponent.GetDecalLayers() != MeshComponent::kDecalLayersAutomatic ) {
+            emitter << YAML::Key << "DecalLayers" << YAML::Value << meshComponent.GetDecalLayers();
+        }
+
+        if ( meshComponent.IsDecalMesh() ) {
+            emitter << YAML::Key << "DecalMeshMode" << YAML::Value << static_cast<core::u32>( meshComponent.GetDecalMeshMode() );
+            emitter << YAML::Key << "DecalMeshChannels" << YAML::Value << meshComponent.GetDecalMeshChannels();
+        }
+
         emitter << YAML::EndMap;
     }
 
@@ -1713,6 +1723,8 @@ namespace mikoto::scene {
         emitter << YAML::Key << "HeightBlend" << YAML::Value << surface.mHeightBlendEnabled;
         emitter << YAML::Key << "ElevationDebug" << YAML::Value << surface.mShowElevationColors;
         emitter << YAML::Key << "VirtualTexture" << YAML::Value << surface.mVirtualTexture;
+        emitter << YAML::Key << "DecalLayers" << YAML::Value << ( surface.mDecalLayers & kDecalLayersAll );
+        emitter << YAML::Key << "DecalChannels" << YAML::Value << ( surface.mDecalChannels & kDecalChannelAll );
         emitter << YAML::Key << "ElevationGradient" << YAML::Value << material::SerializeColorGradient( surface.mElevationGradient );
         const auto &grass{ surface.mGrass };
         emitter << YAML::Key << "Grass" << YAML::Value << YAML::BeginMap;
@@ -2488,6 +2500,88 @@ namespace mikoto::scene {
         return sprite;
     }
 
+    static auto SerializeComponent( const DecalComponent &decal, YAML::Emitter &emitter ) -> void {
+        const auto &settings{ decal.mSettings };
+
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "DecalPath" << YAML::Value << decal.mAsset.GetC_Str();
+        emitter << YAML::Key << "Size" << YAML::Value;
+        EmitFloats( emitter, { decal.mSize.x, decal.mSize.y, decal.mSize.z } );
+        emitter << YAML::Key << "Tint" << YAML::Value;
+        EmitFloats( emitter, { decal.mTint.r, decal.mTint.g, decal.mTint.b, decal.mTint.a } );
+        emitter << YAML::Key << "SortOrder" << YAML::Value << decal.mSortOrder;
+        emitter << YAML::Key << "Layers" << YAML::Value << decal.mLayers;
+        emitter << YAML::Key << "FadeDistance" << YAML::Value << decal.mFadeDistance;
+        emitter << YAML::Key << "FadeLength" << YAML::Value << decal.mFadeLength;
+        emitter << YAML::Key << "Frame" << YAML::Value << decal.mFrame;
+
+        emitter << YAML::Key << "BaseColorPath" << YAML::Value << settings.GetTexture( DecalTexture::eBaseColor ).GetC_Str();
+        emitter << YAML::Key << "NormalPath" << YAML::Value << settings.GetTexture( DecalTexture::eNormal ).GetC_Str();
+        emitter << YAML::Key << "OrmPath" << YAML::Value << settings.GetTexture( DecalTexture::eOrm ).GetC_Str();
+        emitter << YAML::Key << "EmissionPath" << YAML::Value << settings.GetTexture( DecalTexture::eEmission ).GetC_Str();
+        emitter << YAML::Key << "DecalMaterialPath" << YAML::Value << settings.mMaterial.GetC_Str();
+        emitter << YAML::Key << "AlbedoMix" << YAML::Value << settings.mAlbedoMix;
+        emitter << YAML::Key << "NormalStrength" << YAML::Value << settings.mNormalStrength;
+        emitter << YAML::Key << "EmissionStrength" << YAML::Value << settings.mEmissionStrength;
+        emitter << YAML::Key << "Roughness" << YAML::Value << settings.mRoughness;
+        emitter << YAML::Key << "Metallic" << YAML::Value << settings.mMetallic;
+        emitter << YAML::Key << "Channels" << YAML::Value << settings.mChannels;
+        emitter << YAML::Key << "AngleFadeStart" << YAML::Value << settings.mAngleFadeStart;
+        emitter << YAML::Key << "AngleFadeEnd" << YAML::Value << settings.mAngleFadeEnd;
+        emitter << YAML::Key << "DepthFade" << YAML::Value << settings.mDepthFade;
+        emitter << YAML::Key << "Tiling" << YAML::Value;
+        EmitFloats( emitter, { settings.mTiling.x, settings.mTiling.y } );
+        emitter << YAML::Key << "Offset" << YAML::Value;
+        EmitFloats( emitter, { settings.mOffset.x, settings.mOffset.y } );
+        emitter << YAML::Key << "AffectsTransparent" << YAML::Value << settings.mAffectsTransparent;
+        emitter << YAML::Key << "Frames" << YAML::Value;
+        WriteDecalFrames( emitter, settings.mFrames, settings.mFrames.mSheet.GetPathTyped<std::string>() );
+        emitter << YAML::EndMap;
+    }
+
+    static auto ReadDecalFloats( const YAML::Node &node, core::usize count, core::f32 *values ) -> void {
+        if ( node && node.IsSequence() && node.size() == count ) {
+            for ( core::usize index{}; index < count; ++index ) {
+                values[index] = node[index].as<core::f32>();
+            }
+        }
+    }
+
+    static auto DeserializeDecal( const YAML::Node &node ) -> DecalComponent {
+        DecalComponent decal{};
+        auto &settings{ decal.mSettings };
+        const auto path{ [&]( const char *key ) { return filesystem::Path{ node[key].as<std::string>( "" ).c_str() }; } };
+
+        decal.mAsset = path( "DecalPath" );
+        ReadDecalFloats( node["Size"], 3, &decal.mSize.x );
+        decal.mTint = ReadFloat4( node["Tint"], core::float4{ 1.0f } );
+        decal.mSortOrder = node["SortOrder"].as<core::i32>( 0 );
+        decal.mLayers = node["Layers"].as<core::u32>( kDecalLayersAll ) & kDecalLayersAll;
+        decal.mFadeDistance = node["FadeDistance"].as<core::f32>( decal.mFadeDistance );
+        decal.mFadeLength = node["FadeLength"].as<core::f32>( decal.mFadeLength );
+        decal.mFrame = node["Frame"].as<core::i32>( decal.mFrame );
+
+        settings.SetTexture( DecalTexture::eBaseColor, path( "BaseColorPath" ) );
+        settings.SetTexture( DecalTexture::eNormal, path( "NormalPath" ) );
+        settings.SetTexture( DecalTexture::eOrm, path( "OrmPath" ) );
+        settings.SetTexture( DecalTexture::eEmission, path( "EmissionPath" ) );
+        settings.mMaterial = path( "DecalMaterialPath" );
+        settings.mAlbedoMix = node["AlbedoMix"].as<core::f32>( settings.mAlbedoMix );
+        settings.mNormalStrength = node["NormalStrength"].as<core::f32>( settings.mNormalStrength );
+        settings.mEmissionStrength = node["EmissionStrength"].as<core::f32>( settings.mEmissionStrength );
+        settings.mRoughness = node["Roughness"].as<core::f32>( settings.mRoughness );
+        settings.mMetallic = node["Metallic"].as<core::f32>( settings.mMetallic );
+        settings.mChannels = node["Channels"].as<core::u32>( settings.mChannels ) & kDecalChannelAll;
+        settings.mAngleFadeStart = node["AngleFadeStart"].as<core::f32>( settings.mAngleFadeStart );
+        settings.mAngleFadeEnd = node["AngleFadeEnd"].as<core::f32>( settings.mAngleFadeEnd );
+        settings.mDepthFade = node["DepthFade"].as<core::f32>( settings.mDepthFade );
+        ReadDecalFloats( node["Tiling"], 2, &settings.mTiling.x );
+        ReadDecalFloats( node["Offset"], 2, &settings.mOffset.x );
+        settings.mAffectsTransparent = node["AffectsTransparent"].as<bool>( false );
+        settings.mFrames = ReadDecalFrames( node["Frames"] );
+        return decal;
+    }
+
     static auto SerializeComponent( const TilemapComponent &tilemap, YAML::Emitter &emitter ) -> void {
         emitter << YAML::BeginMap;
         emitter << YAML::Key << "TexturePath" << YAML::Value << tilemap.mSource.GetC_Str();
@@ -2755,6 +2849,7 @@ namespace mikoto::scene {
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( BehaviourComponent, "Behaviours" );
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( SpriteRendererComponent, "SpriteRendererComponent" );
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( TilemapComponent, "TilemapComponent" );
+        MKT_SERIALIZE_COMPONENT_IF_PRESENT( DecalComponent, "DecalComponent" );
 
         if ( root->HasComponent<TextComponent>() ) {
             emitter << YAML::Key << "TextComponent" << YAML::Value;
@@ -3203,7 +3298,9 @@ namespace mikoto::scene {
 
                     if ( name == "MaterialPath" || name == "ModelPath" || name == "AnimationPath" ||
                          name == "FontPath" || name == "ClipPath" || name == "ScriptPath" ||
-                         name == "TexturePath" || name == "SkeletonPath" || name == "HeightmapPath" || name == "PrefabPath" || name == "GroomPath" ) {
+                         name == "TexturePath" || name == "SkeletonPath" || name == "HeightmapPath" || name == "PrefabPath" || name == "GroomPath" ||
+                         name == "DecalPath" || name == "BaseColorPath" || name == "NormalPath" || name == "OrmPath" || name == "EmissionPath" ||
+                         name == "SheetPath" || name == "DecalMaterialPath" ) {
                         const auto text{ entry.second.as<std::string>( "" ) };
 
                         if ( text.empty() || text.starts_with( "@material:" ) ) {
@@ -3448,6 +3545,10 @@ namespace mikoto::scene {
             eastl::optional<BehaviourComponent> mBehaviours{};
             eastl::optional<SpriteRendererComponent> mSprite{};
             eastl::optional<TilemapComponent> mTilemap{};
+            eastl::optional<DecalComponent> mDecal{};
+            core::u32 mDecalLayers{ MeshComponent::kDecalLayersAutomatic };
+            MeshComponent::DecalMeshMode mDecalMeshMode{ MeshComponent::DecalMeshMode::eNone };
+            core::u32 mDecalMeshChannels{ kDecalChannelAll };
 
             YAML::Node mCameraNode{};
             material::MaterialHandle mMaterial{};
@@ -3607,6 +3708,12 @@ namespace mikoto::scene {
                 if ( const auto mesh = object["MeshComponent"] ) {
                     const auto path = mesh["ModelPath"].as<std::string>();
                     record.mMeshIndex = mesh["MeshIndex"].as<int>();
+                    record.mDecalLayers = mesh["DecalLayers"].as<core::u32>( MeshComponent::kDecalLayersAutomatic );
+                    // DecalMesh: true was the blended mesh decal before the modes.
+                    const auto legacyMode{ mesh["DecalMesh"].as<bool>( false ) ? MeshComponent::DecalMeshMode::eBlended : MeshComponent::DecalMeshMode::eNone };
+                    const auto mode{ mesh["DecalMeshMode"].as<core::u32>( static_cast<core::u32>( legacyMode ) ) };
+                    record.mDecalMeshMode = static_cast<MeshComponent::DecalMeshMode>( std::min( mode, static_cast<core::u32>( MeshComponent::DecalMeshMode::eBuffer ) ) );
+                    record.mDecalMeshChannels = mesh["DecalMeshChannels"].as<core::u32>( kDecalChannelAll );
 
                     if ( !path.empty() ) {
                         record.mModel = asset::AssetRegistryService::Get()->LoadNow<asset::Model>( filesystem::Path{
@@ -4156,6 +4263,8 @@ namespace mikoto::scene {
                         surface.mHeightBlendEnabled = source["HeightBlend"].as<bool>( true );
                         surface.mShowElevationColors = source["ElevationDebug"].as<bool>( false );
                         surface.mVirtualTexture = source["VirtualTexture"].as<bool>( false );
+                        surface.mDecalLayers = source["DecalLayers"].as<core::u32>( kDecalLayersAll ) & kDecalLayersAll;
+                        surface.mDecalChannels = source["DecalChannels"].as<core::u32>( kDecalChannelAll ) & kDecalChannelAll;
                         if ( source["ElevationGradient"] ) {
                             surface.mElevationGradient = material::DeserializeColorGradient( source["ElevationGradient"] );
                         }
@@ -4451,6 +4560,10 @@ namespace mikoto::scene {
                     record.mTilemap = DeserializeTilemap( tilemap );
                 }
 
+                if ( const auto decal{ object["DecalComponent"] } ) {
+                    record.mDecal = DeserializeDecal( decal );
+                }
+
                 if ( const auto script{ object["ScriptComponent"] } ) {
                     if ( !record.mBehaviours ) {
                         record.mBehaviours.emplace();
@@ -4682,6 +4795,10 @@ namespace mikoto::scene {
 
                 if ( !record.mModel.IsEmpty() ) {
                     scene.SetupMeshComponent( entity, record.mModel, record.mMeshIndex );
+                    auto &meshComponent{ entity->GetComponent<MeshComponent>() };
+                    meshComponent.SetDecalLayers( record.mDecalLayers );
+                    meshComponent.SetDecalMeshMode( record.mDecalMeshMode );
+                    meshComponent.SetDecalMeshChannels( record.mDecalMeshChannels );
                 }
 
                 if ( record.mSkyLight ) {
@@ -4759,6 +4876,10 @@ namespace mikoto::scene {
 
                 if ( record.mTilemap ) {
                     entity->AddComponent<TilemapComponent>( eastl::move( *record.mTilemap ) );
+                }
+
+                if ( record.mDecal ) {
+                    entity->AddComponent<DecalComponent>( eastl::move( *record.mDecal ) );
                 }
 
                 if ( record.mText ) {
@@ -6484,6 +6605,7 @@ namespace mikoto::scene {
                 copy.template operator()<AudioListenerComponent>();
                 copy.template operator()<SpriteRendererComponent>();
                 copy.template operator()<TilemapComponent>();
+                copy.template operator()<DecalComponent>();
                 // Instance copying shares the recipe but starts with no live particles.
                 copy.template operator()<ParticleSimulatorComponent>();
                 copy.template operator()<CloudComponent>();

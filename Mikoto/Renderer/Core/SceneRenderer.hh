@@ -35,6 +35,7 @@
 #include <Renderer/Core/SparseBufferUpload.hh>
 #include <Renderer/Denoising/Denoiser.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugModule.hh>
+#include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugOverlayModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
@@ -241,6 +242,9 @@ namespace mikoto::renderer {
     public:
         MKT_NODISCARD virtual auto GetStatistics() const -> FrameGraphStatistics = 0;
         MKT_NODISCARD virtual auto GetShadowDiagnostics() const -> const ShadowDiagnostics & = 0;
+
+        /** The last raster frame's decal binning; invalid where the renderer bins none. */
+        MKT_NODISCARD virtual auto GetDecalDiagnostics() const -> DecalDiagnostics { return {}; }
         MKT_NODISCARD virtual auto GetSharedMaterialCount() const -> core::usize = 0;
         MKT_NODISCARD virtual auto GetPhysicsDebugLineCount() const -> core::u32 = 0;
         MKT_NODISCARD virtual auto GetDroppedPhysicsDebugLineCount() const -> core::usize = 0;

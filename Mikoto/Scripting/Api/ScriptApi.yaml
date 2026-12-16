@@ -996,6 +996,61 @@ types:
         returns: Vector2
         doc: The cell under a world position, as whole numbers.
 
+  - name: Decal
+    kind: object
+    component: true
+    doc: A projected decal ( Unity's Decal Projector ). A box that lays textures over the surfaces inside it, blended into their material before lighting; it projects along the actor's local -Y.
+    members:
+      - property: Asset
+        type: string
+        doc: The decal asset ( .mktdecal ) whose look it uses; empty uses the decal's own settings.
+      - property: Size
+        type: Vector3
+        doc: The box in metres ( X across, Y the projection depth, Z along ), before the actor's scale.
+      - property: Color
+        type: Color
+        doc: Multiplies the decal's colour; its alpha multiplies the opacity ( a decal fading away ).
+      - property: SortOrder
+        type: i32
+        doc: Where decals overlap, higher orders draw on top.
+      - property: Layers
+        type: u32
+        doc: The decal layers it lands on, one bit each ( bit 0 is layer 1 ); a mesh receives the layers it has.
+      - property: FadeDistance
+        type: f32
+        doc: From this distance to the camera it fades out over FadeLength metres; 0 never fades.
+      - property: FadeLength
+        type: f32
+        doc: The metres over which it fades out past FadeDistance.
+      - property: Frame
+        type: i32
+        doc: The atlas frame to show ( or to start its flipbook from ) when the decal's textures are a grid or sheet of frames; -1 uses the asset's.
+
+  - name: Decals
+    kind: static
+    doc: Decals spawned at runtime, such as bullet holes, scorch marks and footprints, without actors. Each lives for its lifetime and fades out over its last second; past the pool's capacity the oldest are recycled. They are cleared when Play ends.
+    members:
+      - method: Spawn
+        params: [ { name: asset, type: string }, { name: position, type: Vector3 }, { name: normal, type: Vector3 }, { name: size, type: f32, default: 0.5 }, { name: rotation, type: f32, default: 0 }, { name: lifetime, type: f32, default: 10 } ]
+        returns: u32
+        doc: Lays a decal asset on a surface at position, projecting against normal ( a RaycastHit's point and normal ), size metres across and deep, turned rotation degrees about the normal. Lives lifetime seconds ( 0 until recycled ). Returns its handle, 0 when nothing was spawned.
+      - method: SpawnBox
+        params: [ { name: asset, type: string }, { name: position, type: Vector3 }, { name: normal, type: Vector3 }, { name: size, type: Vector3 }, { name: color, type: Color }, { name: rotation, type: f32, default: 0 }, { name: lifetime, type: f32, default: 10 }, { name: frame, type: i32, default: -1 } ]
+        returns: u32
+        doc: Spawn with a box size ( X across, Y the projection depth, Z along ), a colour multiplying the decal's ( alpha its opacity ) and the atlas frame to start from ( -1 the asset's; a flipbook plays from its spawn ).
+      - method: Remove
+        params: [ { name: handle, type: u32 } ]
+        doc: Removes a spawned decal; nothing when it has already gone.
+      - method: Clear
+        doc: Removes every spawned decal.
+      - property: Capacity
+        type: u32
+        doc: The most spawned decals kept at once; past it the oldest are recycled.
+      - property: Count
+        type: u32
+        readonly: true
+        doc: How many spawned decals there are now.
+
   - name: Behaviour
     kind: object
     component: true

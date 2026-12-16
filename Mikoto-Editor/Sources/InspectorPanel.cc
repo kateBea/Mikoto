@@ -66,6 +66,7 @@
 #include <Application/AnimationAssignment.hh>
 #include <Application/BehaviourInspector.hh>
 #include <Application/SpriteInspector.hh>
+#include <Application/DecalInspector.hh>
 #include <Application/EditorState.hh>
 
 #include <Logging/Logger.hh>
@@ -1000,6 +1001,12 @@ namespace mikoto::editor {
 
         if ( imgui::CheckBox( "Double sided", doubleSided ) ) {
             material->SetIsDoubleSided( doubleSided );
+        }
+
+        auto decalChannels{ material->GetDecalChannels() };
+
+        if ( DecalInspector::DrawDecalResponse( decalChannels ) ) {
+            material->SetDecalChannels( decalChannels );
         }
 
         DrawMaterialOptics( *material );
@@ -4078,6 +4085,13 @@ namespace mikoto::editor {
 
         DrawMeshInfo( component );
 
+        // Mesh decal, or which decals land on this mesh ( DecalInspector ).
+        ImGui::Spacing();
+
+        if ( DecalInspector::DrawMeshDecals( component ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+
         ImGui::Indent();
     }
 
@@ -4514,6 +4528,15 @@ namespace mikoto::editor {
 
     auto InspectorPanel::DrawTilemapComponentTab( scene::Actor &entity ) -> void {
         if ( SpriteInspector::DrawTilemap( entity.GetComponent<scene::TilemapComponent>() ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
+    // Decals: the section is DecalInspector's; edits mark the scene unsaved.
+    auto InspectorPanel::DrawDecalComponentTab( scene::Actor &entity ) -> void {
+        const core::u64 id{ entity.GetComponent<scene::TagComponent>().GetGuid() };
+
+        if ( DecalInspector::DrawDecal( entity.GetComponent<scene::DecalComponent>(), *mState, id ) ) {
             mState->mHasUnsavedChanges = true;
         }
     }
@@ -6252,6 +6275,7 @@ namespace mikoto::editor {
         RegisterComponent<scene::AudioListenerComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_audio_listener" ).c_str() ), ICON_MD_SPATIAL_AUDIO ), &InspectorPanel::DrawAudioListenerComponentTab, "Audio" );
         RegisterComponent<scene::SpriteRendererComponent>( string::Format( "{} {}", ICON_MD_IMAGE, MKT_LOC( "inspector_sprite_renderer" ) ), &InspectorPanel::DrawSpriteRendererComponentTab, "Rendering" );
         RegisterComponent<scene::TilemapComponent>( string::Format( "{} {}", ICON_MD_GRID_ON, MKT_LOC( "inspector_tilemap" ) ), &InspectorPanel::DrawTilemapComponentTab, "Rendering" );
+        RegisterComponent<scene::DecalComponent>( string::Format( "{} {}", ICON_MD_STICKY_NOTE_2, MKT_LOC( "inspector_decal" ) ), &InspectorPanel::DrawDecalComponentTab, "Rendering" );
 
         RegisterComponent<scene::AudioSourceComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_audio" ).c_str() ), ICON_MD_AUDIOTRACK ), &InspectorPanel::DrawAudioComponentTab, "Audio" );
         RegisterComponent<scene::VideoComponent>( "Video", &InspectorPanel::DrawVideoComponentTab, "Rendering" );

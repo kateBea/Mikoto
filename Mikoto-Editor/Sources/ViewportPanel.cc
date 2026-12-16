@@ -54,6 +54,8 @@
 #include <ImGui/Utility.hh>
 
 #include <Application/AnimationAssignment.hh>
+#include <Application/DecalInspector.hh>
+#include <Application/SurfacePick.hh>
 #include <Application/EditorState.hh>
 
 #include <Logging/Logger.hh>
@@ -102,6 +104,28 @@ namespace mikoto::editor {
         bool mPositive{};
     };
 
+
+    // Overlay strokes: the camera frustum and the selected decals' boxes.
+    static constexpr core::f32 kOverlayLineWidth{ 2.0f };
+    static constexpr ImU32 kFrustumColor{ IM_COL32( 80, 215, 255, 255 ) };
+    static constexpr ImU32 kDecalBoxColor{ IM_COL32( 255, 176, 64, 255 ) };
+    // A decal box's arrowhead, as a share of the box, and its smallest drawn edge.
+    static constexpr core::f32 kArrowHead{ 0.15f };
+    static constexpr core::f32 kMinDecalGizmoSize{ 1e-3f };
+    // How far in front of the camera a decal dropped on empty space lands, in metres.
+    static constexpr core::f32 kDecalDropDistance{ 5.0f };
+    // Decal box face handles: half the square's side and the pick radius, in pixels.
+    static constexpr core::f32 kDecalHandleHalfSize{ 5.0f };
+    static constexpr core::f32 kDecalHandlePickRadius{ 9.0f };
+    // With Ctrl held, a dragged face snaps the box's extent along its axis to this step, in world units.
+    static constexpr core::f32 kDecalHandleSnapStep{ 0.1f };
+    static constexpr ImU32 kDecalHandleHoverColor{ IM_COL32( 255, 255, 255, 255 ) };
+    // Below this, the face axis and the mouse ray are treated as parallel ( 1 - cos^2 of their angle ).
+    static constexpr core::f32 kParallelEpsilon{ 1e-4f };
+    static constexpr core::u32 kBoxFaceCount{ 6 };
+
+    // A box's twelve edges between corners numbered by their x, z, y bits ( 1, 2, 4 ).
+    static constexpr core::u32 kBoxEdges[12][2]{ { 0, 1 }, { 1, 3 }, { 3, 2 }, { 2, 0 }, { 4, 5 }, { 5, 7 }, { 7, 6 }, { 6, 4 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 } };
 
     MKT_NODISCARD static auto IsViewportWidgetActive() -> bool {
         // An Inspector input releases focus later in the UI frame. It must not
@@ -304,6 +328,12 @@ namespace mikoto::editor {
                 engine::RuntimeConsole::Get()->Debug( "You dropped a model from the content browser" );
             }
 
+            if ( const auto *decalPayload{ ImGui::AcceptDragDropPayload( kDecalDragPayload ) };
+                 decalPayload && decalPayload->Data && decalPayload->DataSize > 1 &&
+                 core::as<core::cstr>( decalPayload->Data )[decalPayload->DataSize - 1] == '\0' ) {
+                DropDecal( filesystem::Path{ core::as<core::cstr>( decalPayload->Data ) } );
+            }
+
             if ( const auto *prefabPayload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_PREFAB" ) };
                  prefabPayload && prefabPayload->Data && prefabPayload->DataSize > 1 &&
                  core::as<core::cstr>( prefabPayload->Data )[prefabPayload->DataSize - 1] == '\0' &&
@@ -439,7 +469,10 @@ namespace mikoto::editor {
         OnEntityRightClickMenu();
         BlankSpacePopupMenu();
 
-        UpdateCursorTool();
+        // Placing a decal or dragging its box takes the click before selection does.
+        if ( !UpdateDecalPlacement() && !UpdateDecalHandles() ) {
+            UpdateCursorTool();
+        }
 
         if ( mCursorTool != CursorTool::eGrabSoftBody ) {
             DrawSoftBodyVertices( entt::null, 0 );
@@ -798,6 +831,7 @@ namespace mikoto::editor {
             };
 
             DrawCameraFrustum();
+            DrawDecalBoxes();
         }
     }
 
@@ -817,50 +851,409 @@ namespace mikoto::editor {
                 ( index & 2 ) ? 1.0f : -1.0f, ( index & 4 ) ? 1.0f : 0.0f, 1.0f };
         }
 
-        constexpr core::u32 edges[12][2]{ { 0, 1 }, { 1, 3 }, { 3, 2 }, { 2, 0 }, { 4, 5 }, { 5, 7 }, { 7, 6 }, { 6, 4 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 } };
-        constexpr core::float4 planes[6]{ { 1, 0, 0, 1 }, { -1, 0, 0, 1 }, { 0, 1, 0, 1 }, { 0, -1, 0, 1 }, { 0, 0, 1, 0 }, { 0, 0, -1, 1 } };
-
         auto *draw{ ImGui::GetWindowDrawList() };
         draw->PushClipRect( { mViewport.mX, mViewport.mY },
             { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
 
-        for ( const auto &edge: edges ) {
-            core::float4 a{ corners[edge[0]] };
-            core::float4 b{ corners[edge[1]] };
-            bool visible{ true };
-
-            for ( const auto &plane: planes ) {
-                const float da{ glm::dot( a, plane ) };
-                const float db{ glm::dot( b, plane ) };
-
-                if ( ( da < 0.0f && db < 0.0f ) ) {
-                    visible = false;
-                    break;
-                }
-
-                if ( ( da < 0.0f ) != ( db < 0.0f ) ) {
-                    const core::float4 intersection{ glm::mix( a, b, da / ( da - db ) ) };
-
-                    if ( da < 0.0f ) {
-                        a = intersection;
-                    }
-                    else {
-                        b = intersection;
-                    }
-                }
-            }
-
-            if ( !visible || a.w <= 1e-7f || b.w <= 1e-7f ) {
-                continue;
-            }
-
-            const auto screen = [this]( const core::float4 &clip ) -> ImVec2 {
-                return { mViewport.mX + ( clip.x / clip.w * 0.5f + 0.5f ) * mViewport.mWidth, mViewport.mY + ( 0.5f - clip.y / clip.w * 0.5f ) * mViewport.mHeight };
-            };
-            draw->AddLine( screen( a ), screen( b ), IM_COL32( 80, 215, 255, 255 ), 2.0f );
+        for ( const auto &edge: kBoxEdges ) {
+            DrawClipSpaceLine( *draw, corners[edge[0]], corners[edge[1]], kFrustumColor, kOverlayLineWidth );
         }
 
         draw->PopClipRect();
+    }
+
+    // A segment given in clip space, clipped to the view volume before the divide by W, so it draws
+    // correctly even when it passes behind the camera.
+    auto ViewportPanel::DrawClipSpaceLine( ImDrawList &draw, core::float4 a, core::float4 b, ImU32 color, core::f32 width ) const -> void {
+        constexpr core::float4 planes[6]{ { 1, 0, 0, 1 }, { -1, 0, 0, 1 }, { 0, 1, 0, 1 }, { 0, -1, 0, 1 }, { 0, 0, 1, 0 }, { 0, 0, -1, 1 } };
+        constexpr core::f32 minW{ 1e-7f };
+
+        for ( const auto &plane: planes ) {
+            const float da{ glm::dot( a, plane ) };
+            const float db{ glm::dot( b, plane ) };
+
+            if ( da < 0.0f && db < 0.0f ) {
+                return;
+            }
+
+            if ( ( da < 0.0f ) != ( db < 0.0f ) ) {
+                const core::float4 intersection{ glm::mix( a, b, da / ( da - db ) ) };
+
+                if ( da < 0.0f ) {
+                    a = intersection;
+                }
+                else {
+                    b = intersection;
+                }
+            }
+        }
+
+        if ( a.w <= minW || b.w <= minW ) {
+            return;
+        }
+
+        const auto screen = [this]( const core::float4 &clip ) -> ImVec2 {
+            return { mViewport.mX + ( clip.x / clip.w * 0.5f + 0.5f ) * mViewport.mWidth, mViewport.mY + ( 0.5f - clip.y / clip.w * 0.5f ) * mViewport.mHeight };
+        };
+
+        draw.AddLine( screen( a ), screen( b ), color, width );
+    }
+
+    // Face f of a box: axis f / 2 ( X, Y, Z ), on its positive side when f is odd.
+    static auto GetFaceAxis( core::i32 face ) -> core::i32 {
+        return face / 2;
+    }
+
+    static auto GetFaceSign( core::i32 face ) -> core::f32 {
+        return ( face & 1 ) != 0 ? 1.0f : -1.0f;
+    }
+
+    // The decal's box in world space: its transform with the decal's size.
+    static auto GetDecalBox( const scene::Actor &actor ) -> core::float4x4 {
+        const auto &decal{ actor.GetComponent<scene::DecalComponent>() };
+        return actor.GetComponent<scene::TransformComponent>().GetWorldTransform() *
+               glm::scale( core::float4x4{ 1.0f }, glm::max( decal.mSize, core::float3{ kMinDecalGizmoSize } ) );
+    }
+
+    // The one selected decal whose box can be dragged, or null.
+    static auto GetHandleDecal( EditorState &state ) -> scene::Actor * {
+        if ( !state.mActiveScene || state.mRuntimeActive || state.mSelectedEntityIDs.size() != 1 ) {
+            return nullptr;
+        }
+
+        auto *actor{ state.mActiveScene->FindByID( *state.mSelectedEntityIDs.begin() ) };
+        return actor && actor->HasComponent<scene::DecalComponent>() ? actor : nullptr;
+    }
+
+    // Where the mouse ray passes closest to the line centre + axis * t: that t. False when they are
+    // nearly parallel. With w = centre - origin, b = axis . ray, d = axis . w, e = ray . w ( both
+    // unit ): t = ( b e - d ) / ( 1 - b^2 ).
+    static auto GetClosestAxisParameter( const core::float3 &centre, const core::float3 &axis, const core::float3 &origin, const core::float3 &ray,
+        core::f32 &t ) -> bool {
+        const auto w{ centre - origin };
+        const auto b{ glm::dot( axis, ray ) };
+        const auto denominator{ 1.0f - b * b };
+
+        if ( denominator < kParallelEpsilon ) {
+            return false;
+        }
+
+        t = ( b * glm::dot( ray, w ) - glm::dot( axis, w ) ) / denominator;
+        return true;
+    }
+
+    // The selected decals' boxes and projection arrows ( from the box's top, +Y, down to its bottom ).
+    auto ViewportPanel::DrawDecalBoxes() -> void {
+        auto *scene{ mEditorState->mActiveScene };
+        const auto *camera{ mEditorState->mActiveCamera };
+
+        if ( !scene || !camera || mEditorState->mRuntimeActive ) {
+            return;
+        }
+
+        const auto viewProjection{ camera->GetViewProjection() };
+        auto *draw{ ImGui::GetWindowDrawList() };
+        draw->PushClipRect( { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
+
+        for ( const auto id: mEditorState->mSelectedEntityIDs ) {
+            const auto *actor{ scene->FindByID( id ) };
+
+            if ( !actor || !actor->HasComponent<scene::DecalComponent>() ) {
+                continue;
+            }
+
+            const auto &decal{ actor->GetComponent<scene::DecalComponent>() };
+            const auto box{ viewProjection * actor->GetComponent<scene::TransformComponent>().GetWorldTransform() *
+                            glm::scale( core::float4x4{ 1.0f }, glm::max( decal.mSize, core::float3{ kMinDecalGizmoSize } ) ) };
+            const auto corner = [&]( core::u32 index ) {
+                return box * core::float4{ ( index & 1 ) ? 0.5f : -0.5f, ( index & 4 ) ? 0.5f : -0.5f, ( index & 2 ) ? 0.5f : -0.5f, 1.0f };
+            };
+
+            for ( const auto &edge: kBoxEdges ) {
+                DrawClipSpaceLine( *draw, corner( edge[0] ), corner( edge[1] ), kDecalBoxColor, kOverlayLineWidth );
+            }
+
+            // The arrow: down the projection, with a head of two strokes at the bottom.
+            const auto top{ box * core::float4{ 0.0f, 0.5f, 0.0f, 1.0f } };
+            const auto bottom{ box * core::float4{ 0.0f, -0.5f, 0.0f, 1.0f } };
+            DrawClipSpaceLine( *draw, top, bottom, kDecalBoxColor, kOverlayLineWidth );
+            DrawClipSpaceLine( *draw, box * core::float4{ -kArrowHead, -0.5f + kArrowHead, 0.0f, 1.0f }, bottom, kDecalBoxColor, kOverlayLineWidth );
+            DrawClipSpaceLine( *draw, box * core::float4{ kArrowHead, -0.5f + kArrowHead, 0.0f, 1.0f }, bottom, kDecalBoxColor, kOverlayLineWidth );
+        }
+
+        // Face handles on a single selected decal.
+        if ( const auto *actor{ GetHandleDecal( *mEditorState ) } ) {
+            const auto box{ viewProjection * GetDecalBox( *actor ) };
+            const auto active{ mDecalHandleDrag.mFace >= 0 ? mDecalHandleDrag.mFace : mDecalHandleHovered };
+
+            for ( core::i32 face{}; face < static_cast<core::i32>( kBoxFaceCount ); ++face ) {
+                core::float4 local{ 0.0f, 0.0f, 0.0f, 1.0f };
+                local[GetFaceAxis( face )] = 0.5f * GetFaceSign( face );
+                const auto clip{ box * local };
+
+                if ( clip.w <= 0.0f ) {
+                    continue;
+                }
+
+                const ImVec2 centre{ mViewport.mX + ( clip.x / clip.w * 0.5f + 0.5f ) * mViewport.mWidth,
+                    mViewport.mY + ( 0.5f - clip.y / clip.w * 0.5f ) * mViewport.mHeight };
+                const ImVec2 corner{ kDecalHandleHalfSize, kDecalHandleHalfSize };
+                const auto color{ face == active ? kDecalHandleHoverColor : kDecalBoxColor };
+                draw->AddRectFilled( { centre.x - corner.x, centre.y - corner.y }, { centre.x + corner.x, centre.y + corner.y }, color );
+            }
+        }
+
+        draw->PopClipRect();
+    }
+
+    // Face handles of the selected decal's box. Dragging one moves that face along its axis to where
+    // the mouse ray passes closest to it; the opposite face stays, so the box's size and centre change
+    // together. Shift moves both faces, keeping the centre. Undo records the whole actor.
+    auto ViewportPanel::UpdateDecalHandles() -> bool {
+        auto *actor{ GetHandleDecal( *mEditorState ) };
+        mDecalHandleHovered = -1;
+
+        if ( !actor || ImGuizmo::IsUsing() || ( mDecalHandleDrag.mFace >= 0 && mDecalHandleDrag.mActor != actor->GetComponent<scene::TagComponent>().GetGuid() ) ) {
+            mDecalHandleDrag = {};
+            return false;
+        }
+
+        core::float3 origin{};
+        core::float3 direction{};
+
+        if ( !GetCursorRay( origin, direction ) ) {
+            return mDecalHandleDrag.mFace >= 0;
+        }
+
+        const auto ray{ glm::normalize( direction ) };
+        auto &drag{ mDecalHandleDrag };
+
+        if ( drag.mFace < 0 ) {
+            const bool available{ mSceneImageHovered && ImGui::IsWindowHovered() && !mPickingBlockedByOverlay && !ImGuizmo::IsOver() &&
+                                  !ImGui::GetIO().KeyAlt && !ImGui::GetDragDropPayload() };
+
+            if ( !available ) {
+                return false;
+            }
+
+            // The handle under the mouse, nearest first.
+            const auto *camera{ mEditorState->mActiveCamera };
+            const auto box{ camera->GetViewProjection() * GetDecalBox( *actor ) };
+            const auto mouse{ ImGui::GetMousePos() };
+            auto best{ kDecalHandlePickRadius * kDecalHandlePickRadius };
+
+            for ( core::i32 face{}; face < static_cast<core::i32>( kBoxFaceCount ); ++face ) {
+                core::float4 local{ 0.0f, 0.0f, 0.0f, 1.0f };
+                local[GetFaceAxis( face )] = 0.5f * GetFaceSign( face );
+                const auto clip{ box * local };
+
+                if ( clip.w <= 0.0f ) {
+                    continue;
+                }
+
+                const auto dx{ mViewport.mX + ( clip.x / clip.w * 0.5f + 0.5f ) * mViewport.mWidth - mouse.x };
+                const auto dy{ mViewport.mY + ( 0.5f - clip.y / clip.w * 0.5f ) * mViewport.mHeight - mouse.y };
+
+                if ( dx * dx + dy * dy < best ) {
+                    best = dx * dx + dy * dy;
+                    mDecalHandleHovered = face;
+                }
+            }
+
+            if ( mDecalHandleHovered < 0 ) {
+                return false;
+            }
+
+            ImGui::SetMouseCursor( ImGuiMouseCursor_ResizeAll );
+
+            if ( !ImGui::IsMouseClicked( ImGuiMouseButton_Left ) ) {
+                return true;
+            }
+
+            const auto world{ actor->GetComponent<scene::TransformComponent>().GetWorldTransform() };
+            const auto axisIndex{ GetFaceAxis( mDecalHandleHovered ) };
+            const auto axis{ glm::normalize( core::float3{ world[axisIndex] } ) };
+            core::f32 grab{};
+
+            if ( !GetClosestAxisParameter( core::float3{ world[3] }, axis, origin, ray, grab ) ) {
+                return true;
+            }
+
+            const auto id{ static_cast<core::u64>( actor->GetComponent<scene::TagComponent>().GetGuid() ) };
+            drag = DecalHandleDrag{
+                .mActor = id,
+                .mFace = mDecalHandleHovered,
+                .mGrab = grab,
+                .mSize = actor->GetComponent<scene::DecalComponent>().mSize,
+                .mWorld = world,
+            };
+
+            // The whole actor is recorded: the drag changes the decal's size as well as its pose.
+            BeginGizmoUndo( id, true );
+            return true;
+        }
+
+        if ( !ImGui::IsMouseDown( ImGuiMouseButton_Left ) ) {
+            drag = {};
+            CommitGizmoUndo();
+            mEditorState->mHasUnsavedChanges = true;
+            return false;
+        }
+
+        ImGui::SetMouseCursor( ImGuiMouseCursor_ResizeAll );
+
+        const auto axisIndex{ GetFaceAxis( drag.mFace ) };
+        const core::float3 startCentre{ drag.mWorld[3] };
+        const core::float3 worldAxis{ drag.mWorld[axisIndex] };
+        const auto scale{ glm::length( worldAxis ) };
+        const auto axis{ worldAxis / scale };
+        core::f32 now{};
+
+        if ( scale <= 0.0f || !GetClosestAxisParameter( startCentre, axis, origin, ray, now ) ) {
+            return true;
+        }
+
+        // Faces as distances from the start centre along the axis, in world units. Shift keeps the
+        // centre ( both faces move ), otherwise the opposite face stays.
+        const auto &io{ ImGui::GetIO() };
+        const auto sign{ GetFaceSign( drag.mFace ) };
+        const auto half{ 0.5f * drag.mSize[axisIndex] * scale };
+        auto moved{ sign * half + ( now - drag.mGrab ) };
+        auto opposite{ io.KeyShift ? -moved : -sign * half };
+
+        // Ctrl snaps the extent to whole steps, measured from the side that stays.
+        if ( io.KeyCtrl ) {
+            const auto side{ moved >= opposite ? 1.0f : -1.0f };
+            const auto extent{ glm::max( glm::round( glm::abs( moved - opposite ) / kDecalHandleSnapStep ), 1.0f ) * kDecalHandleSnapStep };
+            moved = io.KeyShift ? side * 0.5f * extent : opposite + side * extent;
+            opposite = io.KeyShift ? -moved : opposite;
+        }
+
+        auto size{ drag.mSize };
+        size[axisIndex] = glm::max( glm::abs( moved - opposite ) / scale, kMinDecalGizmoSize );
+
+        auto world{ drag.mWorld };
+        world[3] = core::float4{ startCentre + axis * ( 0.5f * ( moved + opposite ) ), 1.0f };
+
+        auto &transform{ actor->GetComponent<scene::TransformComponent>() };
+        const auto parent{ transform.GetWorldTransform() * glm::inverse( transform.GetTransform() ) };
+        transform.SetTransform( glm::inverse( parent ) * world );
+        actor->GetComponent<scene::DecalComponent>().mSize = size;
+        return true;
+    }
+
+    auto ViewportPanel::GetCursorRay( core::float3 &origin, core::float3 &direction ) const -> bool {
+        const auto *camera{ mEditorState->mActiveCamera };
+
+        if ( !camera || mViewport.mWidth <= 0.0f || mViewport.mHeight <= 0.0f ) {
+            return false;
+        }
+
+        const auto mouse{ ImGui::GetMousePos() };
+        const core::float4 image{ mViewport.mX, mViewport.mY, mViewport.mWidth, mViewport.mHeight };
+        const core::float2 cursor{ mouse.x, mViewport.mY + mViewport.mHeight - ( mouse.y - mViewport.mY ) };
+        const auto nearPoint{ glm::unProjectZO( core::float3{ cursor, 0.0f }, camera->GetViewMatrix(), camera->GetProjection(), image ) };
+        const auto farPoint{ glm::unProjectZO( core::float3{ cursor, 1.0f }, camera->GetViewMatrix(), camera->GetProjection(), image ) };
+
+        origin = nearPoint;
+        direction = farPoint - nearPoint;
+        return glm::dot( direction, direction ) > 0.0f;
+    }
+
+    // Moves a decal onto a surface: centred on the hit, projecting into it, its image upright as the
+    // camera sees it. Its scale is kept; a parented decal keeps its parent.
+    auto ViewportPanel::PlaceDecal( scene::Actor &actor, const SurfaceHit &hit ) -> void {
+        const auto *camera{ mEditorState->mActiveCamera };
+        auto &transform{ actor.GetComponent<scene::TransformComponent>() };
+        const auto &view{ camera->GetViewMatrix() };
+        const core::float3 right{ view[0][0], view[1][0], view[2][0] };
+        const auto rotation{ GetSurfaceRotation( hit.mNormal, right ) };
+        const auto world{ glm::translate( core::float4x4{ 1.0f }, hit.mPosition ) * glm::mat4_cast( rotation ) *
+                          glm::scale( core::float4x4{ 1.0f }, transform.GetScale() ) };
+
+        // The parent's world transform, from the actor's own world and local ones.
+        const auto parent{ transform.GetWorldTransform() * glm::inverse( transform.GetTransform() ) };
+        const auto id{ static_cast<core::u64>( actor.GetComponent<scene::TagComponent>().GetGuid() ) };
+
+        BeginGizmoUndo( id, false );
+        transform.SetTransform( glm::inverse( parent ) * world );
+        CommitGizmoUndo();
+        mEditorState->mHasUnsavedChanges = true;
+    }
+
+    // "Place on surface" ( DecalInspector ): the next click on a surface moves the decal there.
+    // True while it waits, so the click does not also select.
+    auto ViewportPanel::UpdateDecalPlacement() -> bool {
+        auto &id{ mEditorState->mDecalPlacementID };
+
+        if ( id == 0 ) {
+            return false;
+        }
+
+        auto *scene{ mEditorState->mActiveScene };
+        auto *actor{ scene ? scene->FindByID( id ) : nullptr };
+
+        if ( !actor || !actor->HasComponent<scene::DecalComponent>() || mEditorState->mRuntimeActive || ImGui::IsKeyPressed( ImGuiKey_Escape ) ) {
+            id = 0;
+            return false;
+        }
+
+        const bool available{ mSceneImageHovered && ImGui::IsWindowHovered() && !mPickingBlockedByOverlay && !ImGui::GetIO().KeyAlt &&
+                              !ImGui::GetDragDropPayload() };
+
+        if ( !available ) {
+            return true;
+        }
+
+        ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
+        core::float3 origin{};
+        core::float3 direction{};
+
+        if ( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && GetCursorRay( origin, direction ) ) {
+            if ( const auto hit{ PickSurface( *scene, origin, direction, glm::length( direction ) ) } ) {
+                PlaceDecal( *actor, *hit );
+                id = 0;
+            }
+        }
+
+        return true;
+    }
+
+    // A decal asset dropped on the scene: a new decal actor on the surface under the cursor, or in
+    // front of the camera when there is none.
+    auto ViewportPanel::DropDecal( const filesystem::Path &asset ) -> void {
+        auto *scene{ mEditorState->mActiveScene };
+
+        if ( !scene || mEditorState->mRuntimeActive ) {
+            return;
+        }
+
+        auto *actor{ scene->CreateActor( asset.GetStem() ) };
+
+        if ( !actor ) {
+            return;
+        }
+
+        auto &decal{ actor->AddComponent<scene::DecalComponent>() };
+        decal.mAsset = asset;
+
+        core::float3 origin{};
+        core::float3 direction{};
+
+        if ( GetCursorRay( origin, direction ) ) {
+            const auto hit{ PickSurface( *scene, origin, direction, glm::length( direction ) ) };
+            const SurfaceHit fallback{ .mPosition = origin + glm::normalize( direction ) * kDecalDropDistance, .mNormal = -glm::normalize( direction ) };
+            const auto &target{ hit ? *hit : fallback };
+            const auto &view{ mEditorState->mActiveCamera->GetViewMatrix() };
+            const auto rotation{ GetSurfaceRotation( target.mNormal, core::float3{ view[0][0], view[1][0], view[2][0] } ) };
+
+            actor->GetComponent<scene::TransformComponent>().SetTransform(
+                glm::translate( core::float4x4{ 1.0f }, target.mPosition ) * glm::mat4_cast( rotation ) );
+        }
+
+        RecordCreatedActor( *mEditorState, *actor );
+        mEditorState->SelectEntity( actor );
+        mEditorState->mHasUnsavedChanges = true;
     }
 
     auto ViewportPanel::CancelPicking() -> void {

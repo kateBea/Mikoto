@@ -44,6 +44,7 @@
 #include <Renderer/Text/Font.hh>
 #include <Renderer/MediaPlayer/Video.hh>
 
+#include <Scene/Components/DecalComponent.hh>
 #include <Scene/GeometryChanges.hh>
 #include <Scene/SceneCamera.hh>
 
@@ -122,8 +123,35 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto HasAnimations() const -> bool;
 
+        /** The decal layers left to the renderer: the default layer for still meshes, none for
+         * skinned ones ( decals swim on deforming surfaces ). */
+        static constexpr core::u32 kDecalLayersAutomatic{ 0xFFFFFFFFu };
+
+        /** The decal layers this mesh receives ( scene::kDecalLayer* bits ), or kDecalLayersAutomatic. */
+        auto SetDecalLayers( core::u32 layers ) -> void;
+        MKT_NODISCARD auto GetDecalLayers() const -> core::u32;
+
+        /** How a mesh decal ( trims, edge wear, road lines ) lies over the surface beneath it. Either way
+         * it sits slightly in front in depth, casts no shadow and receives no projected decals. */
+        enum class DecalMeshMode : core::u32 {
+            eNone,
+            eBlended,// its whole lit surface, drawn with the transparent ones, whatever its material's alpha mode
+            eBuffer, // through the DBuffer: only mDecalMeshChannels of its material change the surface ( raster only )
+        };
+
+        auto SetDecalMeshMode( DecalMeshMode mode ) -> void;
+        MKT_NODISCARD auto GetDecalMeshMode() const -> DecalMeshMode;
+        MKT_NODISCARD auto IsDecalMesh() const -> bool;
+
+        /** The decal channels a DBuffer mesh decal writes ( scene::kDecalChannel* bits ). */
+        auto SetDecalMeshChannels( core::u32 channels ) -> void;
+        MKT_NODISCARD auto GetDecalMeshChannels() const -> core::u32;
+
     private:
         core::i32 mMeshIndex{ -1 };
+        core::u32 mDecalLayers{ kDecalLayersAutomatic };
+        DecalMeshMode mDecalMeshMode{ DecalMeshMode::eNone };
+        core::u32 mDecalMeshChannels{ kDecalChannelAll };
 
         asset::ModelHandle mModel{};
         asset::AssetHandle<asset::Model> mResidencyRequest{};

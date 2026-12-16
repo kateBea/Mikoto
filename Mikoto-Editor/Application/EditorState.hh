@@ -258,6 +258,9 @@ namespace mikoto::editor {
         core::u64 mSelectedEntityID{};
         eastl::vector<core::u64> mSelectedEntityIDs{};
 
+        // The decal awaiting "Place on surface": the viewport moves it to the next surface clicked.
+        core::u64 mDecalPlacementID{};
+
         scene::SceneCamera *mActiveCamera{};
         const scene::SceneCamera *mGameCamera{};
         bool mScenePreviewRequested{};

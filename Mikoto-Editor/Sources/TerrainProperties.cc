@@ -14,6 +14,7 @@
 
 #include <cstdio>
 
+#include <Application/DecalInspector.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/TerrainProperties.hh>
 #include <Application/MaterialProperties.hh>
@@ -210,6 +211,24 @@ namespace mikoto::editor {
 
             TerrainPropertyRow( MKT_LOC( "terrain_virtual_texture" ).c_str() );
             changed |= imgui::CheckBox( "##TerrainVirtualTexture", surface.mVirtualTexture );
+
+            // The decals the terrain receives: its layers, and the channels it takes.
+            TerrainPropertyRow( MKT_LOC( "terrain_decal_layers" ).c_str() );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "terrain_decal_layers_help" ).c_str() );
+            auto decalLayers{ surface.mDecalLayers & scene::kDecalLayersAll };
+
+            if ( DecalInspector::DrawDecalLayers( "TerrainDecalLayers", decalLayers ) ) {
+                surface.mDecalLayers = decalLayers;
+                changed = true;
+            }
+
+            TerrainPropertyRow( MKT_LOC( "terrain_decal_response" ).c_str() );
+            auto decalChannels{ surface.mDecalChannels & scene::kDecalChannelAll };
+
+            if ( DecalInspector::DrawDecalResponse( decalChannels ) ) {
+                surface.mDecalChannels = decalChannels;
+                changed = true;
+            }
 
             const auto textureSlot{ [&]( core::u32 slot, core::cstr label, asset::AssetRef<asset::Texture> &reference ) {
                 ImGui::PushID( core::as<int>( slot ) );

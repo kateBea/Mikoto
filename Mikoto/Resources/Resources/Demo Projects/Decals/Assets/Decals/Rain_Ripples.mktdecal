@@ -1,0 +1,19 @@
+Decal: 1
+BaseColor: "../Textures/Decals/Ripples_BaseColor.png"
+Normal: "../Textures/Decals/Ripples_Normal.png"
+Orm: ""
+Emission: ""
+AlbedoMix: 0.0
+NormalStrength: 1.0
+EmissionStrength: 0.0
+Roughness: 0.05
+Metallic: 0.0
+Channels: 6
+AngleFadeStart: 60.0
+AngleFadeEnd: 85.0
+DepthFade: 0.25
+Tiling: [1.0, 1.0]
+Offset: [0.0, 0.0]
+AffectsTransparent: false
+Material: ""
+Frames: {"Source": "Grid", "Columns": 4, "Rows": 4, "FirstFrame": 0, "FrameCount": 16, "FramesPerSecond": 12.0, "Loop": true}

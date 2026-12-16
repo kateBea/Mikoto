@@ -91,11 +91,22 @@ namespace mikoto::scene {
         UpdateKeyframes( frame );
         frame.mWorld.GetAnimation().Update( frame.mTime.mDelta );
 
-        // Sprite animations step during Play only, in scaled time.
+        // Sprite animations step during Play only, in scaled time; so do spawned decals' lifetimes.
         if ( frame.mState == WorldState::ePlaying ) {
             for ( auto [handle, sprite, tag]: frame.mWorld.GetRegistry().view<SpriteRendererComponent, TagComponent>().each() ) {
                 if ( tag.IsActive() ) {
                     sprite.Advance( frame.mTime.mDelta );
+                }
+            }
+
+            if ( FindDecalPool( frame.mWorld ) ) {
+                GetDecalPool( frame.mWorld ).Advance( frame.mTime.mDelta );
+            }
+
+            // Placed decals' flipbooks play from the start of Play.
+            for ( auto [handle, decal, tag]: frame.mWorld.GetRegistry().view<DecalComponent, TagComponent>().each() ) {
+                if ( tag.IsActive() ) {
+                    decal.mAnimationTime += frame.mTime.mDelta;
                 }
             }
         }
@@ -142,6 +153,15 @@ namespace mikoto::scene {
         // Every sprite starts Play, and leaves it, at its default animation's start.
         for ( auto [handle, sprite]: registry.view<SpriteRendererComponent>().each() ) {
             sprite.ResetAnimation();
+        }
+
+        // Decals spawned during Play do not outlive it, and placed ones' flipbooks start over.
+        if ( FindDecalPool( world ) ) {
+            GetDecalPool( world ).Clear();
+        }
+
+        for ( auto [handle, decal]: registry.view<DecalComponent>().each() ) {
+            decal.mAnimationTime = 0.0f;
         }
 
         for ( auto [handle, animation]: registry.view<KeyframeAnimationComponent>().each() ) {

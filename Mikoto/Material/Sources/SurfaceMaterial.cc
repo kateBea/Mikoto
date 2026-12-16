@@ -141,6 +141,7 @@ namespace mikoto::material {
           mEmissiveTextureSet{ other.mEmissiveTextureSet },
           mIsBloomy{ other.mIsBloomy },
           mIsDoubleSided{ other.mIsDoubleSided },
+          mDecalChannels{ other.mDecalChannels },
           mStreamedTextures{ other.mStreamedTextures },
           mTextures{ other.mTextures },
           mUseTextures{ other.mUseTextures },
@@ -604,6 +605,21 @@ namespace mikoto::material {
 
         mIsDoubleSided = v;
         BumpRevision();
+    }
+
+    auto SurfaceMaterial::SetDecalChannels( core::u32 channels ) -> void {
+        channels &= kDecalChannelsAll;
+
+        if ( mDecalChannels == channels ) {
+            return;
+        }
+
+        mDecalChannels = channels;
+        BumpRevision();
+    }
+
+    auto SurfaceMaterial::GetDecalChannels() const -> core::u32 {
+        return mDecalChannels;
     }
 
     auto SurfaceMaterial::GetBaseColorTextureSet() const -> core::i32 {
@@ -1242,6 +1258,7 @@ namespace mikoto::material {
         mEmissiveTextureSet = eastl::move( value->mEmissiveTextureSet );
         mIsBloomy = eastl::move( value->mIsBloomy );
         mIsDoubleSided = eastl::move( value->mIsDoubleSided );
+        mDecalChannels = value->mDecalChannels;
 
         // Transfer residency ownership together with the textures, samplers and usage flags.
         mStreamedTextures = eastl::move( value->mStreamedTextures );
@@ -1463,6 +1480,7 @@ namespace mikoto::material {
         node["Subsurface"]["Translucency"] = subsurface.mTranslucency;
         node["Subsurface"]["Samples"] = subsurface.mSamples;
         node["DoubleSided"] = static_cast<core::i32>( IsDoubleSided() );
+        node["DecalChannels"] = mDecalChannels;
         node["Bloom"] = static_cast<core::i32>( IsBloomy() );
         // Persist edited model materials too; importing the model again must
         // not discard color, emission, or transparency changes made in Inspector.
@@ -1958,6 +1976,10 @@ namespace mikoto::material {
 
         if ( node["DoubleSided"] ) {
             SetIsDoubleSided( node["DoubleSided"].as<core::i32>() != 0 );
+        }
+
+        if ( node["DecalChannels"] ) {
+            SetDecalChannels( node["DecalChannels"].as<core::u32>() );
         }
 
         if ( node["Bloom"] ) {

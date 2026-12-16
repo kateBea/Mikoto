@@ -30,7 +30,8 @@ float3 ClusterHeatmapViewPosition( float2 uv, float depth, float4x4 inverseProje
     return view.xyz / view.w;
 }
 
-float3 ClusterHeatmapColor( uint count, bool overflow, float2 pixel ) {
+// A list of `capacity` entries holding `count`: the lights' lists hold 256, the decals' fewer.
+float3 ClusterHeatmapColor( uint count, uint capacity, bool overflow, float2 pixel ) {
     if ( overflow ) {
         // mCount is capped at the list capacity. Overflow means forward shading
         // scans the entire active list, so distinguish it from a merely full list.
@@ -38,10 +39,10 @@ float3 ClusterHeatmapColor( uint count, bool overflow, float2 pixel ) {
         return stripe ? float3( 1.0, 0.0, 1.0 ) : float3( 0.4, 0.0, 0.4 );
     }
 
-    // heat = log2( 1 + n ) / log2( 1 + 256 ), split into four colour segments. Log spacing exposes
-    // differences in lightly populated clusters while still covering the full 256-entry list.
-    // Approximately: blue 0, green 16, red 256.
-    float heat = saturate( log2( 1.0 + min( count, MAX_LIGHT_CLUSTERS ) ) / log2( 1.0 + MAX_LIGHT_CLUSTERS ) );
+    // heat = log2( 1 + n ) / log2( 1 + capacity ), split into four colour segments. Log spacing exposes
+    // differences in lightly populated clusters while still covering the full list.
+    // Lights ( 256 ): approximately blue 0, green 16, red 256.
+    float heat = saturate( log2( 1.0 + min( count, capacity ) ) / log2( 1.0 + float( capacity ) ) );
     float segment = heat * 4.0;
     if ( segment < 1.0 ) {
         return lerp( float3( 0.02, 0.12, 0.8 ), float3( 0.0, 0.75, 1.0 ), segment );
@@ -56,6 +57,10 @@ float3 ClusterHeatmapColor( uint count, bool overflow, float2 pixel ) {
     }
 
     return lerp( float3( 1.0, 0.85, 0.02 ), float3( 1.0, 0.05, 0.02 ), segment - 3.0 );
+}
+
+float3 ClusterHeatmapColor( uint count, bool overflow, float2 pixel ) {
+    return ClusterHeatmapColor( count, MAX_LIGHT_CLUSTERS, overflow, pixel );
 }
 
 float3 ComposeClusterHeatmap( float3 sceneColor, float3 heatColor, bool overlay, float opacity ) {

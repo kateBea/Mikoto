@@ -70,6 +70,7 @@ namespace mikoto::renderer {
         // Refreshed every frame before any consumer records.
         GeometryDrawTable const *mCameraDraws{};
         GeometryDrawTable const *mLightDraws{};
+        eastl::vector<GeometryDecalMeshDraw> const *mDecalMeshDraws{};// DBuffer mesh decals ( DecalModule )
         core::u32 mInstanceSlotCount{};
         core::u32 mCoverageInstanceCount{};// mask + blend instances; zero skips coverage pipelines
         bool mHasStylizedContours{};

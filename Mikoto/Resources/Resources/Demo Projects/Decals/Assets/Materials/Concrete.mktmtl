@@ -1,0 +1,16 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Concrete",
+  "Material": {
+    "BaseColorFactor": [
+      0.55,
+      0.54,
+      0.51,
+      1
+    ],
+    "RoughnessFactor": 0.9,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 0
+  }
+}

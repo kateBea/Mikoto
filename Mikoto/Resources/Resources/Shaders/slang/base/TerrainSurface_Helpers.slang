@@ -46,6 +46,16 @@ struct TerrainSurfaceData {
     MaterialGraphBinding mGraph;
 };
 
+// mControls: x the layer sampler, y the height map's rows, z the decal layers the terrain receives
+// ( scene::kDecalLayer* ), w the decal channels it takes ( scene::kDecalChannel* ).
+uint GetTerrainDecalLayers( TerrainSurfaceData surface ) {
+    return surface.mControls.z;
+}
+
+uint GetTerrainDecalChannels( TerrainSurfaceData surface ) {
+    return surface.mControls.w;
+}
+
 // Normalized layer weights at a terrain point. Painted terrains bilinearly filter their weight
 // map; otherwise each layer i is procedural, from its height band [ lo, hi ] (softened by w)
 // and the slope s = smoothstep( 0.15, 0.65, 1 - |n_y| ):

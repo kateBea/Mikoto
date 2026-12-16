@@ -93,6 +93,19 @@ uint InterlockedOrBufferUint( uint64_t address, uint byteOffset, uint value ) {
     return previous;
 }
 
+// Raises a word to at least value atomically ( running maxima ). Returns the word before the change.
+uint InterlockedMaxBufferUint( uint64_t address, uint byteOffset, uint value ) {
+    uint previous;
+#if defined( MKT_SUPPORT_D3D12 )
+    RWByteAddressBuffer buffer = ResourceDescriptorHeap[NonUniformResourceIndex( uint( address >> 32 ) )];
+    buffer.InterlockedMax( uint( address ) + byteOffset, value, previous );
+#else
+    uint *word = ( uint * )( address + byteOffset );
+    InterlockedMax( word[0], value, previous );
+#endif
+    return previous;
+}
+
 struct BufferReference<T> {
     uint64_t address;
 

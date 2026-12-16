@@ -48,6 +48,8 @@
 #include <Application/EditorState.hh>
 #include <Application/RendererTools.hh>
 
+#include <Scene/Components/DecalComponent.hh>
+
 namespace mikoto::editor {
 
     using namespace mikoto::core;
@@ -69,15 +71,15 @@ namespace mikoto::editor {
         // Scroll an explicit minimum content width instead of squeezing a stretch
         // name column between fixed numeric columns in a narrow docked panel.
         // Keep names on one line so long categories never become vertical text.
-        const float innerWidth{ ImGui::GetFontSize() * widthInEm +
-            ImGui::GetStyle().CellPadding.x * 2.0f * columns };
+        const float innerWidth{ ImGui::GetFontSize() * widthInEm + ImGui::GetStyle().CellPadding.x * 2.0f * columns };
         const ImGuiTableFlags flags{ ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
             ImGuiTableFlags_ScrollX | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit |
             ImGuiTableFlags_NoSavedSettings };
-        if ( !ImGui::BeginTable( id, columns, flags,
-                { 0.0f, ImGui::GetTextLineHeightWithSpacing() * rows }, innerWidth ) ) {
+
+        if ( !ImGui::BeginTable( id, columns, flags, { 0.0f, ImGui::GetTextLineHeightWithSpacing() * rows }, innerWidth ) ) {
             return false;
         }
+
         ImGui::TableSetupScrollFreeze( 0, 1 );
         return true;
     }
@@ -228,6 +230,10 @@ namespace mikoto::editor {
             mSnapshot.meshes = registry.view<scene::MeshComponent>().size();
             mSnapshot.lights = registry.view<scene::LightComponent>().size();
             mSnapshot.texts = registry.view<scene::TextComponent>().size();
+            mSnapshot.decals = registry.view<scene::DecalComponent>().size();
+
+            const auto *decalPool{ scene::FindDecalPool( scene ) };
+            mSnapshot.spawnedDecals = decalPool ? decalPool->GetDecals().size() : 0;
             mSnapshot.rigidBodies = registry.view<scene::RigidBodyComponent>().size();
             mSnapshot.colliders =
                 registry.view<scene::BoxColliderComponent>().size() +
@@ -254,6 +260,7 @@ namespace mikoto::editor {
             const auto height{ dimensions.second };
             mSnapshot.renderWidth = as<core::u32>( width );
             mSnapshot.renderHeight = as<core::u32>( height );
+            mSnapshot.decalBinning = GetDiagnostics( renderer ).GetDecalDiagnostics();
         }
 
         CaptureAllocations();
@@ -929,6 +936,15 @@ namespace mikoto::editor {
             Row( MKT_LOC( "stats_render_resolution" ).c_str(), string::Format( "{} x {}", mSnapshot.renderWidth, mSnapshot.renderHeight ).c_str() );
             Row( MKT_LOC( "stats_entities_meshes" ).c_str(), string::Format( "{} / {}", mSnapshot.entities, mSnapshot.meshes ).c_str() );
             Row( MKT_LOC( "stats_lights_text_components" ).c_str(), string::Format( "{} / {}", mSnapshot.lights, mSnapshot.texts ).c_str() );
+            Row( MKT_LOC( "stats_decals_spawned" ).c_str(), string::Format( "{} / {}", mSnapshot.decals, mSnapshot.spawnedDecals ).c_str() );
+
+            // The renderer's binning: a full cluster drops the decals past its capacity.
+            if ( const auto &binning{ mSnapshot.decalBinning }; binning.mValid ) {
+                const auto clusters{ string::Format( "{} / {} / {}", binning.mDecals, binning.mMostInCluster, binning.mClusterCapacity ) };
+                Row( MKT_LOC( "stats_decal_clusters" ).c_str(), clusters.c_str(), MKT_LOC( "stats_decal_clusters_help" ).c_str() );
+                Row( MKT_LOC( "stats_decal_full_clusters" ).c_str(), string::Format( "{}", binning.mFullClusters ).c_str(),
+                    MKT_LOC( "stats_decal_full_clusters_help" ).c_str() );
+            }
             Row( MKT_LOC( "stats_rigid_bodies_colliders" ).c_str(), string::Format( "{} / {}", mSnapshot.rigidBodies, mSnapshot.colliders ).c_str() );
             Row( MKT_LOC( "stats_audio_sources_playing" ).c_str(), string::Format( "{} / {}", mSnapshot.audioSources, mSnapshot.playingAudio ).c_str() );
             ImGui::EndTable();

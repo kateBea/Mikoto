@@ -35,6 +35,9 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kMaterialAreaEmitterBit{ 1u << 1 };
     inline constexpr core::u32 kMaterialTwoSidedEmissionBit{ 1u << 2 };
     inline constexpr core::u32 kMaterialPureEmitterBit{ 1u << 3 };
+    // The decal channels the material refuses ( material::kDecalChannelsAll minus the ones it takes ),
+    // so the default, every channel taken, packs as zero.
+    inline constexpr core::u32 kMaterialDecalRefusedShift{ 8 };
 
     // One material record for every renderer. Raster passes and the path tracer read
     // the same layout (MaterialParameters in MaterialParameters.slang); each fills the

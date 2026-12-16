@@ -51,6 +51,8 @@ namespace mikoto::renderer {
         eMeshlets,
         eMeshletsIndexed,
         ePostProcessVolumes,
+        eDecalClusterHeatmap,
+        eDecalClusterHeatmapOverlay,
         eCount,
     };
 

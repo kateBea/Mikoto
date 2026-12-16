@@ -1,0 +1,16 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Steps",
+  "Material": {
+    "BaseColorFactor": [
+      0.6,
+      0.6,
+      0.62,
+      1
+    ],
+    "RoughnessFactor": 0.8,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 0
+  }
+}

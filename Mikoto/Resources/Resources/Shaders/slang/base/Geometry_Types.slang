@@ -38,6 +38,19 @@ static const uint kGeometryCullableBit = 1u << 11;
 static const uint kGeometryStaticBit = 1u << 12;
 static const uint kGeometryWindBit = 1u << 13;
 static const uint kGeometryLiveBit = 1u << 14;
+// A mesh decal: drawn with the blended instances over the surface beneath it, pulled toward the
+// eye in depth ( ApplyMeshDecalBias ), and left out of shadow views.
+static const uint kGeometryDecalMeshBit = 1u << 15;
+// How far a mesh decal is pulled toward the eye: 1 mm per metre of view distance, at least 0.5 mm.
+static const float kMeshDecalRelativePull = 1e-3;
+static const float kMeshDecalMinimumPull = 5e-4;
+// The decal layers the instance receives ( scene::kDecalLayer*, base/Decal_Helpers ); 0 takes no decals.
+static const uint kGeometryDecalLayerShift = 16;
+static const uint kGeometryDecalLayerMask = 0xFFu;
+// A mesh decal drawn into the DBuffer ( DecalMeshId_Vert ) instead of by the camera passes.
+static const uint kGeometryDecalBufferBit = 1u << 24;
+// The depth prepass carries the decal layers in its face flags from this bit ( ZPass_Frag ).
+static const uint kDepthDecalLayerShift = 16;
 
 static const uint kGeometryClassOpaque = 0;
 static const uint kGeometryClassMask = 1;
@@ -236,4 +249,13 @@ uint GetGeometryAlphaMode( uint flags ) {
 
 uint GetGeometryFaceFlags( uint flags ) {
     return flags & kGeometryFaceFlagsMask;
+}
+
+uint GetGeometryDecalLayers( uint flags ) {
+    return ( flags >> kGeometryDecalLayerShift ) & kGeometryDecalLayerMask;
+}
+
+// A DBuffer mesh decal receives no decals: its layer bits hold the decal channels it writes.
+uint GetGeometryDecalMeshChannels( uint flags ) {
+    return GetGeometryDecalLayers( flags );
 }

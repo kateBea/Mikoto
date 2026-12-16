@@ -107,6 +107,17 @@ namespace mikoto::renderer {
         }
     }
 
+    // The decals' records and BVH. Only resources and the upload: it precedes the camera, which hands
+    // the decal frame to every surface pass. Binning into clusters follows the light culling.
+    static auto RegisterDecalResources( PipelineContext &context ) -> void {
+        context.mState.mDecalModule.RegisterResources( context.mGraph );
+    }
+
+    // Material decals into the DBuffer, once every pass that writes the prepass depth has run.
+    static auto RegisterDecalBuffer( PipelineContext &context ) -> void {
+        context.mState.mDecalModule.RegisterDecalBuffer( context.mGraph, context.mKey.mResolution );
+    }
+
     static auto RegisterCamera( PipelineContext &context ) -> void {
         context.mState.mCameraPass.RegisterCameraSetupPass( context.mGraph );
     }
@@ -119,6 +130,7 @@ namespace mikoto::renderer {
     static auto RegisterDepthPrepass( PipelineContext &context ) -> void {
         context.mState.mRenderPrepass.RegisterAabb( context.mGraph );
         context.mState.mRenderPrepass.RegisterLightCulling( context.mGraph );
+        context.mState.mDecalModule.RegisterCulling( context.mGraph );
         context.mState.mRenderPrepass.RegisterDepthPrepass( context.mGraph );
     }
 
@@ -558,12 +570,14 @@ namespace mikoto::renderer {
         RegisterGraphTests,
         RegisterHairPreparation,
         RegisterTransparencyResources,
+        RegisterDecalResources,
         RegisterCamera,
         RegisterSceneGeometry,
         RegisterDepthPrepass,
         RegisterOcclusionCulling,
         RegisterGBuffer,
         RegisterTerrainSurface,
+        RegisterDecalBuffer,
         RegisterShadows,
         RegisterCloudLighting,
         RegisterParticleSimulation,
@@ -622,6 +636,7 @@ namespace mikoto::renderer {
         RegisterProceduralNoise,
         RegisterWind,
         RegisterHairPreparation,
+        RegisterDecalResources,
         RegisterCamera,
         RegisterSceneGeometry,
         RegisterDepthPrepass,

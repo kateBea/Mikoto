@@ -29,6 +29,7 @@
 #include "base/SurfaceShading_Helpers.slang"
 #include "base/Geometry_Helpers.slang"
 #include "base/VisibilityBuffer_Helpers.slang"
+#include "base/DecalBuffer_Helpers.slang"
 
 struct VisibilityResolveParameters {
     uint64_t mScene;
@@ -146,7 +147,8 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     const float depth = depths[parameters.mDepth].Load( int3( pixel, 0 ) ).r;
     const CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
 
-    // Debug depth view written by ZPass_Frag on the forward path (far = 1).
+    // Debug depth view written by ZPass_Frag on the forward path (far = 1), with the decal layers
+    // in alpha ( DecalBuffer_Comp ): the instance's, or the terrain's that its foreign ID carries.
     if ( depth >= 1.0 ) {
         images[parameters.mDepthColor][pixel] = float4( 0.0, 0.0, 0.0, 1.0 );
     }
@@ -154,7 +156,10 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         float linearDepth = LinearDepth( depth, camera.mPlanes.xy );
         float normalized = ( linearDepth - camera.mPlanes.x ) / ( camera.mPlanes.y - camera.mPlanes.x );
         float shade = abs( 1.0 - normalized );
-        images[parameters.mDepthColor][pixel] = float4( shade, shade, shade, 1.0 );
+        uint2 packed = visibility[parameters.mVisibility].Load( int3( pixel, 0 ) );
+        uint layers = IsVisibilityForeign( packed ) ? GetVisibilityForeignDecalLayers( packed ) & kGeometryDecalLayerMask
+            : GetGeometryDecalLayers( LoadGeometryInstanceRecord( LoadGeometryScene( parameters.mScene ), UnpackVisibility( packed ).mSlot ).mFlags );
+        images[parameters.mDepthColor][pixel] = float4( shade, shade, shade, EncodeDecalReceiverLayers( layers ) );
     }
 
     // Matches the forward G-buffer pass: cleared targets when nothing covers

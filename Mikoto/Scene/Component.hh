@@ -26,5 +26,6 @@
 #include <Scene/Components/AnimationComponents.hh>
 #include <Scene/Components/ScriptingComponents.hh>
 #include <Scene/Components/SpriteComponents.hh>
+#include <Scene/Components/DecalComponent.hh>
 
 #endif// MIKOTO_SCENE_COMPONENT_HH

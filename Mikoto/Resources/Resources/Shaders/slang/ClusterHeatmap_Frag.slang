@@ -12,13 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Visualize how many lights affect the cluster under this pixel. The selected mode either
-// replaces scene color or blends the heatmap over it.
+// Visualize how many lights ( or decals ) affect the cluster under this pixel. The selected mode
+// either replaces scene color or blends the heatmap over it. Decal lists count every decal that
+// touched the cluster ( base/DecalCulling_Helpers ), so a count past their capacity is an overflow.
 
 #pragma once
 
 #include "base/Base.slang"
 #include "base/ClusterHeatmap_Helpers.slang"
+#include "base/Decal_Helpers.slang"
 #include "base/Memory_Helpers.slang"
 
 struct HeatmapParams {
@@ -31,7 +33,28 @@ struct HeatmapParams {
     uint mClusterCount;
     uint mMode;
     float mOpacity;
+    uint mSource;
+    uint mPadding;
+    uint64_t mDecals;// DecalFrame, read when mSource is kDecalSource
 };
+
+// HeatmapParams::mSource ( ClusterHeatmapSource in PresentationModule.cc ).
+static const uint kLightSource = 0;
+static const uint kDecalSource = 1;
+
+// Every decal binned into the cluster ( the list's count is not clamped ); 0 without decals.
+uint LoadDecalClusterTotal( uint64_t frameAddress, uint cluster ) {
+    if ( frameAddress == 0 ) {
+        return 0;
+    }
+
+    DecalFrame frame = LoadDecalFrame( frameAddress );
+    if ( frame.mCount == 0 || frame.mClusters == 0 || cluster >= frame.mClusterCount ) {
+        return 0;
+    }
+
+    return LoadBufferValue<uint>( frame.mClusters, cluster * GetClusterItemListStride( kDecalMaxPerCluster ) );
+}
 
 MKT_DECLARE_PUSH_CONSTANT( HeatmapParams, parameters );
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures;
@@ -80,11 +103,16 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
         return float4( grid ? ComposeClusterGrid( background, gridCoverage ) : background, 1.0 );
     }
 
-    // Read only the header; do not copy the cluster's large light-index array.
-    ClusterHeader cluster = LoadClusterHeader( parameters.mClusters.address, index );
-    uint count = cluster.mCount;
-    bool overflow = cluster.mPadding[0] != 0;
-    float3 heat = ClusterHeatmapColor( count, overflow, float2( pixel ) );
+    float3 heat;
+    if ( parameters.mSource == kDecalSource ) {
+        uint total = LoadDecalClusterTotal( parameters.mDecals, index );
+        heat = ClusterHeatmapColor( total, kDecalMaxPerCluster, total > kDecalMaxPerCluster, float2( pixel ) );
+    }
+    else {
+        // Read only the header; do not copy the cluster's large light-index array.
+        ClusterHeader cluster = LoadClusterHeader( parameters.mClusters.address, index );
+        heat = ClusterHeatmapColor( cluster.mCount, cluster.mPadding[0] != 0, float2( pixel ) );
+    }
     float3 color = ComposeClusterHeatmap( sceneColor, heat, overlay, parameters.mOpacity );
     return float4( grid ? ComposeClusterGrid( color, gridCoverage ) : color, 1.0 );
 }

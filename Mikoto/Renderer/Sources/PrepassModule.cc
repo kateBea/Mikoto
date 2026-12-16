@@ -189,6 +189,8 @@ namespace mikoto::renderer {
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) };
         info.mClusterBuffer = graph.Create( gpuBufferDesc );
         info.mClusterCount = mNumClusters;
+        // Known at registration, for the passes that index the clusters before light culling runs ( decals ).
+        info.mGridSize = core::float4{ mGridSizeX, mGridSizeY, mGridSizeZ, 0.0f };
 
         auto pipelineBuilder{ FGPipelineDescription{}
             .SetName( "AABBCluster_Pipeline" )

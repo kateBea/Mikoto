@@ -90,7 +90,7 @@ namespace mikoto::renderer {
             eastl::array<core::u32, kRayStreamCount> mStreams{};// byte offset of each stream
             core::u32 mHistoryVertex{};// first previous-position slot of a packed shape
             core::u32 mSurface{};      // surface kind and record ( kRaySurfaceKindShift ), for surface instances
-            core::u32 mPadding{};
+            core::u32 mDecalLayers{};  // the decal layers it receives ( scene::kDecalLayer* )
         };
 
         // A shape the CPU has to deform (skinning, wind, displacement) or build (emitter
@@ -297,6 +297,7 @@ namespace mikoto::renderer {
             core::u64 mRgbToSpectrumTable{};     // SpectrumModule's table
             core::u32 mSpectral{};               // nonzero: spectral path tracing
             core::u32 mFramePadding{};
+            core::u64 mDecals{};                 // the view's decal frame ( DecalModule ), or zero
         };
 
         // Mirrors SceneRecord; 16-byte multiple so the records that follow stay aligned.
@@ -365,7 +366,8 @@ namespace mikoto::renderer {
 
         static auto PackShape( const MeshInstance &instance ) -> CachedMeshGeometry;
         static auto AppendPackedShape( GeometryData &next, const CachedMeshGeometry &shape ) -> ShapeRange;
-        static auto AppendInstance( GeometryData &next, const core::float4x4 &transform, core::u32 material, const ShapeRange &shape ) -> void;
+        static auto AppendInstance( GeometryData &next, const core::float4x4 &transform, core::u32 material, const ShapeRange &shape,
+            core::u32 decalLayers = 0 ) -> void;
         static auto AppendRectangleEmitters( GeometryData &next, const SceneInputs &inputs,
             eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void;
 

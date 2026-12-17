@@ -1,0 +1,33 @@
+/* Shared by the game's documents: buttons that fill their row, animations. */
+
+button.wide {
+    display: block;
+    margin: 0 0 12dp 0;
+    padding: 12dp 0;
+    font-size: 24dp;
+}
+
+.setting {
+    margin-bottom: 14dp;
+}
+
+@keyframes rise {
+    from { transform: translateY( 40dp ); opacity: 0; }
+    to { transform: translateY( 0dp ); opacity: 1; }
+}
+
+@keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes toast-in {
+    from { transform: translateX( 60dp ); opacity: 0; }
+    to { transform: translateX( 0dp ); opacity: 1; }
+}
+
+@keyframes pulse {
+    0% { opacity: 1; }
+    50% { opacity: 0.45; }
+    100% { opacity: 1; }
+}

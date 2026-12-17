@@ -72,6 +72,7 @@
     "nlohmann-json",
     "openssl",
     "portable-file-dialogs",
+    "rmlui",
     {
       "name": "sdl3",
       "features": [

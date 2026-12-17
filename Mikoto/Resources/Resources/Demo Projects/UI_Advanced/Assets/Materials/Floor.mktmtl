@@ -1,0 +1,34 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Floor",
+  "Material": {
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "RoughnessFactor": 0.85,
+    "MetallicFactor": 0.0,
+    "Checkerboard": {
+      "Enabled": true,
+      "CellSize": 1,
+      "ColorA": [
+        0.045,
+        0.048,
+        0.052
+      ],
+      "ColorB": [
+        0.3,
+        0.32,
+        0.34
+      ],
+      "Offset": [
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

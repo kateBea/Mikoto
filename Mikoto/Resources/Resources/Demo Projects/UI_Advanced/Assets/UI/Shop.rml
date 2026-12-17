@@ -1,0 +1,24 @@
+<rml>
+<head>
+    <title>Shop</title>
+    <link type="text/rcss" href="Common.rcss"/>
+    <link type="text/rcss" href="Shop.rcss"/>
+    <data-model name="shop">
+        <var name="coins" value="0"/>
+        <var name="message" value="Crystals sell for 5 coins each."/>
+        <list name="stock"/>
+    </data-model>
+</head>
+<body data-model="shop">
+    <h1>Shop</h1>
+    <p class="wallet">Coins: <span class="value">{{coins}}</span></p>
+    <button id="sell" class="sell">Sell crystals</button>
+    <!-- One button per record; buy( i ) reaches the script with the record's index. -->
+    <div class="item" data-for="item, i : stock">
+        <div class="swatch" data-style-background-color="item.color"></div>
+        <span class="name">{{item.name}}</span>
+        <button data-event-click="buy(i)" data-class-poor="item.price > coins">{{item.price}} coins</button>
+    </div>
+    <p class="message">{{message}}</p>
+</body>
+</rml>

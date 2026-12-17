@@ -29,7 +29,7 @@ Objects:
           Name: "Ground Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-100,-0.5,-100]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -79,7 +79,7 @@ Objects:
           Name: "Body Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.9,-0.2,-2]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -105,7 +105,7 @@ Objects:
           Name: "Cabin"
           Visibility: true
         TransformComponent:
-          Position: [0,0.5,-0.2]
+          Position: [-0.6250000000000001,0.25,-1]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -288,7 +288,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-3,-0.1,-0.25]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -338,7 +338,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-3,-0.1,-0.25]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -388,7 +388,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-3,-0.1,-0.25]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -438,7 +438,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-3,-0.1,-0.25]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -488,7 +488,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-3,-0.1,-0.25]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -550,7 +550,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -602,7 +602,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -654,7 +654,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -706,7 +706,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -758,7 +758,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -810,7 +810,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -862,7 +862,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -914,7 +914,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -966,7 +966,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -1018,7 +1018,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -1070,7 +1070,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -1122,7 +1122,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -1174,7 +1174,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -1226,7 +1226,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -1278,7 +1278,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -1330,7 +1330,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -1382,7 +1382,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -1434,7 +1434,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -1486,7 +1486,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -1538,7 +1538,7 @@ Objects:
               Name: "Obstacle Visual"
               Visibility: true
             TransformComponent:
-              Position: [0,0,0]
+              Position: [-2.5000000000000004,-0.25,-1]
               Rotation: [0,0,0]
               Scale: [1,1,1]
               Uniform Scale: false
@@ -1590,7 +1590,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-2.5000000000000004,-0.1,-12]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -1640,7 +1640,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-2.5000000000000004,-0.1,-12]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -1690,7 +1690,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-3.5,-0.1,-6]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -1740,7 +1740,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-3.5,-0.1,-6]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -1790,7 +1790,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-3.5,-0.1,-6]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -1840,7 +1840,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.35,-0.6,-0.35]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -1890,7 +1890,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.45,-0.09,-0.30000000000000004]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -1940,7 +1940,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.35,-0.6,-0.35]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -1990,7 +1990,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.45,-0.09,-0.30000000000000004]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2040,7 +2040,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.35,-0.6,-0.35]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2090,7 +2090,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.45,-0.09,-0.30000000000000004]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2140,7 +2140,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.35,-0.6,-0.35]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2190,7 +2190,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.45,-0.09,-0.30000000000000004]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2240,7 +2240,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.35,-0.6,-0.35]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2290,7 +2290,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.45,-0.09,-0.30000000000000004]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2340,7 +2340,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.35,-0.6,-0.35]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2390,7 +2390,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.45,-0.09,-0.30000000000000004]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2440,7 +2440,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.35,-0.6,-0.35]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2490,7 +2490,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.45,-0.09,-0.30000000000000004]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2540,7 +2540,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.35,-0.6,-0.35]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2590,7 +2590,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.45,-0.09,-0.30000000000000004]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2640,7 +2640,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.5,-0.5,-0.5]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2690,7 +2690,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.5,-0.5,-0.5]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2740,7 +2740,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.5,-0.5,-0.5]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2790,7 +2790,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.5,-0.5,-0.5]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2840,7 +2840,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.5,-0.5,-0.5]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2890,7 +2890,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.5,-0.5,-0.5]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2940,7 +2940,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.5,-0.5,-0.5]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -2990,7 +2990,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.5,-0.5,-0.5]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -3040,7 +3040,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.5,-0.5,-0.5]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -3090,7 +3090,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.5,-0.5,-0.5]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -3140,7 +3140,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.5,-0.5,-0.5]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false
@@ -3190,7 +3190,7 @@ Objects:
           Name: "Obstacle Visual"
           Visibility: true
         TransformComponent:
-          Position: [0,0,0]
+          Position: [-0.5,-0.5,-0.5]
           Rotation: [0,0,0]
           Scale: [1,1,1]
           Uniform Scale: false

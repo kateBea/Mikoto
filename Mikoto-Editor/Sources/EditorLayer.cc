@@ -104,6 +104,7 @@
 #include <Platform/InputSystem.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
+#include <Ui/RmlUiService.hh>
 #include <Renderer/Gui/CanvasInput.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/Utility.hh>
@@ -168,6 +169,11 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER_NAMED();
 
         InitEditorState();
+
+        // Saving an open UI document's file shows the change at once.
+        if ( auto *ui{ ui::RmlUiService::GetPtr() } ) {
+            ui->SetHotReload( true );
+        }
 
         InitAssets();
         mContext.mChrome->InitTitleBar();
@@ -315,6 +321,9 @@ namespace mikoto::editor {
             mContext.mPlaySession->UpdateGameCamera();
         }
 
+        // Game UI documents lay out once the world updated, before any view draws them.
+        renderer::RenderSystem::Get()->UpdateInterfaces();
+
         RenderWorkspace( timeStep );
         DrawEditorOverlays();
     }
@@ -451,6 +460,11 @@ namespace mikoto::editor {
 
         if ( mContext.mWorkspace->IsWorkspaceBusy() ) {
             return;
+        }
+
+        // Game UI documents take keys only while the Game view has the keyboard ( GamePreviewPanel ).
+        if ( auto *ui{ ui::RmlUiService::GetPtr() } ) {
+            ui->QueueEvent( event );
         }
 
         switch ( type ) {

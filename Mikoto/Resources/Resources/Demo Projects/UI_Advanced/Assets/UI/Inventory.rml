@@ -1,0 +1,33 @@
+<rml>
+<head>
+    <title>Inventory</title>
+    <link type="text/rcss" href="Common.rcss"/>
+    <link type="text/rcss" href="Game.rcss"/>
+    <link type="text/rcss" href="Inventory.rcss"/>
+    <data-model name="inventory">
+        <var name="selected" value="-1"/>
+        <var name="detail_name" value=""/>
+        <var name="detail_text" value="Pick an item."/>
+        <list name="items"/>
+    </data-model>
+</head>
+<body data-model="inventory">
+    <div id="window">
+        <h2>Inventory</h2>
+        <div id="grid">
+            <!-- One slot per record; the index i reaches the script through select( i ). -->
+            <div class="slot" data-for="item, i : items" data-class-selected="i == selected" data-event-click="select(i)">
+                <div class="swatch" data-style-background-color="item.color"></div>
+                <div class="name">{{item.name}}</div>
+                <div class="count">x{{item.count}}</div>
+            </div>
+        </div>
+        <div id="details">
+            <h3>{{detail_name}}</h3>
+            <p>{{detail_text}}</p>
+            <button id="use" data-if="selected >= 0">Use</button>
+            <button id="close" class="secondary">Close</button>
+        </div>
+    </div>
+</body>
+</rml>

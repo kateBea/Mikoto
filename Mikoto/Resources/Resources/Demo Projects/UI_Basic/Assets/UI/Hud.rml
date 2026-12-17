@@ -1,0 +1,21 @@
+<rml>
+<head>
+    <title>HUD</title>
+    <link type="text/rcss" href="Common.rcss"/>
+    <link type="text/rcss" href="Hud.rcss"/>
+    <data-model name="hud">
+        <var name="time" value="0.0 s"/>
+        <var name="fps" value="0"/>
+        <var name="energy" value="1"/>
+    </data-model>
+</head>
+<body data-model="hud">
+    <div id="corner">
+        <p>Time <span class="value">{{time}}</span></p>
+        <p>FPS <span class="value">{{fps}}</span></p>
+        <!-- data-style-* binds a style property to an expression. -->
+        <div class="energy"><div class="fill" data-style-width="energy * 100 + '%'"></div></div>
+    </div>
+    <p id="help">WASD: walk    Right mouse: orbit    Click the kiosks' buttons    Esc: menu</p>
+</body>
+</rml>

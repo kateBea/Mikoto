@@ -539,11 +539,14 @@ namespace mikoto::renderer {
         context.mState.mDebugPasses.RegisterArmaturePass( context.mGraph );
     }
 
-    // Screen text and GUI stay overlays on whichever image is selected.
+    // Screen text and GUI stay overlays on whichever image is selected; game UI documents
+    // draw over both.
     static auto RegisterGui( PipelineContext &context ) -> void {
         context.mState.mGuiModule.RegisterUploadPass( context.mGraph );
         context.mState.mGuiModule.RegisterRenderPass( context.mGraph );
         context.mState.mTextRendering.RegisterScreenPass( context.mGraph );
+        context.mState.mGameUiModule.RegisterUploadPass( context.mGraph );
+        context.mState.mGameUiModule.RegisterRenderPass( context.mGraph );
     }
 
     static auto RegisterVideoMaterials( PipelineContext &context ) -> void {

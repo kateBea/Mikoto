@@ -1,0 +1,61 @@
+<rml>
+<head>
+    <title>Title screen</title>
+    <link type="text/rcss" href="Common.rcss"/>
+    <link type="text/rcss" href="Game.rcss"/>
+    <link type="text/rcss" href="Title.rcss"/>
+
+    <!-- The tabs switch in markup alone: a click assigns tab, data-if shows its page. The
+         settings bind both ways ( data-value, data-checked ); TitleScreen.cs applies them. -->
+    <data-model name="title">
+        <var name="tab" value="play"/>
+        <var name="volume" value="0.8"/>
+        <var name="music" value="0.6"/>
+        <var name="vsync" value="true"/>
+        <var name="quality" value="High"/>
+        <var name="saved" value="false"/>
+        <list name="credits"/>
+    </data-model>
+</head>
+<body data-model="title">
+    <div id="title-card">
+        <h1 class="logo">CRYSTAL RUN</h1>
+        <p class="tagline">A game interface, written as HTML and CSS</p>
+
+        <div class="tabs">
+            <button class="tab" data-class-active="tab == 'play'" data-event-click="tab = 'play'">Play</button>
+            <button class="tab" data-class-active="tab == 'settings'" data-event-click="tab = 'settings'">Settings</button>
+            <button class="tab" data-class-active="tab == 'credits'" data-event-click="tab = 'credits'">Credits</button>
+        </div>
+
+        <div class="page" data-if="tab == 'play'">
+            <p>Collect the crystals, buy gear at the shop, and talk to the guide. Stay off the red pads.</p>
+            <button id="start" class="wide" autofocus>Start</button>
+            <button id="quit" class="wide secondary">Quit</button>
+        </div>
+
+        <div class="page" data-if="tab == 'settings'">
+            <div class="setting"><span class="label">Master volume</span><input type="range" min="0" max="1" step="0.05" data-value="volume"/><span class="value">{{ volume * 100 | format(0) }}%</span></div>
+            <div class="setting"><span class="label">Music</span><input type="range" min="0" max="1" step="0.05" data-value="music"/><span class="value">{{ music * 100 | format(0) }}%</span></div>
+            <div class="setting"><span class="label">VSync</span><input type="checkbox" data-checked="vsync"/></div>
+            <div class="setting">
+                <span class="label">Quality</span>
+                <select data-value="quality">
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Ultra">Ultra</option>
+                </select>
+            </div>
+            <button id="apply" class="wide">Apply and save</button>
+            <p class="note" data-if="saved">Saved for the next start.</p>
+        </div>
+
+        <div class="page credits" data-if="tab == 'credits'">
+            <div class="credit" data-for="credit : credits">
+                <span class="role">{{credit.role}}</span><span class="name">{{credit.name}}</span>
+            </div>
+        </div>
+    </div>
+</body>
+</rml>

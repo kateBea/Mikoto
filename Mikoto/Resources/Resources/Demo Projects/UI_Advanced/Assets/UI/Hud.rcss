@@ -1,0 +1,133 @@
+/* The HUD. The body lets the pointer through to the game. */
+
+body {
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+#vitals {
+    position: absolute;
+    left: 32dp;
+    bottom: 70dp;
+    width: 340dp;
+    padding: 14dp 18dp;
+    background-color: #0b0e14c8;
+    border-radius: 12dp;
+}
+
+#vitals .label {
+    display: inline-block;
+    width: 48dp;
+    color: #8b93a3;
+    font-weight: bold;
+}
+
+.health {
+    margin-top: 6dp;
+    height: 16dp;
+    background-color: #1a1f29;
+    border-radius: 8dp;
+}
+
+.health .fill {
+    height: 100%;
+    decorator: linear-gradient( 90deg, #3ddc84, #b4ec51 );
+    border-radius: 8dp;
+    transition: width 0.25s cubic-out;
+}
+
+.health .fill.low {
+    decorator: linear-gradient( 90deg, #ff3d3d, #ff8a3d );
+    animation: pulse 0.8s sine-in-out infinite;
+}
+
+#wallet {
+    position: absolute;
+    right: 32dp;
+    top: 28dp;
+    padding: 10dp 18dp;
+    background-color: #0b0e14c8;
+    border-radius: 12dp;
+    font-size: 26dp;
+}
+
+.counter {
+    display: inline-block;
+    margin-left: 16dp;
+}
+
+.gem, .coin {
+    display: inline-block;
+    width: 18dp;
+    height: 18dp;
+    margin-right: 8dp;
+}
+
+/* A crystal is a turned square; a coin, a circle. */
+.gem {
+    background-color: #8fd3ff;
+    transform: rotate( 45deg );
+}
+
+.coin {
+    background-color: #ffd27a;
+    border-radius: 9dp;
+}
+
+#objective {
+    position: absolute;
+    left: 32dp;
+    top: 28dp;
+    padding: 10dp 18dp;
+    background-color: #0b0e14c8;
+    border-radius: 12dp;
+    border-left: 4dp #8fd3ff;
+}
+
+#toasts {
+    position: absolute;
+    right: 32dp;
+    top: 100dp;
+    width: 360dp;
+}
+
+.toast {
+    margin-bottom: 8dp;
+    padding: 10dp 16dp;
+    background-color: #1b2333e8;
+    border-radius: 10dp;
+    border-left: 4dp #ffd27a;
+    animation: toast-in 0.3s cubic-out;
+}
+
+#prompt {
+    position: absolute;
+    left: 50%;
+    top: 62%;
+    width: 360dp;
+    margin-left: -180dp;
+    padding: 8dp 0;
+    text-align: center;
+    background-color: #0b0e14d0;
+    border-radius: 10dp;
+    animation: fade-in 0.2s cubic-out;
+}
+
+/* A red edge while standing on a hazard. */
+#hurt {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    decorator: radial-gradient( circle farthest-corner at 50% 50%, #ff000000 55%, #ff000070 );
+}
+
+#help {
+    position: absolute;
+    left: 32dp;
+    bottom: 24dp;
+    font-size: 18dp;
+    color: #d8dde8;
+}

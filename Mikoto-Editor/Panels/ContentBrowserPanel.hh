@@ -119,6 +119,7 @@ namespace mikoto::editor {
             eMaterialFunction,
             eParameterCollection,
             eDecal,
+            eUiDocument,
         };
 
     private:

@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Panel",
+  "Material": {
+    "BaseColorFactor": [
+      0.03,
+      0.035,
+      0.045,
+      1
+    ],
+    "RoughnessFactor": 0.6,
+    "MetallicFactor": 0.0
+  }
+}

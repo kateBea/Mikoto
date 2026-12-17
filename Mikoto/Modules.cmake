@@ -17,7 +17,7 @@ include_guard(GLOBAL)
 # Applications request feature modules; the engine computes their transitive
 # dependencies before fetching libraries or adding implementation sources.
 set(MIKOTO_FOUNDATION_MODULES Core Math Memory Logging Filesystem Threading Platform Engine)
-set(MIKOTO_FEATURE_MODULES Animation Assets Audio ImGui Material Networking Physics Project Renderer Scene Scripting Shaders Text MediaPlayer)
+set(MIKOTO_FEATURE_MODULES Animation Assets Audio ImGui Material Networking Physics Project Renderer Scene Scripting Shaders Text Ui MediaPlayer)
 set(MIKOTO_MODULES "" CACHE STRING "Additional Mikoto feature modules (semicolon-separated)")
 
 set(MIKOTO_ANIMATION_REQUIRES Assets)
@@ -26,10 +26,12 @@ set(MIKOTO_IMGUI_REQUIRES Animation Assets Renderer)
 set(MIKOTO_MATERIAL_REQUIRES Renderer Scene)
 set(MIKOTO_PHYSICS_REQUIRES Renderer Scene)
 set(MIKOTO_PROJECT_REQUIRES Scene)
-set(MIKOTO_RENDERER_REQUIRES Animation Assets ImGui Physics Scene Shaders Text)
+set(MIKOTO_RENDERER_REQUIRES Animation Assets ImGui Physics Scene Shaders Text Ui)
 set(MIKOTO_SCENE_REQUIRES Animation Assets Audio Material Physics Renderer Scripting Text MediaPlayer)
-set(MIKOTO_SCRIPTING_REQUIRES Scene)
+set(MIKOTO_SCRIPTING_REQUIRES Scene Ui)
 set(MIKOTO_TEXT_REQUIRES Renderer)
+# RmlUi game UI: owned by the RenderSystem, like ImGui; scripts and scenes drive it.
+set(MIKOTO_UI_REQUIRES Assets Renderer Scene Scripting)
 set(MIKOTO_MEDIAPLAYER_REQUIRES Assets Audio Scene Threading)
 
 # Declare requirements in the consuming application's CMakeLists.txt. The root

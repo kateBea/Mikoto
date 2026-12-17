@@ -1,0 +1,81 @@
+/* The inventory window: a grid of slots and the selected item's details. */
+
+body {
+    width: 100%;
+    height: 100%;
+    background-color: #02030680;
+}
+
+#window {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 820dp;
+    margin-left: -410dp;
+    margin-top: -260dp;
+    padding: 30dp;
+    background-color: #121620f2;
+    border-radius: 16dp;
+    animation: rise 0.3s cubic-out;
+}
+
+#grid {
+    width: 470dp;
+    float: left;
+}
+
+.slot {
+    display: inline-block;
+    width: 130dp;
+    height: 130dp;
+    margin: 0 10dp 10dp 0;
+    padding: 10dp;
+    background-color: #1a1f29;
+    border: 2dp #2a303b;
+    border-radius: 10dp;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color border-color 0.15s cubic-out;
+}
+
+.slot:hover {
+    background-color: #232a37;
+}
+
+.slot.selected {
+    border-color: #8fd3ff;
+    background-color: #1c2a3c;
+}
+
+.swatch {
+    width: 48dp;
+    height: 48dp;
+    margin: 4dp auto 8dp auto;
+    border-radius: 24dp;
+}
+
+.name {
+    font-size: 17dp;
+}
+
+.count {
+    font-size: 15dp;
+    color: #8b93a3;
+}
+
+#details {
+    margin-left: 500dp;
+}
+
+#details h3 {
+    display: block;
+    font-size: 26dp;
+    font-weight: bold;
+    margin-bottom: 8dp;
+    color: #8fd3ff;
+}
+
+#details p {
+    min-height: 110dp;
+    color: #c8cfdc;
+}

@@ -29,6 +29,8 @@
 #include <Filesystem/Path.hh>
 
 #include <Renderer/Clouds/Clouds.hh>
+
+#include <Ui/UiTypes.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/InfiniteGrid.hh>
 #include <Renderer/Core/Renderer.hh>
@@ -202,6 +204,10 @@ namespace mikoto::renderer {
 
         // Draw only actors marked Static ( TagComponent::IsStatic ): baked reflection probe captures.
         bool mStaticActorsOnly{};
+
+        // Game UI documents drawn over the image ( ui::kScreenTarget for the game's own view );
+        // editor and preview views draw none.
+        ui::UiTargetId mUiTarget{ ui::kNoUiTarget };
     };
 
     /** What a renderer takes from the world each frame; the world owns these values. */

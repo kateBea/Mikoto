@@ -1,0 +1,39 @@
+/* A kiosk panel: a card filling the panel's 800 x 600 pixels. */
+
+body {
+    width: 100%;
+    height: 100%;
+    background-color: #12161ef2;
+    font-size: 30dp;
+}
+
+.card {
+    padding: 40dp;
+}
+
+h1 {
+    font-size: 60dp;
+}
+
+.row {
+    margin-top: 14dp;
+    margin-bottom: 18dp;
+}
+
+button {
+    padding: 12dp 30dp;
+}
+
+/* Ten clicks light the +1 button up ( SetClass( "add", "hot", true ) ). */
+button.hot {
+    background-color: #e0563b;
+}
+
+progress {
+    height: 22dp;
+    margin-bottom: 18dp;
+}
+
+input.text {
+    width: 380dp;
+}

@@ -36,6 +36,7 @@
 #include <Renderer/Core/PhysicsDebugRenderer.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/ShaderLibrary.hh>
+#include <Ui/RmlUiService.hh>
 
 
 #include <Shaders/ShaderCompiler.hh>
@@ -78,6 +79,8 @@ namespace mikoto::renderer {
             mPhysicsDebugRenderer->Initialize();
         }
 
+        mUiService = eastl::make_unique<ui::RmlUiService>( GetGpuDevice() );
+        mUiService->Initialize();
 
         mIsInitialized = true;
     }
@@ -101,6 +104,10 @@ namespace mikoto::renderer {
             mPhysicsDebugRenderer.reset();
         }
 
+        if ( mUiService ) {
+            mUiService->Shutdown();
+            mUiService.reset();
+        }
 
         // Modules release their device objects before the context destroys the device.
         mShaderLibrary.reset();
@@ -235,6 +242,18 @@ namespace mikoto::renderer {
 
     auto RenderSystem::GetCpuFrameMilliseconds() const -> core::f64 {
         return mCpuFrameMilliseconds;
+    }
+
+    auto RenderSystem::UpdateInterfaces() -> void {
+        MKT_BEGIN_PROFILER();
+
+        if ( mUiService ) {
+            mUiService->UpdateInterfaces( mFrameIndex );
+        }
+    }
+
+    auto RenderSystem::GetUiService() -> ui::RmlUiService * {
+        return mUiService.get();
     }
 
     auto RenderSystem::SetPresentTarget( renderer::rhi::TextureHandle texture ) -> void {

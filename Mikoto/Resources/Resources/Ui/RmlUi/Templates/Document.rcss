@@ -1,0 +1,51 @@
+/* RmlUi has no default styles: this sheet makes blocks of the usual tags. */
+
+body {
+    font-family: "Open Sans";
+    font-size: 22dp;
+    color: #eef0f4;
+    width: 100%;
+    height: 100%;
+}
+
+div, p, h1, h2, h3 {
+    display: block;
+}
+
+#panel {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 520dp;
+    margin-left: -260dp;
+    margin-top: -140dp;
+    padding: 28dp;
+    background-color: #161a22e6;
+    border-radius: 14dp;
+}
+
+h1 {
+    font-size: 40dp;
+    font-weight: bold;
+    margin-bottom: 12dp;
+}
+
+p {
+    margin-bottom: 20dp;
+}
+
+button {
+    display: inline-block;
+    padding: 10dp 28dp;
+    background-color: #3a6df0;
+    border-radius: 8dp;
+    cursor: pointer;
+}
+
+button:hover, button:focus-visible {
+    background-color: #5585ff;
+}
+
+button:active {
+    background-color: #2a55c8;
+}

@@ -1,0 +1,186 @@
+/* Shared styles of the UI demos. RmlUi has no built-in style sheet: every tag is inline until
+   a sheet says otherwise, so the usual block tags are made blocks here. Sizes are in dp: one dp
+   is one pixel at 1080 lines, so the layout keeps its proportions at any resolution. */
+
+body {
+    font-family: "Open Sans";
+    font-size: 20dp;
+    color: #eef1f6;
+}
+
+div, p, h1, h2, h3, ul, li, form {
+    display: block;
+}
+
+h1 {
+    font-size: 34dp;
+    font-weight: bold;
+    margin-bottom: 10dp;
+}
+
+h2 {
+    font-size: 26dp;
+    font-weight: bold;
+    margin-bottom: 8dp;
+}
+
+p {
+    margin-bottom: 10dp;
+}
+
+.value {
+    color: #ffd27a;
+    font-weight: bold;
+}
+
+/* Buttons: a colour per state, eased. :focus-visible marks the one keys and the gamepad reach. */
+button {
+    display: inline-block;
+    padding: 8dp 22dp;
+    margin-right: 8dp;
+    background-color: #3a6df0;
+    border-radius: 8dp;
+    text-align: center;
+    cursor: pointer;
+    focus: auto;
+    tab-index: auto;
+    nav: auto;
+    transition: background-color 0.15s cubic-in-out;
+}
+
+button:hover, button:focus-visible {
+    background-color: #5d8cff;
+}
+
+button:active {
+    background-color: #2850c0;
+}
+
+button.secondary {
+    background-color: #3a404c;
+}
+
+button.secondary:hover, button.secondary:focus-visible {
+    background-color: #535b6a;
+}
+
+/* A text field: the box, its text cursor and the selection. */
+input.text {
+    display: inline-block;
+    width: 260dp;
+    padding: 6dp 10dp;
+    background-color: #0e1118;
+    border: 2dp #3a404c;
+    border-radius: 6dp;
+    cursor: text;
+    nav: auto;
+}
+
+input.text:focus {
+    border-color: #5d8cff;
+}
+
+input.text selection {
+    background-color: #3a6df0;
+}
+
+/* A slider: the track, the handle and the arrows RmlUi gives it ( hidden here ). */
+input.range {
+    display: inline-block;
+    width: 260dp;
+    height: 22dp;
+    vertical-align: middle;
+    nav: horizontal;
+}
+
+input.range slidertrack {
+    margin-top: 8dp;
+    height: 6dp;
+    background-color: #2a303b;
+    border-radius: 3dp;
+}
+
+input.range sliderbar {
+    width: 18dp;
+    height: 22dp;
+    background-color: #ffd27a;
+    border-radius: 9dp;
+}
+
+input.range sliderbar:hover, input.range:focus-visible sliderbar {
+    background-color: #ffe3a6;
+}
+
+input.range sliderarrowdec, input.range sliderarrowinc {
+    width: 0;
+    height: 0;
+}
+
+/* A checkbox: a box that fills when checked. */
+input.checkbox {
+    display: inline-block;
+    width: 22dp;
+    height: 22dp;
+    background-color: #0e1118;
+    border: 2dp #3a404c;
+    border-radius: 5dp;
+    vertical-align: middle;
+    nav: auto;
+}
+
+input.checkbox:checked {
+    background-color: #3a6df0;
+    border-color: #5d8cff;
+}
+
+/* A drop-down: the shown value, the arrow and the open list. */
+select {
+    display: inline-block;
+    width: 260dp;
+    height: 34dp;
+    vertical-align: middle;
+    nav: auto;
+}
+
+select selectvalue {
+    padding: 4dp 10dp;
+    height: 26dp;
+    background-color: #0e1118;
+    border: 2dp #3a404c;
+    border-radius: 6dp;
+}
+
+select selectarrow {
+    width: 26dp;
+    height: 34dp;
+    decorator: linear-gradient( 180deg, #3a404c, #2a303b );
+    border-radius: 6dp;
+}
+
+select selectbox {
+    margin-top: 2dp;
+    background-color: #161a22;
+    border: 2dp #3a404c;
+    border-radius: 6dp;
+}
+
+select selectbox option {
+    padding: 4dp 10dp;
+}
+
+select selectbox option:hover, select selectbox option:checked {
+    background-color: #3a6df0;
+}
+
+/* A bar filled to its value ( 0 to 1 ): the fill is a gradient. */
+progress {
+    display: block;
+    height: 14dp;
+    background-color: #0e1118;
+    border-radius: 7dp;
+}
+
+progress fill {
+    decorator: linear-gradient( 90deg, #ff5f6d, #ffc371 );
+    border-radius: 7dp;
+}

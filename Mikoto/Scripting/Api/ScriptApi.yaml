@@ -1121,6 +1121,141 @@ types:
         returns: Vector3
         doc: The point under the centre of the screen, where an over-the-shoulder shot should go. The ray starts at the target's depth, so walls between the camera and the target don't count; with nothing hit, the point maxDistance metres along the view.
 
+  - name: UiDocument
+    kind: object
+    component: true
+    doc: An HTML/CSS-like interface on the actor ( an RmlUi document, .rml with .rcss styles ), over the screen or on a world panel. Elements are found by their id attribute. Clicks, changes and submits are polled during the frame they happen ( WasClicked ). The document's data model, declared in its head, binds values and lists into the page ( {{health}}, data-for ) and queues its data-event calls ( TakeEvent ).
+    members:
+      - property: Path
+        type: string
+        doc: The .rml file shown, relative to the project. Setting it opens that file.
+      - property: Visible
+        type: bool
+        doc: Whether the document shows ( also hidden while the actor is inactive ).
+      - property: Order
+        type: i32
+        doc: Documents with a higher order show over those with a lower one.
+      - property: IsLoaded
+        type: bool
+        readonly: true
+        doc: Whether the document opened ( false when its file is missing or has errors; see the Console ).
+      - method: LoadRml
+        params: [ { name: rml, type: string } ]
+        doc: Replaces the document with RML text built by the script ( C#'s UiBuilder writes it ). A document without a file reads relative links ( style sheets, images ) from Assets/UI, where the editor's Save as file writes it.
+      - method: SaveRml
+        params: [ { name: path, type: string } ]
+        returns: bool
+        doc: Writes the RML the document was built from ( LoadRml ) or opened from to a file, relative to the project, so a scripted interface becomes a document to edit. Changes made since by element calls are not part of it.
+      - method: Reload
+        doc: Opens the file again ( styles included ), keeping the data model's values.
+      - method: HasElement
+        params: [ { name: id, type: string } ]
+        returns: bool
+        doc: Whether the document has an element with this id.
+      - method: SetText
+        params: [ { name: id, type: string }, { name: text, type: string } ]
+        doc: Replaces an element's content with plain text ( markup characters show as typed ).
+      - method: SetRml
+        params: [ { name: id, type: string }, { name: rml, type: string } ]
+        doc: Replaces an element's content with RML markup.
+      - method: AppendRml
+        params: [ { name: id, type: string }, { name: rml, type: string } ]
+        doc: Adds RML markup after an element's content ( a row to a list ). The element's content is built again, so typed text inside it resets.
+      - method: GetRml
+        params: [ { name: id, type: string } ]
+        returns: string
+        doc: An element's content as RML markup.
+      - method: Remove
+        params: [ { name: id, type: string } ]
+        doc: Removes an element and its content.
+      - method: SetClass
+        params: [ { name: id, type: string }, { name: name, type: string }, { name: enabled, type: bool, default: true } ]
+        doc: Adds or removes a class on an element; style sheets style classes ( .selected in a style sheet ).
+      - method: HasClass
+        params: [ { name: id, type: string }, { name: name, type: string } ]
+        returns: bool
+        doc: Whether an element has a class.
+      - method: SetStyle
+        params: [ { name: id, type: string }, { name: property, type: string }, { name: value, type: string } ]
+        doc: Sets a style property on an element, over its style sheets ( SetStyle( "bar", "width", "40%" ) ).
+      - method: ClearStyle
+        params: [ { name: id, type: string }, { name: property, type: string } ]
+        doc: Removes a style property set by SetStyle, so the style sheets apply again.
+      - method: SetAttribute
+        params: [ { name: id, type: string }, { name: name, type: string }, { name: value, type: string } ]
+        doc: Sets an element attribute ( an image's src, an input's placeholder ).
+      - method: GetAttribute
+        params: [ { name: id, type: string }, { name: name, type: string } ]
+        returns: string
+        doc: An element attribute; empty when it is not set.
+      - method: GetValue
+        params: [ { name: id, type: string } ]
+        returns: string
+        doc: A form control's value ( input, select, textarea ); a checkbox's is its value attribute while checked, empty otherwise.
+      - method: SetValue
+        params: [ { name: id, type: string }, { name: value, type: string } ]
+        doc: Sets a form control's value.
+      - method: Focus
+        params: [ { name: id, type: string } ]
+        doc: Gives an element the keyboard and gamepad focus.
+      - method: WasClicked
+        params: [ { name: id, type: string } ]
+        returns: bool
+        doc: Whether the element, or something inside it, was clicked this frame ( pointer, or Enter and the gamepad's south button on the focused element ).
+      - method: WasChanged
+        params: [ { name: id, type: string } ]
+        returns: bool
+        doc: Whether a form control inside the element changed value this frame.
+      - method: WasSubmitted
+        params: [ { name: id, type: string } ]
+        returns: bool
+        doc: Whether the form with this id was submitted this frame.
+      - method: SetString
+        params: [ { name: name, type: string }, { name: value, type: string } ]
+        doc: Sets a data model variable to text; the page updates where it shows it.
+      - method: SetNumber
+        params: [ { name: name, type: string }, { name: value, type: f64 } ]
+        doc: Sets a data model variable to a number.
+      - method: SetBool
+        params: [ { name: name, type: string }, { name: value, type: bool } ]
+        doc: Sets a data model variable to true or false ( data-if, data-class ).
+      - method: GetString
+        params: [ { name: name, type: string } ]
+        returns: string
+        doc: A data model variable as text ( a data-value input writes it ).
+      - method: GetNumber
+        params: [ { name: name, type: string } ]
+        returns: f64
+        doc: A data model variable as a number; 0 when it is not one.
+      - method: GetBool
+        params: [ { name: name, type: string } ]
+        returns: bool
+        doc: A data model variable as true or false.
+      - method: SetListCount
+        params: [ { name: list, type: string }, { name: count, type: u32 } ]
+        doc: Sets how many records a data model list has ( data-for repeats an element per record ); new records start empty.
+      - method: GetListCount
+        params: [ { name: list, type: string } ]
+        returns: u32
+        doc: How many records a data model list has.
+      - method: SetListString
+        params: [ { name: list, type: string }, { name: index, type: u32 }, { name: field, type: string }, { name: value, type: string } ]
+        doc: Sets a field of a list record to text ( the page reads it as item.field ).
+      - method: SetListNumber
+        params: [ { name: list, type: string }, { name: index, type: u32 }, { name: field, type: string }, { name: value, type: f64 } ]
+        doc: Sets a field of a list record to a number.
+      - method: SetListBool
+        params: [ { name: list, type: string }, { name: index, type: u32 }, { name: field, type: string }, { name: value, type: bool } ]
+        doc: Sets a field of a list record to true or false.
+      - method: TakeEvent
+        params: [ { name: name, type: string } ]
+        returns: bool
+        doc: Takes the oldest queued call of a data event ( data-event-click="buy(3)" queues buy ); true when there was one, its arguments in EventArgument.
+      - property: EventArgument
+        type: string
+        readonly: true
+        doc: The arguments of the event TakeEvent took, as text, comma separated ( "3" ).
+
   - name: Decals
     kind: static
     doc: Decals spawned at runtime, such as bullet holes, scorch marks and footprints, without actors. Each lives for its lifetime and fades out over its last second; past the pool's capacity the oldest are recycled. They are cleared when Play ends.

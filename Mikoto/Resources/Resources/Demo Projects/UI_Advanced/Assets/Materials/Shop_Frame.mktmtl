@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Shop_Frame",
+  "Material": {
+    "BaseColorFactor": [
+      0.75,
+      0.55,
+      0.2,
+      1
+    ],
+    "RoughnessFactor": 0.4,
+    "MetallicFactor": 0.0
+  }
+}

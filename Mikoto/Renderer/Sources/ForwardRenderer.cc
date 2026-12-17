@@ -583,6 +583,7 @@ namespace mikoto::renderer {
         state.SetCamera( camera );
 
         state.mGuiModule.SetScene( scene );
+        state.mGameUiModule.SetView( mInputs.mUiTarget, scene, camera );
         state.mRenderPrepass.SetScene( scene );
         state.mDecalModule.SetScene( scene );
         state.mReflectionProbeModule.SetScene( scene );

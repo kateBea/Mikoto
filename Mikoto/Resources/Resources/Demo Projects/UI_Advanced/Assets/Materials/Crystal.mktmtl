@@ -1,0 +1,21 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Crystal",
+  "Material": {
+    "BaseColorFactor": [
+      0.35,
+      0.75,
+      1.0,
+      1
+    ],
+    "RoughnessFactor": 0.2,
+    "MetallicFactor": 0.0,
+    "EmissiveFactor": [
+      1.2,
+      3.0,
+      4.5
+    ],
+    "EmissiveStrength": 1.0
+  }
+}

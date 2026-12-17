@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Lua",
+  "Material": {
+    "BaseColorFactor": [
+      0.2,
+      0.45,
+      0.95,
+      1
+    ],
+    "RoughnessFactor": 0.45,
+    "MetallicFactor": 0.0
+  }
+}

@@ -1,0 +1,103 @@
+/* The title screen: a card over the darkened world, with tabs. */
+
+body {
+    width: 100%;
+    height: 100%;
+    decorator: radial-gradient( circle farthest-corner at 50% 40%, #10162480, #020306f0 );
+}
+
+#title-card {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 680dp;
+    margin-left: -340dp;
+    margin-top: -300dp;
+    padding: 40dp;
+    background-color: #121620f0;
+    border-radius: 18dp;
+    animation: rise 0.45s cubic-out;
+}
+
+.logo {
+    font-size: 64dp;
+    letter-spacing: 6dp;
+    color: #8fd3ff;
+    margin-bottom: 0;
+}
+
+.tagline {
+    color: #8b93a3;
+    margin-bottom: 22dp;
+}
+
+.tabs {
+    margin-bottom: 22dp;
+    border-bottom: 2dp #2a303b;
+}
+
+button.tab {
+    background-color: transparent;
+    border-radius: 0;
+    padding: 8dp 18dp;
+    margin-right: 4dp;
+    color: #8b93a3;
+    border-bottom: 3dp transparent;
+}
+
+button.tab:hover, button.tab:focus-visible {
+    color: #eef1f6;
+    background-color: #1c222e;
+}
+
+button.tab.active {
+    color: #8fd3ff;
+    border-bottom-color: #8fd3ff;
+}
+
+.page {
+    min-height: 260dp;
+    animation: fade-in 0.25s cubic-out;
+}
+
+.setting .label {
+    display: inline-block;
+    width: 190dp;
+}
+
+.setting .value {
+    display: inline-block;
+    width: 70dp;
+    margin-left: 12dp;
+}
+
+.note {
+    margin-top: 10dp;
+    color: #7ee0a1;
+}
+
+/* The credits scroll when they run long. */
+.credits {
+    max-height: 260dp;
+    overflow-y: auto;
+}
+
+.credit {
+    padding: 6dp 0;
+    border-bottom: 1dp #1f2530;
+}
+
+.credit .role {
+    display: inline-block;
+    width: 260dp;
+    color: #8b93a3;
+}
+
+scrollbarvertical {
+    width: 8dp;
+}
+
+scrollbarvertical sliderbar {
+    background-color: #3a404c;
+    border-radius: 4dp;
+}

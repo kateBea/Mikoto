@@ -1,0 +1,1414 @@
+# A whole game interface in C# with RmlUi documents: a title screen with tabs, settings and credits, a HUD with health, counters and notifications, an inventory, a shop on a panel in the world, a dialogue with typed lines and choices, and a pause menu built in code. Open it from the World selector, press Play, then click the Game view.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "UI_Advanced",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 5,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          -0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          20.0,
+          0.1,
+          20.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.96,
+            0.9
+          ],
+          "Direction": [
+            -0.35,
+            -0.75,
+            -0.55
+          ],
+          "Intensity": 3.0,
+          "CastShadows": true,
+          "AngularRadius": 0.266
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Sky light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyLightComponent": {
+        "Enabled": true,
+        "Source": 0,
+        "Intensity": 0.5,
+        "OcclusionEnabled": true,
+        "OcclusionDistance": 45,
+        "OcclusionSamplesPerFrame": 2
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Daylight HDR skybox ( Animation Playground )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyboxMaterialComponent": {
+        "MaterialPath": "../../Animation_Playground/Assets/Materials/Playground_Environment.mktmtl"
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Title",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "UiDocumentComponent": {
+        "Path": "Assets/UI/Title.rml",
+        "Order": 20,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "TitleScreen",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "HUD",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "UiDocumentComponent": {
+        "Path": "Assets/UI/Hud.rml",
+        "Order": 0,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "Hud",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 7,
+      "TagComponent": {
+        "Name": "Inventory",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "UiDocumentComponent": {
+        "Path": "Assets/UI/Inventory.rml",
+        "Order": 5,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "InventoryWindow",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 8,
+      "TagComponent": {
+        "Name": "Dialogue",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "UiDocumentComponent": {
+        "Path": "Assets/UI/Dialogue.rml",
+        "Order": 8,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "DialogueBox",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "Pause",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "UiDocumentComponent": {
+        "Path": "",
+        "Order": 30,
+        "Visible": true,
+        "Space": 0,
+        "WorldWidth": 1.6,
+        "WorldHeight": 0.9,
+        "ResolutionX": 1280,
+        "ResolutionY": 720,
+        "Interactive": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "PauseMenu",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 10,
+      "TagComponent": {
+        "Name": "Crystal 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          2.068641446629377,
+          0.8,
+          4.687355423879242
+        ],
+        "Rotation": [
+          45,
+          0,
+          45
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 11,
+      "TagComponent": {
+        "Name": "Crystal 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          9.729381770719023,
+          0.8,
+          3.132166244345594
+        ],
+        "Rotation": [
+          45,
+          0,
+          45
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 12,
+      "TagComponent": {
+        "Name": "Crystal 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6.687355423879242,
+          0.8,
+          -4.0686414466293765
+        ],
+        "Rotation": [
+          45,
+          0,
+          45
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "Crystal 4",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.132166244345597,
+          0.8,
+          -11.729381770719021
+        ],
+        "Rotation": [
+          45,
+          0,
+          45
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 14,
+      "TagComponent": {
+        "Name": "Crystal 5",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.0686414466293748,
+          0.8,
+          -8.687355423879243
+        ],
+        "Rotation": [
+          45,
+          0,
+          45
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 15,
+      "TagComponent": {
+        "Name": "Crystal 6",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -9.729381770719021,
+          0.8,
+          -7.132166244345598
+        ],
+        "Rotation": [
+          45,
+          0,
+          45
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 16,
+      "TagComponent": {
+        "Name": "Crystal 7",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -6.687355423879243,
+          0.8,
+          0.06864144662937433
+        ],
+        "Rotation": [
+          45,
+          0,
+          45
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 17,
+      "TagComponent": {
+        "Name": "Crystal 8",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.132166244345598,
+          0.8,
+          7.729381770719021
+        ],
+        "Rotation": [
+          45,
+          0,
+          45
+        ],
+        "Scale": [
+          0.225,
+          0.225,
+          0.225
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 18,
+      "TagComponent": {
+        "Name": "Hazard 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -3.0,
+          0.02,
+          1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.5,
+          0.02,
+          1.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 19,
+      "TagComponent": {
+        "Name": "Hazard 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          4.0,
+          0.02,
+          3.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.5,
+          0.02,
+          1.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 20,
+      "TagComponent": {
+        "Name": "Guide",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.5,
+          0.0,
+          -4.0
+        ],
+        "Rotation": [
+          0,
+          40,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": true
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 21,
+          "TagComponent": {
+            "Name": "Guide / joints",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Local Transform": [
+              [
+                0.009948707500316236,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0.009948707500316236,
+                2.2090568264224143e-18,
+                0
+              ],
+              [
+                0,
+                -2.2090568264224143e-18,
+                0.009948707500316236,
+                0
+              ],
+              [
+                -2.6655413112378242e-08,
+                0.0032145593396110607,
+                -0.016524171460887357,
+                1
+              ]
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+          },
+          "SkinnedMeshRenderer": {
+            "AnimatorID": 20
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 22,
+          "TagComponent": {
+            "Name": "Guide / body",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Local Transform": [
+              [
+                0.009948707500316236,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0.009948707500316236,
+                2.2090568264224143e-18,
+                0
+              ],
+              [
+                0,
+                -2.2090568264224143e-18,
+                0.009948707500316236,
+                0
+              ],
+              [
+                -2.6655413112378242e-08,
+                0.0032145593396110607,
+                -0.016524171460887357,
+                1
+              ]
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 1,
+            "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+          },
+          "SkinnedMeshRenderer": {
+            "AnimatorID": 20
+          }
+        }
+      ],
+      "AnimatorComponent": {
+        "ID": 20,
+        "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf",
+        "Clip": "Idle",
+        "Playing": true,
+        "ControllerPlaying": false
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 23,
+      "TagComponent": {
+        "Name": "Guide / label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.85,
+          2.2,
+          -4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Guide",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.22,
+        "WorldSize": 0.22,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.56,
+          0.83,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 24,
+      "TagComponent": {
+        "Name": "Shop",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          6.0,
+          1.7,
+          -5.0
+        ],
+        "Rotation": [
+          0,
+          -35,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 25,
+          "TagComponent": {
+            "Name": "Shop / frame",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              -0.06
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.9400000000000001,
+              0.74,
+              0.04
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 8
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 26,
+          "TagComponent": {
+            "Name": "Shop / post",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              -1.2,
+              -0.12
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.08,
+              0.5,
+              0.08
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 2
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 27,
+          "TagComponent": {
+            "Name": "Shop / roof",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0.95,
+              0.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1.2,
+              0.06,
+              0.4
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 9
+          },
+          "BoxColliderComponent": {
+            "HalfExtents": [
+              1,
+              1,
+              1
+            ],
+            "Offset": [
+              0,
+              0,
+              0
+            ],
+            "Trigger": false
+          },
+          "RigidBodyComponent": {
+            "BodyType": 0,
+            "Mass": 1.0,
+            "UseGravity": false,
+            "Friction": 0.8,
+            "Restitution": 0.0
+          }
+        }
+      ],
+      "UiDocumentComponent": {
+        "Path": "Assets/UI/Shop.rml",
+        "Order": 0,
+        "Visible": true,
+        "Space": 1,
+        "WorldWidth": 1.8,
+        "WorldHeight": 1.4,
+        "ResolutionX": 900,
+        "ResolutionY": 700,
+        "Interactive": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ShopPanel",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 28,
+      "TagComponent": {
+        "Name": "Player / WASD walk, Shift run, Space jump",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          6.0
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 29,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 30,
+              "TagComponent": {
+                "Name": "Player / joints",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 29
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 31,
+              "TagComponent": {
+                "Name": "Player / body",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 29
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 29,
+            "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true,
+            "ControllerPlaying": false
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 6,
+      "ID": 32,
+      "TagComponent": {
+        "Name": "Orbit camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          3.0,
+          10.5
+        ],
+        "Rotation": [
+          -12,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 400,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.025,
+          0.035,
+          0.05,
+          1
+        ],
+        "Gamma": 2.0,
+        "Exposure": 0.4,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Floor.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Wall.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pedestal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/CSharp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Lua.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Cpp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Crystal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Hazard.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Panel.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Shop_Frame.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  }
+}

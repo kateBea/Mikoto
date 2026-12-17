@@ -35,6 +35,10 @@
 
 #include <ImGui/ImGuiService.hh>
 
+namespace mikoto::ui {
+    class RmlUiService;
+}// namespace mikoto::ui
+
 namespace mikoto::renderer {
 
     class PhysicsDebugRendererSimple;
@@ -94,6 +98,15 @@ namespace mikoto::renderer {
         /** Counts PrepareFrame calls: per-world work runs once per value ( WorldRenderGraph ). */
         MKT_NODISCARD auto GetFrameIndex() const -> core::u64 { return mFrameIndex; }
 
+        /** Lays out and records game UI documents ( RmlUi ) for this frame. Call after the world
+         * updated and before views render; later calls in the same frame return at once, and a
+         * view's UI pass calls it too, for frames nobody did.
+         */
+        auto UpdateInterfaces() -> void;
+
+        /** Game UI documents ( RmlUi ); null before Initialize. */
+        MKT_NODISCARD auto GetUiService() -> ui::RmlUiService*;
+
         /** Line and triangle sink for physics debug drawing; null without Jolt's debug renderer. */
         MKT_NODISCARD auto GetPhysicsDebugRenderer() -> PhysicsDebugRendererSimple*;
 
@@ -114,6 +127,7 @@ namespace mikoto::renderer {
 
         eastl::unique_ptr<RenderContext> mContext{};
         eastl::unique_ptr<imgui::ImGuiService> mImguiService{};
+        eastl::unique_ptr<ui::RmlUiService> mUiService{};
         ankerl::unordered_dense::map<const asset::VideoClip*, core::Ref<VideoBitstream>> mVideoBitstreams{};
 
         // Created before the context, whose presentation shaders compile through it.

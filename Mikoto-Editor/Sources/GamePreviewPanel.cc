@@ -27,6 +27,9 @@
 
 #include <Scripting/ScriptingService.hh>
 
+#include <Ui/RmlUiService.hh>
+#include <Ui/UiPanels.hh>
+
 namespace mikoto::editor {
 
     using namespace core;
@@ -38,6 +41,26 @@ namespace mikoto::editor {
         : Panel{ "Game", "Game", description.mGroup, description.mIsToggleable },
           mState{ description.mState } {
         mPanelIsVisible = false;
+    }
+
+    auto GamePreviewPanel::FeedGameUi( const core::float2 pointer, const bool hovered ) -> bool {
+        if ( !ui::RmlUiService::GetPtr() || !mState->mRuntimeActive ) {
+            return false;
+        }
+
+        const auto taken{ ui::FeedViewInput( mState->mActiveScene, mState->mGameCamera, ui::UiInputFrame{
+            .mPointer = pointer,
+            .mInside = hovered,
+            .mKeyboard = mPanelIsFocused,
+            .mButtonsDown = {
+                ImGui::IsMouseDown( ImGuiMouseButton_Left ),
+                ImGui::IsMouseDown( ImGuiMouseButton_Right ),
+                ImGui::IsMouseDown( ImGuiMouseButton_Middle ),
+            },
+            .mWheel = hovered ? ImGui::GetIO().MouseWheel : 0.0f,
+        } ) };
+
+        return taken.mPointer;
     }
 
     auto GamePreviewPanel::OnRender( float ) -> void {
@@ -110,16 +133,23 @@ namespace mikoto::editor {
                         }
 
                         mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows );
+
+                        const auto origin{ ImGui::GetItemRectMin() };
+                        const auto mouse{ ImGui::GetMousePos() };
+                        const core::float2 pointer{ ( mouse.x - origin.x ) / size.x, ( mouse.y - origin.y ) / size.y };
+
+                        // Game UI documents take the pointer and keys first ( see RuntimeLayer ).
+                        const auto uiPointer{ FeedGameUi( pointer, hovered ) };
+                        const auto *ui{ ui::RmlUiService::GetPtr() };
+                        const auto uiKeyboard{ ui && mState->mRuntimeActive && mPanelIsFocused && ui->WantsKeyboard( ui::kScreenTarget ) };
+
                         scripting::ScriptingService::Get()->SetInputFocus(
-                            mState->mRuntimeActive && mPanelIsFocused && !ImGui::GetIO().WantTextInput, hovered );
+                            mState->mRuntimeActive && mPanelIsFocused && !ImGui::GetIO().WantTextInput && !uiKeyboard, hovered && !uiPointer );
 
                         if ( mState->mRuntimeActive && mState->mActiveScene && ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows ) ) {
-                            const auto origin = ImGui::GetItemRectMin();
-                            const auto mouse = ImGui::GetMousePos();
-                            renderer::UpdateCanvasInput( *mState->mActiveScene, *mState->mGameCamera,
-                                { ( mouse.x - origin.x ) / size.x, ( mouse.y - origin.y ) / size.y },
+                            renderer::UpdateCanvasInput( *mState->mActiveScene, *mState->mGameCamera, pointer,
                                 ImGui::IsMouseDown( ImGuiMouseButton_Left ), ImGui::IsMouseClicked( ImGuiMouseButton_Left ),
-                                ImGui::IsMouseReleased( ImGuiMouseButton_Left ), ImGui::IsItemHovered() );
+                                ImGui::IsMouseReleased( ImGuiMouseButton_Left ), hovered && !uiPointer );
                             // Keys and the gamepad navigate the canvases from the game itself
                             // ( scripting::GameUiInput ), gated by the input focus set above.
                         }

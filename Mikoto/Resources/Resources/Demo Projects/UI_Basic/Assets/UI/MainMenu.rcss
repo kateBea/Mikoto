@@ -1,0 +1,57 @@
+/* The main menu: a dimmed screen with a card in the middle that slides in. */
+
+body {
+    width: 100%;
+    height: 100%;
+    background-color: #05070bb0;
+}
+
+#card {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 520dp;
+    margin-left: -260dp;
+    margin-top: -230dp;
+    padding: 36dp;
+    background-color: #161a22f2;
+    border-radius: 16dp;
+    animation: slide-in 0.35s cubic-out;
+}
+
+@keyframes slide-in {
+    from { transform: translateY( 40dp ); opacity: 0; }
+    to { transform: translateY( 0dp ); opacity: 1; }
+}
+
+.title {
+    font-size: 52dp;
+    margin-bottom: 0;
+}
+
+.subtitle {
+    color: #9aa3b5;
+    margin-bottom: 26dp;
+}
+
+button.wide {
+    display: block;
+    margin: 0 0 14dp 0;
+    padding: 12dp 0;
+    font-size: 24dp;
+}
+
+.setting {
+    margin-bottom: 18dp;
+}
+
+.label {
+    display: inline-block;
+    width: 120dp;
+}
+
+.hint {
+    margin-top: 16dp;
+    font-size: 16dp;
+    color: #8b93a3;
+}

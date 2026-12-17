@@ -195,7 +195,7 @@ namespace mikoto::editor {
         }
 
         mContext.mGameRenderer->ApplySettings( gameSettings );
-        mContext.mGameRenderer->PrepareView( { .mWorld = mContext.mEditorState->mActiveScene, .mCamera = &mGameCamera } );
+        mContext.mGameRenderer->PrepareView( { .mWorld = mContext.mEditorState->mActiveScene, .mCamera = &mGameCamera, .mUiTarget = ui::kScreenTarget } );
         mContext.mGameRenderer->Render();
     }
 

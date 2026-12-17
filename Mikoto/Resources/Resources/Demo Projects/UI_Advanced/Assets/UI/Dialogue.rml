@@ -1,0 +1,16 @@
+<rml>
+<head>
+    <title>Dialogue</title>
+    <link type="text/rcss" href="Common.rcss"/>
+    <link type="text/rcss" href="Game.rcss"/>
+    <link type="text/rcss" href="Dialogue.rcss"/>
+</head>
+<body>
+    <div id="box">
+        <div id="speaker">Guide</div>
+        <p id="line"></p>
+        <!-- Filled by the script ( SetRml ) with a button per choice. -->
+        <div id="choices"></div>
+    </div>
+</body>
+</rml>

@@ -59,6 +59,7 @@ set(MIKOTO_DEPENDENCY_ORDER
         Animation
         Renderer
         ImGui
+        Ui
         Scripting
         Networking
         MediaPlayer)

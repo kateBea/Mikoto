@@ -1,0 +1,41 @@
+<rml>
+<head>
+    <title>HUD</title>
+    <link type="text/rcss" href="Common.rcss"/>
+    <link type="text/rcss" href="Game.rcss"/>
+    <link type="text/rcss" href="Hud.rcss"/>
+    <data-model name="hud">
+        <var name="health" value="100"/>
+        <var name="crystals" value="0"/>
+        <var name="coins" value="0"/>
+        <var name="objective" value="Collect the crystals"/>
+        <var name="prompt" value=""/>
+        <var name="hurt" value="false"/>
+        <list name="toasts"/>
+    </data-model>
+</head>
+<body data-model="hud">
+    <!-- Health: the bar's width and the low-health class follow health. -->
+    <div id="vitals">
+        <div class="row"><span class="label">HP</span><span class="value">{{ health | format(0) }}</span></div>
+        <div class="health"><div class="fill" data-style-width="health + '%'" data-class-low="health < 30"></div></div>
+    </div>
+
+    <div id="wallet">
+        <div class="counter"><span class="gem"></span><span class="value">{{crystals}}</span></div>
+        <div class="counter"><span class="coin"></span><span class="value">{{coins}}</span></div>
+    </div>
+
+    <div id="objective">{{objective}}</div>
+
+    <!-- A notification per record; each slides in as it is added. -->
+    <div id="toasts">
+        <div class="toast" data-for="toast : toasts">{{toast.text}}</div>
+    </div>
+
+    <div id="prompt" data-if="prompt != ''">{{prompt}}</div>
+    <div id="hurt" data-if="hurt"></div>
+
+    <p id="help">WASD walk    Right mouse orbit    E talk    I inventory    Esc pause</p>
+</body>
+</rml>

@@ -32,6 +32,9 @@
 #include <Scripting/Game/GameFlow.hh>
 #include <Scripting/Game/GameSettings.hh>
 
+#include <Ui/RmlUiService.hh>
+#include <Ui/UiPanels.hh>
+
 #include <Layers/RuntimeLayer.hh>
 
 namespace mikoto::runtime {
@@ -145,9 +148,24 @@ namespace mikoto::runtime {
             core::as<core::f32>( mouse.second ) / eastl::max( mWindow->GetHeight(), 1 )
         };
         const bool inside{ uv.x >= 0.0f && uv.y >= 0.0f && uv.x <= 1.0f && uv.y <= 1.0f };
-        scripting::ScriptingService::Get()->SetInputFocus( true, inside );
 
-        renderer::UpdateCanvasInput( *mScene, mCamera, uv, down, down && !mPointerDown, !down && mPointerDown, inside );
+        // UI documents take the pointer and keys first: over a button, or typing into a field,
+        // the game and its canvases don't also react.
+        const auto ui{ ui::FeedViewInput( mScene, &mCamera, ui::UiInputFrame{
+            .mPointer = uv,
+            .mInside = inside,
+            .mKeyboard = true,
+            .mButtonsDown = {
+                down,
+                input->IsMouseKeyPressed( platform::MouseButton::Mouse_Button_Right ),
+                input->IsMouseKeyPressed( platform::MouseButton::Mouse_Button_Middle ),
+            },
+            .mWheel = input->GetMouseScrollDelta().second,
+        } ) };
+
+        scripting::ScriptingService::Get()->SetInputFocus( !ui.mKeyboard, inside && !ui.mPointer );
+
+        renderer::UpdateCanvasInput( *mScene, mCamera, uv, down, down && !mPointerDown, !down && mPointerDown, inside && !ui.mPointer );
         mPointerDown = down;
         // Keys and the gamepad navigate the canvases from the game itself ( scripting::GameUiInput ).
 
@@ -158,8 +176,11 @@ namespace mikoto::runtime {
         mScene->Update( timeStep );
         UpdateCamera();
 
+        // Lay out the game UI with what this frame's scripts set, before the view draws it.
+        renderer::RenderSystem::Get()->UpdateInterfaces();
+
         // Render from the pose produced by this frame's scripts and physics.
-        mRenderer->PrepareView( { .mWorld = mScene, .mCamera = &mCamera } );
+        mRenderer->PrepareView( { .mWorld = mScene, .mCamera = &mCamera, .mUiTarget = ui::kScreenTarget } );
         mRenderer->Render();
         renderer::RenderSystem::Get()->SetPresentTarget( mRenderer->GetFinalImage() );
 
@@ -178,7 +199,10 @@ namespace mikoto::runtime {
         return mName;
     }
 
-    auto RuntimeLayer::OnEvent( platform::Event& ) -> void {
+    auto RuntimeLayer::OnEvent( platform::Event& event ) -> void {
+        if ( auto *ui{ ui::RmlUiService::GetPtr() } ) {
+            ui->QueueEvent( event );
+        }
     }
 
     auto RuntimeLayer::CancelInput() -> void {

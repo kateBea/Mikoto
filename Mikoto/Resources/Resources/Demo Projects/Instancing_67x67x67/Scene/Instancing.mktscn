@@ -146,7 +146,7 @@ Objects:
       Name: "Camera"
       Visibility: true
     TransformComponent:
-      Position: [0,0.1,0]
+      Position: [13367.089,10860.859,13367.089]
       Rotation: [0,0,0]
       Scale: [1,1,1]
       Uniform Scale: false

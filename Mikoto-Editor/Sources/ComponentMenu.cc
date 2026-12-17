@@ -177,6 +177,7 @@ namespace mikoto::editor {
         if ( filter.IsActive() || ImGui::BeginMenu( "UI" ) ) {
             ComponentMenuItem<scene::TextComponent>( state, *entity, filter, "Text", "component_menu_text" );
             ComponentMenuItem<scene::CanvasComponent>( state, *entity, filter, "Canvas", "component_menu_canvas" );
+            ComponentMenuItem<scene::UiDocumentComponent>( state, *entity, filter, "UI Document", "ui_document_component" );
 
             if ( !filter.IsActive() ) {
                 ImGui::EndMenu();

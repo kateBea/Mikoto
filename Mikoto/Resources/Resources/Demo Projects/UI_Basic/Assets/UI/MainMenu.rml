@@ -1,0 +1,23 @@
+<rml>
+<head>
+    <title>Main menu</title>
+    <link type="text/rcss" href="Common.rcss"/>
+    <link type="text/rcss" href="MainMenu.rcss"/>
+</head>
+<body>
+    <div id="card">
+        <h1 class="title">UI Basic</h1>
+        <p class="subtitle">HTML and CSS interfaces with RmlUi</p>
+
+        <button id="play" class="wide" autofocus>Play</button>
+
+        <div class="setting">
+            <span class="label">Volume</span>
+            <input id="volume" type="range" min="0" max="1" step="0.05" value="0.8"/>
+        </div>
+
+        <button id="quit" class="wide secondary">Quit</button>
+        <p class="hint">Esc opens this menu again. Arrows and Enter, or a gamepad, move between buttons.</p>
+    </div>
+</body>
+</rml>

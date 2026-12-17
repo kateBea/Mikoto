@@ -69,6 +69,7 @@
 #include <Application/DecalInspector.hh>
 #include <Application/ReflectionProbeInspector.hh>
 #include <Application/SpringArmInspector.hh>
+#include <Application/UiDocumentInspector.hh>
 #include <Application/EditorState.hh>
 
 #include <Logging/Logger.hh>
@@ -4576,6 +4577,15 @@ namespace mikoto::editor {
         }
     }
 
+    // UI documents: the section is UiDocumentInspector's; edits mark the scene unsaved.
+    auto InspectorPanel::DrawUiDocumentComponentTab( scene::Actor &entity ) -> void {
+        const auto owner{ entity.GetComponent<scene::TagComponent>().GetGuid() };
+
+        if ( UiDocumentInspector::DrawUiDocument( entity.GetComponent<scene::UiDocumentComponent>(), mState->mActiveScene, owner ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
     auto InspectorPanel::DrawAudioListenerComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -6338,6 +6348,7 @@ namespace mikoto::editor {
 
         static const eastl::string canvasIcon{ imgui::GetStringFromUnicode( 58295 ) };
         RegisterComponent<scene::CanvasComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_canvas" ).c_str() ), canvasIcon ), &InspectorPanel::DrawCanvasComponentTab, "UI" );
+        RegisterComponent<scene::UiDocumentComponent>( string::Format( "{} {}", ICON_MD_WEB, MKT_LOC( "ui_document_component" ) ), &InspectorPanel::DrawUiDocumentComponentTab, "UI" );
 
         // Materials
         RegisterComponent<scene::MaterialComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_material" ).c_str() ), ICON_MD_INSIGHTS ), &InspectorPanel::DrawMaterialComponentTab, "Rendering" );

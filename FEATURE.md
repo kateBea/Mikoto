@@ -143,6 +143,7 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Unicode text utilities, glyph lookup and kerning
 - [x] Text alignment, size and colour controls
 - [x] JSON-based localization service with language selection and translation lookup
+- [x] HTML/CSS game UI with RmlUi 6.3: UI Document component ( .rml documents styled by .rcss ) over the screen or as world panels drawn in the scene with depth; data models declared in the document ( variables, lists, two-way bindings, data events ), gradients, transitions and animations; pointer, keyboard, text and gamepad input in the runtime and the Game view; `UiDocument` in C#, Lua and C++ and a C# `UiBuilder` for interfaces made in code; Content Browser templates, hot reload, RmlUi's element inspector and Save as file in the editor; demos UI Basic and UI Advanced (EXPERIMENTAL; no blur, shadow or mask filters, rounded clipping is square)
 - [ ] Improve the engine's own GUI rendering and widget system
 - [ ] Integrated localized-text authoring/binding in HUD components
 

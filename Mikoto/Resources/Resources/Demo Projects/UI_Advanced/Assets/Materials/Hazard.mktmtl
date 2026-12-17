@@ -1,0 +1,21 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Hazard",
+  "Material": {
+    "BaseColorFactor": [
+      0.6,
+      0.05,
+      0.04,
+      1
+    ],
+    "RoughnessFactor": 0.5,
+    "MetallicFactor": 0.0,
+    "EmissiveFactor": [
+      3.0,
+      0.2,
+      0.1
+    ],
+    "EmissiveStrength": 1.0
+  }
+}

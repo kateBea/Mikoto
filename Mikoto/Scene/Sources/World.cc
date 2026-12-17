@@ -2644,6 +2644,34 @@ namespace mikoto::scene {
         return arm;
     }
 
+    static auto SerializeComponent( const UiDocumentComponent &document, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "Path" << YAML::Value << document.mPath.c_str();
+        emitter << YAML::Key << "Order" << YAML::Value << document.mOrder;
+        emitter << YAML::Key << "Visible" << YAML::Value << document.mVisible;
+        emitter << YAML::Key << "Space" << YAML::Value << static_cast<core::u32>( document.mSpace );
+        emitter << YAML::Key << "WorldWidth" << YAML::Value << document.mWorldSize.x;
+        emitter << YAML::Key << "WorldHeight" << YAML::Value << document.mWorldSize.y;
+        emitter << YAML::Key << "ResolutionX" << YAML::Value << document.mResolution.x;
+        emitter << YAML::Key << "ResolutionY" << YAML::Value << document.mResolution.y;
+        emitter << YAML::Key << "Interactive" << YAML::Value << document.mInteractive;
+        emitter << YAML::EndMap;
+    }
+
+    static auto DeserializeUiDocument( const YAML::Node &node ) -> UiDocumentComponent {
+        UiDocumentComponent document{};
+        document.mPath = node["Path"].as<std::string>( "" ).c_str();
+        document.mOrder = node["Order"].as<core::i32>( 0 );
+        document.mVisible = node["Visible"].as<bool>( true );
+        document.mSpace = node["Space"].as<core::u32>( 0 ) == static_cast<core::u32>( UiDocumentSpace::eWorld ) ? UiDocumentSpace::eWorld : UiDocumentSpace::eScreen;
+        document.mWorldSize.x = node["WorldWidth"].as<core::f32>( kUiPanelDefaultSize.x );
+        document.mWorldSize.y = node["WorldHeight"].as<core::f32>( kUiPanelDefaultSize.y );
+        document.mResolution.x = eastl::clamp( node["ResolutionX"].as<core::u32>( kUiPanelDefaultResolution.x ), 1u, kUiPanelMaxResolution );
+        document.mResolution.y = eastl::clamp( node["ResolutionY"].as<core::u32>( kUiPanelDefaultResolution.y ), 1u, kUiPanelMaxResolution );
+        document.mInteractive = node["Interactive"].as<bool>( true );
+        return document;
+    }
+
     static auto SerializeComponent( const ReflectionProbeComponent &probe, YAML::Emitter &emitter ) -> void {
         emitter << YAML::BeginMap;
         emitter << YAML::Key << "Shape" << YAML::Value << static_cast<core::u32>( probe.mShape );
@@ -2961,6 +2989,7 @@ namespace mikoto::scene {
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( DecalComponent, "DecalComponent" );
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( ReflectionProbeComponent, "ReflectionProbeComponent" );
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( SpringArmComponent, "SpringArmComponent" );
+        MKT_SERIALIZE_COMPONENT_IF_PRESENT( UiDocumentComponent, "UiDocumentComponent" );
 
         if ( root->HasComponent<TextComponent>() ) {
             emitter << YAML::Key << "TextComponent" << YAML::Value;
@@ -3660,6 +3689,7 @@ namespace mikoto::scene {
             eastl::optional<DecalComponent> mDecal{};
             eastl::optional<ReflectionProbeComponent> mReflectionProbe{};
             eastl::optional<SpringArmComponent> mSpringArm{};
+            eastl::optional<UiDocumentComponent> mUiDocument{};
             core::u32 mDecalLayers{ MeshComponent::kDecalLayersAutomatic };
             MeshComponent::DecalMeshMode mDecalMeshMode{ MeshComponent::DecalMeshMode::eNone };
             core::u32 mDecalMeshChannels{ kDecalChannelAll };
@@ -4688,6 +4718,10 @@ namespace mikoto::scene {
                     record.mSpringArm = DeserializeSpringArm( arm );
                 }
 
+                if ( const auto ui{ object["UiDocumentComponent"] } ) {
+                    record.mUiDocument = DeserializeUiDocument( ui );
+                }
+
                 if ( const auto script{ object["ScriptComponent"] } ) {
                     if ( !record.mBehaviours ) {
                         record.mBehaviours.emplace();
@@ -5013,6 +5047,10 @@ namespace mikoto::scene {
 
                 if ( record.mSpringArm ) {
                     entity->AddComponent<SpringArmComponent>( *record.mSpringArm );
+                }
+
+                if ( record.mUiDocument ) {
+                    entity->AddComponent<UiDocumentComponent>( *record.mUiDocument );
                 }
 
                 if ( record.mText ) {
@@ -6742,6 +6780,7 @@ namespace mikoto::scene {
                 copy.template operator()<DecalComponent>();
                 copy.template operator()<ReflectionProbeComponent>();
                 copy.template operator()<SpringArmComponent>();
+                copy.template operator()<UiDocumentComponent>();
                 // Instance copying shares the recipe but starts with no live particles.
                 copy.template operator()<ParticleSimulatorComponent>();
                 copy.template operator()<CloudComponent>();

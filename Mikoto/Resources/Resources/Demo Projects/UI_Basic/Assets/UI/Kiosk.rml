@@ -1,0 +1,35 @@
+<rml>
+<head>
+    <title>Kiosk</title>
+    <link type="text/rcss" href="Common.rcss"/>
+    <link type="text/rcss" href="Kiosk.rcss"/>
+
+    <!-- The data model: what the script sets ( SetString, SetNumber ) shows where the page names it. -->
+    <data-model name="kiosk">
+        <var name="language" value="C#"/>
+        <var name="clicks" value="0"/>
+        <var name="charge" value="0.5"/>
+    </data-model>
+</head>
+<body data-model="kiosk">
+    <div class="card">
+        <h1>{{language}}</h1>
+        <p id="status">Click the buttons, or type a name.</p>
+
+        <div class="row">
+            <!-- Polled by id: WasClicked( "add" ). -->
+            <button id="add">+1</button>
+            <!-- A data event: TakeEvent( "reset" ) sees it. -->
+            <button class="secondary" data-event-click="reset()">Reset</button>
+        </div>
+
+        <p>Clicks: <span class="value">{{clicks}}</span></p>
+        <progress data-attr-value="charge"/>
+
+        <div class="row">
+            <input id="name" type="text" value=""/>
+            <button id="greet">Greet</button>
+        </div>
+    </div>
+</body>
+</rml>

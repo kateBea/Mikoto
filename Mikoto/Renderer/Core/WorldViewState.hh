@@ -35,6 +35,7 @@
 #include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GameUiModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GuiModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HelperModule.hh>
 #include <Renderer/ForwardRenderer/Passes/IndirectLightingModule.hh>
@@ -180,6 +181,7 @@ namespace mikoto::renderer {
 
         // Special effects
         GuiModule mGuiModule{ mTargetResolution };
+        GameUiModule mGameUiModule{ mTargetResolution };
         TonemapModule mTonemapModule{ mTargetResolution };
         TextRenderModule mTextRendering{ mTargetResolution };
         PostEffectsPass mPostEffectsPasses{ mTargetResolution };

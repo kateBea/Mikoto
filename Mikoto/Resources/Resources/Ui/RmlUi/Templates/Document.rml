@@ -1,0 +1,16 @@
+<rml>
+<head>
+    <title>${Name}</title>
+    <link type="text/rcss" href="${Name}.rcss"/>
+    <data-model name="ui">
+        <var name="title" value="${Name}"/>
+    </data-model>
+</head>
+<body data-model="ui">
+    <div id="panel">
+        <h1>{{title}}</h1>
+        <p>Edit ${Name}.rml and ${Name}.rcss; the Game view shows each save.</p>
+        <button id="ok">OK</button>
+    </div>
+</body>
+</rml>

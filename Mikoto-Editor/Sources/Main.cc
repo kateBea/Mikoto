@@ -326,9 +326,7 @@ auto InitWindow() -> bool {
 }
 
 auto InitializeApplication() -> void {
-    MKT_FILE_LOGGER_INFO( 
-        "Startup working directory: {}", 
-        mikoto::filesystem::GetProcessPath().GetC_Str() );
+    MKT_FILE_LOGGER_INFO( "Startup working directory: {}", mikoto::filesystem::GetProcessPath().GetC_Str() );
 
     const mikoto::core::i64 compressionWorkers{ gConfiguration.Get<mikoto::core::i64>( "assets.texture_compression_workers", 0 ) };
 
@@ -378,8 +376,7 @@ auto InitEditor() -> bool {
         // With _HAS_EXCEPTIONS=0, MSVC's system_error::what() is only
         // "system error". I preserve the actionable OS/library error separately.
         if ( const auto* error{ dynamic_cast<const std::system_error*>( &e ) } ) {
-            MKT_FILE_LOGGER_ERROR( "System error: category={}, code={}, message={}",
-                error->code().category().name(), error->code().value(), error->code().message() );
+            MKT_FILE_LOGGER_ERROR( "System error: category={}, code={}, message={}", error->code().category().name(), error->code().value(), error->code().message() );
         }
 
         MKT_FILE_LOGGER_ERROR( "StackTrace\n{}", mikoto::logging::stacktrace::ToString() );

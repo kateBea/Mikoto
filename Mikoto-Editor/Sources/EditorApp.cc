@@ -83,8 +83,7 @@ namespace mikoto::editor {
                 }
 
                 const auto fraction{ kStartupEngineShare * static_cast<core::f32>( progress.mStarted ) / static_cast<core::f32>( progress.mTotal ) };
-                mStartupProgressTask( fraction, progress.mService.empty() ? eastl::string{ "Starting the engine" }
-                                                                      : string::Format( "Starting {}", eastl::string{ progress.mService }.c_str() ) );
+                mStartupProgressTask( fraction, progress.mService.empty() ? eastl::string{ "Starting the engine" } : string::Format( "Starting {}", eastl::string{ progress.mService }.c_str() ) );
             },
         };
 
@@ -116,6 +115,7 @@ namespace mikoto::editor {
 
     auto EditorApp::Shutdown() -> void {
         MKT_BEGIN_PROFILER();
+
         MKT_CORE_LOGGER_DEBUG( "Shutting down Editor App..." );
 
         mState = engine::ApplicationStatus::eStopped;

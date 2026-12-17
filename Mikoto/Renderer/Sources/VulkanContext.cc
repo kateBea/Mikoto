@@ -121,8 +121,7 @@ namespace mikoto::renderer::vulkan {
 
         MKT_ASSERT( deviceType != renderer::rhi::GpuDeviceType::eInvalid, "Invalid device type." );
 
-        // Initialize the device
-        // Init the device when the context is ready
+        // Initialize the device when the context is ready
         mDevice = renderer::rhi::IGpuDevice::Create( { 
             .mApi = renderer::rhi::GraphicsAPI::eVulkan,
             .mDeviceType = deviceType,
@@ -452,7 +451,6 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto Context::SetRefreshRate( renderer::rhi::RefreshRate rate ) -> void {
-        MKT_BEGIN_PROFILER();
         mRefreshRate = rate;
         mSwapchain->SetRefreshType( mRefreshRate );
     }
@@ -475,37 +473,30 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto Context::GetMaxFramesInFlight() const -> core::u32 {
-        MKT_BEGIN_PROFILER();
         return mMaxFramesInFlight;
     }
 
     auto Context::GetCurrentImageIndex() const -> core::u32 {
-        MKT_BEGIN_PROFILER();
         return mCurrentImageIndex;
     }
 
     auto Context::GetCurrentFrameIndex() const -> core::u32 {
-        MKT_BEGIN_PROFILER();
         return mCurrentFrameIndex;
     }
 
     auto Context::GetInstance() -> Instance& {
-        MKT_BEGIN_PROFILER();
         return const_cast<Instance&>( eastl::as_const( *this ).GetInstance() );
     }
 
     auto Context::GetInstance() const -> const Instance& {
-        MKT_BEGIN_PROFILER();
         return *mInstance;
     }
 
     auto Context::GetSwapChain() -> VulkanSwapChainHandle {
-        MKT_BEGIN_PROFILER();
         return mSwapchain;
     }
 
     auto Context::GetApiVersion() const -> core::u32 {
-        MKT_BEGIN_PROFILER();
         return mInstance->mApiVer;
     }
 
@@ -598,6 +589,7 @@ namespace mikoto::renderer::vulkan {
 
     auto Context::InitSynchronization() -> void {
         MKT_BEGIN_PROFILER();
+
         Device* device{ core::checked_cast<Device*>( mDevice.get() ) };
 
         mFrameContexts.resize( mMaxFramesInFlight );

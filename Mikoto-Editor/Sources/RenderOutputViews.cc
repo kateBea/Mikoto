@@ -61,6 +61,8 @@ namespace mikoto::editor {
         { renderer::FinalImageType::eClusterHeatmapOverlay, "editor_layer_light_clusters_overlay", "Light clusters: Overlay", RenderOutputGroup::eLightClusters },
         { renderer::FinalImageType::eDecalClusterHeatmap, "editor_layer_decal_clusters_heatmap", "Decal clusters: Heatmap", RenderOutputGroup::eLightClusters },
         { renderer::FinalImageType::eDecalClusterHeatmapOverlay, "editor_layer_decal_clusters_overlay", "Decal clusters: Overlay", RenderOutputGroup::eLightClusters },
+        { renderer::FinalImageType::eLightContribution, "editor_layer_light_contribution_heatmap", "Light contribution: Heatmap", RenderOutputGroup::eLightClusters },
+        { renderer::FinalImageType::eLightContributionOverlay, "editor_layer_light_contribution_overlay", "Light contribution: Overlay", RenderOutputGroup::eLightClusters },
         { renderer::FinalImageType::eDlssNoisyColor, "renderer_output_noisy_hdr", "Noisy HDR", RenderOutputGroup::eDlssInputs },
         { renderer::FinalImageType::eDlssDiffuseAlbedo, "renderer_output_diffuse_albedo", "Diffuse albedo", RenderOutputGroup::eDlssInputs },
         { renderer::FinalImageType::eDlssSpecularAlbedo, "renderer_output_specular_albedo", "Specular albedo", RenderOutputGroup::eDlssInputs },
@@ -146,6 +148,9 @@ namespace mikoto::editor {
             }
             else if ( choice.mType == renderer::FinalImageType::eDecalClusterHeatmap || choice.mType == renderer::FinalImageType::eDecalClusterHeatmapOverlay ) {
                 imgui::widget::ItemTooltip( MKT_LOC( "editor_layer_decal_clusters_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eLightContribution || choice.mType == renderer::FinalImageType::eLightContributionOverlay ) {
+                imgui::widget::ItemTooltip( MKT_LOC( "editor_layer_light_contribution_help" ).c_str() );
             }
             ImGui::EndDisabled();
             ImGui::PopID();

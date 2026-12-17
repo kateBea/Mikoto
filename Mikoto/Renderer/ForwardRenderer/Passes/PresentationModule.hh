@@ -53,6 +53,8 @@ namespace mikoto::renderer {
         ePostProcessVolumes,
         eDecalClusterHeatmap,
         eDecalClusterHeatmapOverlay,
+        eLightContribution,       // per pixel: the cluster's lights that reach the surface
+        eLightContributionOverlay,
         eCount,
     };
 

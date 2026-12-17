@@ -19,6 +19,10 @@
 
 #include "Camera_Helpers.slang"
 #include "ClusteringLights_Helpers.slang"
+#include "PunctualLighting_Helpers.slang"
+
+// The light contribution view's scale: this many lights reaching one pixel shows red.
+static const uint kContributingLightsScale = 16;
 
 float3 ClusterHeatmapViewPosition( float2 uv, float depth, float4x4 inverseProjection ) {
     // Undo the depth projection, not a perspective-only linearization formula.
@@ -31,6 +35,35 @@ float3 ClusterHeatmapViewPosition( float2 uv, float depth, float4x4 inverseProje
 }
 
 // A list of `capacity` entries holding `count`: the lights' lists hold 256, the decals' fewer.
+// The same reconstruction in world space: inverse view-projection of the pixel's NDC and depth.
+float3 ClusterHeatmapWorldPosition( float2 uv, float depth, float4x4 inverseViewProjection ) {
+    float2 ndc = uv * float2( 2.0, -2.0 ) + float2( -1.0, 1.0 );
+    float4 world = mul( inverseViewProjection, float4( ndc, depth, 1.0 ) );
+
+    return world.xyz / world.w;
+}
+
+// Whether a light reaches a surface point with normal n: the range and spot cone test forward
+// shading uses ( IsPunctualLightContributing ), then the surface faces it ( n · l > 0 ). Area
+// lights count within their radius; directional lights wherever the surface faces them.
+bool LightReachesSurface( LightInfo light, float3 worldPosition, float3 normal ) {
+    if ( light.mActiveLightType == LIGHT_TYPE_INACTIVE ) {
+        return false;
+    }
+
+    if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {
+        return dot( normal, -light.mDirection.xyz ) > 0.0;
+    }
+
+    float3 toLight = light.mPosition.xyz - worldPosition;
+
+    if ( light.mActiveLightType == LIGHT_TYPE_AREA && light.mRadius > 0.0 && dot( toLight, toLight ) >= light.mRadius * light.mRadius ) {
+        return false;
+    }
+
+    return IsPunctualLightContributing( light, worldPosition ) && dot( normal, toLight ) > 0.0;
+}
+
 float3 ClusterHeatmapColor( uint count, uint capacity, bool overflow, float2 pixel ) {
     if ( overflow ) {
         // mCount is capped at the list capacity. Overflow means forward shading

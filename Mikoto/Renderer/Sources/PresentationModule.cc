@@ -45,6 +45,7 @@ namespace mikoto::renderer {
     enum class ClusterHeatmapSource : core::u32 {
         eLights,
         eDecals,
+        eLightContribution,// per pixel, only the lights that reach the surface
     };
 
     // SceneRadianceExport_Comp's group size ( kImageGroupWidth and kImageGroupHeight ).
@@ -260,6 +261,8 @@ namespace mikoto::renderer {
             case FinalImageType::eClusterGrid:
             case FinalImageType::eDecalClusterHeatmap:
             case FinalImageType::eDecalClusterHeatmapOverlay:
+            case FinalImageType::eLightContribution:
+            case FinalImageType::eLightContributionOverlay:
                 return b.Get<GeomShadingModuleInfo>().mTonemapColor;
             default:;
         }
@@ -410,6 +413,7 @@ namespace mikoto::renderer {
                 // its compute-to-fragment dependency even though the heatmap
                 // pipeline is selected only when that output is requested.
                 task.Reads( prePassData.mClusterBuffer )
+                    .Reads( prePassData.mLightsBuffer )
                     .Reads( graph.GetData<CameraModuleInfo>().mCameraData );
 
                 // The decal heatmap reads the decals' cluster lists the same way.
@@ -424,8 +428,11 @@ namespace mikoto::renderer {
 
                 const bool fixedSource{ source.mHandle != FGResourceManager::kInvalidResourceHandle };
                 const bool decalHeatmap{ mPresentTarget == FinalImageType::eDecalClusterHeatmap || mPresentTarget == FinalImageType::eDecalClusterHeatmapOverlay };
+                const bool contribution{ mPresentTarget == FinalImageType::eLightContribution || mPresentTarget == FinalImageType::eLightContributionOverlay };
+                const bool heatmapOverlay{ mPresentTarget == FinalImageType::eClusterHeatmapOverlay || mPresentTarget == FinalImageType::eDecalClusterHeatmapOverlay ||
+                    mPresentTarget == FinalImageType::eLightContributionOverlay };
                 const bool heatmap{ !fixedSource && ( mPresentTarget == FinalImageType::eClusterHeatmap || mPresentTarget == FinalImageType::eClusterHeatmapOverlay ||
-                    mPresentTarget == FinalImageType::eClusterGrid || decalHeatmap ) };
+                    mPresentTarget == FinalImageType::eClusterGrid || decalHeatmap || contribution ) };
                 const bool rayAoDebug{ mPresentTarget == FinalImageType::eRayTracedAmbientOcclusion };
                 const bool denoiserDebug{ mPresentTarget == FinalImageType::eDenoiserValidation };
                 const bool reconstructionTarget{ mPresentTarget >= FinalImageType::eDlssNoisyColor && mPresentTarget <= FinalImageType::eDlssRoughness };
@@ -461,6 +468,9 @@ namespace mikoto::renderer {
                         core::u32 mSource{};// ClusterHeatmapSource
                         core::u32 mPadding{};
                         core::u64 mDecals{};// the DecalFrame: count its cluster lists instead of the lights'
+                        SPointer mLights{};// the light list, tested per pixel by the contribution view
+                        core::u32 mActiveLightCount{};
+                        core::u32 mPadding2{};
                     } params{
                         .mClusters = ctx.GetAddress( prepass.mClusterBuffer ),
                         .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
@@ -470,10 +480,12 @@ namespace mikoto::renderer {
                         .mSampler = ctx.GetSampler( geometryData.mBasicSampler ),
                         .mClusterCount = prepass.mClusterCount,
                         .mMode = static_cast<core::u32>( mPresentTarget == FinalImageType::eClusterGrid ? ClusterVisualizationMode::eGrid :
-                            mPresentTarget == FinalImageType::eClusterHeatmapOverlay || mPresentTarget == FinalImageType::eDecalClusterHeatmapOverlay
-                                ? ClusterVisualizationMode::eOverlay : ClusterVisualizationMode::eHeatmap ),
-                        .mSource = static_cast<core::u32>( decalHeatmap ? ClusterHeatmapSource::eDecals : ClusterHeatmapSource::eLights ),
+                            heatmapOverlay ? ClusterVisualizationMode::eOverlay : ClusterVisualizationMode::eHeatmap ),
+                        .mSource = static_cast<core::u32>( decalHeatmap ? ClusterHeatmapSource::eDecals :
+                            contribution ? ClusterHeatmapSource::eLightContribution : ClusterHeatmapSource::eLights ),
                         .mDecals = decalHeatmap && decals ? ctx.GetAddress( decals->mFrame ) : 0,
+                        .mLights = ctx.GetAddress( prepass.mLightsBuffer ),
+                        .mActiveLightCount = prepass.mActiveLightCount,
                     };
                     ctx.SetParameters( params );
                 }

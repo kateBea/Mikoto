@@ -303,6 +303,12 @@ namespace mikoto::renderer::rhi {
                 return eastl::make_pair( 2560.0f, 1440.0f );
             case RenderResolution::e3120P:
                 return eastl::make_pair( 3840.0f, 2160.0f );
+            case RenderResolution::eSquare128:
+                return eastl::make_pair( 128.0f, 128.0f );
+            case RenderResolution::eSquare256:
+                return eastl::make_pair( 256.0f, 256.0f );
+            case RenderResolution::eSquare512:
+                return eastl::make_pair( 512.0f, 512.0f );
         }
 
         return eastl::make_pair( 1920.0f, 1080.0f );

@@ -100,6 +100,17 @@ namespace mikoto::scene {
         /** Wind velocity in metres per second at a world position, at the field's time. */
         MKT_NODISCARD auto Sample( const core::float3 &position ) const -> core::float3;
 
+        /** Wind velocity at a world position at another time, for sub-steps between two updates
+         * of the field. Emitters keep their current age.
+         */
+        MKT_NODISCARD auto Sample( const core::float3 &position, core::f32 time ) const -> core::float3;
+
+        /** Whether any area or emitter blows inside the world box from boundsMin to boundsMax.
+         * False means Sample is zero everywhere in it; true may include a box that only touches
+         * the corner region of a tilted area.
+         */
+        MKT_NODISCARD auto Reaches( const core::float3 &boundsMin, const core::float3 &boundsMax ) const -> bool;
+
         /** The steady part of the wind: area velocities and falloff, without gusts, turbulence
          * or emitters. For things that integrate motion over long times (cloud weather drift).
          */

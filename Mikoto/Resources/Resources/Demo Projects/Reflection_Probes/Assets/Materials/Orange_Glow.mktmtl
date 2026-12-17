@@ -1,0 +1,22 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Orange_Glow",
+  "Material": {
+    "BaseColorFactor": [
+      1.0,
+      0.45,
+      0.1,
+      1
+    ],
+    "RoughnessFactor": 0.4,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 0,
+    "EmissiveFactor": [
+      5.0,
+      1.8,
+      0.3
+    ],
+    "EmissiveStrength": 1.0
+  }
+}

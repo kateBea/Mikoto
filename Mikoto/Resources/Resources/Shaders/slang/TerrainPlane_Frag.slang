@@ -30,11 +30,21 @@
 #include "base/WaterRefractionFrame_Helpers.slang"
 #include "base/Decal_Helpers.slang"
 #include "base/DecalBuffer_Helpers.slang"
+#include "base/ReflectionProbe_Helpers.slang"
 
 // Decal textures come from the same heap as the layers.
 struct TerrainDecalTextures : IDecalTextures {
     float4 SampleGrad( uint texture, uint sampler, float2 uv, float2 dx, float2 dy ) {
         return terrainTextures[NonUniformResourceIndex( texture )].SampleGrad( terrainSamplers[NonUniformResourceIndex( sampler )], uv, dx, dy );
+    }
+};
+
+// Reflection probe cubes come from the same heap as the sky's.
+struct TerrainProbeCubes : IReflectionProbeCubes {
+    SamplerState mSampler;
+
+    float3 SampleCube( uint cube, float3 direction, float lod ) {
+        return terrainEnvironments[NonUniformResourceIndex( cube )].SampleLevel( mSampler, direction, lod ).rgb;
     }
 };
 
@@ -203,7 +213,15 @@ float4 main( float height : TEXCOORD0, float2 grid : TEXCOORD1, float3 world : T
     if ( surface.mEnvironment.x != 0xffffffffu ) {
         SamplerState environmentSampler = terrainSamplers[surface.mEnvironment.z];
         float3 irradiance = terrainEnvironments[surface.mEnvironment.x].SampleLevel( environmentSampler, n, 0 ).rgb;
-        float3 reflected = terrainEnvironments[surface.mEnvironment.y].SampleLevel( environmentSampler, reflect( -v, n ), roughness * surface.mEnvironment.w ).rgb;
+        // The reflection probes around the ground take their share first, the sky the rest.
+        float3 ray = reflect( -v, n );
+        TerrainProbeCubes cubes = { environmentSampler };
+        float remaining;
+        float3 reflected = EvaluateReflectionProbes( cubes, waterRefraction ? 0 : camera.mReflectionProbes, world, ray, roughness, remaining );
+
+        if ( remaining > kReflectionProbeMinWeight ) {
+            reflected += remaining * terrainEnvironments[surface.mEnvironment.y].SampleLevel( environmentSampler, ray, roughness * surface.mEnvironment.w ).rgb;
+        }
         color += surface.mLighting.y * decals.mOcclusion * ( albedo * irradiance / 3.14159265 + reflected * f0 );
     }
     if ( !waterRefraction && surface.mOptions.w > .5 ) {

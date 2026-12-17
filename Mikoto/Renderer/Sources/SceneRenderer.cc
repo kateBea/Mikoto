@@ -197,7 +197,7 @@ namespace mikoto::renderer {
         reflections.mSamplingBias = glm::clamp( reflections.mSamplingBias, 0.0f, 0.9f );
         reflections.mIntensity = glm::clamp( reflections.mIntensity, 0.0f, 1.0f );
 
-        if ( static_cast<unsigned>( mResolution ) > static_cast<unsigned>( rhi::RenderResolution::e3120P ) ) {
+        if ( static_cast<unsigned>( mResolution ) > static_cast<unsigned>( rhi::RenderResolution::eSquare512 ) ) {
             mResolution = rhi::RenderResolution::e1080P;
         }
 

@@ -24,6 +24,7 @@
 
 #include <Physics/PhysicsWorld.hh>
 
+#include <Scene/Components/PhysicsComponents.hh>
 #include <Scene/Wind.hh>
 
 namespace mikoto::physics {
@@ -42,6 +43,7 @@ namespace mikoto::physics {
         core::f32 mPressure{};
         core::f32 mGravityFactor{ 1.0f };
         core::f32 mLinearDamping{};
+        core::u32 mSolverIterations{ scene::kDefaultSoftBodySolverIterations };// constraint passes per collision step
         bool mCloth{};
         bool mUpdatePosition{ true };// false keeps pinned bodies at their authored pose
     };

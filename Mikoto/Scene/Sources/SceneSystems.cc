@@ -27,6 +27,8 @@
 
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
+#include <Scene/Systems/ReflectionProbeSystem.hh>
+#include <Scene/Systems/SpringArmSystem.hh>
 #include <Scene/Systems/SceneSystems.hh>
 #include <Scene/World.hh>
 
@@ -40,6 +42,8 @@ namespace mikoto::scene {
     static constexpr eastl::string_view kAudioSystemName{ "Scene.Audio" };
     static constexpr eastl::string_view kWaterSystemName{ "Scene.Water" };
     static constexpr eastl::string_view kCaptureSystemName{ "Scene.Captures" };
+    static constexpr eastl::string_view kReflectionProbeSystemName{ "Scene.ReflectionProbes" };
+    static constexpr eastl::string_view kSpringArmSystemName{ "Scene.SpringArms" };
 
     // Captures resolved without a heap allocation in the common case.
     static constexpr core::usize kInlineCaptureViews{ 4 };
@@ -442,10 +446,12 @@ namespace mikoto::scene {
         WorldSystemRegistry::Register( kAudioSystemName, [] { return eastl::make_unique<AudioSystem>(); } );
         WorldSystemRegistry::Register( kWaterSystemName, [] { return eastl::make_unique<WaterSystem>(); } );
         WorldSystemRegistry::Register( kCaptureSystemName, [] { return eastl::make_unique<CaptureSystem>(); } );
+        WorldSystemRegistry::Register( kReflectionProbeSystemName, [] { return eastl::make_unique<ReflectionProbeSystem>(); } );
+        WorldSystemRegistry::Register( kSpringArmSystemName, [] { return eastl::make_unique<SpringArmSystem>(); } );
     }
 
     auto UnregisterSceneSystems() -> void {
-        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kWindSystemName, kParticleSystemName, kAudioSystemName, kWaterSystemName, kCaptureSystemName } ) {
+        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kWindSystemName, kParticleSystemName, kAudioSystemName, kWaterSystemName, kCaptureSystemName, kReflectionProbeSystemName, kSpringArmSystemName } ) {
             WorldSystemRegistry::Unregister( name );
         }
     }

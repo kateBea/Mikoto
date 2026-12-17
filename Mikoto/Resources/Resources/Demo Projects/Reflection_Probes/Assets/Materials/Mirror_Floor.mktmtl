@@ -1,0 +1,16 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Mirror_Floor",
+  "Material": {
+    "BaseColorFactor": [
+      0.05,
+      0.05,
+      0.06,
+      1
+    ],
+    "RoughnessFactor": 0.06,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 0
+  }
+}

@@ -37,7 +37,7 @@
 #include <data/FontNormal.hpp>
 #include <data/FontBoldItalic.hpp>
 
-#include "TracyViewer.hh"
+#include <Diagnostics/TracyViewer.hh>
 
 FontData g_fonts{};
 float FontNormal{ 15.0f };

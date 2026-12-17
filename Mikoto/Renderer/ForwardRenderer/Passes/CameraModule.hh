@@ -64,6 +64,9 @@ namespace mikoto::renderer {
 
         // The decals' frame record ( DecalModule ); 0 without.
         core::u64 mDecals{};
+
+        // The reflection probes' frame record ( ReflectionProbeModule ); 0 without.
+        core::u64 mReflectionProbes{};
     };
 
     struct CameraModuleInfo {

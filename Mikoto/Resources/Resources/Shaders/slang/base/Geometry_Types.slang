@@ -49,6 +49,7 @@ static const uint kGeometryDecalLayerShift = 16;
 static const uint kGeometryDecalLayerMask = 0xFFu;
 // A mesh decal drawn into the DBuffer ( DecalMeshId_Vert ) instead of by the camera passes.
 static const uint kGeometryDecalBufferBit = 1u << 24;
+static const uint kGeometryActorStaticBit = 1u << 25;// the actor is marked Static
 // The depth prepass carries the decal layers in its face flags from this bit ( ZPass_Frag ).
 static const uint kDepthDecalLayerShift = 16;
 
@@ -78,6 +79,7 @@ static const uint kGeometryCullShadowLodBit = 1u << 3;
 static const uint kGeometryCullOcclusionBit = 1u << 4;
 static const uint kGeometryCullHistoryBit = 1u << 5;
 static const uint kGeometryCullOpaqueOnlyBit = 1u << 6;
+static const uint kGeometryCullStaticActorsBit = 1u << 7;// camera views: only actors marked Static
 
 // A light view's draw entry: the instance slot below kGeometryDrawLodShift, the static caster's
 // shadow LOD above it ( GeometryTypes.hh ).

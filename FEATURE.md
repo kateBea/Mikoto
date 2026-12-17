@@ -27,6 +27,7 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] GPU frustum culling (draw/batch bounds; conservative handling of animated meshes)
 - [x] Perspective and orthographic cameras
 - [x] Separate Scene and Game cameras/views
+- [x] Spring arm follow camera (Unreal's Spring Arm): a component on the camera actor that follows a target over one shoulder, with zoom range, pivot height near/far, auto shoulder swap, a sphere-swept collision test against static colliders, follow lag, an aim framing (closer, tighter, narrower field of view) and a screen-centre aim point for scripts; `SpringArm` in C#, Lua and C++ (EXPERIMENTAL)
 - [x] Camera render-to-texture through `TextureRenderComponent`: independent raster/path-traced captures, selectable resolution, 30/60/120 FPS capture limits, Base Color or Emissive material overrides, and serialized camera references/settings (EXPERIMENTAL; Vulkan/D3D12, compatible GPU required for path tracing)
 - [x] MSAA (EXPERIMENTAL; sample counts depend on backend/device support)
 - [x] Infinite editor grid
@@ -77,11 +78,11 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Hardware ray-traced shadows, reflections and global illumination (EXPERIMENTAL; compatible GPU required)
 - [x] Separate ray-tracing shader tables with explicit record selection, setup-time builds and command-context binding (Vulkan 1.3 / D3D12)
 - [x] Progressive path tracing with sample and bounce controls (EXPERIMENTAL)
-- [ ] Area lights
-- [ ] Ray-traced ambient occlusion (RTAO)
+- [x] Area lights
+- [x] Ray-traced ambient occlusion (RTAO)
 - [ ] Coloured/translucent shadow transmission
 - [ ] Baked lightmaps and partially baked shadows
-- [ ] Local baked or dynamic reflection probes (global environment prefiltering is available)
+- [x] Reflection probes: box and sphere probes captured with the full scene renderer into prefiltered cubemaps, with separate influence and proxy volumes, parallax correction, priority and blend distance, Baked or Realtime ( on load, every frame one face at a time, or via scripting ), used by forward, visibility-buffer, transparent, subsurface, terrain and water shading in place of the sky; viewport volume drawing and the `ReflectionProbe` script class (EXPERIMENTAL; specular only, captured at load rather than saved to disk)
 - [ ] Planar reflections
 - [ ] Ambient occlusion volumes
 - [ ] Volumetric clouds and a weather system
@@ -97,7 +98,7 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Depth-of-field quality settings and focus-layer visualization
 - [x] Chromatic aberration with intensity and direction controls
 - [x] Selection outlines using jump flooding
-- [ ] Automatic exposure/eye adaptation (placeholder pass)
+- [x] Automatic exposure/eye adaptation
 - [ ] LUT colour grading and expanded colour correction
 - [ ] Motion blur
 - [ ] FXAA, SMAA and temporal anti-aliasing
@@ -115,7 +116,7 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Deterministic per-emitter random sequences
 - [x] Play, pause, restart, clear and stop-emitting controls
 - [x] Serialized emitter recipes and `.mktpart` presets
-- [ ] Complete particle system and authoring workflow beyond the current CPU-emitter implementation
+- [x] Particle effects with multiple emitters.
 - [x] Optional GPU compute particle simulation and depth sorting (experimental; CPU/GPU selector in the Renderer panel)
 - [ ] Textured particles, flipbooks and mesh particles
 - [ ] Particle collisions, lighting and shadows
@@ -144,9 +145,6 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] JSON-based localization service with language selection and translation lookup
 - [ ] Improve the engine's own GUI rendering and widget system
 - [ ] Integrated localized-text authoring/binding in HUD components
-- [ ] Rich-text markup and full complex-script shaping
-- [ ] FFmpeg multimedia integration for audio/video decoding, encoding and container handling
-- [ ] Video playback and video-backed UI textures using FFmpeg, with synchronized audio
 
 ## Scene and editor
 
@@ -170,8 +168,8 @@ the next priorities from longer-term candidates; release versions are not assign
 - [ ] Multiple-entity selection
 - [ ] Select entities by clicking their viewport overlay icons
 - [ ] Replace Dear ImGui's backend renderers with a Mikoto-owned renderer through the RHI
-- [ ] Translate the remaining editor UI using the existing localization system
-- [ ] Complete undo/redo workflow (menu entries are placeholders)
+- [x] Translate the remaining editor UI using the existing localization system
+- [x] Complete undo/redo workflow (menu entries are placeholders)
 - [ ] Material browser panel with asset tracking (panel scaffold only)
 - [ ] Animation browser panel with asset tracking (panel scaffold only)
 - [ ] General asset dependency/reference inspector

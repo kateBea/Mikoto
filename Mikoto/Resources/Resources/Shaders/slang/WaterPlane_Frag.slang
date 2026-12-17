@@ -39,6 +39,7 @@ MKT_DECLARE_SAMPLERS samplers;
 #include "base/WaterRefraction_Helpers.slang"
 #include "base/WaterRefractionFrame_Helpers.slang"
 #include "base/WaterRefractionLayer_Helpers.slang"
+#include "base/ReflectionProbe_Helpers.slang"
 
 // Copied/adapted from the engine's PBR equations. Water and glass have no metallic
 // lobe: F0 comes from the air/material IOR ratio, not hardcoded 4% reflectance.
@@ -155,20 +156,38 @@ bool GetWaterSceneHit( WaterVaryings input, CameraInfo camera, WaterSurface surf
     return hemisphere * dot( world - input.mWorldPosition, normal ) >= -surface.mScreenSpace.y;
 }
 
-float3 WaterEnvironmentRadiance( float3 direction, float roughness ) {
+// Reflection probe cubes come from the same bindless cube array as the sky's.
+struct WaterProbeCubes : IReflectionProbeCubes {
+    SamplerState mSampler;
+
+    float3 SampleCube( uint cube, float3 direction, float lod ) {
+        return texturesCube[NonUniformResourceIndex( cube )].SampleLevel( mSampler, direction, lod ).rgb;
+    }
+};
+
+// The environment along @p direction seen from @p position: the reflection probes around it take
+// their share first ( at their own intensity ), the sky cube the rest.
+float3 WaterEnvironmentRadiance( float3 position, uint64_t probes, float3 direction, float roughness ) {
     if ( parameters.mEnvironment == 0xffffffffu ) {
         return 0;
+    }
+    SamplerState sampler = samplers[parameters.mSampler];
+    WaterProbeCubes cubes = { sampler };
+    float remaining;
+    float3 radiance = EvaluateReflectionProbes( cubes, probes, position, direction, roughness, remaining );
+    if ( remaining <= kReflectionProbeMinWeight ) {
+        return radiance;
     }
     uint width;
     uint height;
     uint levels;
     TextureCube environment = texturesCube[parameters.mEnvironment];
     environment.GetDimensions( 0, width, height, levels );
-    return parameters.mEnvironmentScale * environment.SampleLevel( samplers[parameters.mSampler], direction, roughness * ( levels - 1 ) ).rgb;
+    return radiance + remaining * parameters.mEnvironmentScale * environment.SampleLevel( sampler, direction, roughness * ( levels - 1 ) ).rgb;
 }
 
-float3 WaterRefractedSky( float3 direction, CameraInfo camera, float roughness ) {
-    float3 fallback = WaterEnvironmentRadiance( direction, roughness );
+float3 WaterRefractedSky( float3 position, float3 direction, CameraInfo camera, float roughness ) {
+    float3 fallback = WaterEnvironmentRadiance( position, camera.mReflectionProbes, direction, roughness );
     if ( parameters.mSceneColor == 0xffffffffu || parameters.mSceneDepth == 0xffffffffu || camera.mProjection[3][3] != 0 ) {
         return fallback;
     }
@@ -379,7 +398,7 @@ float4 main( WaterVaryings input ) : SV_Target0 {
         else {
             // During asynchronous graph allocation, ordinary transmission remains
             // usable. Above-water refraction never traces the foreground image.
-            behind = underside ? WaterRefractedSky( refracted, camera, roughness )
+            behind = underside ? WaterRefractedSky( input.mWorldPosition, refracted, camera, roughness )
                 : WaterTransmission( input, camera, surface, n, roughness, pathLength, depthBelow, bottom, shoreGap );
         }
         if ( underside && ( surface.mGeometry.w & kWaterScreenRefraction ) != 0 ) {
@@ -505,21 +524,21 @@ float4 main( WaterVaryings input ) : SV_Target0 {
         foamLighting += 0.15;
     }
     float3 reflectedDirection = reflect( -v, n );
-    float3 reflectedRadiance = WaterEnvironmentRadiance( reflectedDirection, roughness );
+    float3 reflectedRadiance = WaterEnvironmentRadiance( input.mWorldPosition, camera.mReflectionProbes, reflectedDirection, roughness );
     if ( ( surface.mGeometry.w & kWaterDistantReflectionFilter ) != 0 && max( principalVariance.x, principalVariance.y ) > .00001 ) {
         // A bounded five-point integration filters the environment in slope space.
         // Use the authored roughness for each tap: unresolved slope variance must
         // not be counted again through the isotropic prefilter mip.
         // Bruneton et al., sections 4-5: https://anato-data.inrialpes.fr/Publications/2010/BNH10/article.pdf
         float authoredRoughness = surface.mColorRoughness.a;
-        reflectedRadiance = .5 * WaterEnvironmentRadiance( reflectedDirection, authoredRoughness );
+        reflectedRadiance = .5 * WaterEnvironmentRadiance( input.mWorldPosition, camera.mReflectionProbes, reflectedDirection, authoredRoughness );
         for ( uint axis = 0; axis < 2; ++axis ) {
             float3 direction = axis == 0 ? frameX : frameZ;
             float deviation = 2 * sqrt( principalVariance[axis] );
             for ( uint sign = 0; sign < 2; ++sign ) {
                 float3 sampleNormal = normalize( n + direction * deviation * ( sign == 0 ? -1 : 1 ) );
                 sampleNormal -= 2 * min( dot( sampleNormal, v ), 0.0 ) * v;
-                reflectedRadiance += .125 * WaterEnvironmentRadiance( reflect( -v, sampleNormal ), authoredRoughness );
+                reflectedRadiance += .125 * WaterEnvironmentRadiance( input.mWorldPosition, camera.mReflectionProbes, reflect( -v, sampleNormal ), authoredRoughness );
             }
         }
     }

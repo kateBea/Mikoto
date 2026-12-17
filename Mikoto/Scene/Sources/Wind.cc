@@ -35,6 +35,10 @@ namespace mikoto::scene {
     static constexpr core::u32 kTurbulenceSeed{ 0x9E3779B9u };// Decorrelates sway from gusts.
     static constexpr core::f32 kUnitFromHash{ 1.0f / 16777216.0f };
 
+    // An area's volume maps to the unit cube or sphere; its wind reaches half of it, from the
+    // centre ( CPU only: Reaches has no shader twin ).
+    static constexpr core::f32 kAreaHalfExtent{ 0.5f };
+
     // Authoring limits applied when components become area records.
     static constexpr core::f32 kMaxGustRate{ 4.0f };
     static constexpr core::f32 kMaxGustSize{ 1000.0f };
@@ -209,10 +213,14 @@ namespace mikoto::scene {
     }
 
     auto WindField::Sample( const core::float3 &position ) const -> core::float3 {
+        return Sample( position, mTime );
+    }
+
+    auto WindField::Sample( const core::float3 &position, const core::f32 time ) const -> core::float3 {
         core::float3 result{};
 
         for ( const auto &area: mAreas ) {
-            result += SampleArea( area, position, mTime );
+            result += SampleArea( area, position, time );
         }
 
         for ( const auto &emitter: mEmitters ) {
@@ -220,6 +228,47 @@ namespace mikoto::scene {
         }
 
         return result;
+    }
+
+    auto WindField::Reaches( const core::float3 &boundsMin, const core::float3 &boundsMax ) const -> bool {
+        const core::float3 center{ ( boundsMin + boundsMax ) * 0.5f };
+        const core::float3 halfSize{ ( boundsMax - boundsMin ) * 0.5f };
+
+        for ( const auto &area: mAreas ) {
+            if ( area.mControl.x == static_cast<core::u32>( WindAreaShape::eDirectional ) ) {
+                return true;
+            }
+
+            // The box in the area's space: an affine map M takes it to a parallelepiped around
+            // M c, bounded by |M| h ( the sum of each column's absolute value times that half size ).
+            const core::float3 localCenter{ area.mWorldToLocal * core::float4{ center, 1.0f } };
+            core::float3 localHalfSize{};
+
+            for ( core::i32 column{}; column < 3; ++column ) {
+                localHalfSize += glm::abs( core::float3{ area.mWorldToLocal[column] } ) * halfSize[column];
+            }
+
+            // Its nearest point to the area's centre, per axis; the area blows inside half the
+            // unit cube or sphere ( SampleArea fades out at 2 |local| = 1 ).
+            const core::float3 nearest{ glm::max( glm::abs( localCenter ) - localHalfSize, core::float3{ 0.0f } ) };
+            const bool sphere{ area.mControl.x == static_cast<core::u32>( WindAreaShape::eSphere ) };
+            const core::f32 distance{ sphere ? glm::length( nearest ) : glm::max( nearest.x, glm::max( nearest.y, nearest.z ) ) };
+
+            if ( distance < kAreaHalfExtent ) {
+                return true;
+            }
+        }
+
+        for ( const auto &emitter: mEmitters ) {
+            const core::float3 position{ emitter.mPositionRadius };
+            const core::float3 nearest{ glm::clamp( position, boundsMin, boundsMax ) };
+
+            if ( emitter.mTiming.y > 0.0f && glm::distance( nearest, position ) < emitter.mPositionRadius.w ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     auto WindField::SamplePrevailing( const core::float3 &position ) const -> core::float3 {

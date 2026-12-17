@@ -151,6 +151,21 @@ types:
     doc: How AddForce applies ( Unity's ForceMode ). Force and Acceleration act over a physics step, Impulse and VelocityChange at once; Acceleration and VelocityChange ignore mass.
     values: [ Force, Acceleration, Impulse, VelocityChange ]
 
+  - name: ReflectionProbeMode
+    kind: enum
+    doc: How a ReflectionProbe gets its cubemap ( Unity's ReflectionProbeMode ). Baked captures once when the scene loads; Realtime captures as its RefreshMode says.
+    values: [ Baked, Realtime ]
+
+  - name: ReflectionProbeRefreshMode
+    kind: enum
+    doc: When a Realtime ReflectionProbe captures ( Unity's ReflectionProbeRefreshMode ). OnAwake once when the scene loads, EveryFrame over and over ( one face at a time ), ViaScripting only when RenderProbe is called.
+    values: [ OnAwake, EveryFrame, ViaScripting ]
+
+  - name: ReflectionProbeTimeSlicingMode
+    kind: enum
+    doc: How a Realtime ReflectionProbe spreads a capture over frames ( after Unity's ReflectionProbeTimeSlicingMode ). IndividualFaces captures a face per frame and updates the reflection after all six ( the cheapest ); RefilterEachFace captures a face per frame and updates the reflection every frame; NoTimeSlicing captures all six faces in one frame ( six scene renders ).
+    values: [ IndividualFaces, RefilterEachFace, NoTimeSlicing ]
+
   # ---------------------------------------------------------------- records
   - name: RaycastHit
     kind: value
@@ -1025,6 +1040,86 @@ types:
       - property: Frame
         type: i32
         doc: The atlas frame to show ( or to start its flipbook from ) when the decal's textures are a grid or sheet of frames; -1 uses the asset's.
+
+  - name: ReflectionProbe
+    kind: object
+    component: true
+    doc: A reflection probe ( Unity's ReflectionProbe ). It captures the scene around it into a cubemap that shiny surfaces inside its influence volume reflect, in place of the sky.
+    members:
+      - property: Mode
+        type: ReflectionProbeMode
+        doc: Whether it captures once on load ( Baked ) or as RefreshMode says ( Realtime ).
+      - property: RefreshMode
+        type: ReflectionProbeRefreshMode
+        doc: When a Realtime probe captures; ViaScripting waits for RenderProbe.
+      - property: TimeSlicingMode
+        type: ReflectionProbeTimeSlicingMode
+        doc: How a Realtime probe spreads each capture over frames.
+      - property: Intensity
+        type: f32
+        doc: Multiplies the reflection's brightness.
+      - property: Importance
+        type: i32
+        doc: Where probes overlap, higher importance is used first ( the editor's Priority ).
+      - property: BlendDistance
+        type: f32
+        doc: The metres inside the influence volume over which the probe fades in.
+      - property: BoxProjection
+        type: bool
+        doc: Corrects the reflection's parallax against the probe's proxy shape, so walls line up with the room.
+      - property: Size
+        type: Vector3
+        doc: The box in metres, before the actor's scale; setting it sets both the influence and the projection volume ( a sphere probe takes half the largest axis as its radius ). Reading it gives the influence volume.
+      - method: RenderProbe
+        doc: Captures the probe again over the next frames, whatever its mode.
+
+  - name: SpringArm
+    kind: object
+    component: true
+    doc: A third-person follow camera on a camera actor ( Unreal's Spring Arm ). It holds the camera at the end of an arm behind its Target, over one shoulder, pulled in by walls and trailing the target a little; Orbit and Zoom turn and lengthen the arm, Aiming blends to a closer framing. It moves the camera in Play, after LateUpdate.
+    members:
+      - property: Target
+        type: Actor
+        doc: The actor the arm follows; null follows nothing.
+      - property: ArmLength
+        type: f32
+        doc: The arm's length in metres ( the zoom ), within its range.
+      - property: Yaw
+        type: f32
+        doc: The arm's heading in degrees.
+      - property: Pitch
+        type: f32
+        doc: The arm's pitch in degrees, within its range; negative looks down.
+      - property: ShoulderOffset
+        type: f32
+        doc: Metres the camera sits beside the target, on the shoulder RightShoulder picks.
+      - property: RightShoulder
+        type: bool
+        doc: Whether the camera is over the right shoulder; false is the left.
+      - property: Aiming
+        type: bool
+        doc: Holds the aim framing ( closer, tighter, narrower field of view ) while true.
+      - property: FieldOfView
+        type: f32
+        doc: The camera's field of view in degrees outside aiming; 0 keeps the camera's own.
+      - property: RotationSpeed
+        type: f32
+        doc: Multiplies how far Orbit turns the arm.
+      - property: ZoomSensitivity
+        type: f32
+        doc: Multiplies how far Zoom changes the arm's length.
+      - method: Orbit
+        params: [ { name: mouseDelta, type: Vector2 } ]
+        doc: Turns the arm by a mouse movement in pixels ( Input.MouseDelta ), scaled by RotationSpeed.
+      - method: Zoom
+        params: [ { name: notches, type: f32 } ]
+        doc: Changes the arm's length by wheel notches ( Input.MouseScrollDelta.Y; positive zooms in ), scaled by ZoomSensitivity.
+      - method: SwapShoulder
+        doc: Moves the camera to the other shoulder, easing across.
+      - method: GetAimPoint
+        params: [ { name: maxDistance, type: f32, default: 200 } ]
+        returns: Vector3
+        doc: The point under the centre of the screen, where an over-the-shoulder shot should go. The ray starts at the target's depth, so walls between the camera and the target don't count; with nothing hit, the point maxDistance metres along the view.
 
   - name: Decals
     kind: static

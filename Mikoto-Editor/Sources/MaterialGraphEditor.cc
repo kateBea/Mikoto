@@ -780,8 +780,19 @@ namespace mikoto::editor {
         }
 
         if ( !ready ) {
-            ImGui::TextWrapped( function ? "Generated code appears once the function compiles and its Group Output has a linked pin."
-                                         : "Generated code appears once the graph compiles." );
+            if ( function ) {
+                ImGui::TextWrapped( "Generated code appears once the function compiles and its Group Output has a linked pin." );
+            }
+            else if ( !graph.GetDiagnostics().empty() ) {
+                ImGui::TextWrapped( "The graph doesn't compile: its errors are shown on the nodes. Generated code appears once they're fixed." );
+            }
+            else {
+                // An empty program: nothing is linked into the output, so the graph adds no code.
+                ImGui::TextWrapped( "No generated code: nothing is linked into Surface Output. This material shades from its "
+                                    "Details settings through the standard surface shader; link a node into Surface Output and "
+                                    "the graph's code appears here." );
+            }
+
             return;
         }
 

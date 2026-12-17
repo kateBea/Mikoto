@@ -1,0 +1,16 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Target_Red",
+  "Material": {
+    "BaseColorFactor": [
+      0.75,
+      0.08,
+      0.06,
+      1
+    ],
+    "RoughnessFactor": 0.45,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 0
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "White_Wall",
+  "Material": {
+    "BaseColorFactor": [
+      0.8,
+      0.8,
+      0.78,
+      1
+    ],
+    "RoughnessFactor": 0.8,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 0
+  }
+}

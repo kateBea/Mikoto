@@ -105,6 +105,7 @@ namespace mikoto::editor {
             ComponentMenuItem<scene::SkyboxMaterialComponent>( state, *entity, filter, "Skybox Material", "component_menu_skybox_material" );
             ComponentMenuItem<scene::PostProcessMaterialComponent>( state, *entity, filter, "Post-Process Material", "component_menu_post_process_material" );
             ComponentMenuItem<scene::CameraComponent>( state, *entity, filter, "Camera", "component_menu_camera" );
+            ComponentMenuItem<scene::SpringArmComponent>( state, *entity, filter, "Spring arm", "inspector_spring_arm" );
             ComponentMenuItem<scene::LightComponent>( state, *entity, filter, "Lighting", "component_menu_lighting" );
             ComponentMenuItem<scene::SkyLightComponent>( state, *entity, filter, "Sky Light", "hierarchy_sky_light" );
             ComponentMenuItem<scene::AnimatorComponent>( state, *entity, filter, "Animator", "component_menu_animator" );
@@ -120,6 +121,7 @@ namespace mikoto::editor {
             ComponentMenuItem<scene::SpriteRendererComponent>( state, *entity, filter, "Sprite renderer", "inspector_sprite_renderer" );
             ComponentMenuItem<scene::TilemapComponent>( state, *entity, filter, "Tilemap", "inspector_tilemap" );
             ComponentMenuItem<scene::DecalComponent>( state, *entity, filter, "Decal", "inspector_decal" );
+            ComponentMenuItem<scene::ReflectionProbeComponent>( state, *entity, filter, "Reflection probe", "inspector_reflection_probe" );
 
             if ( !filter.IsActive() ) {
                 ImGui::EndMenu();

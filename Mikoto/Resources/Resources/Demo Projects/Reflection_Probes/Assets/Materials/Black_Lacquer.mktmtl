@@ -1,0 +1,16 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Black_Lacquer",
+  "Material": {
+    "BaseColorFactor": [
+      0.02,
+      0.02,
+      0.02,
+      1
+    ],
+    "RoughnessFactor": 0.1,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 0
+  }
+}

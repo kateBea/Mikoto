@@ -181,6 +181,7 @@ namespace mikoto::renderer {
             bool mHighlighted{};
             bool mDecalMesh{};  // over the surface beneath it, no shadow ( MeshComponent::IsDecalMesh )
             bool mDecalBuffer{};// a mesh decal drawn into the DBuffer, outside the camera draws
+            bool mActorStatic{};// the actor is marked Static ( baked probe captures draw only these )
             core::u32 mDecalChannels{};// the channels a DBuffer mesh decal writes
             bool mDynamic{};// re-examined every preparation (skinned, deformed mesh, video, capture)
         };

@@ -296,6 +296,9 @@ namespace mikoto::renderer {
         auto SetCamera( const scene::Camera *camera ) -> void;
         auto SetCullingDebugCamera( const scene::Camera *camera ) -> void;
         auto SetFrustumCullingEnabled( bool enabled ) -> void;
+
+        /** Draw only actors marked Static in the camera passes ( baked reflection probe captures ). */
+        auto SetStaticActorsOnly( bool enabled ) -> void;
         auto SetOcclusionCullingEnabled( bool enabled ) -> void;
         auto SetMeshesVisible( bool visible ) -> void;
         auto SetFoliageWindEnabled( bool enabled ) -> void;
@@ -375,6 +378,7 @@ namespace mikoto::renderer {
         core::u64 mHistoryRevision{ ~core::u64{} };
 
         bool mFrustumCullingEnabled{ true };
+        bool mStaticActorsOnly{};
         bool mOcclusionCullingEnabled{};
         bool mOcclusionHistoryValid{};
         bool mMeshesVisible{ true };

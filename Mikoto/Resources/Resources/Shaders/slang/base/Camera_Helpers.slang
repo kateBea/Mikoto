@@ -50,6 +50,9 @@ struct CameraInfo {
 
     // The decals' frame record ( Decal_Helpers.slang ); 0 without.
     uint64_t mDecals;
+
+    // The reflection probes' frame record ( ReflectionProbe_Helpers.slang ); 0 without.
+    uint64_t mReflectionProbes;
 };
 
 // Depth prepass and shaded passes must agree down to the last depth bit.

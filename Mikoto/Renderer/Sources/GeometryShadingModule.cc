@@ -36,6 +36,7 @@
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
+#include <Renderer/ForwardRenderer/Passes/ReflectionProbeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
 #include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
@@ -71,11 +72,9 @@ namespace mikoto::renderer {
         return info ? ScreenSpaceOcclusion{ info->mScreenSpaceAoTarget, info->mScreenSpaceAoHasBentNormals } : ScreenSpaceOcclusion{};
     }
 
-    auto GeometryShadingModule::SetEnvironmentAllocated( bool allocated ) -> void {
-        // A 1024 HDR cube retains detail without the old 2540-square allocation.
-        // Prefiltered reflections need less resolution than the visible sky.
-        mSkyboxDimensions = allocated ? 2048 : 1u;
-        mPrefilterDimensions = allocated ? 512 : 1u;
+    auto GeometryShadingModule::SetEnvironmentAllocated( bool allocated, core::u32 skyboxSize ) -> void {
+        mSkyboxDimensions = allocated ? skyboxSize : 1u;
+        mPrefilterDimensions = allocated ? eastl::min( kPrefilterSize, skyboxSize ) : 1u;
 
         // std::bit_width(n) returns how many bits are needed to
         // represent a positive integer each mip level halves the
@@ -1284,6 +1283,7 @@ namespace mikoto::renderer {
             task.Reads( prePassData.mClusterBuffer )
                 .Reads( prePassData.mLightsBuffer );
             ReadDecals( task, graph );
+            ReadReflectionProbes( task, graph );
 
             if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
                 DeclareCloudShadowReads( task, *clouds );
@@ -1712,6 +1712,7 @@ namespace mikoto::renderer {
             }
 
             ReadDecals( task, graph );
+            ReadReflectionProbes( task, graph );
 
             if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
                 DeclareCloudShadowReads( task, *clouds );

@@ -67,7 +67,7 @@ namespace mikoto::scene {
     }
 
     TagComponent::TagComponent( const TagComponent &other )
-        : mGuid{ other.mGuid }, mTag{ other.mTag }, mIsActive{ other.mIsActive } {
+        : mGuid{ other.mGuid }, mTag{ other.mTag }, mIsActive{ other.mIsActive }, mIsStatic{ other.mIsStatic } {
     }
 
     TagComponent::TagComponent( TagComponent &&other ) noexcept
@@ -75,7 +75,8 @@ namespace mikoto::scene {
           mScene{ other.mScene },
           mTag{ eastl::move( other.mTag ) },
           mGuid{ other.mGuid },
-          mIsActive{ other.mIsActive } {
+          mIsActive{ other.mIsActive },
+          mIsStatic{ other.mIsStatic } {
         other.mScene = nullptr;
     }
 
@@ -85,6 +86,7 @@ namespace mikoto::scene {
             // the source scene or replace the GUID used by the owning scene map.
             SetTag( other.mTag );
             mIsActive = other.mIsActive;
+            mIsStatic = other.mIsStatic;
             GeometryChangeSource::operator=( other );
         }
 
@@ -100,6 +102,7 @@ namespace mikoto::scene {
             mGuid = other.mGuid;
             mTag = eastl::move( other.mTag );
             mIsActive = other.mIsActive;
+            mIsStatic = other.mIsStatic;
             other.mScene = nullptr;
         }
 
@@ -186,6 +189,17 @@ namespace mikoto::scene {
             mIsActive = value;
             NotifyGeometryChanged();
         }
+    }
+
+    auto TagComponent::SetStatic( bool value ) -> void {
+        if ( mIsStatic != value ) {
+            mIsStatic = value;
+            NotifyGeometryChanged();
+        }
+    }
+
+    auto TagComponent::IsStatic() const -> bool {
+        return mIsStatic;
     }
 
     auto HighlightComponent::SetHighlighted( bool value ) -> void {

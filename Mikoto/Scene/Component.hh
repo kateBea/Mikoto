@@ -27,5 +27,7 @@
 #include <Scene/Components/ScriptingComponents.hh>
 #include <Scene/Components/SpriteComponents.hh>
 #include <Scene/Components/DecalComponent.hh>
+#include <Scene/Components/ReflectionProbeComponent.hh>
+#include <Scene/Components/SpringArmComponent.hh>
 
 #endif// MIKOTO_SCENE_COMPONENT_HH

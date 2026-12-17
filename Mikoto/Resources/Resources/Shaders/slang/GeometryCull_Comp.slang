@@ -267,6 +267,11 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         return;
     }
 
+    // Baked reflection probe captures draw only actors marked Static, so moving props leave no ghost.
+    if ( ( view.mFlags & kGeometryCullStaticActorsBit ) != 0 && ( record.mFlags & kGeometryActorStaticBit ) == 0 ) {
+        return;
+    }
+
     GeometryDrawRecord draw = LoadBufferValue<GeometryDrawRecord>( parameters.mDraws, record.mCameraDraw * sizeof( GeometryDrawRecord ) );
     bool inside = IsInsideView( record, view );
 

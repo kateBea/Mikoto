@@ -110,6 +110,32 @@ namespace mikoto::renderer {
         return mHair.get();
     }
 
+    auto WorldRenderState::GetReflectionProbes() -> ReflectionProbeWorld & {
+        if ( !mReflectionProbes ) {
+            mReflectionProbes = eastl::make_unique<ReflectionProbeWorld>();
+            mReflectionProbes->RegisterWork( mGraph );
+        }
+        return *mReflectionProbes;
+    }
+
+    auto WorldRenderState::FindReflectionProbes() -> ReflectionProbeWorld * {
+        return mReflectionProbes.get();
+    }
+
+    auto WorldRenderState::GetReflectionCaptureViews() -> ReflectionCaptureViews & {
+        if ( !mReflectionCaptureViews ) {
+            mReflectionCaptureViews = eastl::make_unique<ReflectionCaptureViews>();
+        }
+
+        return *mReflectionCaptureViews;
+    }
+
+    auto WorldRenderState::ReleaseReflectionCaptureViews() -> void {
+        if ( mReflectionCaptureViews ) {
+            mReflectionCaptureViews->Shutdown();
+        }
+    }
+
     auto WorldRenderState::GetRayTracing() -> WorldRayTracingData & {
         if ( !mRayTracing ) {
             mRayTracing.emplace();

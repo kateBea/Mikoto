@@ -158,12 +158,13 @@ endforeach()
 
 file(GLOB tracy_view_sources "${tracy_profiler_dir}/src/profiler/*.cpp")
 list(FILTER tracy_view_sources EXCLUDE REGEX "/(TracyLlm[^/]*|TracyFileselector|TracyWeb)\\.cpp$")
+# The viewer's Mikoto side lives with the editor, which includes this file.
 add_library(MikotoTracyViewer STATIC
-    "${CMAKE_CURRENT_LIST_DIR}/TracyViewer.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Sources/TracyViewer.cc"
     "${tracy_profiler_dir}/src/ini.c"
     ${tracy_view_sources}
     ${tracy_generated_sources})
-target_include_directories(MikotoTracyViewer PUBLIC "${CMAKE_CURRENT_LIST_DIR}" PRIVATE
+target_include_directories(MikotoTracyViewer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
     "${tracy_profiler_dir}/src" "${tracy_profiler_dir}/src/profiler" "${CMAKE_CURRENT_BINARY_DIR}/tracy-viewer"
     "$<TARGET_PROPERTY:Mikoto,INTERFACE_INCLUDE_DIRECTORIES>")
 target_compile_definitions(MikotoTracyViewer PRIVATE

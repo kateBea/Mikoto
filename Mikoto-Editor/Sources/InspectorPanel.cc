@@ -67,6 +67,8 @@
 #include <Application/BehaviourInspector.hh>
 #include <Application/SpriteInspector.hh>
 #include <Application/DecalInspector.hh>
+#include <Application/ReflectionProbeInspector.hh>
+#include <Application/SpringArmInspector.hh>
 #include <Application/EditorState.hh>
 
 #include <Logging/Logger.hh>
@@ -1249,6 +1251,25 @@ namespace mikoto::editor {
         if ( imgui::CheckBox( "##TagCompCheckbox", isActive ) ) {
             tagComponent.SetActive( isActive );
         }
+    }
+
+    // The Static flag, right of the name ( Unity's place for it ): baked reflection probes capture
+    // only static actors.
+    static auto DrawStaticCheckBox( scene::Actor *entity ) -> void {
+        auto &tagComponent{ entity->GetComponent<scene::TagComponent>() };
+        bool isStatic{ tagComponent.IsStatic() };
+
+        if ( imgui::CheckBox( MKT_LOC( "inspector_static" ).c_str(), isStatic ) ) {
+            tagComponent.SetStatic( isStatic );
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_static_help" ).c_str() );
+    }
+
+    // The width the Static checkbox takes after the name: its box, its label and the gap before it.
+    MKT_NODISCARD static auto GetStaticCheckBoxWidth() -> core::f32 {
+        const auto &style{ ImGui::GetStyle() };
+        return ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize( MKT_LOC( "inspector_static" ).c_str() ).x + style.ItemSpacing.x;
     }
 
     static auto BeginLightPropertiesTable( core::cstr id ) -> bool {
@@ -4541,6 +4562,20 @@ namespace mikoto::editor {
         }
     }
 
+    // Reflection probes: the section is ReflectionProbeInspector's; edits mark the scene unsaved.
+    auto InspectorPanel::DrawReflectionProbeComponentTab( scene::Actor &entity ) -> void {
+        if ( ReflectionProbeInspector::DrawReflectionProbe( entity.GetComponent<scene::ReflectionProbeComponent>() ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
+    // Spring arms: the section is SpringArmInspector's; edits mark the scene unsaved.
+    auto InspectorPanel::DrawSpringArmComponentTab( scene::Actor &entity ) -> void {
+        if ( SpringArmInspector::DrawSpringArm( entity.GetComponent<scene::SpringArmComponent>(), mState->mActiveScene ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
     auto InspectorPanel::DrawAudioListenerComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -6276,6 +6311,8 @@ namespace mikoto::editor {
         RegisterComponent<scene::SpriteRendererComponent>( string::Format( "{} {}", ICON_MD_IMAGE, MKT_LOC( "inspector_sprite_renderer" ) ), &InspectorPanel::DrawSpriteRendererComponentTab, "Rendering" );
         RegisterComponent<scene::TilemapComponent>( string::Format( "{} {}", ICON_MD_GRID_ON, MKT_LOC( "inspector_tilemap" ) ), &InspectorPanel::DrawTilemapComponentTab, "Rendering" );
         RegisterComponent<scene::DecalComponent>( string::Format( "{} {}", ICON_MD_STICKY_NOTE_2, MKT_LOC( "inspector_decal" ) ), &InspectorPanel::DrawDecalComponentTab, "Rendering" );
+        RegisterComponent<scene::ReflectionProbeComponent>( string::Format( "{} {}", ICON_MD_PANORAMA_PHOTOSPHERE, MKT_LOC( "inspector_reflection_probe" ) ),
+            &InspectorPanel::DrawReflectionProbeComponentTab, "Rendering" );
 
         RegisterComponent<scene::AudioSourceComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_audio" ).c_str() ), ICON_MD_AUDIOTRACK ), &InspectorPanel::DrawAudioComponentTab, "Audio" );
         RegisterComponent<scene::VideoComponent>( "Video", &InspectorPanel::DrawVideoComponentTab, "Rendering" );
@@ -6290,6 +6327,8 @@ namespace mikoto::editor {
         RegisterComponent<scene::TextComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_text" ).c_str() ), ICON_MD_MESSAGE ), &InspectorPanel::DrawTextComponentTab, "UI" );
 
         RegisterComponent<scene::CameraComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_camera" ).c_str() ), ICON_MD_CAMERA_ALT ), &InspectorPanel::DrawCameraComponentTab, "Rendering" );
+        RegisterComponent<scene::SpringArmComponent>( string::Format( "{} {}", ICON_MD_VIDEOCAM, MKT_LOC( "inspector_spring_arm" ) ),
+            &InspectorPanel::DrawSpringArmComponentTab, "Rendering" );
 
         RegisterComponent<scene::BehaviourComponent>( string::Format( "{} {}", ICON_MD_CODE, MKT_LOC( "inspector_behaviours" ) ), &InspectorPanel::DrawBehavioursComponentTab, "Scripting" );
 
@@ -6409,8 +6448,11 @@ namespace mikoto::editor {
 
             ImGui::SameLine();
 
-            ImGui::SetNextItemWidth( ImGui::GetContentRegionAvail().x );
+            ImGui::SetNextItemWidth( ImGui::GetContentRegionAvail().x - GetStaticCheckBoxWidth() );
             DrawNameTextInput( selectedEntity );
+
+            ImGui::SameLine();
+            DrawStaticCheckBox( selectedEntity );
 
             if ( selectedEntity ) {
                 // Groups are created through World::CreateGroup, not by changing

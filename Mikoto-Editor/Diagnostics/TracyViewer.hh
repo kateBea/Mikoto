@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_CMAKE_TRACY_VIEWER_HH
-#define MIKOTO_CMAKE_TRACY_VIEWER_HH
+#ifndef MIKOTO_DIAGNOSTICS_TRACY_VIEWER_HH
+#define MIKOTO_DIAGNOSTICS_TRACY_VIEWER_HH
 
 #include <string>
 #include <filesystem>
@@ -45,4 +45,4 @@ namespace mikoto::editor::tracy_viewer {
 
 }
 
-#endif// MIKOTO_CMAKE_TRACY_VIEWER_HH
+#endif// MIKOTO_DIAGNOSTICS_TRACY_VIEWER_HH

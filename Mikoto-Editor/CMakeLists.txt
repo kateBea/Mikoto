@@ -21,6 +21,9 @@ option(MIKOTO_EDITOR_NETWORKING "Enable networking in the editor" ON)
 option(MIKOTO_EDITOR_TRACY_VIEWER "Embed the Tracy profiler in the editor" ON)
 
 file(GLOB SOURCE_FILES CONFIGURE_DEPENDS Sources/*.cc)
+# The Tracy viewer's source builds in MikotoTracyViewer ( CMake/TracyViewer.cmake ), with Tracy's
+# private includes and definitions, never in the editor itself.
+list(REMOVE_ITEM SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/Sources/TracyViewer.cc")
 if(NOT MIKOTO_EDITOR_TRACY_VIEWER)
     list(REMOVE_ITEM SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/Sources/InstrumentationPanel.cc")
 endif()

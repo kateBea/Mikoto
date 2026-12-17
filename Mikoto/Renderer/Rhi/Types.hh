@@ -245,6 +245,11 @@ namespace mikoto::renderer::rhi {
         e1080P,
         e1440P,
         e3120P,
+
+        // Square views for cube face captures ( reflection probes ); never a display resolution.
+        eSquare128,
+        eSquare256,
+        eSquare512,
     };
 
     enum class ShaderDataType {

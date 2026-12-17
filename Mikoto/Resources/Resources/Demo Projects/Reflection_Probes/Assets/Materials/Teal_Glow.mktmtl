@@ -1,0 +1,22 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Teal_Glow",
+  "Material": {
+    "BaseColorFactor": [
+      0.1,
+      0.8,
+      0.7,
+      1
+    ],
+    "RoughnessFactor": 0.4,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 0,
+    "EmissiveFactor": [
+      0.3,
+      3.5,
+      3.0
+    ],
+    "EmissiveStrength": 1.0
+  }
+}

@@ -177,6 +177,10 @@ namespace mikoto::renderer {
         core::f32 mSelectionOutlineWidth{ 3.0f };
         core::float4 mSelectionOutlineColor{ 1.0f, 0.55f, 0.08f, 1.0f };
 
+        // Capture views ( reflection probes ): GetFinalImage returns the linear HDR scene radiance
+        // before tone mapping ( RGBA16F ) instead of the presented image. Rebuilds the graph.
+        bool mSceneRadianceOutput{};
+
         SceneViewOptions mView{};
 
         auto Sanitize() -> void;
@@ -189,6 +193,15 @@ namespace mikoto::renderer {
 
         // Extra camera whose frustum is drawn when SceneRenderSettings::mVisualizeFrustum is on.
         const scene::Camera *mCullingDebugCamera{};
+
+        // Scene-radiance views ( SceneRenderSettings::mSceneRadianceOutput ) also copy this frame's
+        // image here: RGBA16F at the view's size, left sampled-ready. mRadianceTargetInitialized
+        // says it was left sampled-ready before.
+        rhi::TextureHandle mRadianceTarget{};
+        bool mRadianceTargetInitialized{};
+
+        // Draw only actors marked Static ( TagComponent::IsStatic ): baked reflection probe captures.
+        bool mStaticActorsOnly{};
     };
 
     /** What a renderer takes from the world each frame; the world owns these values. */

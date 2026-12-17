@@ -38,6 +38,7 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/ReflectionProbeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
@@ -551,6 +552,8 @@ namespace mikoto::renderer {
                 for ( const auto texture: { lighting.mPrefilterCubeRT, lighting.mAtmospherePrefilter, lighting.mIrradianceCubeRT, lighting.mBrdfColorTarget } ) {
                     task.Reads( texture );
                 }
+
+                ReadReflectionProbes( task, graph );
             }
 
             graph.AddTask( task.Executes( [this, hdr, colorTarget]( RasterContext &ctx, core::Blackboard &b ) {

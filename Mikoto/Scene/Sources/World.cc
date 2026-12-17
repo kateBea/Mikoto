@@ -1463,6 +1463,7 @@ namespace mikoto::scene {
         emitter << YAML::BeginMap;
         emitter << YAML::Key << "Name" << YAML::Value << tag.GetTag().c_str();
         emitter << YAML::Key << "Visibility" << YAML::Value << tag.IsActive();
+        emitter << YAML::Key << "Static" << YAML::Value << tag.IsStatic();
         emitter << YAML::EndMap;
     }
 
@@ -2582,6 +2583,114 @@ namespace mikoto::scene {
         return decal;
     }
 
+    static auto SerializeComponent( const SpringArmComponent &arm, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "Target" << YAML::Value << arm.mTarget;
+        emitter << YAML::Key << "PivotHeight" << YAML::Value << arm.mPivotHeight;
+        emitter << YAML::Key << "ArmLength" << YAML::Value << arm.mArmLength;
+        emitter << YAML::Key << "MinArmLength" << YAML::Value << arm.mMinArmLength;
+        emitter << YAML::Key << "MaxArmLength" << YAML::Value << arm.mMaxArmLength;
+        emitter << YAML::Key << "Yaw" << YAML::Value << arm.mYaw;
+        emitter << YAML::Key << "Pitch" << YAML::Value << arm.mPitch;
+        emitter << YAML::Key << "MinPitch" << YAML::Value << arm.mMinPitch;
+        emitter << YAML::Key << "MaxPitch" << YAML::Value << arm.mMaxPitch;
+        emitter << YAML::Key << "RotationSpeed" << YAML::Value << arm.mRotationSpeed;
+        emitter << YAML::Key << "ZoomSensitivity" << YAML::Value << arm.mZoomSensitivity;
+        emitter << YAML::Key << "ShoulderOffset" << YAML::Value << arm.mShoulderOffset;
+        emitter << YAML::Key << "HeightNear" << YAML::Value << arm.mHeightNear;
+        emitter << YAML::Key << "HeightFar" << YAML::Value << arm.mHeightFar;
+        emitter << YAML::Key << "RightShoulder" << YAML::Value << arm.mRightShoulder;
+        emitter << YAML::Key << "AutoSwapShoulder" << YAML::Value << arm.mAutoSwapShoulder;
+        emitter << YAML::Key << "ShoulderSwapTime" << YAML::Value << arm.mShoulderSwapTime;
+        emitter << YAML::Key << "Collision" << YAML::Value << arm.mCollision;
+        emitter << YAML::Key << "ProbeRadius" << YAML::Value << arm.mProbeRadius;
+        emitter << YAML::Key << "FollowSpeed" << YAML::Value << arm.mFollowSpeed;
+        emitter << YAML::Key << "AimArmLength" << YAML::Value << arm.mAimArmLength;
+        emitter << YAML::Key << "AimShoulderOffset" << YAML::Value << arm.mAimShoulderOffset;
+        emitter << YAML::Key << "AimFieldOfView" << YAML::Value << arm.mAimFieldOfView;
+        emitter << YAML::Key << "AimBlendTime" << YAML::Value << arm.mAimBlendTime;
+        emitter << YAML::Key << "FieldOfView" << YAML::Value << arm.mFieldOfView;
+        emitter << YAML::EndMap;
+    }
+
+    static auto DeserializeSpringArm( const YAML::Node &node ) -> SpringArmComponent {
+        SpringArmComponent arm{};
+        arm.mTarget = node["Target"].as<core::u64>( 0 );
+        arm.mPivotHeight = node["PivotHeight"].as<core::f32>( arm.mPivotHeight );
+        arm.mArmLength = node["ArmLength"].as<core::f32>( arm.mArmLength );
+        arm.mMinArmLength = node["MinArmLength"].as<core::f32>( arm.mMinArmLength );
+        arm.mMaxArmLength = node["MaxArmLength"].as<core::f32>( arm.mMaxArmLength );
+        arm.mYaw = node["Yaw"].as<core::f32>( arm.mYaw );
+        arm.mPitch = node["Pitch"].as<core::f32>( arm.mPitch );
+        arm.mMinPitch = node["MinPitch"].as<core::f32>( arm.mMinPitch );
+        arm.mMaxPitch = node["MaxPitch"].as<core::f32>( arm.mMaxPitch );
+        arm.mRotationSpeed = node["RotationSpeed"].as<core::f32>( arm.mRotationSpeed );
+        arm.mZoomSensitivity = node["ZoomSensitivity"].as<core::f32>( arm.mZoomSensitivity );
+        arm.mShoulderOffset = node["ShoulderOffset"].as<core::f32>( arm.mShoulderOffset );
+        arm.mHeightNear = node["HeightNear"].as<core::f32>( arm.mHeightNear );
+        arm.mHeightFar = node["HeightFar"].as<core::f32>( arm.mHeightFar );
+        arm.mRightShoulder = node["RightShoulder"].as<bool>( arm.mRightShoulder );
+        arm.mAutoSwapShoulder = node["AutoSwapShoulder"].as<bool>( arm.mAutoSwapShoulder );
+        arm.mShoulderSwapTime = node["ShoulderSwapTime"].as<core::f32>( arm.mShoulderSwapTime );
+        arm.mCollision = node["Collision"].as<bool>( arm.mCollision );
+        arm.mProbeRadius = node["ProbeRadius"].as<core::f32>( arm.mProbeRadius );
+        arm.mFollowSpeed = node["FollowSpeed"].as<core::f32>( arm.mFollowSpeed );
+        arm.mAimArmLength = node["AimArmLength"].as<core::f32>( arm.mAimArmLength );
+        arm.mAimShoulderOffset = node["AimShoulderOffset"].as<core::f32>( arm.mAimShoulderOffset );
+        arm.mAimFieldOfView = node["AimFieldOfView"].as<core::f32>( arm.mAimFieldOfView );
+        arm.mAimBlendTime = node["AimBlendTime"].as<core::f32>( arm.mAimBlendTime );
+        arm.mFieldOfView = node["FieldOfView"].as<core::f32>( arm.mFieldOfView );
+        arm.Sanitize();
+        return arm;
+    }
+
+    static auto SerializeComponent( const ReflectionProbeComponent &probe, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "Shape" << YAML::Value << static_cast<core::u32>( probe.mShape );
+        emitter << YAML::Key << "ProxySize" << YAML::Value;
+        EmitFloats( emitter, { probe.mProxySize.x, probe.mProxySize.y, probe.mProxySize.z } );
+        emitter << YAML::Key << "ProxyRadius" << YAML::Value << probe.mProxyRadius;
+        emitter << YAML::Key << "InfluenceSize" << YAML::Value;
+        EmitFloats( emitter, { probe.mInfluenceSize.x, probe.mInfluenceSize.y, probe.mInfluenceSize.z } );
+        emitter << YAML::Key << "InfluenceRadius" << YAML::Value << probe.mInfluenceRadius;
+        emitter << YAML::Key << "BlendDistance" << YAML::Value << probe.mBlendDistance;
+        emitter << YAML::Key << "CaptureOffset" << YAML::Value;
+        EmitFloats( emitter, { probe.mCaptureOffset.x, probe.mCaptureOffset.y, probe.mCaptureOffset.z } );
+        emitter << YAML::Key << "NearPlane" << YAML::Value << probe.mNearPlane;
+        emitter << YAML::Key << "FarPlane" << YAML::Value << probe.mFarPlane;
+        emitter << YAML::Key << "Resolution" << YAML::Value << static_cast<core::u32>( probe.mResolution );
+        emitter << YAML::Key << "Intensity" << YAML::Value << probe.mIntensity;
+        emitter << YAML::Key << "Priority" << YAML::Value << probe.mPriority;
+        emitter << YAML::Key << "BoxProjection" << YAML::Value << probe.mBoxProjection;
+        emitter << YAML::Key << "Mode" << YAML::Value << static_cast<core::u32>( probe.mMode );
+        emitter << YAML::Key << "Refresh" << YAML::Value << static_cast<core::u32>( probe.mRefresh );
+        emitter << YAML::Key << "TimeSlicing" << YAML::Value << static_cast<core::u32>( probe.mTimeSlicing );
+        emitter << YAML::EndMap;
+    }
+
+    static auto DeserializeReflectionProbe( const YAML::Node &node ) -> ReflectionProbeComponent {
+        ReflectionProbeComponent probe{};
+
+        ReadDecalFloats( node["ProxySize"], 3, &probe.mProxySize.x );
+        ReadDecalFloats( node["InfluenceSize"], 3, &probe.mInfluenceSize.x );
+        ReadDecalFloats( node["CaptureOffset"], 3, &probe.mCaptureOffset.x );
+        probe.mShape = static_cast<ReflectionProbeShape>( node["Shape"].as<core::u32>( 0 ) );
+        probe.mProxyRadius = node["ProxyRadius"].as<core::f32>( probe.mProxyRadius );
+        probe.mInfluenceRadius = node["InfluenceRadius"].as<core::f32>( probe.mInfluenceRadius );
+        probe.mBlendDistance = node["BlendDistance"].as<core::f32>( probe.mBlendDistance );
+        probe.mNearPlane = node["NearPlane"].as<core::f32>( probe.mNearPlane );
+        probe.mFarPlane = node["FarPlane"].as<core::f32>( probe.mFarPlane );
+        probe.mResolution = static_cast<ReflectionProbeResolution>( node["Resolution"].as<core::u32>( static_cast<core::u32>( probe.mResolution ) ) );
+        probe.mIntensity = node["Intensity"].as<core::f32>( probe.mIntensity );
+        probe.mPriority = node["Priority"].as<core::i32>( probe.mPriority );
+        probe.mBoxProjection = node["BoxProjection"].as<bool>( probe.mBoxProjection );
+        probe.mMode = static_cast<ReflectionProbeMode>( node["Mode"].as<core::u32>( 0 ) );
+        probe.mRefresh = static_cast<ReflectionProbeRefresh>( node["Refresh"].as<core::u32>( 0 ) );
+        probe.mTimeSlicing = static_cast<ReflectionProbeTimeSlicing>( node["TimeSlicing"].as<core::u32>( 0 ) );
+        probe.Sanitize();
+        return probe;
+    }
+
     static auto SerializeComponent( const TilemapComponent &tilemap, YAML::Emitter &emitter ) -> void {
         emitter << YAML::BeginMap;
         emitter << YAML::Key << "TexturePath" << YAML::Value << tilemap.mSource.GetC_Str();
@@ -2850,6 +2959,8 @@ namespace mikoto::scene {
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( SpriteRendererComponent, "SpriteRendererComponent" );
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( TilemapComponent, "TilemapComponent" );
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( DecalComponent, "DecalComponent" );
+        MKT_SERIALIZE_COMPONENT_IF_PRESENT( ReflectionProbeComponent, "ReflectionProbeComponent" );
+        MKT_SERIALIZE_COMPONENT_IF_PRESENT( SpringArmComponent, "SpringArmComponent" );
 
         if ( root->HasComponent<TextComponent>() ) {
             emitter << YAML::Key << "TextComponent" << YAML::Value;
@@ -3500,6 +3611,7 @@ namespace mikoto::scene {
             ActorType mType{ ActorType::eEmpty };
             eastl::string mName;
             bool mActive{ true };
+            bool mStatic{};
             TransformComponent mTransform{};
             asset::ModelHandle mModel{};
             core::i32 mMeshIndex{};
@@ -3546,6 +3658,8 @@ namespace mikoto::scene {
             eastl::optional<SpriteRendererComponent> mSprite{};
             eastl::optional<TilemapComponent> mTilemap{};
             eastl::optional<DecalComponent> mDecal{};
+            eastl::optional<ReflectionProbeComponent> mReflectionProbe{};
+            eastl::optional<SpringArmComponent> mSpringArm{};
             core::u32 mDecalLayers{ MeshComponent::kDecalLayersAutomatic };
             MeshComponent::DecalMeshMode mDecalMeshMode{ MeshComponent::DecalMeshMode::eNone };
             core::u32 mDecalMeshChannels{ kDecalChannelAll };
@@ -3649,6 +3763,8 @@ namespace mikoto::scene {
                 if ( tag["Visibility"] ) {
                     record.mActive = tag["Visibility"].as<bool>();
                 }
+
+                record.mStatic = tag["Static"].as<bool>( false );
 
                 if ( object["Type"] ) {
                     // Preserve the numeric IDs used by existing scene files.
@@ -4564,6 +4680,14 @@ namespace mikoto::scene {
                     record.mDecal = DeserializeDecal( decal );
                 }
 
+                if ( const auto probe{ object["ReflectionProbeComponent"] } ) {
+                    record.mReflectionProbe = DeserializeReflectionProbe( probe );
+                }
+
+                if ( const auto arm{ object["SpringArmComponent"] } ) {
+                    record.mSpringArm = DeserializeSpringArm( arm );
+                }
+
                 if ( const auto script{ object["ScriptComponent"] } ) {
                     if ( !record.mBehaviours ) {
                         record.mBehaviours.emplace();
@@ -4822,6 +4946,7 @@ namespace mikoto::scene {
 
                 entity->GetComponent<TransformComponent>() = record.mTransform;
                 entity->GetComponent<TagComponent>().SetActive( record.mActive );
+                entity->GetComponent<TagComponent>().SetStatic( record.mStatic );
 
                 if ( record.mCameraDepthOfField ) {
                     auto &cameraComponent{ entity->AddComponent<CameraComponent>() };
@@ -4880,6 +5005,14 @@ namespace mikoto::scene {
 
                 if ( record.mDecal ) {
                     entity->AddComponent<DecalComponent>( eastl::move( *record.mDecal ) );
+                }
+
+                if ( record.mReflectionProbe ) {
+                    entity->AddComponent<ReflectionProbeComponent>( *record.mReflectionProbe );
+                }
+
+                if ( record.mSpringArm ) {
+                    entity->AddComponent<SpringArmComponent>( *record.mSpringArm );
                 }
 
                 if ( record.mText ) {
@@ -6577,6 +6710,7 @@ namespace mikoto::scene {
                 entityIDs.emplace( sourceID, id );
                 result->GetComponent<TransformComponent>() = source->GetComponent<TransformComponent>();
                 result->GetComponent<TagComponent>().SetActive( source->GetComponent<TagComponent>().IsActive() );
+                result->GetComponent<TagComponent>().SetStatic( source->GetComponent<TagComponent>().IsStatic() );
 
                 const auto copy{ [&]<typename Component>() {
                     if ( source->HasComponent<Component>() ) {
@@ -6606,6 +6740,8 @@ namespace mikoto::scene {
                 copy.template operator()<SpriteRendererComponent>();
                 copy.template operator()<TilemapComponent>();
                 copy.template operator()<DecalComponent>();
+                copy.template operator()<ReflectionProbeComponent>();
+                copy.template operator()<SpringArmComponent>();
                 // Instance copying shares the recipe but starts with no live particles.
                 copy.template operator()<ParticleSimulatorComponent>();
                 copy.template operator()<CloudComponent>();

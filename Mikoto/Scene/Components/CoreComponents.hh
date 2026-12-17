@@ -82,6 +82,11 @@ namespace mikoto::scene {
         auto SetActive( bool value ) -> void;
         auto SetTag( eastl::string_view newName ) -> void;
 
+        /** Static actors don't move at runtime ( Unity's Static flag ): baked reflection probes capture
+         * only them, so moving props leave no ghost in the probes. */
+        auto SetStatic( bool value ) -> void;
+        MKT_NODISCARD auto IsStatic() const -> bool;
+
         MKT_NODISCARD auto GetGuid() const -> core::u32;
         // Mutable identity access queues a pending renderer update.
         MKT_NODISCARD auto GetGuidObject() -> math::random::Guid &;
@@ -97,6 +102,7 @@ namespace mikoto::scene {
         math::random::Guid mGuid{};
 
         bool mIsActive{};
+        bool mIsStatic{};
     };
 
     // Used to identify objects that must be highlighted or

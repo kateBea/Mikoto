@@ -37,6 +37,7 @@
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/ShaderLibrary.hh>
 
+
 #include <Shaders/ShaderCompiler.hh>
 
 #include <Threading/TaskService.hh>
@@ -99,6 +100,7 @@ namespace mikoto::renderer {
             mPhysicsDebugRenderer->Shutdown();
             mPhysicsDebugRenderer.reset();
         }
+
 
         // Modules release their device objects before the context destroys the device.
         mShaderLibrary.reset();
@@ -247,6 +249,7 @@ namespace mikoto::renderer {
     auto RenderSystem::GetPhysicsDebugRenderer() -> PhysicsDebugRendererSimple * {
         return mPhysicsDebugRenderer.get();
     }
+
 
     auto RenderSystem::GetContext() -> RenderContext * {
         MKT_BEGIN_PROFILER();

@@ -539,6 +539,10 @@ namespace mikoto::renderer {
         mFrustumCullingEnabled = enabled;
     }
 
+    auto GeometryModule::SetStaticActorsOnly( bool enabled ) -> void {
+        mStaticActorsOnly = enabled;
+    }
+
     auto GeometryModule::SetOcclusionCullingEnabled( bool enabled ) -> void {
         mOcclusionHistoryValid &= mOcclusionCullingEnabled == enabled;
         mOcclusionCullingEnabled = enabled;
@@ -1050,6 +1054,7 @@ namespace mikoto::renderer {
         }
 
         view.mFlags = camera && mFrustumCullingEnabled ? kGeometryCullFrustumBit : 0u;
+        view.mFlags |= mStaticActorsOnly ? kGeometryCullStaticActorsBit : 0u;
 
         if ( occlusion && !mCullingDebugCamera ) {
             view.mFlags |= kGeometryCullOcclusionBit;

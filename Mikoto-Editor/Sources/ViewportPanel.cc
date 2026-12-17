@@ -126,6 +126,11 @@ namespace mikoto::editor {
 
     // A box's twelve edges between corners numbered by their x, z, y bits ( 1, 2, 4 ).
     static constexpr core::u32 kBoxEdges[12][2]{ { 0, 1 }, { 1, 3 }, { 3, 2 }, { 2, 0 }, { 4, 5 }, { 5, 7 }, { 7, 6 }, { 6, 4 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 } };
+    // Reflection probe volumes: the influence ( which surfaces use it ), the projection shape and the capture point.
+    static constexpr ImU32 kProbeInfluenceColor{ IM_COL32( 96, 200, 255, 255 ) };
+    static constexpr ImU32 kProbeProxyColor{ IM_COL32( 255, 255, 255, 160 ) };
+    static constexpr core::u32 kSphereSegments{ 48 };
+    static constexpr core::f32 kCaptureMarkerSize{ 0.15f };// metres
 
     MKT_NODISCARD static auto IsViewportWidgetActive() -> bool {
         // An Inspector input releases focus later in the UI frame. It must not
@@ -832,6 +837,7 @@ namespace mikoto::editor {
 
             DrawCameraFrustum();
             DrawDecalBoxes();
+            DrawReflectionProbeVolumes();
         }
     }
 
@@ -943,6 +949,86 @@ namespace mikoto::editor {
     }
 
     // The selected decals' boxes and projection arrows ( from the box's top, +Y, down to its bottom ).
+    auto ViewportPanel::DrawReflectionProbeVolumes() -> void {
+        auto *scene{ mEditorState->mActiveScene };
+        const auto *camera{ mEditorState->mActiveCamera };
+
+        if ( !scene || !camera || mEditorState->mRuntimeActive ) {
+            return;
+        }
+
+        const auto viewProjection{ camera->GetViewProjection() };
+        auto *draw{ ImGui::GetWindowDrawList() };
+        draw->PushClipRect( { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
+
+        // A box of full @p size in the actor's frame, or a sphere of @p radius as three great circles.
+        const auto drawVolume = [&]( const core::float4x4 &world, bool sphere, const core::float3 &size, core::f32 radius, ImU32 color ) {
+            if ( !sphere ) {
+                const auto box{ viewProjection * world * glm::scale( core::float4x4{ 1.0f }, size ) };
+                const auto corner = [&]( core::u32 index ) {
+                    return box * core::float4{ ( index & 1 ) ? 0.5f : -0.5f, ( index & 4 ) ? 0.5f : -0.5f, ( index & 2 ) ? 0.5f : -0.5f, 1.0f };
+                };
+
+                for ( const auto &edge: kBoxEdges ) {
+                    DrawClipSpaceLine( *draw, corner( edge[0] ), corner( edge[1] ), color, kOverlayLineWidth );
+                }
+
+                return;
+            }
+
+            // The actor's rotation and position, with the radius scaled by its largest axis, as shading does.
+            const core::float3 scales{ glm::length( core::float3{ world[0] } ), glm::length( core::float3{ world[1] } ), glm::length( core::float3{ world[2] } ) };
+            const auto scaled{ radius * glm::max( scales.x, glm::max( scales.y, scales.z ) ) };
+            core::float4x4 frame{ world };
+
+            for ( core::u32 axis{}; axis < 3; ++axis ) {
+                frame[axis] = scales[axis] > 0.0f ? core::float4{ core::float3{ world[axis] } / scales[axis] * scaled, 0.0f } : core::float4{};
+            }
+
+            const auto ball{ viewProjection * frame };
+
+            for ( core::u32 plane{}; plane < 3; ++plane ) {
+                for ( core::u32 segment{}; segment < kSphereSegments; ++segment ) {
+                    const auto point = [&]( core::u32 index ) {
+                        const auto angle{ glm::two_pi<core::f32>() * static_cast<core::f32>( index ) / static_cast<core::f32>( kSphereSegments ) };
+                        core::float4 local{ 0.0f, 0.0f, 0.0f, 1.0f };
+                        local[( plane + 1 ) % 3] = glm::cos( angle );
+                        local[( plane + 2 ) % 3] = glm::sin( angle );
+                        return ball * local;
+                    };
+
+                    DrawClipSpaceLine( *draw, point( segment ), point( segment + 1 ), color, kOverlayLineWidth );
+                }
+            }
+        };
+
+        for ( const auto id: mEditorState->mSelectedEntityIDs ) {
+            const auto *actor{ scene->FindByID( id ) };
+
+            if ( !actor || !actor->HasComponent<scene::ReflectionProbeComponent>() ) {
+                continue;
+            }
+
+            const auto &probe{ actor->GetComponent<scene::ReflectionProbeComponent>() };
+            const auto &world{ actor->GetComponent<scene::TransformComponent>().GetWorldTransform() };
+            const bool sphere{ probe.mShape == scene::ReflectionProbeShape::eSphere };
+            drawVolume( world, sphere, probe.mInfluenceSize, probe.mInfluenceRadius, kProbeInfluenceColor );
+            drawVolume( world, sphere, probe.mProxySize, probe.mProxyRadius, kProbeProxyColor );
+
+            // The capture point: a small cross.
+            const auto capture{ core::float3{ world * core::float4{ probe.mCaptureOffset, 1.0f } } };
+
+            for ( core::u32 axis{}; axis < 3; ++axis ) {
+                core::float3 offset{};
+                offset[axis] = kCaptureMarkerSize;
+                DrawClipSpaceLine( *draw, viewProjection * core::float4{ capture - offset, 1.0f }, viewProjection * core::float4{ capture + offset, 1.0f },
+                    kProbeInfluenceColor, kOverlayLineWidth );
+            }
+        }
+
+        draw->PopClipRect();
+    }
+
     auto ViewportPanel::DrawDecalBoxes() -> void {
         auto *scene{ mEditorState->mActiveScene };
         const auto *camera{ mEditorState->mActiveCamera };

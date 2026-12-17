@@ -88,6 +88,24 @@ texturesCube;
 
 MKT_DECLARE_SAMPLERS samplers;
 
+// Reflection probe cubes come from the same bindless cube array as the sky's.
+struct SubsurfaceProbeCubes : IReflectionProbeCubes {
+    SamplerState mSampler;
+
+    float3 SampleCube( uint cube, float3 direction, float lod ) {
+        return texturesCube[NonUniformResourceIndex( cube )].SampleLevel( mSampler, direction, lod ).rgb;
+    }
+};
+
+// The specular environment along @p ray at @p position: the reflection probes' share, the sky the rest.
+float3 SampleSpecularEnvironment( TextureCube sky, SamplerState sampler, uint64_t probes, float3 position, float3 ray, float roughness, float skyLod ) {
+    SubsurfaceProbeCubes cubes = { sampler };
+    float remaining;
+    float3 local = EvaluateReflectionProbes( cubes, probes, position, ray, roughness, remaining );
+
+    return remaining > kReflectionProbeMinWeight ? local + remaining * sky.SampleLevel( sampler, ray, skyLod ).rgb : local;
+}
+
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 
 // Encapsulate the various inputs used by the various functions in the shading equation
@@ -110,6 +128,7 @@ struct PBRInfo {
 };
 
 #include "base/Specular_Helpers.slang"
+#include "base/ReflectionProbe_Helpers.slang"
 
 struct BaseInputs {
     bool mCustomSpecular;
@@ -152,7 +171,7 @@ struct FSInput {
 // specular radiance. Ray-lit lobes are omitted here so hybrid lighting does not add them twice.
 float3 GetIBLContribution( float NdotV, float3 diffuseColor, float3 specularColor, float specularF90, float perceptualRoughness, float3 n,
     float3 reflection, Texture2D brdfLut, TextureCube irradianceMap, TextureCube prefilterMap,
-    SamplerState sampler, bool useRayLighting ) {
+    SamplerState sampler, bool useRayLighting, float3 position, uint64_t probes ) {
     // Avoid rough reflections sample invalid mip levels
     float lod = perceptualRoughness * ( ( parameters.mPrefilterMipLevelsAndSkybox & 0x07ffffffu ) - 1 );
 
@@ -163,7 +182,7 @@ float3 GetIBLContribution( float NdotV, float3 diffuseColor, float3 specularColo
     // direct lighting before the final exposure/tone-map pass; tone-mapping and
     // decoding it here crushes ambient light and applies exposure twice.
     float3 diffuseLight = irradianceMap.SampleLevel( sampler, n, 0 ).rgb;
-    float3 specularLight = prefilterMap.SampleLevel( sampler, reflection, lod ).rgb;
+    float3 specularLight = SampleSpecularEnvironment( prefilterMap, sampler, probes, position, reflection, perceptualRoughness, lod );
 
     float3 diffuse = diffuseLight * diffuseColor;
     float3 specular = specularLight * ( specularColor * brdf.x + specularF90 * brdf.y );
@@ -981,7 +1000,7 @@ FSOutput main( FSInput input ) {
     if ( ( parameters.mPrefilterMipLevelsAndSkybox & 0x80000000u ) != 0u ) {
         iblLighting = GetIBLContribution( NdotV, customSpecular ? diffuseColor * GetSpecularDiffuseScale( f0, specularStrength, NdotV ) : diffuseColor,
             specularColor, customSpecular ? reflectance90 : 1.0, perceptualRoughness, n, reflection,
-            brdfLUT, irradianceMap, prefilteredMap, samplerCube, useRayLighting );
+            brdfLUT, irradianceMap, prefilteredMap, samplerCube, useRayLighting, input.mFragmentWorldPos, camera.mReflectionProbes );
         if ( any( sheen.rgb > 0.0 ) ) {
             float scale = GetSheenBaseScale( sheen.rgb, sheenAlbedo, useSimplerVisibilityTerm );
             iblLighting *= scale;
@@ -991,7 +1010,7 @@ FSOutput main( FSInput input ) {
                 // split-sum approximation. The directional-albedo weight is
                 // integrated from the selected sheen BRDF, not the GGX BRDF.
                 float lod = sheen.a * max( float( parameters.mPrefilterMipLevelsAndSkybox & 0x07ffffffu ) - 1, 0 );
-                float3 environmentSheen = prefilteredMap.SampleLevel( samplerCube, reflection, lod ).rgb *
+                float3 environmentSheen = SampleSpecularEnvironment( prefilteredMap, samplerCube, camera.mReflectionProbes, input.mFragmentWorldPos, reflection, sheen.a, lod ) *
                     sheen.rgb * sheenAlbedo * GetSheenLobeScale( sheenAlbedo, useSimplerVisibilityTerm ) * parameters.mScaleIblAmbient;
                 iblLighting += environmentSheen;
             }
@@ -1005,7 +1024,8 @@ FSOutput main( FSInput input ) {
             float roughness = material.mSurfaceShading.y;
             float lod = roughness * max( float( parameters.mPrefilterMipLevelsAndSkybox & 0x07ffffffu ) - 1, 0 );
             float2 brdf = brdfLUT.SampleLevel( samplerCube, float2( coatNdotV, 1 - roughness ), 0 ).rg;
-            float3 coat = prefilteredMap.SampleLevel( samplerCube, reflect( -v, coatNormal ), lod ).rgb * ( 0.04 * brdf.x + brdf.y );
+            float3 coat = SampleSpecularEnvironment( prefilteredMap, samplerCube, camera.mReflectionProbes, input.mFragmentWorldPos, reflect( -v, coatNormal ), roughness, lod ) *
+                ( 0.04 * brdf.x + brdf.y );
             iblLighting = iblLighting * ( 1 - weight * f ) + weight * coat * parameters.mScaleIblAmbient;
         }
     }

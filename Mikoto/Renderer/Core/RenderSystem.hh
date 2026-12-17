@@ -97,6 +97,7 @@ namespace mikoto::renderer {
         /** Line and triangle sink for physics debug drawing; null without Jolt's debug renderer. */
         MKT_NODISCARD auto GetPhysicsDebugRenderer() -> PhysicsDebugRendererSimple*;
 
+
         MKT_NODISCARD auto AcquireVideoBitstream( const core::Ref<asset::VideoClip> &clip, rhi::IVideoDecoder *decoder ) -> core::Ref<VideoBitstream>;
 
         ~RenderSystem() override;
@@ -126,6 +127,7 @@ namespace mikoto::renderer {
         std::chrono::steady_clock::time_point mCompiledShapesChanged{};
 
         eastl::unique_ptr<PhysicsDebugRendererSimple> mPhysicsDebugRenderer{};
+
 
         core::f64 mCpuFrameMilliseconds{};
         core::f64 mCpuPrepareMilliseconds{};

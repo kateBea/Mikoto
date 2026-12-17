@@ -74,6 +74,14 @@ namespace mikoto::renderer {
         // Register after editor overlays have finished writing to the final image.
         auto RegisterTransition( FrameGraph& graph, bool rayTracingConsumers = false ) -> void;
 
+        /** Capture views: the scene's linear HDR radiance before tone mapping ( RGBA16F ) becomes
+         * the final image, for reflection probe faces. After every pass that writes it. */
+        auto RegisterRadianceExport( FrameGraph& graph ) -> void;
+
+        /** A texture this frame's exported radiance is also copied into ( RGBA16F, the view's size ),
+         * left sampled-ready; empty for none. @p initialized: it was left sampled-ready before. */
+        auto SetRadianceTarget( rhi::TextureHandle target, bool initialized ) -> void;
+
         // Set the final image, because there is a resolve if needed when using multisampling
         auto GetFinalImage( FrameGraph& graph ) -> rhi::TextureHandle;
         auto SetFinalImageTarget( FinalImageType type ) -> void;
@@ -86,6 +94,10 @@ namespace mikoto::renderer {
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
 
         FGTextureHandle mFinalImageHandle{ FGResourceManager::kInvalidResourceHandle };
+
+        rhi::TextureHandle mRadianceTarget{};
+        bool mRadianceTargetInitialized{};
+        FGTextureHandle mRadianceTargetHandle{};// this frame's import
         FinalImageType mPresentTarget{ FinalImageType::eTonemap_Output };
     };
 

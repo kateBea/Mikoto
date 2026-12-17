@@ -200,6 +200,10 @@ namespace mikoto::physics::jolt {
 
         mSimulation->mPhysicsSystem.SetGravity( ToJolt( mGravity ) );
 
+        auto settings{ mSimulation->mPhysicsSystem.GetPhysicsSettings() };
+        settings.mStepListenersBatchSize = kStepListenersPerJob;
+        mSimulation->mPhysicsSystem.SetPhysicsSettings( settings );
+
         // Called from jobs: the listener only collects under its lock.
         mSimulation->mPhysicsSystem.SetContactListener( &mSimulation->mContactListener );
 
@@ -277,15 +281,17 @@ namespace mikoto::physics::jolt {
             return;
         }
 
-        const bool cloth{ mSoftBodies && mSoftBodies->PrepareStep( mStepDelta ) };
-        const auto collisionSteps{ cloth ? kClothCollisionSteps : kRigidCollisionSteps };
+        if ( mSoftBodies ) {
+            mSoftBodies->PrepareStep( mStepDelta );
+        }
+
         auto *jobs{ mEngine.GetJobSystem() };
 
         // PhysicsSystem::Update on Jolt's job system; the waiting thread helps
         // execute jobs, so FinishStep costs no idle worker.
         mStepBarrier = jobs->CreateBarrier();
-        mStepBarrier->AddJob( jobs->CreateJob( "Mikoto.PhysicsStep", JPH::Color::sGreen, [this, collisionSteps, jobs] {
-            mStepErrors = mSimulation->mPhysicsSystem.Update( mStepDelta, collisionSteps, mSimulation->mTempAllocator.get(), jobs );
+        mStepBarrier->AddJob( jobs->CreateJob( "Mikoto.PhysicsStep", JPH::Color::sGreen, [this, jobs] {
+            mStepErrors = mSimulation->mPhysicsSystem.Update( mStepDelta, kCollisionSteps, mSimulation->mTempAllocator.get(), jobs );
         } ) );
     }
 

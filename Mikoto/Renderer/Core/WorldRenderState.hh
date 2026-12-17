@@ -29,6 +29,8 @@
 #include <Renderer/Core/WorldRenderGraph.hh>
 #include <Renderer/Hair/HairWorld.hh>
 #include <Renderer/Particle/ParticleGpu.hh>
+#include <Renderer/ReflectionProbes/ReflectionCaptureViews.hh>
+#include <Renderer/ReflectionProbes/ReflectionProbeWorld.hh>
 #include <Renderer/Water/WaterWorld.hh>
 
 namespace mikoto::renderer {
@@ -87,6 +89,19 @@ namespace mikoto::renderer {
         /** Strand hair, or null before the scene had a groom. */
         MKT_NODISCARD auto FindHair() -> HairWorld *;
 
+        /** The reflection probe cubes, created when a probe is first captured. */
+        MKT_NODISCARD auto GetReflectionProbes() -> ReflectionProbeWorld &;
+
+        /** The reflection probe cubes, or null before the first capture. */
+        MKT_NODISCARD auto FindReflectionProbes() -> ReflectionProbeWorld *;
+
+        /** The scene renderers that capture this world's probe faces, created on first use. */
+        MKT_NODISCARD auto GetReflectionCaptureViews() -> ReflectionCaptureViews &;
+
+        /** Shuts the capture views down while the world isn't updated ( the editor's world during
+         * Play ); they come back on the next capture. */
+        auto ReleaseReflectionCaptureViews() -> void;
+
         /** The world's own frame graph, run once a frame before its views. */
         MKT_NODISCARD auto GetRenderGraph() -> WorldRenderGraph & { return mGraph; }
 
@@ -100,6 +115,8 @@ namespace mikoto::renderer {
         eastl::optional<WorldRayTracingData> mRayTracing{};
         eastl::unique_ptr<ParticleGpuWorld> mParticles{};
         eastl::unique_ptr<HairWorld> mHair{};
+        eastl::unique_ptr<ReflectionProbeWorld> mReflectionProbes{};
+        eastl::unique_ptr<ReflectionCaptureViews> mReflectionCaptureViews{};
         core::u64 mOriginRevision{};
     };
 }// namespace mikoto::renderer

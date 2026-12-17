@@ -30,9 +30,7 @@ namespace mikoto::physics::jolt {
 
     using namespace mikoto::core;
 
-    // Fine fabric grids need enough constraint iterations to drape without stretching around
-    // collision edges, and a small particle radius to keep folds apart.
-    static constexpr core::u32 kClothIterations{ 20 };
+    // Fine fabric needs a small particle radius to keep folds apart.
     static constexpr core::f32 kClothParticleRadius{ 0.008f };
 
     // Air at sea level ( kg/m^3 ); engine lengths are metres.
@@ -56,33 +54,24 @@ namespace mikoto::physics::jolt {
         }
     };
 
-    JoltSoftBodySimulation::ClothWindListener::ClothWindListener( JoltSoftBodySimulation &simulation )
-        : mSimulation{ simulation } {
-    }
-
-    auto JoltSoftBodySimulation::ClothWindListener::SetEnabled( const bool enabled ) -> void {
-        mEnabled = enabled;
+    JoltSoftBodySimulation::ClothWindListener::ClothWindListener( JoltSoftBodySimulation &simulation, const core::u64 body )
+        : mSimulation{ simulation }, mBody{ body } {
     }
 
     // Runs before every internal step, so wind is spread over the step instead of applied as
     // one large kick per frame.
     auto JoltSoftBodySimulation::ClothWindListener::OnStep( const JPH::PhysicsStepListenerContext &context ) -> void {
-        if ( mEnabled ) {
-            mSimulation.ApplyClothAerodynamics( context.mDeltaTime );
-        }
+        mSimulation.ApplyClothAerodynamics( mBody, context.mDeltaTime );
     }
 
     JoltSoftBodySimulation::JoltSoftBodySimulation( JoltPhysicsWorld &world )
-        : mWorld{ world }, mListener{ *this } {
-        mWorld.GetSystem().AddStepListener( &mListener );
+        : mWorld{ world } {
     }
 
     JoltSoftBodySimulation::~JoltSoftBodySimulation() {
         while ( !mBodies.empty() ) {
             DestroySoftBody( PhysicsActorID{ mBodies.begin()->first } );
         }
-
-        mWorld.GetSystem().RemoveStepListener( &mListener );
     }
 
     auto JoltSoftBodySimulation::CreateSoftBody( const PhysicsSoftBodyDescription &description, eastl::string &error ) -> PhysicsActorID {
@@ -129,6 +118,13 @@ namespace mikoto::physics::jolt {
         JPH::SoftBodySharedSettings::VertexAttributes attributes{};
         attributes.mCompliance = attributes.mShearCompliance = description.mEdgeCompliance;
         attributes.mBendCompliance = description.mBendCompliance;
+
+        // Long-range attachments tie every particle of pinned cloth to its nearest pin by the
+        // distance along the fabric, so a hanging flag can't stretch past its length however few
+        // iterations it gets. Cloth without pins gets none.
+        if ( description.mCloth ) {
+            attributes.mLRAType = JPH::SoftBodySharedSettings::ELRAType::GeodesicDistance;
+        }
         settings.CreateConstraints( &attributes, 1, description.mCloth ? JPH::SoftBodySharedSettings::EBendType::Distance : JPH::SoftBodySharedSettings::EBendType::Dihedral );
         settings.Optimize();
 
@@ -140,9 +136,9 @@ namespace mikoto::physics::jolt {
         bodySettings.mUpdatePosition = description.mUpdatePosition;
         bodySettings.mUserData = description.mUserData;
         bodySettings.mFacesDoubleSided = description.mCloth;
+        bodySettings.mNumIterations = description.mSolverIterations;
 
         if ( description.mCloth ) {
-            bodySettings.mNumIterations = kClothIterations;
             bodySettings.mVertexRadius = kClothParticleRadius;
         }
 
@@ -157,6 +153,12 @@ namespace mikoto::physics::jolt {
         bodyInterface.AddBody( record.mBody->GetID(), JPH::EActivation::Activate );
 
         const auto id{ JoltPhysicsWorld::ToActorID( record.mBody->GetID() ) };
+
+        if ( record.mCloth ) {
+            record.mListener = eastl::make_unique<ClothWindListener>( *this, id.mValue );
+            mWorld.GetSystem().AddStepListener( record.mListener.get() );
+        }
+
         mBodies.emplace( id.mValue, eastl::move( record ) );
 
         return id;
@@ -172,6 +174,10 @@ namespace mikoto::physics::jolt {
         if ( auto *native{ found->second.mBody } ) {
             if ( mGrab.mBody == native->GetID() ) {
                 mGrab = {};
+            }
+
+            if ( found->second.mListener ) {
+                mWorld.GetSystem().RemoveStepListener( found->second.mListener.get() );
             }
 
             mWorld.GetBodyInterface().RemoveBody( native->GetID() );
@@ -321,7 +327,7 @@ namespace mikoto::physics::jolt {
         return !mGrab.mBody.IsInvalid();
     }
 
-    auto JoltSoftBodySimulation::PrepareStep( const core::f32 step ) -> bool {
+    auto JoltSoftBodySimulation::PrepareStep( const core::f32 step ) -> void {
         if ( IsGrabActive() ) {
             const auto id{ mGrab.mBody };
             bool moved{};
@@ -349,23 +355,24 @@ namespace mikoto::physics::jolt {
             }
         }
 
-        bool cloth{};
-
-        for ( const auto &[id, record]: mBodies ) {
+        for ( auto &[id, record]: mBodies ) {
             if ( !record.mCloth || !record.mBody ) {
                 continue;
             }
 
-            cloth = true;
+            // The field is relative to the world's origin, like the scene's matrices.
+            const auto bounds{ record.mBody->GetWorldSpaceBounds() };
+            const core::float3 boundsMin{ core::double3{ ToFloat3( bounds.mMin ) } - mOrigin };
+            const core::float3 boundsMax{ core::double3{ ToFloat3( bounds.mMax ) } - mOrigin };
 
-            if ( record.mWind.mEnabled && ( !mField.IsCalm() || glm::length2( record.mWind.mVelocity ) > 0.0f ) ) {
+            record.mSubStep = 0;
+            record.mInWind = mField.Reaches( boundsMin, boundsMax );
+
+            // Cloth in moving air stays awake; cloth the wind can't reach may settle and sleep.
+            if ( record.mWind.mEnabled && ( record.mInWind || glm::length2( record.mWind.mVelocity ) > 0.0f ) ) {
                 mWorld.GetBodyInterface().ActivateBody( record.mBody->GetID() );
             }
         }
-
-        mListener.SetEnabled( cloth );
-
-        return cloth;
     }
 
     /** Air drag and lift per cloth face, fed into particle velocities before Jolt solves
@@ -375,10 +382,11 @@ namespace mikoto::physics::jolt {
      *   drag = c_d ( n v_n |v_n| + k_skin v |v| ),  lift = c_l v_n ( ( v × n ) × v ) / |v|
      * shared equally by the face's three particles. Two-sided pressure is invariant to the
      * triangle's winding. The resistance term makes the velocity update semi-implicit, so a
-     * hitch or a very light particle cannot reverse its velocity.
+     * hitch or a very light particle cannot reverse its velocity. The field is sampled at time;
+     * a null field ( it doesn't reach the cloth ) leaves only the cloth's own wind and still air.
      */
-    static auto ApplyClothWind( JPH::SoftBodyMotionProperties &motion, eastl::vector<core::float4> &forces, const scene::WindField &field,
-        const core::float4x4 &localToWorld, const PhysicsClothWind &wind, const core::f32 dt ) -> void {
+    static auto ApplyClothWind( JPH::SoftBodyMotionProperties &motion, eastl::vector<core::float4> &forces, const scene::WindField *field,
+        const core::f32 time, const core::float4x4 &localToWorld, const PhysicsClothWind &wind, const core::f32 dt ) -> void {
         auto &vertices{ motion.GetVertices() };
         forces.assign( vertices.size(), core::float4{ 0 } );
 
@@ -406,8 +414,9 @@ namespace mikoto::physics::jolt {
             const auto normal{ cross / twiceArea };
             const auto localCenter{ point( ( a.mPosition + b.mPosition + c.mPosition ) / 3.0f ) };
             const core::float3 worldCenter{ localToWorld * core::float4{ localCenter, 1.0f } };
-            const float localGust{ 1.0f + gust * std::sin( field.GetTime() * kGustRate + worldCenter.x * kGustSpatialX + worldCenter.z * kGustSpatialZ ) };
-            const auto air{ worldToLocal * ( field.Sample( worldCenter ) + wind.mVelocity * localGust ) };
+            const float localGust{ 1.0f + gust * std::sin( time * kGustRate + worldCenter.x * kGustSpatialX + worldCenter.z * kGustSpatialZ ) };
+            const core::float3 fieldWind{ field ? field->Sample( worldCenter, time ) : core::float3{} };
+            const auto air{ worldToLocal * ( fieldWind + wind.mVelocity * localGust ) };
             const auto relative{ air - point( ( a.mVelocity + b.mVelocity + c.mVelocity ) / 3.0f ) };
             const float speed{ glm::length( relative ) };
 
@@ -441,31 +450,42 @@ namespace mikoto::physics::jolt {
         }
     }
 
-    auto JoltSoftBodySimulation::ApplyClothAerodynamics( const core::f32 dt ) -> void {
-        // Jolt holds every body mutex during its step-listener callback. These cloth particles
-        // are exclusively ours here; taking another lock deadlocks.
+    auto JoltSoftBodySimulation::ApplyClothAerodynamics( const core::u64 body, const core::f32 dt ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        // Jolt holds every body mutex during its step-listener callbacks, which run in parallel,
+        // one per cloth. This cloth's particles and record are exclusively ours here; taking
+        // another lock deadlocks, and the map and the field are only read.
         // https://github.com/jrouwe/JoltPhysics/blob/master/Jolt/Physics/PhysicsStepListener.h
-        for ( auto &[id, record]: mBodies ) {
-            if ( !record.mCloth || !record.mBody || !record.mBody->IsActive() || !record.mWind.mEnabled ) {
-                continue;
-            }
+        const auto found{ mBodies.find( body ) };
 
-            auto &body{ *record.mBody };
-            auto &motion{ *static_cast<JPH::SoftBodyMotionProperties *>( body.GetMotionProperties() ) };
-
-            // The field is sampled relative to the world's origin, like the scene's matrices.
-            const auto transform{ body.GetCenterOfMassTransform() };
-            core::float4x4 localToWorld{ 1.0f };
-
-            for ( core::i32 column{}; column < 3; ++column ) {
-                localToWorld[column] = core::float4{ ToFloat3( transform.GetColumn3( column ) ), 0.0f };
-            }
-
-            localToWorld[3] = core::float4{ core::float3{ ToDouble3( transform.GetTranslation() ) - mOrigin }, 1.0f };
-
-            ApplyClothWind( motion, record.mForces, mField, localToWorld, record.mWind, dt );
+        if ( found == mBodies.end() ) {
+            return;
         }
 
-        mField.Advance( mField.GetTime() + dt, dt );
+        auto &record{ found->second };
+
+        if ( !record.mBody || !record.mBody->IsActive() || !record.mWind.mEnabled ) {
+            return;
+        }
+
+        auto &native{ *record.mBody };
+        auto &motion{ *static_cast<JPH::SoftBodyMotionProperties *>( native.GetMotionProperties() ) };
+
+        // The field is sampled relative to the world's origin, like the scene's matrices.
+        const auto transform{ native.GetCenterOfMassTransform() };
+        core::float4x4 localToWorld{ 1.0f };
+
+        for ( core::i32 column{}; column < 3; ++column ) {
+            localToWorld[column] = core::float4{ ToFloat3( transform.GetColumn3( column ) ), 0.0f };
+        }
+
+        localToWorld[3] = core::float4{ core::float3{ ToDouble3( transform.GetTranslation() ) - mOrigin }, 1.0f };
+
+        // The field holds the time of this fixed step's start; each internal step samples it later.
+        const auto time{ mField.GetTime() + static_cast<core::f32>( record.mSubStep ) * dt };
+        ++record.mSubStep;
+
+        ApplyClothWind( motion, record.mForces, record.mInWind ? &mField : nullptr, time, localToWorld, record.mWind, dt );
     }
 }// namespace mikoto::physics::jolt

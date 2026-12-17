@@ -24,7 +24,7 @@
 #include <EASTL/shared_ptr.h>
 #include <EASTL/unique_ptr.h>
 
-#include <TracyViewer.hh>
+#include <Diagnostics/TracyViewer.hh>
 
 #include <Core/Profiler.hh>
 #include <Text/LocalizationService.hh>

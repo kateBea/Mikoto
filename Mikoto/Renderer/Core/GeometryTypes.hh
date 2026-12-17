@@ -79,6 +79,7 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kGeometryDecalLayerShift{ 16 };  // 8 bits: the decal layers received ( scene::kDecalLayer* )
     inline constexpr core::u32 kGeometryDecalLayerMask{ 0xFFu };// a DBuffer mesh decal receives none: they hold the channels it writes
     inline constexpr core::u32 kGeometryDecalBufferBit{ 1u << 24 };// a mesh decal drawn into the DBuffer, not by the camera passes
+    inline constexpr core::u32 kGeometryActorStaticBit{ 1u << 25 };// the actor is marked Static ( TagComponent::IsStatic )
 
     // Alpha classes, in the order of a view's draw segments.
     enum class GeometryClass : core::u32 {
@@ -212,6 +213,7 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kGeometryCullOcclusionBit{ 1u << 4 };
     inline constexpr core::u32 kGeometryCullHistoryBit{ 1u << 5 };     // seed from last frame's visibility
     inline constexpr core::u32 kGeometryCullOpaqueOnlyBit{ 1u << 6 };  // light views: blend casts no shadow
+    inline constexpr core::u32 kGeometryCullStaticActorsBit{ 1u << 7 };// camera views: only actors marked Static ( baked probe captures )
 
     /** One culling view. Light views use the same record, one per batch entry. */
     struct alignas( 16 ) GeometryCullView {

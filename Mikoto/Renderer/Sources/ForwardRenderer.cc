@@ -155,6 +155,7 @@ namespace mikoto::renderer {
             .mDenoiserBackend = denoiser.mBackend,
             .mReconstructionGuides = reconstructionGuides,
             .mMeshletView = IsMeshletView( settings.mView.mFinalImage ),
+            .mSceneRadianceOutput = settings.mSceneRadianceOutput,
             .mEnvironment = requirements.mEnvironment,
             .mSubsurface = requirements.mSubsurface,
             .mFog = requirements.mFog,
@@ -224,7 +225,8 @@ namespace mikoto::renderer {
 
         // Hybrid overlays attach the viewport's single-sample depth even when raster MSAA is set.
         state->mGeometryShading.SetMultisampling( key.mPathTracing ? rhi::Multisampling::eMsaaX1 : key.mMultisampling );
-        state->mGeometryShading.SetEnvironmentAllocated( key.mEnvironment );
+        state->mGeometryShading.SetEnvironmentAllocated( key.mEnvironment,
+            key.mSceneRadianceOutput ? GeometryShadingModule::kCaptureSkyboxSize : GeometryShadingModule::kSkyboxSize );
 
         // Mesh draw registration captures geometry references: bind consumers first.
         state->mOutlineModule.SetGeometryManager( geometry );
@@ -583,6 +585,7 @@ namespace mikoto::renderer {
         state.mGuiModule.SetScene( scene );
         state.mRenderPrepass.SetScene( scene );
         state.mDecalModule.SetScene( scene );
+        state.mReflectionProbeModule.SetScene( scene );
         state.mWeatherModule.SetScene( scene );
         state.mWaterSimulation.SetScene( scene );
         state.mPostEffectsPasses.SetScene( scene );
@@ -868,6 +871,10 @@ namespace mikoto::renderer {
         auto &state{ *mState };
         const auto *scene{ mInputs.mWorld };
         const auto environmentScale{ GetEnvironmentScale() };
+
+        // Here, on the state that renders: a rebuilt state may have replaced the prepared one.
+        state.mPresentationModule.SetRadianceTarget( mInputs.mRadianceTarget, mInputs.mRadianceTargetInitialized );
+        state.mGeometryManagement.SetStaticActorsOnly( mInputs.mStaticActorsOnly );
 
         if ( state.mVolumeModule.Prepare( scene, mInputs.mCamera, environmentScale, state.mKey.mPathTracing ) ) {
             if ( state.mPathTracing ) {

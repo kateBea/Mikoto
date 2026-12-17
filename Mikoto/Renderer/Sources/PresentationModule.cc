@@ -47,6 +47,18 @@ namespace mikoto::renderer {
         eDecals,
     };
 
+    // SceneRadianceExport_Comp's group size ( kImageGroupWidth and kImageGroupHeight ).
+    static constexpr core::u32 kRadianceExportGroupSize{ 8 };
+    static constexpr auto kRadianceCopyPass{ "SceneRadiance_Copy" };
+    static constexpr auto kRadianceTransitionPass{ "SceneRadiance_Transition" };
+
+    // How a radiance target arrives and leaves: sampled by any stage ( ReflectionProbeWorld's faces ).
+    static constexpr ResourceUsage kRadianceSampledUsage{
+        .mStages = PipelineStageFlagsBits::AllCommands,
+        .mAccess = BarrierAccessFlagsBits::ShaderSampledRead,
+        .mLayout = TextureLayoutBits::ShaderResource,
+    };
+
     PresentationModule::PresentationModule( renderer::rhi::RenderResolution resolution )
         : mResolution{ resolution } {
     }
@@ -82,6 +94,95 @@ namespace mikoto::renderer {
             graph.AddTask( task.Executes( []( GeneralContext&, core::Blackboard& ) {
             } ) );
         }
+    }
+
+    auto PresentationModule::RegisterRadianceExport( FrameGraph& graph ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        const auto dimensions{ GetRenderDimensions( mResolution ) };
+        const auto radiance{ graph.Create( FGTextureDescription{}
+            .SetName( "SceneRadiance_Export" )
+            .SetWidth( dimensions.x )
+            .SetHeight( dimensions.y )
+            .SetDimensions( TextureDimension::eTexture2D )
+            .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess )
+            .SetFormat( Format::eRGBA16_FLOAT ) ) };
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "SceneRadiance_Export" )
+            .SetPipelineType( PipelineType::eCompute )
+            .PushShader( "SceneRadianceExport_Comp.slang", FGStageType::eCompute ) ) };
+
+        const auto source{ graph.GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage };
+
+        graph.AddTask( FGTask::Compute( "SceneRadiance_Export" )
+            .Reads( source )
+            .Writes( radiance )
+            .Executes( [source, radiance, pipeline, dimensions]( ComputeContext& ctx, core::Blackboard& ) {
+                // Matches SceneRadianceExport_Comp's parameters.
+                struct ExportParams {
+                    core::u32 mSource{};
+                    core::u32 mDestination{};
+                    core::u32 mWidth{};
+                    core::u32 mHeight{};
+                } params{
+                    .mSource = ctx.GetSRV( source ),
+                    .mDestination = ctx.GetUAV( radiance ),
+                    .mWidth = dimensions.x,
+                    .mHeight = dimensions.y,
+                };
+
+                ctx.SetParameters( params );
+                ctx.Bind( pipeline );
+                ctx.Dispatch( ( dimensions.x + kRadianceExportGroupSize - 1 ) / kRadianceExportGroupSize,
+                    ( dimensions.y + kRadianceExportGroupSize - 1 ) / kRadianceExportGroupSize, 1 );
+            } ) );
+
+        // A copy for whoever keeps this frame's image beyond the next render ( each reflection probe
+        // face its own texture, so one view can capture several faces in a frame ).
+        graph.AddTask( FGTask::Transfer( kRadianceCopyPass )
+            .CopySource( radiance )
+            .KeepAlive()
+            .Executes( [this, radiance, dimensions]( TransferContext& ctx, core::Blackboard& ) {
+                if ( !mRadianceTarget ) {
+                    return;
+                }
+
+                const rhi::TextureSlice slice{ .mWidth = dimensions.x, .mHeight = dimensions.y };
+                ctx.CopyTexture( radiance, slice, mRadianceTargetHandle, slice );
+            } ) );
+
+        graph.SetFrameResourceSetup( kRadianceCopyPass, [this]( FGNodeBuilder& builder, core::Blackboard& ) {
+            mRadianceTargetHandle = {};
+
+            if ( mRadianceTarget ) {
+                mRadianceTargetHandle = builder.ImportTexture( mRadianceTarget, mRadianceTargetInitialized ? kRadianceSampledUsage : ResourceUsage{} );
+                builder.UseResource( mRadianceTargetHandle, FGPipelineStage::eCopy, FGResourceAccess::eWrite );
+            }
+        } );
+
+        // Left sampled-ready for the world graph, which reads it into the probe's cube.
+        graph.AddTask( FGTask::General( kRadianceTransitionPass )
+            .Reads( FGPipelineStage::ePixelShader, radiance )
+            .Reads( FGPipelineStage::eComputeShader, radiance )
+            .KeepAlive()
+            .Executes( []( GeneralContext&, core::Blackboard& ) {
+            } ) );
+
+        graph.SetFrameResourceSetup( kRadianceTransitionPass, [this]( FGNodeBuilder& builder, core::Blackboard& ) {
+            if ( mRadianceTarget ) {
+                // The same import as the copy's ( imports are deduplicated per graph ).
+                const auto target{ builder.ImportTexture( mRadianceTarget ) };
+                builder.UseResource( target, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                builder.UseResource( target, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
+            }
+        } );
+
+        mFinalImageHandle = radiance;
+    }
+
+    auto PresentationModule::SetRadianceTarget( rhi::TextureHandle target, bool initialized ) -> void {
+        mRadianceTarget = eastl::move( target );
+        mRadianceTargetInitialized = initialized;
     }
 
     auto PresentationModule::GetTargetImage( const core::Blackboard& b ) -> FGTextureHandle {

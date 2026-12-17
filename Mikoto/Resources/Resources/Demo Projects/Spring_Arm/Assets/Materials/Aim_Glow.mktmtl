@@ -1,0 +1,22 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Aim_Glow",
+  "Material": {
+    "BaseColorFactor": [
+      1.0,
+      0.2,
+      0.15,
+      1
+    ],
+    "RoughnessFactor": 0.5,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 0,
+    "EmissiveFactor": [
+      8.0,
+      1.2,
+      0.8
+    ],
+    "EmissiveStrength": 1.0
+  }
+}

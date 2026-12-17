@@ -32,6 +32,7 @@
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
+#include <Renderer/ForwardRenderer/Passes/ReflectionProbeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
@@ -1292,9 +1293,10 @@ namespace mikoto::renderer {
                 hair->DeclareReads( task );
             }
 
-            // Decals on the ground, in the main view only.
+            // Decals and reflection probes on the ground, in the main view only.
             if ( hdr && !refraction ) {
                 ReadDecals( task, graph );
+                ReadReflectionProbes( task, graph );
             }
 
             task.Reads( FGPipelineStage::eVertexShader, info.mSurfaces )

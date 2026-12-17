@@ -22,6 +22,7 @@
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
+#include <Renderer/ForwardRenderer/Passes/ReflectionProbeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 
@@ -131,6 +132,9 @@ namespace mikoto::renderer {
 
                 const auto *decals{ b.TryGet<DecalModuleInfo>() };
                 mCameraData.mDecals = decals ? ctx.GetAddress( decals->mFrame ) : 0;
+
+                const auto *probes{ b.TryGet<ReflectionProbeModuleInfo>() };
+                mCameraData.mReflectionProbes = probes ? ctx.GetAddress( probes->mFrame ) : 0;
                 mCameraData.mAtmosphere = 0;
                 if ( const auto *atmosphere{ b.TryGet<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mSunLight ) {
                     // Surface passes consume these bindings after the LUT bake.

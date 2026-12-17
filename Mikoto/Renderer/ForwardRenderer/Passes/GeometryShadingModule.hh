@@ -146,10 +146,19 @@ namespace mikoto::renderer {
         auto SetScene( const scene::World* scene ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
 
-        /** @brief Selects environment target capacity before graph registration.
+        /** @brief Selects environment target capacity before graph registration: a sky cube of
+         * @p skyboxSize per face ( kSkyboxSize, or kCaptureSkyboxSize for reflection probe captures ).
          * Missing environments use tiny placeholders so bindings remain valid.
          */
-        auto SetEnvironmentAllocated( bool allocated ) -> void;
+        auto SetEnvironmentAllocated( bool allocated, core::u32 skyboxSize = kSkyboxSize ) -> void;
+
+        // The projected sky cube: 2048 keeps the visible sky sharp. Capture faces are at most 512
+        // texels wide, so their views project the sky at that size ( about 250 MB less each ).
+        static constexpr core::u32 kSkyboxSize{ 2048 };
+        static constexpr core::u32 kCaptureSkyboxSize{ 512 };
+
+        // Prefiltered reflections need less resolution than the visible sky.
+        static constexpr core::u32 kPrefilterSize{ 512 };
 
         auto SetClearColor( const rhi::Color& color ) -> void;
         auto SetResolution( rhi::RenderResolution resolution ) -> void;

@@ -1839,6 +1839,25 @@ namespace mikoto::scene {
         }
     }
 
+    SoftBodyComponent::SoftBodyComponent( const core::u32 solverIterations ) {
+        SetSolverIterations( solverIterations );
+    }
+
+    auto SoftBodyComponent::SetSolverIterations( const core::u32 value ) -> void {
+        MKT_BEGIN_PROFILER();
+        const auto iterations{ glm::clamp( value, kMinSoftBodySolverIterations, kMaxSoftBodySolverIterations ) };
+
+        if ( mSolverIterations != iterations ) {
+            mSolverIterations = iterations;
+            BumpRevision();
+        }
+    }
+
+    auto SoftBodyComponent::GetSolverIterations() const -> core::u32 {
+        MKT_BEGIN_PROFILER();
+        return mSolverIterations;
+    }
+
     auto SoftBodyComponent::GetEdgeCompliance() const -> core::f32 {
         MKT_BEGIN_PROFILER();
         return mEdgeCompliance;
@@ -1867,6 +1886,10 @@ namespace mikoto::scene {
     auto SoftBodyComponent::IsEnabled() const -> bool {
         MKT_BEGIN_PROFILER();
         return mEnabled;
+    }
+
+    ClothComponent::ClothComponent()
+        : SoftBodyComponent{ kDefaultClothSolverIterations } {
     }
 
     auto ClothComponent::SetBendCompliance( core::f32 value ) -> void {

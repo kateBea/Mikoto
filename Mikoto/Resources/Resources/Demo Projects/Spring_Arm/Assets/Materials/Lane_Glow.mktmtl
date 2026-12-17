@@ -1,0 +1,22 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Lane_Glow",
+  "Material": {
+    "BaseColorFactor": [
+      1.0,
+      0.6,
+      0.2,
+      1
+    ],
+    "RoughnessFactor": 0.5,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 0,
+    "EmissiveFactor": [
+      4.0,
+      1.8,
+      0.4
+    ],
+    "EmissiveStrength": 1.0
+  }
+}

@@ -78,6 +78,7 @@
 #include <Platform/InputSystem.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
+#include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/Gui/CanvasInput.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/Utility.hh>
@@ -272,6 +273,10 @@ namespace mikoto::editor {
             const auto selectedEntities{ mContext.mEditorState->mSelectedEntityIDs };
             mContext.mEditorState->SelectEntity( nullptr );
             mRuntimeScene = eastl::move( runtime );
+
+            // The editor's world doesn't update during Play: its probe capture views ( whole scene
+            // renderers ) go until its next capture after Stop.
+            mEditScene->GetRenderState()->ReleaseReflectionCaptureViews();
             mContext.mEditorState->mActiveScene = mRuntimeScene.GetPtr();
             mContext.mEditorState->SelectEntities( selectedEntities );
             mContext.mEditorState->mRuntimeActive = true;

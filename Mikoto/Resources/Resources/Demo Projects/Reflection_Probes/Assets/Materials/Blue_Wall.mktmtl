@@ -1,0 +1,16 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Blue_Wall",
+  "Material": {
+    "BaseColorFactor": [
+      0.06,
+      0.16,
+      0.6,
+      1
+    ],
+    "RoughnessFactor": 0.7,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 0
+  }
+}

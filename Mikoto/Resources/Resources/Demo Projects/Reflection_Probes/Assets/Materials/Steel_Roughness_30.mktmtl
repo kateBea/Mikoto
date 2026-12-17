@@ -1,0 +1,16 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Steel_Roughness_30",
+  "Material": {
+    "BaseColorFactor": [
+      0.9,
+      0.9,
+      0.92,
+      1
+    ],
+    "RoughnessFactor": 0.3,
+    "MetallicFactor": 1.0,
+    "AlphaMask": 0
+  }
+}

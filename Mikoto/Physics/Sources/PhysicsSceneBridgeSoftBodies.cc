@@ -171,6 +171,7 @@ namespace mikoto::physics {
                             .mPressure = component.GetPressure(),
                             .mGravityFactor = component.GetGravityFactor(),
                             .mLinearDamping = component.GetLinearDamping(),
+                            .mSolverIterations = component.GetSolverIterations(),
                             .mCloth = isCloth,
                             .mUpdatePosition = component.GetPinnedVertices().empty(),
                         };

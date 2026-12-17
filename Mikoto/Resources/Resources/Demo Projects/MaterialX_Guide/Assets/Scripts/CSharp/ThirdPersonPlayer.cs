@@ -17,10 +17,13 @@ using Mikoto;
 /// <summary>
 /// A third-person character: camera-relative walking and running, jumps, clip crossfades and
 /// ground-aware foot IK, with an orbit camera that stays out of walls. Several characters can
-/// share one camera; Tab hands control to the next one.
+/// share one camera; Tab hands control to the next one. A camera with a Spring arm component is
+/// framed by the arm instead: the character steers it and walks relative to its view.
 /// </summary>
 /// <remarks>WASD moves, Shift runs, Space jumps, the right mouse button orbits, the wheel zooms,
-/// FootIkKey toggles foot IK and R puts the character back where it started.</remarks>
+/// FootIkKey toggles foot IK and R puts the character back where it started. The camera settings
+/// ( rotation and zoom speed, shoulder and height offsets, wall collision, field of view ) can be
+/// changed live in Play; with a Spring arm, the arm's own settings apply in their place.</remarks>
 [RequireComponent(typeof(CharacterController))]
 public sealed class ThirdPersonPlayer : Behaviour
 {
@@ -42,6 +45,7 @@ public sealed class ThirdPersonPlayer : Behaviour
     private const float CrossFadeSeconds = 0.22f;
     private const float FallLimit = -5.0f;
     private const float MoveThreshold = 0.01f;
+    private const float HalfTurn = 180.0f;
 
     [Header("Scene")]
     [Tooltip("The child or scene actor with the character's Animator.")]
@@ -55,12 +59,40 @@ public sealed class ThirdPersonPlayer : Behaviour
     public float RunSpeed = 4.3f;
     public float JumpSpeed = 4.3f;
 
-    [Header("Camera")]
+    [Header("Camera ( unused when the camera has a Spring arm )")]
     [Range(-80f, 80f)]
     public float Pitch = -20.0f;
     public float Distance = 5.5f;
     public float MinDistance = 2.0f;
     public float MaxDistance = 10.0f;
+
+    [Tooltip("Multiplies how fast the right mouse button turns the camera.")]
+    [Range(0.1f, 3f)]
+    public float RotationSpeed = 1.0f;
+
+    [Tooltip("Metres the camera sits right of the character ( negative: left ), over its shoulder.")]
+    [Range(-1.5f, 1.5f)]
+    public float HorizontalPosition = 0.0f;
+
+    [Tooltip("Metres the camera's pivot sits above the head when zoomed all the way in.")]
+    [Range(-1f, 2f)]
+    public float VerticalPositionNear = 0.0f;
+
+    [Tooltip("Metres the camera's pivot sits above the head when zoomed all the way out.")]
+    [Range(-1f, 2f)]
+    public float VerticalPositionFar = 0.0f;
+
+    [Tooltip("How readily walls push the camera in: 0 ignores them, 1 keeps it furthest from every surface.")]
+    [Range(0f, 1f)]
+    public float CollisionSensitivity = 0.5f;
+
+    [Tooltip("Multiplies how far each wheel notch zooms.")]
+    [Range(0.1f, 3f)]
+    public float ZoomSensitivity = 1.0f;
+
+    [Tooltip("The camera's vertical field of view in degrees; 0 starts from the camera's own.")]
+    [Range(0f, 120f)]
+    public float FieldOfView;
 
     [Header("Controls")]
     public Key FootIkKey = Key.F;
@@ -75,6 +107,8 @@ public sealed class ThirdPersonPlayer : Behaviour
 
     private CharacterSelection? _selection;
     private Actor _camera = null!;
+    private Camera? _lens;
+    private SpringArm? _arm;
     private CharacterController _character = null!;
     private Animator _animator = null!;
     private FootPlacement _feet = null!;
@@ -94,6 +128,14 @@ public sealed class ThirdPersonPlayer : Behaviour
         Actor visual = Transform.Find(VisualName)?.Actor ?? Actor.Find(VisualName) ?? throw new InvalidOperationException($"{VisualName} is missing.");
         _animator = visual.GetComponent<Animator>() ?? throw new InvalidOperationException($"{VisualName} has no Animator.");
         _camera = Actor.Find(CameraName) ?? throw new InvalidOperationException($"{CameraName} is missing.");
+        _lens = _camera.GetComponent<Camera>();
+        _arm = _camera.GetComponent<SpringArm>();
+
+        // Unset, the field of view starts from what the scene's camera has.
+        if (_lens is not null && FieldOfView <= 0)
+        {
+            FieldOfView = _lens.FieldOfView;
+        }
         _feet = new FootPlacement(Transform, visual.Transform!, _animator);
         _spawn = Transform.LocalPosition;
         SetClip("Idle");
@@ -142,11 +184,7 @@ public sealed class ThirdPersonPlayer : Behaviour
             return;
         }
 
-        OrbitCamera orbit = _selection.Camera;
-        orbit.SetTarget(Id, Transform.LocalPosition + Vector3.Up * FocusHeight);
-        orbit.UpdateInput();
-
-        float yaw = orbit.Yaw * Mathf.Deg2Rad;
+        float yaw = (_arm is not null ? SteerArm(_arm) : SteerOrbit()) * Mathf.Deg2Rad;
         Vector3 forward = new(-MathF.Sin(yaw), 0, -MathF.Cos(yaw));
         Vector3 right = new(MathF.Cos(yaw), 0, -MathF.Sin(yaw));
         Vector3 direction = right * Axis(Key.A, Key.D) + forward * Axis(Key.S, Key.W);
@@ -155,10 +193,18 @@ public sealed class ThirdPersonPlayer : Behaviour
         float targetSpeed = moving ? (running ? RunSpeed : WalkSpeed) : 0;
         _speed += (targetSpeed - _speed) * (1.0f - MathF.Exp(-SpeedResponse * dt));
 
+        // An aiming arm keeps the character facing where the camera looks ( yaw + 180: the
+        // character's front is +Z, the camera's -Z ); otherwise it turns to where it walks.
+        bool aiming = _arm is not null && _arm.Aiming;
+
         if (moving)
         {
             direction = direction.Normalized;
-            float targetYaw = MathF.Atan2(direction.X, direction.Z) * Mathf.Rad2Deg;
+        }
+
+        if (moving || aiming)
+        {
+            float targetYaw = aiming ? yaw * Mathf.Rad2Deg + HalfTurn : MathF.Atan2(direction.X, direction.Z) * Mathf.Rad2Deg;
             Vector3 angles = Transform.LocalEulerAngles;
             angles.Y += Mathf.DeltaAngle(angles.Y, targetYaw) * (1.0f - MathF.Exp(-TurnResponse * dt));
             Transform.LocalEulerAngles = angles;
@@ -211,13 +257,53 @@ public sealed class ThirdPersonPlayer : Behaviour
         _feet.Update(dt, _footIkEnabled && grounded && !_jumping);
     }
 
-    // The camera follows after animation and physics have moved the character.
+    // The camera follows after animation and physics have moved the character. A spring arm moves
+    // its camera itself, after every late update.
     private void LateUpdate()
     {
-        if (_selection is not null && _selection.IsControlled(this))
+        if (_arm is null && _selection is not null && _selection.IsControlled(this))
         {
             _selection.Camera.Update(Transform.LocalPosition + Vector3.Up * FocusHeight, Mathf.Clamp(Time.DeltaTime, 0.0f, MaxStep));
+
+            if (_lens is not null && FieldOfView > 0 && _lens.FieldOfView != FieldOfView)
+            {
+                _lens.FieldOfView = FieldOfView;
+            }
         }
+    }
+
+    // The orbit camera: follows this character, takes the live settings and the mouse; returns its
+    // yaw in degrees.
+    private float SteerOrbit()
+    {
+        OrbitCamera orbit = _selection!.Camera;
+        orbit.SetTarget(Id, Transform.LocalPosition + Vector3.Up * FocusHeight);
+        orbit.Settings = new OrbitSettings(RotationSpeed, ZoomSensitivity, HorizontalPosition, VerticalPositionNear, VerticalPositionFar, CollisionSensitivity);
+        orbit.UpdateInput();
+        return orbit.Yaw;
+    }
+
+    // The spring arm: points it at this character ( Tab moves it to the next one ), turns it with
+    // the right mouse button and zooms it with the wheel; returns its yaw in degrees.
+    private float SteerArm(SpringArm arm)
+    {
+        if (arm.Target?.Reference.Actor != Id)
+        {
+            arm.Target = Actor;
+        }
+
+        if (Input.IsPointerOver)
+        {
+            // Mouse deltas are per frame already: no time scaling.
+            if (Input.GetMouseButton(MouseButton.Right))
+            {
+                arm.Orbit(Input.MouseDelta);
+            }
+
+            arm.Zoom(Input.MouseScrollDelta.Y);
+        }
+
+        return arm.Yaw;
     }
 
     private void SetClip(string clip)
@@ -245,6 +331,10 @@ internal static class LevelProbe
     }
 }
 
+/// <summary>The controlled character's camera settings ( ThirdPersonPlayer's Camera fields ).</summary>
+internal readonly record struct OrbitSettings(float RotationSpeed, float ZoomSensitivity, float HorizontalPosition,
+    float VerticalPositionNear, float VerticalPositionFar, float CollisionSensitivity);
+
 /// <summary>One orbit and focus blend for every character sharing a camera; switching characters
 /// eases the focus over to the new one.</summary>
 internal sealed class OrbitCamera
@@ -256,8 +346,10 @@ internal sealed class OrbitCamera
     private const float PitchLimit = 80.0f;
     private const float ZoomPerNotch = 0.5f;
 
-    // The camera stays this far in front of a wall it would pass through, and no nearer the focus.
-    private const float WallMargin = 0.15f;
+    // The camera stays in front of a wall it would pass through by a margin that grows with the
+    // collision sensitivity, and no nearer the focus than NearestDistance.
+    private const float MinWallMargin = 0.05f;
+    private const float MaxWallMargin = 0.4f;
     private const float NearestDistance = 0.25f;
 
     private readonly Transform _camera;
@@ -281,6 +373,8 @@ internal sealed class OrbitCamera
     }
 
     internal float Yaw { get; private set; }
+
+    internal OrbitSettings Settings { get; set; } = new(1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.5f);
 
     internal void SetTarget(ulong actor, Vector3 focus)
     {
@@ -312,11 +406,11 @@ internal sealed class OrbitCamera
         if (Input.GetMouseButton(MouseButton.Right))
         {
             Vector2 delta = Input.MouseDelta;
-            Yaw = Mathf.Repeat(Yaw - delta.X * YawPerPixel + 180.0f, 360.0f) - 180.0f;
-            _pitch = Mathf.Clamp(_pitch - delta.Y * PitchPerPixel, -PitchLimit, PitchLimit);
+            Yaw = Mathf.Repeat(Yaw - delta.X * YawPerPixel * Settings.RotationSpeed + 180.0f, 360.0f) - 180.0f;
+            _pitch = Mathf.Clamp(_pitch - delta.Y * PitchPerPixel * Settings.RotationSpeed, -PitchLimit, PitchLimit);
         }
 
-        _distance = Mathf.Clamp(_distance - Input.MouseScrollDelta.Y * ZoomPerNotch, _minDistance, _maxDistance);
+        _distance = Mathf.Clamp(_distance - Input.MouseScrollDelta.Y * ZoomPerNotch * Settings.ZoomSensitivity, _minDistance, _maxDistance);
     }
 
     internal void Update(Vector3 targetFocus, float dt)
@@ -336,15 +430,34 @@ internal sealed class OrbitCamera
 
         float yaw = Yaw * Mathf.Deg2Rad;
         float pitch = _pitch * Mathf.Deg2Rad;
-        Vector3 offset = new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), -MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch)) * _distance;
+        Vector3 direction = new(MathF.Sin(yaw) * MathF.Cos(pitch), -MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch));
+        Vector3 offset = direction * _distance;
 
-        // Walls shorten the orbit without turning it or moving the look target.
-        if (LevelProbe.Cast(_focus, offset, out RaycastHit hit))
+        // The pivot: beside the focus ( over the shoulder ) and above it, by a height that follows
+        // the zoom from the near setting to the far one.
+        float zoom = Mathf.InverseLerp(_minDistance, _maxDistance, _distance);
+        Vector3 right = new(MathF.Cos(yaw), 0, -MathF.Sin(yaw));
+        Vector3 shift = right * Settings.HorizontalPosition + Vector3.Up * Mathf.Lerp(Settings.VerticalPositionNear, Settings.VerticalPositionFar, zoom);
+        Vector3 pivot = _focus + shift;
+
+        // Walls shorten the shoulder shift, then the orbit, without turning it. At 0 sensitivity
+        // the camera passes through them.
+        if (Settings.CollisionSensitivity > 0)
         {
-            offset = offset.Normalized * MathF.Max(NearestDistance, hit.Distance - WallMargin);
+            float margin = Mathf.Lerp(MinWallMargin, MaxWallMargin, Settings.CollisionSensitivity);
+
+            if (LevelProbe.Cast(_focus, shift, out RaycastHit side))
+            {
+                pivot = _focus + shift.Normalized * MathF.Max(0.0f, side.Distance - margin);
+            }
+
+            if (LevelProbe.Cast(pivot, offset, out RaycastHit hit))
+            {
+                offset = direction * MathF.Max(NearestDistance, hit.Distance - margin);
+            }
         }
 
-        _camera.LocalPosition = _focus + offset;
+        _camera.LocalPosition = pivot + offset;
         _camera.LocalEulerAngles = new Vector3(_pitch, Yaw, 0);
     }
 }

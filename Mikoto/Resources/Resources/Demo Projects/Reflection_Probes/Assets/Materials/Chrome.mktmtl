@@ -1,0 +1,16 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Chrome",
+  "Material": {
+    "BaseColorFactor": [
+      0.95,
+      0.95,
+      0.96,
+      1
+    ],
+    "RoughnessFactor": 0.02,
+    "MetallicFactor": 1.0,
+    "AlphaMask": 0
+  }
+}

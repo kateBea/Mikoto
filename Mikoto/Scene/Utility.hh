@@ -322,6 +322,7 @@ namespace mikoto::scene {
         MKT_PHYSICS_FIELD( "Pressure", GetPressure, SetPressure );
         MKT_PHYSICS_FIELD( "EdgeCompliance", GetEdgeCompliance, SetEdgeCompliance );
         MKT_PHYSICS_FIELD( "PinnedVertices", GetPinnedVertices, SetPinnedVertices );
+        MKT_PHYSICS_FIELD( "SolverIterations", GetSolverIterations, SetSolverIterations );
         MKT_PHYSICS_FIELD( "Enabled", IsEnabled, SetEnabled );
     }
 

@@ -113,6 +113,11 @@ namespace mikoto::renderer {
         context.mState.mDecalModule.RegisterResources( context.mGraph );
     }
 
+    // Raster shading only: the path tracer traces reflections.
+    static auto RegisterReflectionProbeResources( PipelineContext &context ) -> void {
+        context.mState.mReflectionProbeModule.RegisterResources( context.mGraph );
+    }
+
     // Material decals into the DBuffer, once every pass that writes the prepass depth has run.
     static auto RegisterDecalBuffer( PipelineContext &context ) -> void {
         context.mState.mDecalModule.RegisterDecalBuffer( context.mGraph, context.mKey.mResolution );
@@ -556,6 +561,10 @@ namespace mikoto::renderer {
 
     static auto RegisterPresentationTransition( PipelineContext &context ) -> void {
         context.mState.mPresentationModule.RegisterTransition( context.mGraph, context.mKey.mRayTracingPipelines );
+
+        if ( context.mKey.mSceneRadianceOutput ) {
+            context.mState.mPresentationModule.RegisterRadianceExport( context.mGraph );
+        }
     }
 
     // The raster pipeline, in registration order. Passes writing the same target run in
@@ -571,6 +580,7 @@ namespace mikoto::renderer {
         RegisterHairPreparation,
         RegisterTransparencyResources,
         RegisterDecalResources,
+        RegisterReflectionProbeResources,
         RegisterCamera,
         RegisterSceneGeometry,
         RegisterDepthPrepass,

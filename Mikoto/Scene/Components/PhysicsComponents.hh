@@ -1161,6 +1161,14 @@ namespace mikoto::scene {
         bool mEnabled{ true };
     };
 
+    // Solver iterations: constraint passes per collision step. More keep stiff fabric from
+    // stretching; each one costs a pass over every particle. Soft bodies start at Jolt's own
+    // default, cloth higher, since light fabric stretches sooner.
+    inline constexpr core::u32 kDefaultSoftBodySolverIterations{ 5 };
+    inline constexpr core::u32 kDefaultClothSolverIterations{ 10 };
+    inline constexpr core::u32 kMinSoftBodySolverIterations{ 1 };
+    inline constexpr core::u32 kMaxSoftBodySolverIterations{ 100 };
+
     /** Describes a deformable mesh, vertex masses, pinned vertices and optional internal pressure.
      * PhysicsWorld creates Jolt vertex constraints and publishes instance-local deformation to the renderer. */
     class SoftBodyComponent : public core::RevisionTracked {
@@ -1189,6 +1197,9 @@ namespace mikoto::scene {
 
         auto SetPinnedVertices( const eastl::vector<core::u32> &value ) -> void;
 
+        /** Clamped to [kMinSoftBodySolverIterations, kMaxSoftBodySolverIterations]. */
+        auto SetSolverIterations( core::u32 value ) -> void;
+
         auto SetEnabled( bool value ) -> void;
         MKT_NODISCARD auto GetModel() const -> const asset::AssetRef<asset::Model> &;
         MKT_NODISCARD auto GetMeshIndex() const -> core::u32;
@@ -1198,9 +1209,13 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetPressure() const -> core::f32;
         MKT_NODISCARD auto GetEdgeCompliance() const -> core::f32;
         MKT_NODISCARD auto GetPinnedVertices() const -> const eastl::vector<core::u32> &;
+        MKT_NODISCARD auto GetSolverIterations() const -> core::u32;
         MKT_NODISCARD auto IsEnabled() const -> bool;
 
         ~SoftBodyComponent() = default;
+
+    protected:
+        explicit SoftBodyComponent( core::u32 solverIterations );
 
     private:
         asset::AssetRef<asset::Model> mModel{};
@@ -1211,6 +1226,7 @@ namespace mikoto::scene {
         core::f32 mPressure{ 0.0f };
         core::f32 mEdgeCompliance{ 0.0f };
         eastl::vector<core::u32> mPinnedVertices{};
+        core::u32 mSolverIterations{ kDefaultSoftBodySolverIterations };
         bool mEnabled{ true };
     };
 
@@ -1227,12 +1243,12 @@ namespace mikoto::scene {
         core::u64 mRevision{};
     };
 
-    /** Specializes soft-body authoring for fabric with bending compliance.
-     * Drag/lift values are reserved: the bundled Jolt API does not simulate cloth aerodynamics.
-     * Pinned vertex indices and source mesh settings are inherited from SoftBodyComponent. */
+    /** Specializes soft-body authoring for fabric: bending compliance, and air drag and lift
+     * against its own wind velocity and the world's wind field. Pinned vertex indices and source
+     * mesh settings are inherited from SoftBodyComponent. */
     class ClothComponent final : public SoftBodyComponent {
     public:
-        explicit ClothComponent() = default;
+        explicit ClothComponent();
 
         ClothComponent( const ClothComponent &other ) = default;
         ClothComponent( ClothComponent &&other ) = default;

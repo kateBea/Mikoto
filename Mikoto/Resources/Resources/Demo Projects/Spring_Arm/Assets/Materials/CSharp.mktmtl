@@ -1,0 +1,15 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "CSharp",
+  "Material": {
+    "BaseColorFactor": [
+      0.55,
+      0.3,
+      0.95,
+      1
+    ],
+    "RoughnessFactor": 0.45,
+    "MetallicFactor": 0.0
+  }
+}

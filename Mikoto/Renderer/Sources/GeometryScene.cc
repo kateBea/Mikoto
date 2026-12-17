@@ -607,6 +607,7 @@ namespace mikoto::renderer {
         const auto *highlight{ registry.try_get<scene::HighlightComponent>( entity ) };
         instance.mHighlighted = highlight && highlight->IsHighlighted();
         instance.mObjectID = tag.GetGuid();
+        instance.mActorStatic = tag.IsStatic();
 
         // Automatic decal layers: the default layer for still meshes; none for skinned ones, on which
         // projected decals would swim as they deform. A mesh decal takes none.
@@ -680,6 +681,7 @@ namespace mikoto::renderer {
         u32 flags{ kGeometryLiveBit | material.mFaceFlags | ( geometryClass << kGeometryAlphaShift ) };
         flags |= instance.mDecalMesh ? kGeometryDecalMeshBit : 0u;
         flags |= instance.mDecalBuffer ? kGeometryDecalBufferBit : 0u;
+        flags |= instance.mActorStatic ? kGeometryActorStaticBit : 0u;
         flags |= derived.mMirrored ? kGeometryMirroredBit : 0u;
         flags |= instance.mHighlighted ? kGeometryHighlightedBit : 0u;
         flags |= cullable ? kGeometryCullableBit : 0u;

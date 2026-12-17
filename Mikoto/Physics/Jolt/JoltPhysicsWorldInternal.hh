@@ -68,10 +68,12 @@
 
 namespace mikoto::physics::jolt {
 
-    // Collision steps per fixed step while cloth simulates: light cloth needs a finer
-    // collision rate than rigid bodies ( 1/120 s at the default 60 Hz step ).
-    inline constexpr core::i32 kClothCollisionSteps{ 2 };
-    inline constexpr core::i32 kRigidCollisionSteps{ 1 };
+    // Collision steps per fixed step. Cloth stiffness comes from each body's solver iterations
+    // instead, so cloth doesn't make the whole world step twice.
+    inline constexpr core::i32 kCollisionSteps{ 1 };
+
+    // Step listeners ( cloth wind, vehicles ) per job: one, so Jolt runs them in parallel.
+    inline constexpr core::i32 kStepListenersPerJob{ 1 };
 
     // Conversions. Jolt is built with double precision ( JPH_DOUBLE_PRECISION ): RVec3 positions
     // are double, directions and rotations float.
@@ -280,25 +282,25 @@ namespace mikoto::physics::jolt {
         auto EndGrab() -> void override;
         MKT_NODISCARD auto IsGrabActive() const -> bool override;
 
-        /** Before the solver: moves a grabbed particle and wakes cloth in the wind.
-         * @return Whether any cloth simulates this step.
+        /** Before the solver: moves a grabbed particle, wakes cloth the wind reaches ( the rest
+         * may sleep ) and restarts each cloth's sub-step count.
          */
-        auto PrepareStep( core::f32 step ) -> bool;
+        auto PrepareStep( core::f32 step ) -> void;
 
-        /** From the step listener, before every internal step. */
-        auto ApplyClothAerodynamics( core::f32 step ) -> void;
+        /** From one cloth's step listener, before every internal step. */
+        auto ApplyClothAerodynamics( core::u64 body, core::f32 step ) -> void;
 
     private:
-        // Applies cloth aerodynamics before every internal Jolt step.
+        // One per cloth: Jolt runs step listeners as separate jobs, so cloths take their wind in
+        // parallel. Each touches only its own cloth's particles and record.
         class ClothWindListener final : public JPH::PhysicsStepListener {
         public:
-            explicit ClothWindListener( JoltSoftBodySimulation &simulation );
-            auto SetEnabled( bool enabled ) -> void;
+            explicit ClothWindListener( JoltSoftBodySimulation &simulation, core::u64 body );
             auto OnStep( const JPH::PhysicsStepListenerContext &context ) -> void override;
 
         private:
             JoltSoftBodySimulation &mSimulation;
-            bool mEnabled{};
+            core::u64 mBody{};
         };
 
         struct SoftBodyRecord {
@@ -306,6 +308,9 @@ namespace mikoto::physics::jolt {
             JPH::Ref<JPH::SoftBodySharedSettings> mSettings{};
             PhysicsClothWind mWind{};
             eastl::vector<core::float4> mForces{};
+            eastl::unique_ptr<ClothWindListener> mListener{};// cloth only; Jolt keeps its address
+            core::u32 mSubStep{};// internal steps taken in this fixed step
+            bool mInWind{};// the wind field reaches the cloth's bounds
             bool mCloth{};
         };
 
@@ -317,7 +322,6 @@ namespace mikoto::physics::jolt {
         };
 
         JoltPhysicsWorld &mWorld;
-        ClothWindListener mListener;
         scene::WindField mField{};
         core::double3 mOrigin{};
         Grab mGrab{};

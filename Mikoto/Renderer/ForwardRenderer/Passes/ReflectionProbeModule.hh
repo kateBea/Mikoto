@@ -1,0 +1,94 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef MIKOTO_RENDERER_FORWARD_RENDERER_REFLECTION_PROBE_MODULE_HH
+#define MIKOTO_RENDERER_FORWARD_RENDERER_REFLECTION_PROBE_MODULE_HH
+
+#include <EASTL/vector.h>
+
+#include <Core/Core.hh>
+#include <Core/Types.hh>
+
+#include <Renderer/Core/CommandContext.hh>
+#include <Renderer/Core/FrameGraph.hh>
+
+namespace mikoto::scene {
+    class World;
+}
+
+namespace mikoto::renderer {
+
+    // ReflectionProbeRecord::mFlags. Mirrored by base/ReflectionProbe_Helpers.slang.
+    inline constexpr core::u32 kReflectionProbeSphereBit{ 1u << 0 };
+    inline constexpr core::u32 kReflectionProbeBoxProjectionBit{ 1u << 1 };
+
+    // The most probes a view shades with: those beyond are left out, lowest priority first.
+    inline constexpr core::u32 kMaxReflectionProbes{ 64 };
+
+    // The float4s lead: glm's float4 aligns to 4 bytes, std430 to 16, so they sit where both agree.
+    struct alignas( 16 ) ReflectionProbeRecord {
+        core::float4 mInfluenceRows[3]{};// world to the influence frame: rotation rows, w the translation
+        core::float4 mInfluenceExtents{};// half extents in metres; w the sphere radius
+        core::float4 mProxyRows[3]{};
+        core::float4 mProxyExtents{};
+        core::float4 mCapture{};         // the capture position; w the intensity
+        core::u32 mCube{};               // bindless index of the prefiltered cube
+        core::u32 mMipCount{};
+        core::u32 mFlags{};
+        core::f32 mBlendDistance{};
+    };
+
+    struct ReflectionProbeFrame {
+        core::u64 mRecords{};
+        core::u32 mCount{};
+        core::u32 mPadding{};
+    };
+
+    struct ReflectionProbeModuleInfo {
+        FGBufferHandle mFrame{};  // ReflectionProbeFrame; CameraData::mReflectionProbes points at it
+        FGBufferHandle mRecords{};// ReflectionProbeRecord per probe, in priority order
+    };
+
+    /** Declares that a task reads the reflection probes: it then runs after their upload. */
+    auto ReadReflectionProbes( FGTask &task, const FrameGraph &graph ) -> FGTask &;
+
+    /**
+     * A view's reflection probes: each captured probe of the world ( ReflectionProbeWorld ) becomes a
+     * record with its influence and proxy frames, sorted by priority, then by volume, smaller first.
+     * Shading applies them through base/ReflectionProbe_Helpers.slang.
+     */
+    class ReflectionProbeModule {
+    public:
+        auto SetScene( const scene::World *scene ) -> void;
+
+        /** The records' buffers and their upload. Before the camera, which hands the frame to shading. */
+        auto RegisterResources( FrameGraph &graph ) -> void;
+
+    private:
+        struct Gathered {
+            ReflectionProbeRecord mRecord{};
+            core::i32 mPriority{};
+            core::f32 mVolume{};
+        };
+
+        auto Gather( TransferContext &ctx ) -> void;
+
+    private:
+        const scene::World *mScene{};
+        eastl::vector<Gathered> mGathered{};
+        eastl::vector<ReflectionProbeRecord> mRecords{};
+    };
+}// namespace mikoto::renderer
+
+#endif// MIKOTO_RENDERER_FORWARD_RENDERER_REFLECTION_PROBE_MODULE_HH

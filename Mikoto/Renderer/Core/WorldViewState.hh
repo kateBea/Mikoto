@@ -47,6 +47,7 @@
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
+#include <Renderer/ForwardRenderer/Passes/ReflectionProbeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShaderToyModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/SubsurfaceScatteringModule.hh>
@@ -105,6 +106,7 @@ namespace mikoto::renderer {
         rhi::RayReconstructionPreset mDlssPreset{};
         bool mReconstructionGuides{};
         bool mMeshletView{};
+        bool mSceneRadianceOutput{};// capture views: the final image is HDR radiance
 
         // Scene requirements.
         bool mEnvironment{};
@@ -150,6 +152,7 @@ namespace mikoto::renderer {
         HairModule mHairModule{ mTargetResolution };
         TransparencyModule mTransparencyModule{ mTargetResolution };
         DecalModule mDecalModule{};
+        ReflectionProbeModule mReflectionProbeModule{};
         MousePickingModule mMousePickingModule{ mTargetResolution };
         OutlineModule mOutlineModule{ mTargetResolution };
         IndirectLightingModule mIndirectIlluminationModule{ mTargetResolution };

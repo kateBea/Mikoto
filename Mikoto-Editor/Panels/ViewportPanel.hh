@@ -137,6 +137,7 @@ namespace mikoto::editor {
         auto DrawCameraFrustum() -> void;
         auto DrawClipSpaceLine( ImDrawList &draw, core::float4 a, core::float4 b, ImU32 color, core::f32 width ) const -> void;
         auto DrawDecalBoxes() -> void;
+        auto DrawReflectionProbeVolumes() -> void;
 
         /** The world-space ray under the mouse; false without a camera or image. Its length reaches the far plane. */
         MKT_NODISCARD auto GetCursorRay( core::float3 &origin, core::float3 &direction ) const -> bool;

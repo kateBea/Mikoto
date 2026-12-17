@@ -1,0 +1,22 @@
+{
+  "Version": 2,
+  "Type": "SurfaceMaterial",
+  "Name": "Light_Strip",
+  "Material": {
+    "BaseColorFactor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "RoughnessFactor": 0.5,
+    "MetallicFactor": 0.0,
+    "AlphaMask": 0,
+    "EmissiveFactor": [
+      6.0,
+      5.6,
+      4.8
+    ],
+    "EmissiveStrength": 1.0
+  }
+}

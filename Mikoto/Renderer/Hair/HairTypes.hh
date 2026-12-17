@@ -27,8 +27,14 @@ namespace mikoto::renderer {
 
     // Self-shadowing: the strands' projected area splatted into a grid over each groom's box and
     // marched toward the light, a voxel form of deep opacity maps ( Yuksel and Keyser 2008 ).
-    inline constexpr core::u32 kHairDensityResolution{ 32 };
+    // The grid covers a box measured around the strands every frame ( HairDensity_Comp ), so its
+    // cells follow the hair, not the reach the strands could have.
+    inline constexpr core::u32 kHairDensityResolution{ 64 };
     inline constexpr core::u32 kHairDensityCells{ kHairDensityResolution * kHairDensityResolution * kHairDensityResolution };
+
+    // Each groom's block of the density buffer: the measured box ( header ), then the cells.
+    inline constexpr core::u32 kHairDensityHeaderWords{ 8 };
+    inline constexpr core::u32 kHairDensityWords{ kHairDensityHeaderWords + kHairDensityCells };
 
     // Density cells hold fixed-point projected area ( m^2 ): 2^24 units per square metre keeps a
     // 0.1 mm fibre's 1 cm segment ( 1e-6 m^2 ) at 16 units.
@@ -69,7 +75,7 @@ namespace mikoto::renderer {
 
     struct HairGroomRecord {
         core::float4x4 mTransform{ 1.0f };// groom space to world, relative to the world's origin
-        core::float4 mBoundsMinimum{};    // world box of the density grid ( xyz ), w: unused
+        core::float4 mBoundsMinimum{};    // conservative world box for culling ( xyz ), w: unused
         core::float4 mBoundsMaximum{};
         core::float4 mAbsorption{};       // sigma_a per unit fibre radius ( xyz ), w: eta
         core::float4 mRoughness{};        // beta_m, beta_n, cuticle tilt alpha ( radians ), w: unused
@@ -79,7 +85,7 @@ namespace mikoto::renderer {
         core::float4 mStep{};             // step ( s ), step / previous step, time ( s ), unused
         core::float4 mColor{};            // raster single-pass transmittance exp( -4 sigma_a ), w: unused
         core::uint4 mLayout{};            // first strand, strand count, points per strand, first point
-        core::uint4 mOptions{};           // flags, constraint iterations, first density cell, capsule count
+        core::uint4 mOptions{};           // flags, constraint iterations, first word of the density block, capsule count
         // Capsule c: end A ( xyz, world ) and radius ( w ) in [ 2 c ], end B in [ 2 c + 1 ].
         core::float4 mCapsules[kHairMaxCapsules * 2]{};
     };

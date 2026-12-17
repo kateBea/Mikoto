@@ -67,7 +67,7 @@ namespace mikoto::renderer {
         eGuides,   // u32 per guide: its global strand index
         eGrooms,   // HairGroomRecord per groom
         eFrames,   // float4x4 per skinned guide root
-        eDensity,  // u32 per density cell, kHairDensityCells per groom
+        eDensity,  // per groom kHairDensityWords u32: its measured box, then its density cells
         eCount
     };
 

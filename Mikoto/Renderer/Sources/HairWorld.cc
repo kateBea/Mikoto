@@ -592,7 +592,7 @@ namespace mikoto::renderer {
         grown |= context.EnsureBufferCapacity( info.Get( HairStorage::eGuides ), usize{ eastl::max( GetGuideCount(), 1u ) } * sizeof( u32 ) );
         (void)context.EnsureBufferCapacity( info.Get( HairStorage::eGrooms ), eastl::max<usize>( mGrooms.size(), 1 ) * sizeof( HairGroomRecord ) );
         (void)context.EnsureBufferCapacity( info.Get( HairStorage::eFrames ), eastl::max<usize>( mBindings.size(), 1 ) * sizeof( float4x4 ) );
-        (void)context.EnsureBufferCapacity( info.Get( HairStorage::eDensity ), eastl::max<usize>( mGrooms.size(), 1 ) * kHairDensityCells * sizeof( u32 ) );
+        (void)context.EnsureBufferCapacity( info.Get( HairStorage::eDensity ), eastl::max<usize>( mGrooms.size(), 1 ) * kHairDensityWords * sizeof( u32 ) );
 
         if ( grown ) {
             mUploadLayout = true;
@@ -745,7 +745,7 @@ namespace mikoto::renderer {
                 .mStep = { step, ratio, as<f32>( time.mSimulationTime ), 0.0f },
                 .mColor = { groom.mColor, 0.0f },
                 .mLayout = { groom.mFirstStrand, groom.mStrandCount, groom.mPointsPerStrand, groom.mFirstPoint },
-                .mOptions = { flags, eastl::max( simulation.mIterations, 1u ), index * kHairDensityCells, capsules },
+                .mOptions = { flags, eastl::max( simulation.mIterations, 1u ), index * kHairDensityWords, capsules },
             } );
 
             eastl::copy( capsuleEnds.begin(), capsuleEnds.end(), mRecords.back().mCapsules );
@@ -790,6 +790,7 @@ namespace mikoto::renderer {
         // HairDensity_Comp modes.
         static constexpr u32 kDensityClear{ 0 };
         static constexpr u32 kDensitySplat{ 1 };
+        static constexpr u32 kDensityBounds{ 2 };
 
         // Large dispatches fold into two dimensions under the per-axis group limit.
         static constexpr u32 kMaximumGroupsPerAxis{ 65535 };
@@ -891,16 +892,35 @@ namespace mikoto::renderer {
         graph.AddTask( FGTask::Compute( "Hair_DensityClear" )
             .Writes( info.Get( eDensity ) )
             .Executes( [this, parameters, dispatch]( ComputeContext &context, Blackboard &blackboard ) {
-                const u32 cells{ mDensityGrooms * kHairDensityCells };
+                const u32 words{ mDensityGrooms * kHairDensityWords };
 
-                if ( cells == 0 || mRecords.empty() ) {
+                if ( words == 0 || mRecords.empty() ) {
                     return;
                 }
 
                 const auto &data{ blackboard.Get<HairWorldInfo>() };
                 context.Bind( data.mDensityPipeline );
-                context.SetParameters( parameters( context, data, cells, kDensityClear ) );
-                dispatch( context, cells );
+                context.SetParameters( parameters( context, data, words, kDensityClear ) );
+                dispatch( context, words );
+            } ) );
+
+        // Each groom's box around its strands as they are this frame, before the splat fills it.
+        graph.AddTask( FGTask::Compute( "Hair_DensityBounds" )
+            .Reads( info.Get( ePositions ) )
+            .Reads( info.Get( eStrands ) )
+            .Reads( info.Get( eGrooms ) )
+            .ReadsWrites( info.Get( eDensity ) )
+            .Executes( [this, parameters, dispatch]( ComputeContext &context, Blackboard &blackboard ) {
+                const u32 strands{ GetStrandCount() };
+
+                if ( strands == 0 || mRecords.empty() ) {
+                    return;
+                }
+
+                const auto &data{ blackboard.Get<HairWorldInfo>() };
+                context.Bind( data.mDensityPipeline );
+                context.SetParameters( parameters( context, data, strands, kDensityBounds ) );
+                dispatch( context, strands );
             } ) );
 
         graph.AddTask( FGTask::Compute( "Hair_DensitySplat" )

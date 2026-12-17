@@ -12,17 +12,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// The grooms' density grids ( base/Hair_Types.slang ), in two dispatches:
+// The grooms' density grids ( base/Hair_Types.slang ), in three dispatches:
 //
-//   clear:  one thread per cell of every groom
-//   splat:  one thread per strand; each segment adds its projected area 2 r l to the cell of its
-//           midpoint, in fixed point ( kHairDensityScale )
+//   clear:   one thread per word of every groom's block ( its box header and its cells )
+//   bounds:  one thread per strand; widens its groom's box to hold the strand's points
+//   splat:   one thread per strand; each segment adds its projected area 2 r l to the cell of its
+//            midpoint in that box, in fixed point ( kHairDensityScale )
 
 #include "base/Hair_Types.slang"
 
 MKT_DECLARE_PUSH_CONSTANT( HairParameters, parameters );
 
+// HairWorld's kDensity* modes.
 static const uint kDensityClear = 0;
+static const uint kDensitySplat = 1;
+static const uint kDensityBounds = 2;
 
 [shader( "compute" )]
 [numthreads( kHairGroupSize, 1, 1 )]
@@ -45,10 +49,27 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     uint first = HairFirstPoint( groom, index );
     float4 a = LoadBufferValue<float4>( parameters.mPositions, first * sizeof( float4 ) );
 
+    // The strand's own box first, then six atomics for the whole strand.
+    if ( parameters.mMode == kDensityBounds ) {
+        float3 minimum = a.xyz;
+        float3 maximum = a.xyz;
+
+        for ( uint i = 1; i < count; ++i ) {
+            float3 point = LoadBufferValue<float4>( parameters.mPositions, ( first + i ) * sizeof( float4 ) ).xyz;
+            minimum = min( minimum, point );
+            maximum = max( maximum, point );
+        }
+
+        HairDensityIncludeBox( parameters.mDensity, groom.mOptions.z, minimum, maximum );
+        return;
+    }
+
+    HairDensityBox box = LoadHairDensityBox( parameters.mDensity, groom );
+
     for ( uint i = 1; i < count; ++i ) {
         float4 b = LoadBufferValue<float4>( parameters.mPositions, ( first + i ) * sizeof( float4 ) );
         float area = length( b.xyz - a.xyz ) * ( a.w + b.w );
-        uint cell = HairDensityCell( groom, ( a.xyz + b.xyz ) * 0.5 );
+        uint cell = HairDensityCell( groom, box, ( a.xyz + b.xyz ) * 0.5 );
 
         InterlockedAddBufferUint( parameters.mDensity, cell * sizeof( uint ), uint( area * kHairDensityScale + 0.5 ) );
         a = b;

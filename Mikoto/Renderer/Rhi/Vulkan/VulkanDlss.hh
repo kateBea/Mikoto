@@ -22,11 +22,13 @@
 
 #include <volk.h>
 
+#include <nvsdk_ngx.h>
+#include <nvsdk_ngx_defs.h>
+
 #include <Core/Core.hh>
 
-struct NVSDK_NGX_Parameter;
-
 namespace mikoto::renderer::vulkan {
+
     enum class DlssSupport {
         eDisabled,
         ePreparing,
@@ -60,7 +62,6 @@ namespace mikoto::renderer::vulkan {
     class DlssContext final {
     public:
         DlssContext();
-        ~DlssContext();
 
         auto Initialize( VkInstance instance, VkPhysicalDevice physical, VkDevice device, bool extensionsReady ) -> void;
         auto Shutdown() -> void;
@@ -73,11 +74,16 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD static auto GetRequiredInstanceExtensions() -> DlssExtensions;
         MKT_NODISCARD static auto GetRequiredDeviceExtensions( VkInstance instance, VkPhysicalDevice physical ) -> DlssExtensions;
 
+        ~DlssContext();
+
     private:
         friend class DlssFeature;
         struct State;
+
+    private:
         std::unique_ptr<State> mState{};
     };
+
     struct DlssFeatureDescription {
         unsigned int mPreset{};
         VkExtent2D mInputSize{};

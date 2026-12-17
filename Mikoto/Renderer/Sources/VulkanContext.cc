@@ -55,7 +55,10 @@ namespace mikoto::renderer::vulkan {
     // Debug builds use core validation and other builds none.
     struct ValidationRequest {
         bool mEnabled{};
-        InstanceBuilder::ValidationLevel mLevel{ InstanceBuilder::ValidationLevel::eCore };
+
+        InstanceBuilder::ValidationLevel mLevel{ 
+            InstanceBuilder::ValidationLevel::eCore 
+        };
     };
 
     static auto GetValidationRequest() -> ValidationRequest {

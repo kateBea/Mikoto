@@ -21,9 +21,13 @@
 #include "Memory_Helpers.slang"
 
 static const uint kHairGroupSize = 64;
-static const uint kHairDensityResolution = 32;
+static const uint kHairDensityResolution = 64;
 static const uint kHairDensityCells = kHairDensityResolution * kHairDensityResolution * kHairDensityResolution;
 static const float kHairDensityScale = 16777216.0;
+
+// Each groom's block of the density buffer: its measured box ( header ), then its cells.
+static const uint kHairDensityHeaderWords = 8;
+static const uint kHairDensityWords = kHairDensityHeaderWords + kHairDensityCells;
 static const uint kHairNoFrame = 0xffffffffu;
 static const uint kHairSimulateBit = 1u << 0;
 static const uint kHairResetBit = 1u << 1;
@@ -36,7 +40,7 @@ static const uint kHairMaxCapsules = 8;
 
 struct HairGroomRecord {
     float4x4 mTransform;    // groom space to world, relative to the world's origin
-    float4 mBoundsMinimum;  // world box of the density grid
+    float4 mBoundsMinimum;  // conservative world box ( roots or rest box plus the strands' reach ), for culling
     float4 mBoundsMaximum;
     float4 mAbsorption;     // sigma_a per unit fibre radius, w: eta
     float4 mRoughness;      // beta_m, beta_n, cuticle tilt alpha ( radians )
@@ -46,7 +50,7 @@ struct HairGroomRecord {
     float4 mStep;           // step ( s ), step / previous step, time ( s )
     float4 mColor;          // single-pass transmittance exp( -4 sigma_a )
     uint4 mLayout;          // first strand, strand count, points per strand, first point
-    uint4 mOptions;         // flags, constraint iterations, first density cell, capsule count
+    uint4 mOptions;         // flags, constraint iterations, first word of the density block, capsule count
     float4 mCapsules[kHairMaxCapsules * 2];// capsule c: end A and radius in [ 2 c ], end B in [ 2 c + 1 ]
 };
 
@@ -111,7 +115,8 @@ float HairFrameScale( float4x4 frame ) {
 // =================================================
 // Density grid and self-shadowing
 //
-// Each groom's box holds a kHairDensityResolution^3 grid of the strands' projected area A per
+// Each groom's density box, measured every frame around its strands' points ( HairDensity_Comp's
+// bounds pass ), holds a kHairDensityResolution^3 grid of the strands' projected area A per
 // cell ( fixed point, kHairDensityScale units per m^2 ). A cell of volume V then has extinction
 // sigma = A / V: a fibre of diameter d and length l blocks d l of a ray's cross-section per l of
 // travel through it. Light from direction l reaches p with
@@ -128,36 +133,124 @@ static const uint kHairShadowSteps = 12;
 static const float kHairForwardScatter = 0.6;
 static const float kHairUnbounded = 1e30;
 
-uint HairDensityCell( HairGroomRecord groom, float3 position ) {
-    float3 extent = max( groom.mBoundsMaximum.xyz - groom.mBoundsMinimum.xyz, 1e-6 );
-    int3 cell = clamp( int3( floor( ( position - groom.mBoundsMinimum.xyz ) / extent * float( kHairDensityResolution ) ) ),
-        int3( 0 ), int3( int( kHairDensityResolution ) - 1 ) );
-    return groom.mOptions.z + ( uint( cell.z ) * kHairDensityResolution + uint( cell.y ) ) * kHairDensityResolution + uint( cell.x );
+// The density box pads the strands' points by one cell on every side, so trilinear reads near
+// the outermost strands still find empty cells beyond them: with extent e of the points over
+// n cells, a margin m = e / ( n - 2 ) makes each cell ( e + 2 m ) / n = m. Flat or empty axes
+// still get kHairDensityMinimumExtent.
+static const float kHairDensityMinimumExtent = 0.01;
+static const uint kHairSignBit = 0x80000000u;
+
+// Floats as uints in the same order, for atomic maxima: positive values set the sign bit,
+// negative ones flip every bit. Minima are the maxima of the complement.
+uint HairOrderedKey( float value ) {
+    uint bits = asuint( value );
+    return ( bits & kHairSignBit ) != 0 ? ~bits : bits | kHairSignBit;
 }
 
-// The part of the ray p + t d, 0 <= t <= maximum, inside the groom's box ( slab test ):
+float HairOrderedValue( uint key ) {
+    return asfloat( ( key & kHairSignBit ) != 0 ? key & ~kHairSignBit : ~key );
+}
+
+// The header's words: the complements of the minimum's keys ( 0-2 ), the maximum's keys ( 4-6 ).
+static const uint kHairBoxMinimumWord = 0;
+static const uint kHairBoxMaximumWord = 4;
+
+// Widens a groom's measured box to hold the box from minimum to maximum.
+void HairDensityIncludeBox( uint64_t density, uint block, float3 minimum, float3 maximum ) {
+    for ( uint axis = 0; axis < 3; ++axis ) {
+        InterlockedMaxBufferUint( density, ( block + kHairBoxMinimumWord + axis ) * sizeof( uint ), ~HairOrderedKey( minimum[axis] ) );
+        InterlockedMaxBufferUint( density, ( block + kHairBoxMaximumWord + axis ) * sizeof( uint ), HairOrderedKey( maximum[axis] ) );
+    }
+}
+
+struct HairDensityBox {
+    float3 mMinimum;
+    float3 mCell;// one cell's size
+    bool mValid; // false before any strand point was measured
+};
+
+// A groom's density box from its block's header, padded by one cell.
+HairDensityBox LoadHairDensityBox( uint64_t density, HairGroomRecord groom ) {
+    HairDensityBox box = ( HairDensityBox )0;
+    uint block = groom.mOptions.z;
+    uint3 low = LoadBufferValue<uint3>( density, ( block + kHairBoxMinimumWord ) * sizeof( uint ) );
+    uint3 high = LoadBufferValue<uint3>( density, ( block + kHairBoxMaximumWord ) * sizeof( uint ) );
+
+    // Cleared words are zero: no point measured yet.
+    if ( any( high == 0u ) ) {
+        return box;
+    }
+
+    float3 minimum = float3( HairOrderedValue( ~low.x ), HairOrderedValue( ~low.y ), HairOrderedValue( ~low.z ) );
+    float3 maximum = float3( HairOrderedValue( high.x ), HairOrderedValue( high.y ), HairOrderedValue( high.z ) );
+    float3 extent = max( maximum - minimum, kHairDensityMinimumExtent );
+    float3 margin = extent / float( kHairDensityResolution - 2 );
+
+    box.mMinimum = ( minimum + maximum - extent ) * 0.5 - margin;
+    box.mCell = margin;
+    box.mValid = true;
+    return box;
+}
+
+uint HairDensityIndex( uint block, int3 cell ) {
+    return block + kHairDensityHeaderWords + ( uint( cell.z ) * kHairDensityResolution + uint( cell.y ) ) * kHairDensityResolution + uint( cell.x );
+}
+
+// The cell holding a point ( the splat ).
+uint HairDensityCell( HairGroomRecord groom, HairDensityBox box, float3 position ) {
+    int3 cell = clamp( int3( floor( ( position - box.mMinimum ) / box.mCell ) ), int3( 0 ), int3( int( kHairDensityResolution ) - 1 ) );
+    return HairDensityIndex( groom.mOptions.z, cell );
+}
+
+// Projected area per unit volume at a point, trilinear between the eight cell centres around it,
+// so lighting changes smoothly across cells instead of in steps.
+float HairDensityExtinction( uint64_t density, HairGroomRecord groom, HairDensityBox box, float3 position ) {
+    float3 grid = ( position - box.mMinimum ) / box.mCell - 0.5;
+    float3 base = floor( grid );
+    float3 f = saturate( grid - base );
+    int3 last = int3( int( kHairDensityResolution ) - 1 );
+    int3 low = clamp( int3( base ), int3( 0 ), last );
+    int3 high = clamp( int3( base ) + 1, int3( 0 ), last );
+    uint block = groom.mOptions.z;
+
+    float area = 0.0;
+
+    for ( uint corner = 0; corner < 8; ++corner ) {
+        bool3 upper = bool3( ( corner & 1u ) != 0, ( corner & 2u ) != 0, ( corner & 4u ) != 0 );
+        int3 cell = select( upper, high, low );
+        float3 weights = select( upper, f, 1.0 - f );
+        area += float( LoadBufferValue<uint>( density, HairDensityIndex( block, cell ) * sizeof( uint ) ) ) * weights.x * weights.y * weights.z;
+    }
+
+    return area / kHairDensityScale / ( box.mCell.x * box.mCell.y * box.mCell.z );
+}
+
+// The part of the ray p + t d, 0 <= t <= maximum, inside the density box ( slab test ):
 // x = entry, y = exit; empty when x >= y.
-float2 HairBoxSpan( HairGroomRecord groom, float3 position, float3 direction, float maximum ) {
+float2 HairBoxSpan( HairDensityBox box, float3 position, float3 direction, float maximum ) {
+    float3 boxMaximum = box.mMinimum + box.mCell * float( kHairDensityResolution );
     float3 inverse = 1.0 / select( abs( direction ) > 1e-6, direction, float3( 1e-6 ) );
-    float3 a = ( groom.mBoundsMinimum.xyz - position ) * inverse;
-    float3 b = ( groom.mBoundsMaximum.xyz - position ) * inverse;
+    float3 a = ( box.mMinimum - position ) * inverse;
+    float3 b = ( boxMaximum - position ) * inverse;
     float3 near = min( a, b );
     float3 far = max( a, b );
     return float2( max( max( near.x, max( near.y, near.z ) ), 0.0 ), min( min( far.x, min( far.y, far.z ) ), maximum ) );
 }
 
 // Transmittance of one groom's strands along p + t d up to maximum, marched in
-// kHairShadowSteps steps over the part inside its box.
+// kHairShadowSteps steps over the part inside its density box.
 float3 HairGroomTransmittance( uint64_t density, HairGroomRecord groom, float3 position, float3 direction, float maximum ) {
-    float2 span = HairBoxSpan( groom, position, direction, maximum );
+    HairDensityBox box = LoadHairDensityBox( density, groom );
+
+    if ( !box.mValid ) {
+        return 1.0;
+    }
+
+    float2 span = HairBoxSpan( box, position, direction, maximum );
 
     if ( span.x >= span.y ) {
         return 1.0;
     }
-
-    float3 extent = max( groom.mBoundsMaximum.xyz - groom.mBoundsMinimum.xyz, 1e-6 );
-    float3 cell = extent / float( kHairDensityResolution );
-    float volume = cell.x * cell.y * cell.z;
 
     // Samples sit mid-step, so a receiver inside the box skips half a step: its own fibre is
     // not its shadow.
@@ -166,8 +259,7 @@ float3 HairGroomTransmittance( uint64_t density, HairGroomRecord groom, float3 p
 
     for ( uint step = 0; step < kHairShadowSteps; ++step ) {
         float3 sample = position + direction * ( span.x + ( float( step ) + 0.5 ) * stepLength );
-        uint area = LoadBufferValue<uint>( density, HairDensityCell( groom, sample ) * sizeof( uint ) );
-        depth += float( area ) / kHairDensityScale / volume * stepLength;
+        depth += HairDensityExtinction( density, groom, box, sample ) * stepLength;
     }
 
     float3 blocked = 1.0 - kHairForwardScatter * groom.mColor.rgb;

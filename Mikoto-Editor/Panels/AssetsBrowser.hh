@@ -19,6 +19,7 @@
 
 #include <imgui.h>
 
+#include <EASTL/hash_map.h>
 #include <EASTL/unique_ptr.h>
 
 #include <Core/Core.hh>
@@ -42,6 +43,25 @@ namespace mikoto::editor {
         bool mIsToggleable{ true };
     };
 
+    /** One material file of the project. */
+    struct MaterialBrowserEntry {
+        filesystem::Path mPath{};
+        eastl::string mKey{};  // the absolute path, matched against the scene's materials
+        eastl::string mName{};
+        eastl::string mType{}; // the file's Type ( "SurfaceMaterial", ... ); empty when unread
+    };
+
+    // Workers retain this mailbox, never the panel.
+    struct MaterialLibraryScan {
+        std::mutex mMutex{};
+        eastl::vector<MaterialBrowserEntry> mEntries{};
+        eastl::string mError{};
+        bool mReady{};
+    };
+
+    /** The project's materials as cards: sphere thumbnails, type, and the actors of the open
+     * scene that use each one. Double-click opens the Material Editor; drag onto a mesh assigns.
+     */
     class MaterialsBrowserPanel final : public Panel {
     public:
         explicit MaterialsBrowserPanel( const MaterialsBrowserPanelCreateInfo& info );
@@ -49,7 +69,41 @@ namespace mikoto::editor {
         auto OnRender( core::f32 timeStep ) -> void override;
 
     private:
+        auto UpdateScan() -> void;
+        auto RefreshLibrary() -> void;
+        auto CountSceneUsers( core::f32 timeStep ) -> void;
+        
+        auto DrawGrid() -> void;
+        auto DrawToolbar() -> void;
+        auto DrawCard( const MaterialBrowserEntry &entry, core::f32 size ) -> void;
+        
+        auto OpenMaterial( const filesystem::Path &path ) -> void;
+
+        MKT_NODISCARD auto GetUsers( const MaterialBrowserEntry &entry ) const -> const eastl::vector<core::u64> *;
+
+    private:
         EditorState* mEditorState{};
+
+        eastl::unique_ptr<ThumbnailCache> mThumbnailCache{};
+        eastl::shared_ptr<MaterialLibraryScan> mScan{};
+        eastl::vector<MaterialBrowserEntry> mEntries{};
+        eastl::hash_map<eastl::string, eastl::vector<core::u64>> mUsers{};// material file → actor GUIDs
+        
+        filesystem::Path mRoot{};
+        filesystem::Path mSelected{};
+        
+        const scene::World *mCountedScene{};
+        
+        ImGuiTextFilter mFilter{};
+        
+        eastl::string mMessage{};
+        core::f32 mThumbnailSize{ 112.0f };
+        core::f32 mGridWidth{};      // the grid's width last frame, for the size slider's steps
+        core::f32 mSinceCount{};     // seconds since the scene's users were counted
+        core::i32 mTypeFilter{};     // 0: every type, else an index into the type list + 1
+        
+        bool mSceneOnly{};
+        bool mWasVisible{};          // the library is scanned again whenever the panel opens
     };
 
     struct AnimationsBrowserPanelCreateInfo {

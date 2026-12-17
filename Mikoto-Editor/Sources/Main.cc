@@ -27,6 +27,7 @@
 #include <Core/CVar.hh>
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/String.hh>
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
 #include <Core/CLAParser.hh>
@@ -431,7 +432,7 @@ auto RunEditor( const int argc, char** argv ) -> int {
     mikoto::core::CLAParser parser{ "MikotoEditor" };
 
     if ( !parser.Parse( argc, argv ) ) {
-        MKT_CORE_LOGGER_INFO( "{}", parser.GetMessageOutput() );
+        MKT_COLOR_PRINT_FORMATTED( MKT_FMT_COLOR_AQUA, "{}", parser.GetMessageOutput() );
         return parser.IsHelpRequested() ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 

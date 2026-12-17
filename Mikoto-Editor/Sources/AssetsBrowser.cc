@@ -12,12 +12,25 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <filesystem>
+#include <mutex>
+
+#include <yaml-cpp/yaml.h>
+
 #include <EASTL/sort.h>
 #include <EASTL/vector.h>
 #include <EASTL/algorithm.h>
 
 #include <Core/Profiler.hh>
 #include <Text/LocalizationService.hh>
+
+#include <Assets/AssetMaterial.hh>
+#include <Assets/AssetRegistryService.hh>
+#include <Filesystem/File.hh>
+#include <Logging/Logger.hh>
+#include <Material/Utility.hh>
+#include <Scene/Component.hh>
+#include <Threading/TaskService.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
 
@@ -38,7 +51,7 @@ namespace mikoto::editor {
     using namespace renderer;
     using namespace renderer::rhi;
 
-    // Prefab cards: a rounded panel with a subtle drop shadow cast straight down, as if lit from
+    // Browser cards: a rounded panel with a subtle drop shadow cast straight down, as if lit from
     // above. The shadow is copies of the card's shape, each one a little lower and fainter, so it
     // only shows under the bottom edge ( a cheap one-sided blur ). Hovered cards lift a little more.
     static constexpr f32 kCardRounding{ 4.0f };
@@ -47,7 +60,7 @@ namespace mikoto::editor {
     static constexpr f32 kCardLineSpacing{ 1.0f };      // Between the name and detail lines.
     static constexpr f32 kMinThumbnailSize{ 48.0f };
     static constexpr f32 kMaxThumbnailSize{ 256.0f };
-    static constexpr i32 kMaxPrefabColumns{ 64 };
+    static constexpr i32 kMaxCardColumns{ 64 };
     static constexpr f32 kColumnFitTolerance{ 1e-3f };  // Keeps a size computed for n columns at n after rounding.
 
     // Width a card adds around its thumbnail in its column: frame and cell padding on both sides,
@@ -59,11 +72,11 @@ namespace mikoto::editor {
 
     // How many columns of at least this thumbnail size fit, and the thumbnail size that fills a
     // row of n columns exactly. The grid uses both, so the slider's steps match the grid.
-    static auto GetPrefabColumns( f32 gridWidth, f32 thumbnailSize ) -> i32 {
-        return eastl::clamp( as<i32>( gridWidth / ( thumbnailSize + GetCardChrome() ) + kColumnFitTolerance ), 1, kMaxPrefabColumns );
+    static auto GetCardColumns( f32 gridWidth, f32 thumbnailSize ) -> i32 {
+        return eastl::clamp( as<i32>( gridWidth / ( thumbnailSize + GetCardChrome() ) + kColumnFitTolerance ), 1, kMaxCardColumns );
     }
 
-    static auto GetPrefabThumbnailSize( f32 gridWidth, i32 columns ) -> f32 {
+    static auto GetCardThumbnailSize( f32 gridWidth, i32 columns ) -> f32 {
         return eastl::max( 1.0f, gridWidth / as<f32>( columns ) - GetCardChrome() );
     }
     static constexpr u32 kCardShadowLayers{ 4 };
@@ -75,7 +88,7 @@ namespace mikoto::editor {
     static constexpr f32 kCardBorderAlpha{ .07f };
     static constexpr f32 kCardSelectedBorder{ 1.5f };
 
-    static auto DrawPrefabCard( ImDrawList &drawList, ImVec2 min, ImVec2 max, bool hovered, bool selected ) -> void {
+    static auto DrawCardBackground( ImDrawList &drawList, ImVec2 min, ImVec2 max, bool hovered, bool selected ) -> void {
         const auto &style{ ImGui::GetStyle() };
         const auto text{ style.Colors[ImGuiCol_Text] };
         const auto window{ style.Colors[ImGuiCol_WindowBg] };
@@ -138,6 +151,45 @@ namespace mikoto::editor {
     }
 
 
+    // The thumbnail size slider of the card grids. It moves through the sizes the grid can show:
+    // one step per column count whose filled thumbnail lands between the minimum and maximum, from
+    // many small cards to few large ones. In-between sizes would round to the same columns and
+    // change nothing.
+    static auto DrawThumbnailSizeSlider( f32 gridWidth, f32 &thumbnailSize ) -> void {
+        eastl::vector<i32> steps{};
+
+        for ( i32 columns{ kMaxCardColumns }; columns >= 1; --columns ) {
+            const f32 size{ GetCardThumbnailSize( gridWidth, columns ) };
+
+            if ( size >= kMinThumbnailSize && size <= kMaxThumbnailSize ) {
+                steps.push_back( columns );
+            }
+        }
+
+        if ( steps.empty() ) {
+            steps.push_back( GetCardColumns( gridWidth, eastl::clamp( thumbnailSize, kMinThumbnailSize, kMaxThumbnailSize ) ) );
+        }
+
+        // The current step is the one closest to the columns the grid shows now.
+        const i32 currentColumns{ GetCardColumns( gridWidth, thumbnailSize ) };
+        const auto distance{ [currentColumns]( i32 columns ) {
+            return columns > currentColumns ? columns - currentColumns : currentColumns - columns;
+        } };
+        i32 step{};
+
+        for ( i32 index{}; index < as<i32>( steps.size() ); ++index ) {
+            if ( distance( steps[index] ) < distance( steps[step] ) ) {
+                step = index;
+            }
+        }
+
+        const auto sizeText{ string::Format( "{:.0f} px", GetCardThumbnailSize( gridWidth, steps[step] ) ) };
+
+        if ( ImGui::SliderInt( "##ThumbnailSize", &step, 0, as<i32>( steps.size() ) - 1, sizeText.c_str(), ImGuiSliderFlags_AlwaysClamp ) ) {
+            thumbnailSize = GetCardThumbnailSize( gridWidth, steps[step] );
+        }
+    }
+
     static auto GetPrefabModelName( const EditorState::Prefab &prefab ) -> eastl::string {
         if ( const auto model{ prefab.mRequest.GetIfReady() }; model && !model->GetName().empty() ) {
             return eastl::string{ model->GetName() };
@@ -149,6 +201,54 @@ namespace mikoto::editor {
         return eastl::string{ stem == "scene" ? path.GetDirectory().GetFilename() : stem };
     }
 
+    // The material kinds a file's Type names, in the order the type filter lists them.
+    struct MaterialKind {
+        cstr mType{};
+        cstr mKey{};
+        cstr mFallback{};
+    };
+
+    static constexpr MaterialKind kMaterialKinds[]{
+        { "SurfaceMaterial", "materials_browser_type_surface", "Surface" },
+        { "TerrainMaterial", "materials_browser_type_terrain", "Terrain" },
+        { "VolumeMaterial", "materials_browser_type_volume", "Volume" },
+        { "SkyboxMaterial", "materials_browser_type_skybox", "Skybox" },
+        { "PostProcessMaterial", "materials_browser_type_post_process", "Post process" },
+        { "ParticleMaterial", "materials_browser_type_particle", "Particle" },
+        { "TextMaterial", "materials_browser_type_text", "Text" },
+    };
+
+    static constexpr auto kMaterialExtension{ ".mktmtl" };
+    static constexpr auto kMaterialDragPayload{ "CONTENT_BROWSER_TEXT_MATERIAL" };
+
+    // The scene's material users are counted at most this often ( seconds ): it walks every mesh.
+    static constexpr f32 kUserCountInterval{ 1.0f };
+
+    // How a material file is matched against a mesh's material: the absolute path with forward
+    // slashes, in lower case, since Windows paths ignore case.
+    static auto GetMaterialKey( const Path &path ) -> eastl::string {
+        const auto normal{ path.ToAbsolute().GetPathTyped<std::filesystem::path>().lexically_normal().generic_string() };
+        eastl::string key{ normal.c_str() };
+
+        for ( auto &character: key ) {
+            if ( character >= 'A' && character <= 'Z' ) {
+                character = as<char>( character - 'A' + 'a' );
+            }
+        }
+
+        return key;
+    }
+
+    static auto GetMaterialKindLabel( const eastl::string &type ) -> eastl::string {
+        for ( const auto &kind: kMaterialKinds ) {
+            if ( type == kind.mType ) {
+                return imgui::widget::LocalizedLabel( kind.mKey, kind.mFallback );
+            }
+        }
+
+        return type.empty() ? imgui::widget::LocalizedLabel( "materials_browser_type_unknown", "Unknown type" ) : type;
+    }
+
     MaterialsBrowserPanel::MaterialsBrowserPanel( const MaterialsBrowserPanelCreateInfo& info )
         : Panel{ "Materials Browser", "Panel", info.mGroup, info.mIsToggleable },
           mEditorState{ info.mState } {
@@ -157,19 +257,407 @@ namespace mikoto::editor {
         mPanelIsVisible = false;
     }
 
-    auto MaterialsBrowserPanel::OnRender( core::f32 ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( !mPanelIsVisible ) {
+    // Lists the project's material files on a worker, reading each one's Type. Files that can't
+    // be read are still listed, without a type.
+    auto MaterialsBrowserPanel::RefreshLibrary() -> void {
+        if ( mRoot.IsEmpty() || mScan ) {
             return;
         }
 
-        if ( imgui::BeginWindow( GetHeaderName().data(), &mPanelIsVisible, ImGuiWindowFlags_NoCollapse ) ) {
-            // Placeholder until the material browser's data source and interactions are defined.
-            ImGui::TextDisabled( MKT_LOC( "materials_browser_materials_browser" ).c_str() );
-            ImGui::TextWrapped( MKT_LOC( "materials_browser_material_tracking_is_not_implemented_yet" ).c_str() );
+        auto scan{ eastl::make_shared<MaterialLibraryScan>() };
+        const auto root{ mRoot };
+
+        threading::TaskService::Get()->ExecuteWorkerTask( [scan, root] {
+            eastl::vector<MaterialBrowserEntry> entries{};
+            eastl::string message{};
+
+            try {
+                for ( auto it{ std::filesystem::recursive_directory_iterator{ root.GetPathTyped<std::filesystem::path>(),
+                         std::filesystem::directory_options::skip_permission_denied } };
+                      it != std::filesystem::recursive_directory_iterator{}; ++it ) {
+                    if ( it->is_directory() && ( it->path().filename() == ".cache" || it->path().filename() == ".git" ) ) {
+                        it.disable_recursion_pending();
+                        continue;
+                    }
+
+                    if ( !it->is_regular_file() || it->path().extension() != kMaterialExtension ) {
+                        continue;
+                    }
+
+                    const Path path{ it->path() };
+                    MaterialBrowserEntry entry{ .mPath = path, .mKey = GetMaterialKey( path ), .mName = eastl::string{ path.GetStem() } };
+
+                    try {
+                        const File file{ path };
+                        const auto document{ YAML::Load( file.GetContentsString().c_str() ) };
+                        entry.mType = document["Type"].as<std::string>( "" ).c_str();
+                    } catch ( const std::exception & ) {
+                    }
+
+                    entries.push_back( eastl::move( entry ) );
+                }
+            } catch ( const std::exception &error ) {
+                message = error.what();
+            }
+
+            eastl::sort( entries.begin(), entries.end(), []( const MaterialBrowserEntry &lhs, const MaterialBrowserEntry &rhs ) {
+                return lhs.mName != rhs.mName ? lhs.mName < rhs.mName : lhs.mKey < rhs.mKey;
+            } );
+
+            const std::lock_guard lock{ scan->mMutex };
+            scan->mEntries = eastl::move( entries );
+            scan->mError = eastl::move( message );
+            scan->mReady = true;
+        } );
+
+        mScan = eastl::move( scan );
+    }
+
+    auto MaterialsBrowserPanel::UpdateScan() -> void {
+        if ( !mScan ) {
+            return;
         }
 
+        const auto scan{ mScan };
+        const std::lock_guard lock{ scan->mMutex };
+
+        if ( scan->mReady ) {
+            mEntries = eastl::move( scan->mEntries );
+            mMessage = scan->mError;
+            mScan.reset();
+        }
+    }
+
+    // Which actors of the open scene use each material file, through their MaterialComponent.
+    // Materials that came inside a model have no file and aren't counted.
+    auto MaterialsBrowserPanel::CountSceneUsers( const f32 timeStep ) -> void {
+        auto *scene{ mEditorState->mActiveScene };
+        mSinceCount += timeStep;
+
+        if ( scene == mCountedScene && mSinceCount < kUserCountInterval ) {
+            return;
+        }
+
+        mSinceCount = 0.0f;
+        mCountedScene = scene;
+        mUsers.clear();
+
+        if ( !scene ) {
+            return;
+        }
+
+        for ( auto [entity, component, tag]: scene->GetRegistry().view<scene::MaterialComponent, scene::TagComponent>().each() ) {
+            const auto &material{ component.GetMaterialReference() };
+
+            if ( !material.GetPtr() ) {
+                continue;
+            }
+
+            const auto &source{ material::GetMaterialSourcePath( *material ) };
+
+            if ( !source.IsEmpty() ) {
+                mUsers[GetMaterialKey( source )].push_back( as<u64>( tag.GetGuid() ) );
+            }
+        }
+    }
+
+    auto MaterialsBrowserPanel::GetUsers( const MaterialBrowserEntry &entry ) const -> const eastl::vector<u64> * {
+        const auto found{ mUsers.find( entry.mKey ) };
+        return found != mUsers.end() ? &found->second : nullptr;
+    }
+
+    auto MaterialsBrowserPanel::OpenMaterial( const Path &path ) -> void {
+        try {
+            if ( auto material{ AssetRegistryService::Get()->LoadNow<asset::Material>( path ).Get() } ) {
+                mEditorState->mOpen.mMaterial.Request( eastl::move( material ) );
+            }
+        } catch ( const std::exception &error ) {
+            MKT_CORE_LOGGER_ERROR( "Cannot open material '{}': {}", path.GetC_Str(), error.what() );
+        }
+    }
+
+    auto MaterialsBrowserPanel::DrawToolbar() -> void {
+        // Labelled rows share one label column, as in the prefab browser; the filter row follows.
+        const auto &sizeLabel{ MKT_LOC( "materials_browser_thumbnail_size" ) };
+        const auto &typeLabel{ MKT_LOC( "materials_browser_type" ) };
+        const f32 labelColumn{ ImGui::GetCursorPosX()
+            + eastl::max( ImGui::CalcTextSize( sizeLabel.c_str() ).x, ImGui::CalcTextSize( typeLabel.c_str() ).x )
+            + ImGui::GetStyle().ItemSpacing.x };
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted( sizeLabel.c_str() );
+        ImGui::SameLine( labelColumn );
+        ImGui::SetNextItemWidth( -1.0f );
+        DrawThumbnailSizeSlider( mGridWidth > 0.0f ? mGridWidth : ImGui::GetContentRegionAvail().x, mThumbnailSize );
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted( typeLabel.c_str() );
+        ImGui::SameLine( labelColumn );
+        ImGui::SetNextItemWidth( -1.0f );
+
+        const auto allTypes{ imgui::widget::LocalizedLabel( "materials_browser_all_types", "All types" ) };
+        const auto preview{ mTypeFilter == 0 ? allTypes : imgui::widget::LocalizedLabel( kMaterialKinds[mTypeFilter - 1].mKey, kMaterialKinds[mTypeFilter - 1].mFallback ) };
+
+        if ( ImGui::BeginCombo( "##Type", preview.c_str() ) ) {
+            if ( ImGui::Selectable( allTypes.c_str(), mTypeFilter == 0 ) ) {
+                mTypeFilter = 0;
+            }
+
+            for ( i32 index{}; index < as<i32>( eastl::size( kMaterialKinds ) ); ++index ) {
+                const auto &kind{ kMaterialKinds[index] };
+
+                if ( ImGui::Selectable( imgui::widget::LocalizedLabel( kind.mKey, kind.mFallback ).c_str(), mTypeFilter == index + 1 ) ) {
+                    mTypeFilter = index + 1;
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        // The filter fills the row up to the scene toggle and the refresh button.
+        const auto sceneLabel{ imgui::widget::LocalizedLabel( "materials_browser_scene_only", "In this scene" ) };
+        const auto refreshLabel{ string::Format( "{}###Refresh", ICON_MD_REFRESH ) };
+        const auto &style{ ImGui::GetStyle() };
+        const f32 toggleWidth{ ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize( sceneLabel.c_str() ).x };
+        const f32 buttonWidth{ ImGui::CalcTextSize( ICON_MD_REFRESH ).x + 2.0f * style.FramePadding.x };
+
+        ImGui::SetNextItemWidth( eastl::max( 1.0f, ImGui::GetContentRegionAvail().x - toggleWidth - buttonWidth - 2.0f * style.ItemSpacing.x ) );
+        const auto filterHint{ string::Format( "{}{}", ICON_MD_SEARCH, MKT_LOC( "materials_browser_filter" ).c_str() ) };
+
+        if ( ImGui::InputTextWithHint( "##Filter", filterHint.c_str(), mFilter.InputBuf, IM_ARRAYSIZE( mFilter.InputBuf ) ) ) {
+            mFilter.Build();
+        }
+
+        ImGui::SameLine();
+        imgui::CheckBox( sceneLabel.c_str(), mSceneOnly );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "materials_browser_scene_only_help" ).c_str() );
+
+        ImGui::SameLine();
+        ImGui::BeginDisabled( mScan != nullptr );
+
+        if ( ImGui::Button( refreshLabel.c_str() ) ) {
+            RefreshLibrary();
+        }
+
+        ImGui::EndDisabled();
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "materials_browser_refresh" ).c_str() );
+    }
+
+    auto MaterialsBrowserPanel::DrawCard( const MaterialBrowserEntry &entry, const f32 size ) -> void {
+        const auto &style{ ImGui::GetStyle() };
+        const auto *users{ GetUsers( entry ) };
+        const bool selected{ mSelected == entry.mPath };
+
+        // The card's height from its contents: the thumbnail, then the name, type and users lines,
+        // each one line cut to the card's width. Drawn first so it sits behind them.
+        static constexpr u32 kTextLines{ 3 };
+        const f32 contentWidth{ size + 2.0f * style.FramePadding.x };
+        const f32 lineStep{ ImGui::GetTextLineHeight() + kCardLineSpacing };
+        const f32 contentHeight{ size + 2.0f * style.FramePadding.y + style.ItemSpacing.y + lineStep * as<f32>( kTextLines ) };
+        const f32 rowMargin{ kCardMargin + style.CellPadding.x - style.CellPadding.y };
+
+        ImGui::SetCursorPosY( ImGui::GetCursorPosY() + rowMargin );
+        ImGui::Indent( kCardMargin + kCardPadding );
+
+        const ImVec2 cardMin{ ImGui::GetCursorScreenPos().x - kCardPadding, ImGui::GetCursorScreenPos().y };
+        const ImVec2 cardMax{ cardMin.x + contentWidth + 2.0f * kCardPadding, cardMin.y + contentHeight + 2.0f * kCardPadding };
+        auto &drawList{ *ImGui::GetWindowDrawList() };
+
+        // The shadow spreads past the table cell, which would clip it.
+        drawList.PushClipRect( ImGui::GetWindowPos(), ImVec2{ ImGui::GetWindowPos().x + ImGui::GetWindowSize().x,
+            ImGui::GetWindowPos().y + ImGui::GetWindowSize().y }, true );
+        DrawCardBackground( drawList, cardMin, cardMax, ImGui::IsMouseHoveringRect( cardMin, cardMax ), selected );
+        drawList.PopClipRect();
+
+        ImGui::SetCursorPosY( ImGui::GetCursorPosY() + kCardPadding );
+
+        TextureHandle thumbnail{};
+
+        if ( mThumbnailCache ) {
+            if ( !mThumbnailCache->Contains( entry.mPath ) ) {
+                mThumbnailCache->CreateThumbnailAsync( entry.mPath );
+            }
+
+            thumbnail = mThumbnailCache->GetThumbnail( entry.mPath ).mThumbnail;
+        }
+
+        // Register the texture every frame; cached ImGui IDs may be retired while this panel is hidden.
+        const ImTextureID image{ thumbnail ? imgui::ImGuiService::Get()->GetTextureID( thumbnail ) : ImTextureID{} };
+        ImGui::PushStyleVar( ImGuiStyleVar_FrameBorderSize, 0.0f );
+        ImGui::PushStyleColor( ImGuiCol_Button, ImVec4{} );
+        const auto tint{ ImGui::GetStyleColorVec4( ImGuiCol_Text ) };
+        ImGui::PushStyleColor( ImGuiCol_ButtonHovered, ImVec4{ tint.x, tint.y, tint.z, 0.035f } );
+        ImGui::PushStyleColor( ImGuiCol_ButtonActive, ImVec4{ tint.x, tint.y, tint.z, 0.06f } );
+
+        if ( image != ImTextureID{} ) {
+            imgui::widget::FadingImageButton( "##Material", image, ImVec2{ size, size } );
+        }
+        else {
+            ImGui::Button( ICON_MD_PALETTE, ImVec2{ size + 2.0f * style.FramePadding.x, size + 2.0f * style.FramePadding.y } );
+        }
+
+        ImGui::PopStyleColor( 3 );
+        ImGui::PopStyleVar();
+
+        if ( ImGui::IsItemClicked( ImGuiMouseButton_Left ) || ImGui::IsItemClicked( ImGuiMouseButton_Right ) ) {
+            mSelected = entry.mPath;
+        }
+
+        if ( ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+            OpenMaterial( entry.mPath );
+        }
+
+        imgui::widget::ItemTooltip( MKT_LOC( "materials_browser_card_tooltip" ).c_str(), entry.mName.c_str(), entry.mPath.GetC_Str() );
+
+        if ( ImGui::BeginDragDropSource() ) {
+            const auto text{ entry.mPath.GetPath() };
+            ImGui::SetDragDropPayload( kMaterialDragPayload, text.data(), text.size() + 1 );
+
+            if ( image != ImTextureID{} ) {
+                ImGui::Image( image, ImVec2{ 48.0f, 48.0f } );
+            }
+
+            ImGui::TextUnformatted( entry.mName.c_str() );
+            ImGui::EndDragDropSource();
+        }
+
+        if ( ImGui::BeginPopupContextItem( "MaterialActions" ) ) {
+            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "materials_browser_open", "Open in Material Editor" ).c_str() ) ) {
+                OpenMaterial( entry.mPath );
+            }
+
+            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "materials_browser_select_users", "Select actors using it" ).c_str(), nullptr, false,
+                     users != nullptr && !mEditorState->mRuntimeActive ) ) {
+                mEditorState->SelectEntities( *users );
+            }
+
+            if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "prefabs_browser_copy_path", "Copy path" ).c_str() ) ) {
+                ImGui::SetClipboardText( entry.mPath.GetC_Str() );
+            }
+
+            ImGui::EndPopup();
+        }
+
+        const f32 labelWidth{ size + 2.0f * style.FramePadding.x };
+        const auto usage{ users ? string::Format( fmt::runtime( MKT_LOC( "materials_browser_used_by" ).c_str() ), users->size() )
+                                : MKT_LOC( "materials_browser_unused" ) };
+
+        ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2{} );
+        ImGui::PushStyleVar( ImGuiStyleVar_ItemSpacing, ImVec2{ style.ItemSpacing.x, kCardLineSpacing } );
+        FittedText( entry.mName, labelWidth, false );
+        FittedText( GetMaterialKindLabel( entry.mType ), labelWidth, true );
+        FittedText( usage, labelWidth, true );
+        ImGui::PopStyleVar( 2 );
+
+        ImGui::Unindent( kCardMargin + kCardPadding );
+        ImGui::Dummy( ImVec2{ 0.0f, kCardPadding + rowMargin } );
+    }
+
+    auto MaterialsBrowserPanel::DrawGrid() -> void {
+        eastl::vector<const MaterialBrowserEntry *> shown{};
+        shown.reserve( mEntries.size() );
+
+        for ( const auto &entry: mEntries ) {
+            const bool typeMatches{ mTypeFilter == 0 || entry.mType == kMaterialKinds[mTypeFilter - 1].mType };
+            const auto searchText{ string::Format( "{} {}", entry.mName, entry.mPath.GetC_Str() ) };
+
+            if ( typeMatches && ( !mSceneOnly || GetUsers( entry ) ) && mFilter.PassFilter( searchText.c_str() ) ) {
+                shown.push_back( &entry );
+            }
+        }
+
+        if ( ImGui::BeginChild( "MaterialGrid", ImVec2{ 0.0f, 0.0f } ) ) {
+            if ( mScan && mEntries.empty() ) {
+                ImGui::TextDisabled( "%s", MKT_LOC( "materials_browser_scanning" ).c_str() );
+            }
+            else if ( shown.empty() ) {
+                const bool filtered{ mFilter.IsActive() || mTypeFilter != 0 || mSceneOnly };
+                ImGui::TextDisabled( "%s", MKT_LOC( filtered ? "materials_browser_no_matching" : "materials_browser_no_materials" ).c_str() );
+            }
+            else {
+                const f32 availableWidth{ ImGui::GetContentRegionAvail().x };
+                mGridWidth = availableWidth;
+
+                // The slider picks how many columns fit; the cards then grow to fill their column.
+                const i32 columns{ GetCardColumns( availableWidth, mThumbnailSize ) };
+                const f32 size{ GetCardThumbnailSize( availableWidth, columns ) };
+
+                if ( ImGui::BeginTable( "Materials", columns, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings ) ) {
+                    for ( const auto *entry: shown ) {
+                        ImGui::TableNextColumn();
+                        ImGui::PushID( entry->mKey.c_str() );
+                        DrawCard( *entry, size );
+                        ImGui::PopID();
+                    }
+
+                    ImGui::EndTable();
+                }
+            }
+        }
+
+        ImGui::EndChild();
+    }
+
+    auto MaterialsBrowserPanel::OnRender( const f32 timeStep ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        // Closing drops the scan's result; opening lists the folder again, so new files show up.
+        const bool opened{ mPanelIsVisible && !mWasVisible };
+        mWasVisible = mPanelIsVisible;
+
+        if ( !mPanelIsVisible || !mEditorState ) {
+            return;
+        }
+
+        const auto root{ mEditorState->mCommands.mGetProjectAssets ? mEditorState->mCommands.mGetProjectAssets() : Path{} };
+
+        if ( root != mRoot ) {
+            mRoot = root;
+            mScan.reset();
+            mEntries.clear();
+            mSelected = {};
+            RefreshLibrary();
+        }
+        else if ( opened ) {
+            RefreshLibrary();
+        }
+
+        UpdateScan();
+        CountSceneUsers( timeStep );
+
+        ImGui::SetNextWindowSize( ImVec2{ 540.0f, 400.0f }, ImGuiCond_FirstUseEver );
+
+        if ( !imgui::BeginWindow( GetHeaderName().data(), &mPanelIsVisible, ImGuiWindowFlags_NoCollapse ) ) {
+            ImGui::End();
+            return;
+        }
+
+        mPanelIsHovered = ImGui::IsWindowHovered();
+        mPanelIsFocused = ImGui::IsWindowFocused();
+
+        // Allocate the cache only when opened; previews render asynchronously.
+        if ( !mThumbnailCache && mEditorState->mThumbnailRenderer ) {
+            mThumbnailCache = eastl::make_unique<ThumbnailCache>( mEditorState->mThumbnailRenderer, RenderSystem::Get()->GetGpuDevice() );
+        }
+
+        if ( mThumbnailCache ) {
+            mThumbnailCache->UploadReady();
+        }
+
+        if ( mRoot.IsEmpty() ) {
+            ImGui::TextDisabled( "%s", MKT_LOC( "materials_browser_no_project" ).c_str() );
+            ImGui::End();
+            return;
+        }
+
+        DrawToolbar();
+
+        if ( !mMessage.empty() ) {
+            ImGui::TextDisabled( "%s", mMessage.c_str() );
+        }
+
+        ImGui::Separator();
+        DrawGrid();
         ImGui::End();
     }
 
@@ -229,43 +717,7 @@ namespace mikoto::editor {
         ImGui::TextUnformatted( sizeLabel.c_str() );
         ImGui::SameLine( labelColumn );
         ImGui::SetNextItemWidth( -1.0f );
-
-        // The slider moves through the sizes the grid can show: one step per column count whose
-        // filled thumbnail lands between the minimum and maximum, from many small cards to few
-        // large ones. In-between sizes would round to the same columns and change nothing.
-        const f32 gridWidth{ mPrefabGridWidth > 0.0f ? mPrefabGridWidth : ImGui::GetContentRegionAvail().x };
-        eastl::vector<i32> steps{};
-
-        for ( i32 columns{ kMaxPrefabColumns }; columns >= 1; --columns ) {
-            const f32 size{ GetPrefabThumbnailSize( gridWidth, columns ) };
-
-            if ( size >= kMinThumbnailSize && size <= kMaxThumbnailSize ) {
-                steps.push_back( columns );
-            }
-        }
-
-        if ( steps.empty() ) {
-            steps.push_back( GetPrefabColumns( gridWidth, eastl::clamp( mThumbnailSize, kMinThumbnailSize, kMaxThumbnailSize ) ) );
-        }
-
-        // The current step is the one closest to the columns the grid shows now.
-        const i32 currentColumns{ GetPrefabColumns( gridWidth, mThumbnailSize ) };
-        const auto distance{ [currentColumns]( i32 columns ) {
-            return columns > currentColumns ? columns - currentColumns : currentColumns - columns;
-        } };
-        i32 step{};
-
-        for ( i32 index{}; index < as<i32>( steps.size() ); ++index ) {
-            if ( distance( steps[index] ) < distance( steps[step] ) ) {
-                step = index;
-            }
-        }
-
-        const auto sizeText{ string::Format( "{:.0f} px", GetPrefabThumbnailSize( gridWidth, steps[step] ) ) };
-
-        if ( ImGui::SliderInt( "##ThumbnailSize", &step, 0, as<i32>( steps.size() ) - 1, sizeText.c_str(), ImGuiSliderFlags_AlwaysClamp ) ) {
-            mThumbnailSize = GetPrefabThumbnailSize( gridWidth, steps[step] );
-        }
+        DrawThumbnailSizeSlider( mPrefabGridWidth > 0.0f ? mPrefabGridWidth : ImGui::GetContentRegionAvail().x, mThumbnailSize );
 
         // Resolve selection against the live collection rather than retaining
         // an iterator across editor-state changes.
@@ -316,8 +768,8 @@ namespace mikoto::editor {
                 mPrefabGridWidth = availableWidth;
                 // The slider picks how many columns fit; the cards then grow to fill their column,
                 // so the grid stays packed instead of leaving the leftover width between cards.
-                const core::i32 columns{ GetPrefabColumns( availableWidth, mThumbnailSize ) };
-                const core::f32 size{ GetPrefabThumbnailSize( availableWidth, columns ) };
+                const core::i32 columns{ GetCardColumns( availableWidth, mThumbnailSize ) };
+                const core::f32 size{ GetCardThumbnailSize( availableWidth, columns ) };
 
                 // Gap between cards. Across: the column pitch minus the card's width, which leaves
                 // 2 ( margin + cell padding x ). Down: the margins above and below the card plus the
@@ -353,7 +805,7 @@ namespace mikoto::editor {
                         // The shadow spreads past the table cell, which would clip it.
                         drawList.PushClipRect( ImGui::GetWindowPos(), ImVec2{ ImGui::GetWindowPos().x + ImGui::GetWindowSize().x,
                             ImGui::GetWindowPos().y + ImGui::GetWindowSize().y }, true );
-                        DrawPrefabCard( drawList, cardMin, cardMax, ImGui::IsMouseHoveringRect( cardMin, cardMax ),
+                        DrawCardBackground( drawList, cardMin, cardMax, ImGui::IsMouseHoveringRect( cardMin, cardMax ),
                             mSelectedPrefab == static_cast<core::i32>( type ) );
                         drawList.PopClipRect();
 

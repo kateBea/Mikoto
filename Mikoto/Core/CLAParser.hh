@@ -48,7 +48,7 @@ namespace mikoto::core {
          * @param argv Command-line argument array.
          * @returns True when parsing succeeds; false when help or an error was requested.
          */
-        auto Parse( int argc, char** argv ) -> bool;
+        MKT_NODISCARD auto Parse( int argc, char **argv ) -> bool;
 
 
         /**

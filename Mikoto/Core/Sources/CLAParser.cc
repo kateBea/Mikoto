@@ -71,17 +71,14 @@ namespace mikoto::core {
     }
 
     auto CLAParser::GetCVarOverrides() const -> const eastl::vector<eastl::string>& {
-        MKT_BEGIN_PROFILER();
         return mCVarOverrides;
     }
 
     auto CLAParser::GetMessageOutput() const -> const eastl::string& {
-        MKT_BEGIN_PROFILER();
         return mMessage;
     }
 
     auto CLAParser::IsHelpRequested() const -> bool {
-        MKT_BEGIN_PROFILER();
         return mHelpRequested;
     }
 }

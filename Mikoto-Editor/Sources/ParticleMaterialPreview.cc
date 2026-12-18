@@ -178,7 +178,8 @@ namespace mikoto::editor {
             glm::sin( yaw ) * glm::cos( elevation ),
             -glm::sin( elevation ),
             glm::cos( yaw ) * glm::cos( elevation ) );
-        directional.SetIntensity( settings.mLightIntensity );
+        // The preview's light is in shader units ( ThumbnailPasses.hh ); lights take lux.
+        directional.SetIntensity( settings.mLightIntensity / renderer::kPhotometricScale );
         directional.SetIsShadowCaster( settings.mShadows );
 
         mCamera.SetViewportSize( width, height );

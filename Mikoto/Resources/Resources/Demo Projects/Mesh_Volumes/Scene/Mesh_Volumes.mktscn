@@ -16,7 +16,7 @@
     "GroundAlbedo": 0.1,
     "SunElevation": 40,
     "SunAzimuth": 225,
-    "SunIlluminance": 3,
+    "SunIlluminanceLux": 30000,
     "SunAngularRadius": 0.6,
     "AerialDistance": 128,
     "UseDirectionalLight": true,
@@ -1812,7 +1812,7 @@
             -0.6515001776012856,
             0.5212001420810285
           ],
-          "Intensity": 3,
+          "Illuminance": 90000,
           "CastShadows": true,
           "AngularRadius": 0.6
         }
@@ -1879,7 +1879,7 @@
             0.92,
             0.82
           ],
-          "Intensity": 8,
+          "Luminance": 80000,
           "Size": [
             12,
             5
@@ -1950,7 +1950,7 @@
             0.72,
             1
           ],
-          "Intensity": 5,
+          "Luminance": 50000,
           "Size": [
             17,
             3

@@ -26,6 +26,8 @@
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
 
+#include <Renderer/Core/LightUnits.hh>
+
 namespace mikoto::renderer {
 
     enum class LightType {
@@ -36,7 +38,13 @@ namespace mikoto::renderer {
         eSkyLight
     };
 
-    // Base class for shared light data (color)
+    /** The unit of a light's intensity: "lx", "lm" or "nit" ( LightUnits.hh ). */
+    MKT_NODISCARD auto GetIntensityUnit( LightType type ) -> core::cstr;
+
+    /**
+     * Color and intensity shared by every light. The color is linear and unitless; the intensity's
+     * unit depends on the light ( LightUnits.hh ): directional lux, point and spot lumens, area nits.
+     */
     class LightObject : public core::RevisionTracked {
     public:
         template<typename... Args>
@@ -57,6 +65,11 @@ namespace mikoto::renderer {
         // Invalid and zero-length directions consistently fall back to world down.
         MKT_NODISCARD static auto NormalizeDirection( core::float3 direction ) -> core::float3;
 
+        LightObject() = default;
+        explicit LightObject( const float intensity )
+            : mIntensity{ intensity } {
+        }
+
     private:
         core::float3 mColor{ 1.0f, 1.0f, 1.0f };
         float mIntensity{ 1.0f };
@@ -64,9 +77,12 @@ namespace mikoto::renderer {
         bool mIsShadowCaster{};
     };
 
+    /** Intensity: luminous power in lumens. */
     class PointLight : public LightObject {
     public:
-        explicit PointLight() = default;
+        explicit PointLight()
+            : LightObject{ kDefaultLuminousPower } {
+        }
         ~PointLight() = default;
 
         auto SetRadius( float radius ) -> void;
@@ -75,13 +91,16 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetSourceRadius() const -> float;
 
     private:
-        float mRadius{ 1.0f };      // falloff radius
+        float mRadius{ 10.0f };     // Where the falloff ends, in metres ( as a spot light's ).
         float mSourceRadius{ 0.1f };// Emitting sphere radius in world units; zero gives a point source.
     };
 
+    /** Intensity: illuminance in lux, on a surface facing the light. */
     class DirectionalLight : public LightObject {
     public:
-        explicit DirectionalLight() = default;
+        explicit DirectionalLight()
+            : LightObject{ kDefaultSunIlluminance } {
+        }
         ~DirectionalLight() = default;
 
         template<typename... Args>
@@ -106,6 +125,7 @@ namespace mikoto::renderer {
         float mAngularRadius{ 0.266f };                // Solar half-angle in degrees; zero retains an ideal distant light.
     };
 
+    /** Intensity: luminous power in lumens, spread over the cone: a narrower cone is brighter. */
     class SpotLight : public LightObject {
     public:
         explicit SpotLight();
@@ -167,9 +187,12 @@ namespace mikoto::renderer {
 
     // Analytic shapes support raster lighting. Rectangles and mesh hierarchies also
     // support path tracing; mesh emitters retain their authored emissive textures.
+    /** Intensity: luminance of the emitting surface in nits ( cd/m² ). */
     class AreaLight : public LightObject {
     public:
-        explicit AreaLight() = default;
+        explicit AreaLight()
+            : LightObject{ kDefaultAreaLuminance } {
+        }
 
         auto SetRadius( float radius ) -> void;
         auto SetRange( float range ) -> void;
@@ -201,6 +224,12 @@ namespace mikoto::renderer {
         core::u64 mEmissionSourceEntityID{};
         AreaLightShape mShape{ AreaLightShape::eRectangle };
     };
+
+    /** A light's intensity as the shaders take it ( LightInfo.mIntensity, LightUnits.hh ), × kPhotometricScale. */
+    MKT_NODISCARD auto GetShaderIntensity( const DirectionalLight &light ) -> core::f32;// illuminance
+    MKT_NODISCARD auto GetShaderIntensity( const PointLight &light ) -> core::f32;      // luminous intensity Φ / 4π
+    MKT_NODISCARD auto GetShaderIntensity( const SpotLight &light ) -> core::f32;       // luminous intensity Φ / Ω_cone
+    MKT_NODISCARD auto GetShaderIntensity( const AreaLight &light ) -> core::f32;       // luminance
 }// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_CORE_LIGHT_HH

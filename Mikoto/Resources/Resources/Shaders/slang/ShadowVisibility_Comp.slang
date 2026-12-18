@@ -56,16 +56,23 @@ MKT_DECLARE_STRUCTURED_SRV buffers;
 MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) textures;
 MKT_DECLARE_TEXTURE_UAV( RWTexture2D<float> ) images;
 
+// The receiver's position from the depth snapshot, through view space ( CameraWorldFromDepth ):
+// the shadow test needs it to the millimetre.
+float2 VisibilityNdc( int2 pixel, uint2 size ) {
+    float2 uv = ( float2( pixel ) + 0.5 ) / float2( size );
+    return uv * float2( 2, -2 ) + float2( -1, 1 );
+}
+
 float3 VisibilityWorld( int2 pixel, uint2 size, CameraInfo camera ) {
     pixel = clamp( pixel, int2( 0 ), int2( size ) - 1 );
     float depth = textures[parameters.mDepth].Load( int3( pixel, 0 ) ).r;
-    float2 uv = ( float2( pixel ) + 0.5 ) / float2( size );
-    float4 world = mul( camera.mInverseViewProjection, float4( uv * float2( 2, -2 ) + float2( -1, 1 ), depth, 1 ) );
-    return world.xyz / world.w;
+    return CameraWorldFromDepth( camera, VisibilityNdc( pixel, size ), depth );
 }
 
 float VisibilityViewDepth( int2 pixel, uint2 size, CameraInfo camera ) {
-    return -mul( camera.mViewMatrix, float4( VisibilityWorld( pixel, size, camera ), 1 ) ).z;
+    pixel = clamp( pixel, int2( 0 ), int2( size ) - 1 );
+    float depth = textures[parameters.mDepth].Load( int3( pixel, 0 ) ).r;
+    return -CameraViewFromDepth( camera, VisibilityNdc( pixel, size ), depth ).z;
 }
 
 float VisibilityDepthWeight( float center, float neighbor ) {

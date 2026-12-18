@@ -107,7 +107,10 @@ namespace mikoto::renderer {
                 mCameraData.mPlaneBounds = core::float4{ mCamera->GetNearPlane(), mCamera->GetFarPlane(), .0f, .0f };
                 mCameraData.mScreenDimensions = core::float4{ dimensions.first, dimensions.second, .0f, .0f };
                 mCameraData.mCameraPosition = core::float4{ mCamera->GetPosition(), 1.0f };
-                mCameraData.mInverseViewProjection = glm::inverse( mCameraData.mProjection * mCameraData.mView );
+                // Inverted in double precision: in float the camera's position, mixed into the
+                // projection's large terms, costs millimetres of reconstructed position. Shaders that
+                // need the receiver exactly ( shadow visibility ) go through view space instead.
+                mCameraData.mInverseViewProjection = core::float4x4{ glm::inverse( glm::dmat4{ mCameraData.mProjection } * glm::dmat4{ mCameraData.mView } ) };
 
                 mCameraData.mGamma = mGamma;
                 mCameraData.mExposure = mExposure;

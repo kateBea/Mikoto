@@ -65,6 +65,7 @@ the next priorities from longer-term candidates; release versions are not assign
 ## Lighting and shadows
 
 - [x] Point, spot and directional lights
+- [x] Photometric light units: directional lights in lux, point and spot lights in lumens (a spot spreads them over its cone, as in Unreal), area lights in nits; glTF candela converted on import; one documented scale constant ( `Renderer/Core/LightUnits.hh` ) brings them to shader units
 - [x] Clustered light assignment
 - [x] Dynamic spot-light shadows
 - [x] Point-light shadows using six shadow views

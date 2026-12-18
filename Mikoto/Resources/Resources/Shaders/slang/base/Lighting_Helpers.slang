@@ -276,19 +276,7 @@ float GeometrySmith( float3 N, float3 V, float3 L, float roughness ) {
     return ggx1 * ggx2;
 }
 
-// Physical point-light falloff: 1 / d^2.
-float ComputeAttenuation( float distance ) {
-    return 1.0 / ( distance * distance );
-}
-
-// Windowed inverse-square falloff that reaches zero at the light's radius (Karis 2013):
-//   attenuation = saturate( 1 - ( d / r )^4 )^2 / ( d^2 + 1 )
-float ComputeAttenuation( float distance, float radius ) {
-    float x = distance / radius;
-    float s = max( 1.0 - pow( x, 4.0 ), 0.0 );
-    return ( s * s ) / ( distance * distance + 1.0 );
-}
-
+// Lights shade with color × mIntensity in shader units ( PunctualLighting_Helpers.slang ).
 float3 ComputeDirectionalLight( float3 N, float3 V, float3 F0, float roughness, float metallic, float3 albedo,
                                 LightInfo lightInfo ) {
     float3 L = normalize( -lightInfo.mDirection.xyz );
@@ -318,17 +306,8 @@ float3 ComputeSpotLight( float3 N, float3 V, float3 F0, float roughness, float m
     float3 L = normalize( lightInfo.mPosition.xyz - worldPos );
     float3 H = normalize( V + L );
 
-    float dist = length( lightInfo.mPosition.xyz - worldPos );
-
-    float attenuation = pow( max( 1.0 - pow( dist / lightInfo.mRadius, 4.0 ), 0.0 ), 2.0 ) / ( dist * dist + 1.0 );
-
-    // Base radiance
-    float3 radiance = lightInfo.mDiffuse.xyz * attenuation * lightInfo.mIntensity;
-
-    // Spot angle shaping
-    float theta = dot( L, normalize( -lightInfo.mDirection.xyz ) );
-    float intensity = GetSpotConeAttenuation( theta, lightInfo.mCutOff, lightInfo.mOuterCutOff );
-    radiance *= intensity;
+    // The point light's falloff masked by the cone.
+    float3 radiance = lightInfo.mDiffuse.xyz * lightInfo.mIntensity * GetPunctualAttenuation( lightInfo, lightInfo.mPosition.xyz - worldPos );
 
     // BRDF
     float NDF = DistributionGGX( N, H, roughness );
@@ -351,12 +330,7 @@ float3 ComputePointLight( float3 N, float3 V, float3 F0, float roughness, float 
     float3 L = normalize( lightInfo.mPosition.xyz - worldPos );
     float3 H = normalize( V + L );
 
-    float dist = length( lightInfo.mPosition.xyz - worldPos );
-
-    // Physically based attenuation
-    float attenuation = pow( max( 1.0 - pow( dist / lightInfo.mRadius, 4.0 ), 0.0 ), 2.0 ) / ( dist * dist + 1.0 );
-
-    float3 radiance = lightInfo.mDiffuse.xyz * attenuation * lightInfo.mIntensity;
+    float3 radiance = lightInfo.mDiffuse.xyz * lightInfo.mIntensity * GetPunctualAttenuation( lightInfo, lightInfo.mPosition.xyz - worldPos );
 
     // BRDF
     float NDF = DistributionGGX( N, H, roughness );

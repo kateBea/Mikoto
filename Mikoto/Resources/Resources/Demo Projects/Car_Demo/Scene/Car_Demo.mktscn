@@ -3263,7 +3263,7 @@ Objects:
       Directional:
         Color: [1,1,1]
         Direction: [-0.5,-1,-0.35]
-        Intensity: 3
+        Illuminance: 30000
         CastShadows: true
   -
     Type: 7

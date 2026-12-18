@@ -33,6 +33,8 @@
 // based on Epic Games paper https://sebh.github.io/publications/egsr2020.pdf
 
 namespace mikoto::renderer {
+    // The brightest sun the sky takes, in lux: 1000 in shader units keeps the sky LUTs inside FP16.
+    static constexpr core::f32 kMaxSunIlluminance{ 1000.0f / kPhotometricScale };
 
     using namespace core;
     using namespace rhi;
@@ -112,16 +114,19 @@ namespace mikoto::renderer {
             glm::cos( elevation ) * glm::cos( azimuth ),
             glm::sin( elevation ), 
             glm::cos( elevation ) * glm::sin( azimuth ) };
-        core::float3 illuminance{ settings.mSunIlluminance };
+        // Illuminance in lux, then shader units ( LightUnits.hh ): the settings' own sun, or the
+        // scene's sun light ( World::FindSunLight ), the chosen actor, else the brightest directional light.
+        core::float3 lux{ settings.mSunIlluminance };
 
-        // The scene's sun ( World::FindSunLight ): the chosen actor, else the brightest directional light.
         if ( settings.mUseDirectionalLight ) {
             if ( const auto found{ scene->FindSunLight() } ) {
                 sunLight = found->mGuid;
                 sun = found->mDirection;
-                illuminance = glm::clamp( found->mRadiance * settings.mSunIlluminance, core::float3{ 0.0f }, core::float3{ 1000.0f } );
+                lux = found->mIlluminance;
             }
         }
+
+        const core::float3 illuminance{ glm::clamp( lux, core::float3{ 0.0f }, core::float3{ kMaxSunIlluminance } ) * kPhotometricScale };
 
         // Only the medium affects these two tables. Changing camera scale,
         // haze range or a sun angle must not rebuild angle-independent LUTs.
@@ -561,7 +566,7 @@ namespace mikoto::renderer {
         clamp( mGroundAlbedo, 0.0f, 0.95f );
         clamp( mSunElevation, -90.0f, 90.0f );
         clamp( mSunAzimuth, -360.0f, 360.0f );
-        clamp( mSunIlluminance, 0.0f, 1000.0f );
+        clamp( mSunIlluminance, 0.0f, kMaxSunIlluminance );
         clamp( mSunAngularRadius, 0.01f, 2.0f );
         clamp( mAerialDistance, 1.0f, 256.0f );
     }

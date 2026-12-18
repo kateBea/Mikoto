@@ -13,7 +13,7 @@
     "GroundHeight": 0.1,
     "SunElevation": 40,
     "SunAzimuth": 145,
-    "SunIlluminance": 1,
+    "SunIlluminanceLux": 10000,
     "UseDirectionalLight": true,
     "AerialPerspective": true,
     "AerialDistance": 160
@@ -623,7 +623,7 @@
             0.78,
             0.5
           ],
-          "Intensity": 6,
+          "LuminousPower": 753982,
           "Radius": 6
         }
       }
@@ -4372,7 +4372,7 @@
             -0.75,
             -0.55
           ],
-          "Intensity": 3,
+          "Illuminance": 30000,
           "CastShadows": true,
           "AngularRadius": 0.266
         }

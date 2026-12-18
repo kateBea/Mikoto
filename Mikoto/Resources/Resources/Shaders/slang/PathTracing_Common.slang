@@ -224,7 +224,7 @@ struct LightRecord {
     // Spot.xy: spot cone cosines; Spot.z: emitting sphere radius or solar half-angle (radians).
     float4 mPositionType;
     float4 mDirectionRadius;
-    float4 mColorIntensity;
+    float4 mColorIntensity;// Color, and intensity in shader units as LightInfo.mIntensity ( LightUnits.hh ).
     float4 mSpot;
 };
 

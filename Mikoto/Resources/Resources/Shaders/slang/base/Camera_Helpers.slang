@@ -55,6 +55,24 @@ struct CameraInfo {
     uint64_t mReflectionProbes;
 };
 
+// View-space position of a depth-buffer sample: ndc in [-1, 1] with +y up, depth as stored.
+float3 CameraViewFromDepth( CameraInfo camera, float2 ndc, float depth ) {
+    float4 view = mul( camera.mInverseProjection, float4( ndc, depth, 1.0 ) );
+    return view.xyz / view.w;
+}
+
+// World position of a depth-buffer sample, in two steps: view space through the inverse
+// projection, then world through the view's rotation R and translation t, x = Rᵀ( v - t ).
+// One inverse view-projection matrix mixes the camera's position into the projection's large
+// terms in single precision and loses millimetres, which is enough for a floor to fall below
+// itself and shadow itself under a 2 mm shadow bias.
+float3 CameraWorldFromDepth( CameraInfo camera, float2 ndc, float depth ) {
+    float3 view = CameraViewFromDepth( camera, ndc, depth );
+    float3x3 rotation = float3x3( camera.mViewMatrix[0].xyz, camera.mViewMatrix[1].xyz, camera.mViewMatrix[2].xyz );
+    float3 translation = float3( camera.mViewMatrix[0].w, camera.mViewMatrix[1].w, camera.mViewMatrix[2].w );
+    return mul( transpose( rotation ), view - translation );
+}
+
 // Depth prepass and shaded passes must agree down to the last depth bit.
 // Prevent pass-specific contraction/reassociation of the projection arithmetic.
 float4 CameraClipPosition( float4 worldPosition, CameraInfo camera ) {

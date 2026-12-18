@@ -69,10 +69,8 @@ float4 main( float3 world : TEXCOORD0, float3 normal : TEXCOORD1,
         float3 delta = light.mPosition.xyz - world;
         float distance = max( length( delta ), .001 );
         float3 l = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ? normalize( -light.mDirection.xyz ) : delta / distance;
-        float attenuation = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ? 1 : pow( saturate( 1 - pow( distance / max( light.mRadius, .001 ), 4 ) ), 2 ) / ( distance * distance );
-        if ( light.mActiveLightType == LIGHT_TYPE_SPOT ) {
-            attenuation *= GetSpotConeAttenuation( dot( -l, normalize( light.mDirection.xyz ) ), light.mCutOff, light.mOuterCutOff );
-        }
+        // Color × intensity in shader units, with the point/spot falloff ( PunctualLighting_Helpers.slang ).
+        float attenuation = light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ? 1 : GetPunctualAttenuation( light, delta );
         float3 incoming = light.mDiffuse.rgb * light.mIntensity * attenuation;
         if ( light.mDirection.w > .5 && camera.mAtmosphere != 0 ) {
             AtmosphereData atmosphere = LoadBufferValue<AtmosphereData>( camera.mAtmosphere, 0 );

@@ -2471,7 +2471,7 @@
             0.9,
             0.7
           ],
-          "Intensity": 0.003,
+          "LuminousPower": 376.9911,
           "Radius": 0.5,
           "SourceRadius": 0.005,
           "CastShadows": true
@@ -2539,7 +2539,7 @@
             0.9,
             0.78
           ],
-          "Intensity": 3,
+          "Luminance": 30000,
           "Size": [
             0.8,
             0.55
@@ -2609,7 +2609,7 @@
             0.9,
             1
           ],
-          "Intensity": 2,
+          "Luminance": 20000,
           "Size": [
             0.08,
             0.06
@@ -2679,7 +2679,7 @@
             0.9,
             1
           ],
-          "Intensity": 2,
+          "Luminance": 20000,
           "Size": [
             0.08,
             0.06
@@ -2749,7 +2749,7 @@
             0.9,
             1
           ],
-          "Intensity": 2,
+          "Luminance": 20000,
           "Size": [
             0.08,
             0.06
@@ -2819,7 +2819,7 @@
             0.9,
             1
           ],
-          "Intensity": 2,
+          "Luminance": 20000,
           "Size": [
             0.08,
             0.06
@@ -2888,7 +2888,7 @@
             0.95,
             0.85
           ],
-          "Intensity": 0.4,
+          "Illuminance": 4000,
           "Direction": [
             -0.5,
             -1,
@@ -2959,7 +2959,7 @@
             0.65,
             1
           ],
-          "Intensity": 0.03,
+          "LuminousPower": 3769.911,
           "Radius": 2,
           "SourceRadius": 0.03,
           "CastShadows": true

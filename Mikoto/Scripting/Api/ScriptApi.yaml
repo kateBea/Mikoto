@@ -701,7 +701,7 @@ types:
     members:
       - property: Intensity
         type: f32
-        doc: The light's brightness; 0 switches it off. Never negative.
+        doc: The light's brightness in its unit; lux for directional, lumens for point and spot, nits for area ( LightUnits.hh ). 0 switches it off. Never negative.
       - property: Color
         type: Color
         doc: The light's colour ( linear RGB; alpha is ignored ).

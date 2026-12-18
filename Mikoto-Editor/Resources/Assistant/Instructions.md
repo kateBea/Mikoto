@@ -7,6 +7,7 @@ You are connected to the Mikoto game engine's editor. Its tools read and change 
 - Positions, rotations and scales in tools are local: relative to the actor's parent.
 - An actor is named by its GUID, by a path of names from a root ( `Level/Lamps/Lamp 3` ), or by a name no other actor has. Use GUIDs once you have them.
 - Components are named by their keys in scene files ( `RigidBodyComponent`, `LightComponent` ). `list_component_types` lists them; script behaviours are separate ( `list_script_classes`, `add_behaviour` ).
+- Lights use photometric units: a directional light's `Illuminance` in lux ( clear sun 100,000 ), point and spot `LuminousPower` in lumens ( 60 W bulb 800; a spot spreads them over its cone, so a narrower cone is brighter ), area `Luminance` in nits. Brightness falls with the square of the distance and ends at the light's `Radius`.
 
 ## How to work
 - Read before you write: `context_snapshot` for the scene tree, then `get_actor` for the fields of what you change. `set_component_fields` takes the keys and value shapes `get_actor` writes.

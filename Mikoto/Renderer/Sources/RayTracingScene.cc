@@ -310,7 +310,7 @@ namespace mikoto::renderer {
     static auto BuildRectangleEmitter( const AreaLight &light, const float4x4 &world,
         RectangleEmitter &shape ) -> bool {
         const auto halfSize{ 0.5f * light.GetSize() };
-        const float3 radiance{ light.GetColor() * light.GetIntensity() };
+        const float3 radiance{ light.GetColor() * GetShaderIntensity( light ) };
 
         if ( halfSize.x <= 0.0f || halfSize.y <= 0.0f ) {
             return false;
@@ -591,7 +591,7 @@ namespace mikoto::renderer {
             if ( const auto *area{ mConfiguration.mPathTracingEnabled ? FindMeshAreaLight( scene, entity ) : nullptr } ) {
                 // Reuse the mesh's actual posed triangles and texture UVs. The light supplies
                 // radiance; the material still supplies scattering, alpha and the emission map.
-                materialRecord.mEmissiveFactor = float4{ glm::max( area->GetColor() * area->GetIntensity(), float3{ 0 } ), 1.0f };
+                materialRecord.mEmissiveFactor = float4{ glm::max( area->GetColor() * GetShaderIntensity( *area ), float3{ 0 } ), 1.0f };
                 materialRecord.mEmissiveStrength = 1.0f;
                 materialRecord.mOpticalProperties.w |= kMaterialAreaEmitterBit | ( area->IsTwoSided() ? kMaterialTwoSidedEmissionBit : 0u );
                 item.mMeshEmitter = true;
@@ -1217,7 +1217,8 @@ namespace mikoto::renderer {
             else if ( type == LightType::eDirectional ) {
                 const auto &source{ component.Get<DirectionalLight>() };
                 light.mDirectionRadius = core::float4{ source.GetWorldDirection( world ), 0.0f };
-                light.mColorIntensity = core::float4{ source.GetColor(), source.GetIntensity() };
+                // Intensities in shader units ( GetShaderIntensity, LightUnits.hh ), as raster takes them.
+                light.mColorIntensity = core::float4{ source.GetColor(), GetShaderIntensity( source ) };
                 // Preserve emitter size for hybrid rays too. Zeroing it here
                 // made the shader see a delta light regardless of the Inspector.
                 // Hashing the complete light below also invalidates its shadow
@@ -1227,13 +1228,13 @@ namespace mikoto::renderer {
             else if ( type == LightType::ePoint ) {
                 const auto &source{ component.Get<PointLight>() };
                 light.mDirectionRadius.w = source.GetRadius();
-                light.mColorIntensity = core::float4{ source.GetColor(), source.GetIntensity() };
+                light.mColorIntensity = core::float4{ source.GetColor(), GetShaderIntensity( source ) };
                 light.mSpot.z = source.GetSourceRadius();
             }
             else if ( type == LightType::eSpot ) {
                 const auto &source{ component.Get<SpotLight>() };
                 light.mDirectionRadius = core::float4{ source.GetWorldDirection( world ), source.GetRadius() };
-                light.mColorIntensity = core::float4{ source.GetColor(), source.GetIntensity() };
+                light.mColorIntensity = core::float4{ source.GetColor(), GetShaderIntensity( source ) };
                 light.mSpot = core::float4{ source.GetCutOff(), source.GetOuterCutOff(), 0.0f, 0.0f };
             }
             else {

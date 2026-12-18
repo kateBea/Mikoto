@@ -472,19 +472,9 @@ float4 main( WaterVaryings input ) : SV_Target0 {
         }
         else {
             float3 delta = light.mPosition.xyz - input.mWorldPosition;
-            float distanceSquared = max( dot( delta, delta ), 1e-6 );
-            l = delta * rsqrt( distanceSquared );
-            float radius = max( light.mRadius, 0.001 );
-            if ( light.mActiveLightType == LIGHT_TYPE_POINT ) {
-                float falloff = saturate( 1 - pow( distanceSquared / ( radius * radius ), 2 ) );
-                attenuation = falloff * falloff / distanceSquared;
-            }
-            else {
-                float falloff = saturate( 1 - sqrt( distanceSquared ) / radius );
-                float cosine = dot( normalize( -light.mDirection.xyz ), l );
-                float cone = GetSpotConeAttenuation( cosine, light.mCutOff, light.mOuterCutOff );
-                attenuation = 1000 * falloff * falloff * cone;
-            }
+            l = delta * rsqrt( max( dot( delta, delta ), 1e-6 ) );
+            // Falloff, and the cone for spots ( PunctualLighting_Helpers.slang ).
+            attenuation = GetPunctualAttenuation( light, delta );
         }
         float3 visibility = MediumGeometryVisibility( light, input.mWorldPosition, camera, parameters.mShadows, parameters.mShadowCount );
         if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {

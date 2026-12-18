@@ -37,9 +37,11 @@ float3 DirectLight( Light light, float3 position, float3 normal, float3 view, fl
         incoming = offset * rsqrt( distanceSquared );
         attenuation = fade * fade / distanceSquared;
 
+        // The cone, squared as in KHR_lights_punctual ( PunctualLighting_Helpers.slang ).
         if ( light.PositionType.w == 2.0 ) {
-            attenuation *= saturate( ( dot( -incoming, light.DirectionRadius.xyz ) - light.Spot.y ) /
+            float cone = saturate( ( dot( -incoming, light.DirectionRadius.xyz ) - light.Spot.y ) /
                 max( light.Spot.x - light.Spot.y, kEpsilon ) );
+            attenuation *= cone * cone;
         }
     }
 

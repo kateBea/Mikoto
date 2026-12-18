@@ -21,6 +21,7 @@
 #include <Core/Types.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/LightUnits.hh>
 
 namespace mikoto::scene {
     class World;
@@ -43,7 +44,8 @@ namespace mikoto::renderer {
         core::f32 mGroundAlbedo{ 0.1f };
         core::f32 mSunElevation{ 35.0f };
         core::f32 mSunAzimuth{ 135.0f };
-        core::f32 mSunIlluminance{ 10.0f };
+        // The sun's illuminance in lux when no directional light is the sun ( mUseDirectionalLight ).
+        core::f32 mSunIlluminance{ kDefaultSunIlluminance };
         core::f32 mSunAngularRadius{ 0.266f };
         core::f32 mAerialDistance{ 128.0f };
 

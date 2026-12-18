@@ -417,7 +417,7 @@ namespace mikoto::scene {
 
     using ActorMaterialIDs = ankerl::unordered_dense::map<const material::SurfaceMaterial *, core::u32>;
 
-    static constexpr eastl::array<AtmosphereField, 14> kAtmosphereFields{ { { "PlanetRadius", &renderer::AtmosphereSettings::mPlanetRadius },
+    static constexpr eastl::array<AtmosphereField, 13> kAtmosphereFields{ { { "PlanetRadius", &renderer::AtmosphereSettings::mPlanetRadius },
         { "AtmosphereHeight", &renderer::AtmosphereSettings::mAtmosphereHeight },
         { "WorldUnitsPerKilometer", &renderer::AtmosphereSettings::mWorldUnitsPerKilometer },
         { "GroundHeight", &renderer::AtmosphereSettings::mGroundHeight },
@@ -428,7 +428,6 @@ namespace mikoto::scene {
         { "GroundAlbedo", &renderer::AtmosphereSettings::mGroundAlbedo },
         { "SunElevation", &renderer::AtmosphereSettings::mSunElevation },
         { "SunAzimuth", &renderer::AtmosphereSettings::mSunAzimuth },
-        { "SunIlluminance", &renderer::AtmosphereSettings::mSunIlluminance },
         { "SunAngularRadius", &renderer::AtmosphereSettings::mSunAngularRadius },
         { "AerialDistance", &renderer::AtmosphereSettings::mAerialDistance } } };
 
@@ -473,12 +472,17 @@ namespace mikoto::scene {
         return settings;
     }
 
+    // The atmosphere's own sun, in lux, used when no directional light is the sun.
+    static constexpr core::cstr kSunIlluminanceKey{ "SunIlluminanceLux" };
+
     static auto SerializeAtmosphere( YAML::Emitter &output, const renderer::AtmosphereSettings &settings ) -> void {
         output << YAML::BeginMap;
 
         for ( const auto &field: kAtmosphereFields ) {
             output << YAML::Key << field.mName << YAML::Value << settings.*( field.mValue );
         }
+
+        output << YAML::Key << kSunIlluminanceKey << YAML::Value << settings.mSunIlluminance;
 
         output << YAML::Key << "UseDirectionalLight" << YAML::Value << settings.mUseDirectionalLight;
         output << YAML::Key << "SunActor" << YAML::Value << settings.mSunActor;
@@ -530,6 +534,10 @@ namespace mikoto::scene {
             if ( const auto value{ node[field.mName] } ) {
                 settings.*( field.mValue ) = value.as<core::f32>();
             }
+        }
+
+        if ( const auto value{ node[kSunIlluminanceKey] } ) {
+            settings.mSunIlluminance = value.as<core::f32>();
         }
 
         settings.mUseDirectionalLight = node["UseDirectionalLight"].as<bool>( settings.mUseDirectionalLight );
@@ -895,18 +903,23 @@ namespace mikoto::scene {
         return result;
     }
 
+    // Each light's intensity is saved under the name of its unit's quantity ( LightUnits.hh ).
+    static constexpr core::cstr kIlluminanceKey{ "Illuminance" };   // directional, lx
+    static constexpr core::cstr kPowerKey{ "LuminousPower" };       // point and spot, lm
+    static constexpr core::cstr kLuminanceKey{ "Luminance" };       // area, nits
+
     static auto SerializeLight( const LightComponent &component ) -> YAML::Node {
         MKT_BEGIN_PROFILER();
         YAML::Node node;
         node["Type"] = static_cast<int>( component.GetActiveType() );
-        const auto write = [&]( const auto &light ) {
+        const auto write = [&]( const auto &light, const core::cstr intensityKey ) {
             YAML::Node item;
 
             for ( int i = 0; i < 3; ++i ) {
                 item["Color"].push_back( light.GetColor()[i] );
             }
 
-            item["Intensity"] = light.GetIntensity();
+            item[intensityKey] = light.GetIntensity();
             item["CastShadows"] = light.IsShadowCaster();
 
             if constexpr ( requires { light.GetSourceRadius(); } ) {
@@ -947,10 +960,10 @@ namespace mikoto::scene {
 
             return item;
         };
-        node["Directional"] = write( component.Get<renderer::DirectionalLight>() );
-        node["Point"] = write( component.Get<renderer::PointLight>() );
-        node["Spot"] = write( component.Get<renderer::SpotLight>() );
-        node["Area"] = write( component.Get<renderer::AreaLight>() );
+        node["Directional"] = write( component.Get<renderer::DirectionalLight>(), kIlluminanceKey );
+        node["Point"] = write( component.Get<renderer::PointLight>(), kPowerKey );
+        node["Spot"] = write( component.Get<renderer::SpotLight>(), kPowerKey );
+        node["Area"] = write( component.Get<renderer::AreaLight>(), kLuminanceKey );
         return node;
     }
 
@@ -980,7 +993,7 @@ namespace mikoto::scene {
 
             return core::float3{ scalar( value[0] ), scalar( value[1] ), scalar( value[2] ) };
         };
-        const auto read = [&]( auto &light, const YAML::Node &item ) {
+        const auto read = [&]( auto &light, const YAML::Node &item, const core::cstr intensityKey ) {
             if ( !item ) {
                 return;
             }
@@ -989,8 +1002,8 @@ namespace mikoto::scene {
                 light.SetColor( vector( item["Color"] ) );
             }
 
-            if ( item["Intensity"] ) {
-                light.SetIntensity( scalar( item["Intensity"] ) );
+            if ( item[intensityKey] ) {
+                light.SetIntensity( scalar( item[intensityKey] ) );
             }
 
             if ( item["CastShadows"] ) {
@@ -1068,10 +1081,10 @@ namespace mikoto::scene {
             }
         };
 
-        read( result.Get<renderer::DirectionalLight>(), node["Directional"] );
-        read( result.Get<renderer::PointLight>(), node["Point"] );
-        read( result.Get<renderer::SpotLight>(), node["Spot"] );
-        read( result.Get<renderer::AreaLight>(), node["Area"] );
+        read( result.Get<renderer::DirectionalLight>(), node["Directional"], kIlluminanceKey );
+        read( result.Get<renderer::PointLight>(), node["Point"], kPowerKey );
+        read( result.Get<renderer::SpotLight>(), node["Spot"], kPowerKey );
+        read( result.Get<renderer::AreaLight>(), node["Area"], kLuminanceKey );
         return result;
     }
 
@@ -5733,7 +5746,7 @@ namespace mikoto::scene {
 
             const SunLight candidate{
                 .mDirection = -axis / glm::sqrt( lengthSquared ),
-                .mRadiance = directional.GetColor() * directional.GetIntensity(),
+                .mIlluminance = directional.GetColor() * directional.GetIntensity(),
                 .mGuid = tag.GetGuid(),
             };
 
@@ -5742,7 +5755,7 @@ namespace mikoto::scene {
                 return candidate;
             }
 
-            const core::f32 brightness{ glm::dot( candidate.mRadiance, kLuminanceWeights ) };
+            const core::f32 brightness{ glm::dot( candidate.mIlluminance, kLuminanceWeights ) };
             const bool brighter{ brightness > sunBrightness };
             const bool tied{ brightness == sunBrightness && sun && candidate.mGuid < sun->mGuid };
 
@@ -5942,11 +5955,13 @@ namespace mikoto::scene {
         }
 
         // glTF directions are local -Z; keep them local so later entity/parent
-        // rotations affect the light exactly once. Color/intensity stay linear.
+        // rotations affect the light exactly once. Color stays linear. KHR_lights_punctual gives
+        // directional lights in lux and point and spot lights in candela, which become lumens:
+        // Φ = 4π I for points, Φ = Ω I over the cone for spots ( LightUnits.hh ).
         // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_lights_punctual#adding-light-instances-to-nodes
-        const auto configure{ [&]( auto& light ) {
+        const auto configure{ [&]( auto& light, const core::f32 intensity ) {
             light.SetColor( imported.mLightColor );
-            light.SetIntensity( imported.mLightIntensity );
+            light.SetIntensity( intensity );
         } };
 
         // Mikoto's influence volumes require a finite radius. Preserve omitted
@@ -5958,24 +5973,24 @@ namespace mikoto::scene {
         switch ( imported.mLightType ) {
             case renderer::LightType::eDirectional: {
                 auto& light{ component.Get<renderer::DirectionalLight>() };
-                configure( light );
+                configure( light, imported.mLightIntensity );
                 light.SetDirection( 0.0f, 0.0f, -1.0f );
                 light.SetAngularRadius( 0.0f );
                 break;
             }
             case renderer::LightType::ePoint: {
                 auto& light{ component.Get<renderer::PointLight>() };
-                configure( light );
+                configure( light, renderer::CandelaToLuminousPower( imported.mLightIntensity ) );
                 light.SetRadius( radius );
                 light.SetSourceRadius( 0.0f );
                 break;
             }
             case renderer::LightType::eSpot: {
                 auto& light{ component.Get<renderer::SpotLight>() };
-                configure( light );
                 light.SetDirection( 0.0f, 0.0f, -1.0f );
                 light.SetRadius( radius );
                 light.SetConeAngles( glm::degrees( imported.mInnerConeAngle ), glm::degrees( imported.mOuterConeAngle ) );
+                configure( light, renderer::CandelaToSpotLuminousPower( imported.mLightIntensity, light.GetOuterCutOff() ) );
                 break;
             }
             default:

@@ -164,7 +164,7 @@ namespace mikoto::scene {
     /** @brief The scene's sun as the renderer uses it. */
     struct SunLight {
         core::float3 mDirection{};// Toward the sun, unit length.
-        core::float3 mRadiance{}; // Color times intensity.
+        core::float3 mIlluminance{}; // Color times illuminance, in lux ( IlluminanceToShader for shaders ).
         core::u32 mGuid{};
     };
 

@@ -125,7 +125,7 @@ namespace mikoto::editor {
     // The viewer's sun and sky: the starter world's daylight.
     static constexpr core::float3 kViewerSunDirection{ -0.65f, -0.44f, -0.62f };
     static constexpr core::float3 kViewerSunColor{ 1.0f, 0.95f, 0.85f };
-    static constexpr core::f32 kViewerSunIntensity{ 3.0f };
+    static constexpr core::f32 kViewerSunIntensity{ 30000.0f };// lx ( LightUnits.hh )
     static constexpr core::f32 kViewerSunElevation{ 26.0f };
     static constexpr core::f32 kViewerSunAzimuth{ 135.0f };
     static constexpr core::f32 kViewerAerialDistance{ 80.0f };
@@ -232,7 +232,6 @@ namespace mikoto::editor {
                 auto atmosphere{ world.GetAtmosphereSettings() };
                 atmosphere.mSunElevation = kViewerSunElevation;
                 atmosphere.mSunAzimuth = kViewerSunAzimuth;
-                atmosphere.mSunIlluminance = 1.0f;// a multiplier on the sun's intensity
                 atmosphere.mAerialDistance = kViewerAerialDistance;
                 atmosphere.mUseDirectionalLight = settings.mLighting != ViewerLighting::eFile;
                 world.SetAtmosphereSettings( atmosphere );

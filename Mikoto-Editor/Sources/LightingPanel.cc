@@ -288,7 +288,10 @@ namespace mikoto::editor {
 
             changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_fallback_elevation", "Fallback elevation" ).c_str(), &settings.mSunElevation, -90.0f, 90.0f, MKT_LOC( "lighting_degrees" ).c_str() );
             changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_fallback_azimuth", "Fallback azimuth" ).c_str(), &settings.mSunAzimuth, -180.0f, 180.0f, MKT_LOC( "lighting_degrees" ).c_str() );
-            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_solar_illuminance_scale", "Solar illuminance scale" ).c_str(), &settings.mSunIlluminance, 0.0f, 50.0f, "%.2f" );
+            // In lux ( LightUnits.hh ); a directional light used as the sun brings its own.
+            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_fallback_illuminance", "Fallback illuminance" ).c_str(), &settings.mSunIlluminance, 0.0f,
+                renderer::kMaxIlluminance, "%.0f lx", ImGuiSliderFlags_Logarithmic );
+            imgui::widget::TooltipText( MKT_LOC( "lighting_fallback_illuminance_help" ) );
             changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_sun_angular_radius", "Sun angular radius" ).c_str(), &settings.mSunAngularRadius, 0.01f, 2.0f, MKT_LOC( "lighting_degrees" ).c_str() );
         }
 

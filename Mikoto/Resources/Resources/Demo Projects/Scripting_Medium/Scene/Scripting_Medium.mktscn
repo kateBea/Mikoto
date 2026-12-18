@@ -100,7 +100,7 @@
             -0.75,
             -0.55
           ],
-          "Intensity": 3.0,
+          "Illuminance": 30000,
           "CastShadows": true,
           "AngularRadius": 0.266
         }
@@ -5605,7 +5605,7 @@
             0.3,
             0.95
           ],
-          "Intensity": 8.0,
+          "LuminousPower": 1005310,
           "Radius": 5.0
         }
       }
@@ -6115,7 +6115,7 @@
             0.45,
             0.95
           ],
-          "Intensity": 8.0,
+          "LuminousPower": 1005310,
           "Radius": 5.0
         }
       }
@@ -6625,7 +6625,7 @@
             0.75,
             0.65
           ],
-          "Intensity": 8.0,
+          "LuminousPower": 1005310,
           "Radius": 5.0
         }
       }
@@ -9348,6 +9348,7 @@
     }
   ],
   "Atmosphere": {
+    "SunIlluminanceLux": 100000,
     "UseDirectionalLight": true,
     "GroundHeight": 0.1,
     "WorldUnitsPerKilometer": 1000,

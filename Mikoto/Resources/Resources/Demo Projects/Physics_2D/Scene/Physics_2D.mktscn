@@ -2439,6 +2439,7 @@
   ],
   "Materials": [],
   "Atmosphere": {
+    "SunIlluminanceLux": 100000,
     "UseDirectionalLight": true,
     "GroundHeight": 0.1,
     "WorldUnitsPerKilometer": 1000,

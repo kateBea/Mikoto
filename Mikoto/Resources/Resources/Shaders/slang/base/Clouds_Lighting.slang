@@ -283,8 +283,8 @@ float3 CloudAmbient( CloudsFrameData frame, float h, float profile, float skyOpt
 struct CloudLocalLight {
     float4 mPositionRange;
     float4 mDirectionOuter;
-    float4 mColorIntensity;
-    float4 mParameters;// Inner cone cosine, source radius.
+    float4 mColorIntensity;// Color, and luminous intensity in shader units ( LightInfo.mIntensity ).
+    float4 mParameters;    // Inner cone cosine, source radius.
     uint4 mControl;    // Type ( 1 point, 2 spot ), casts mesh shadows, mesh-shadow record.
 };
 

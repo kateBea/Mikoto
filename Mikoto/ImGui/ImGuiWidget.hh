@@ -453,9 +453,12 @@ namespace mikoto::imgui {
          * @param max Inclusive upper limit.
          * @param format Formatting or storage format selected by the caller.
          * @param clampInput Whether manually typed values must also remain inside the slider limits.
+         * @param logarithmic Spaces the track by log( 1 + value - min ), for ranges spanning decades
+         * ( light intensities ).
          * @returns True when the value changes.
          */
-        auto CircleSlider( eastl::string_view id, core::f32 *value, core::f32 min, core::f32 max, eastl::string_view format = "", bool clampInput = true ) -> bool;
+        auto CircleSlider( eastl::string_view id, core::f32 *value, core::f32 min, core::f32 max, eastl::string_view format = "", bool clampInput = true,
+            bool logarithmic = false ) -> bool;
 
         /**
          * @brief Draws a button representing an existing toggle state.

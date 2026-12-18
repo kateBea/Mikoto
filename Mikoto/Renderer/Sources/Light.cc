@@ -116,7 +116,36 @@ namespace mikoto::renderer {
     }
 
 
-    SpotLight::SpotLight() {
+    auto GetIntensityUnit( const LightType type ) -> core::cstr {
+        switch ( type ) {
+            case LightType::eDirectional: return "lx";
+            case LightType::ePoint:
+            case LightType::eSpot: return "lm";
+            case LightType::eAreaLight: return "nit";
+            case LightType::eSkyLight: break;
+        }
+
+        return "";
+    }
+
+    auto GetShaderIntensity( const DirectionalLight &light ) -> core::f32 {
+        return IlluminanceToShader( light.GetIntensity() );
+    }
+
+    auto GetShaderIntensity( const PointLight &light ) -> core::f32 {
+        return LuminousPowerToShaderIntensity( light.GetIntensity() );
+    }
+
+    auto GetShaderIntensity( const SpotLight &light ) -> core::f32 {
+        return SpotLuminousPowerToShaderIntensity( light.GetIntensity(), light.GetOuterCutOff() );
+    }
+
+    auto GetShaderIntensity( const AreaLight &light ) -> core::f32 {
+        return LuminanceToShader( light.GetIntensity() );
+    }
+
+    SpotLight::SpotLight()
+        : LightObject{ kDefaultLuminousPower } {
         MKT_BEGIN_PROFILER();
         UpdateCutoffs();
     }

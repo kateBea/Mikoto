@@ -13,8 +13,10 @@
 // limitations under the License.
 
 
-#include <ranges>
+#include <algorithm>
+#include <cmath>
 #include <cstdarg>
+#include <ranges>
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -764,10 +766,20 @@ namespace mikoto::imgui {
         return changed;
     }
 
-    auto widget::CircleSlider( eastl::string_view id, core::f32* value, core::f32 min, core::f32 max, eastl::string_view format, bool clampInput ) -> bool {
+    auto widget::CircleSlider( eastl::string_view id, core::f32* value, core::f32 min, core::f32 max, eastl::string_view format, bool clampInput,
+        bool logarithmic ) -> bool {
         if ( value == nullptr || min >= max ) {
             return false;
         }
+
+        // Track position t in [0, 1]: linear, or u = log( 1 + v - min ) / log( 1 + max - min ).
+        const float logSpan{ std::log1p( max - min ) };
+        const auto toValue{ [&]( const float t ) {
+            return logarithmic ? min + std::expm1( t * logSpan ) : std::lerp( min, max, t );
+        } };
+        const auto toTrack{ [&]( const float v ) {
+            return logarithmic ? std::log1p( std::max( v - min, 0.0f ) ) / logSpan : ( v - min ) / ( max - min );
+        } };
 
         constexpr float radius{ 8.0f };
         constexpr float trackHeight{ 4.0f };
@@ -845,14 +857,12 @@ namespace mikoto::imgui {
                     ( ImGui::GetIO().MousePos.x - x0 ) / ( x1 - x0 ),
                     0.0f, 1.0f ) };
 
-                const float next{ std::lerp( min, max, t ) };
+                const float next{ toValue( t ) };
                 changed = next != *value;
                 *value = next;
             }
 
-            const float t{ std::clamp(
-                ( *value - min ) / ( max - min ),
-                0.0f, 1.0f ) };
+            const float t{ std::clamp( toTrack( *value ), 0.0f, 1.0f ) };
 
             const float knobX{ std::lerp( x0, x1, t ) };
 

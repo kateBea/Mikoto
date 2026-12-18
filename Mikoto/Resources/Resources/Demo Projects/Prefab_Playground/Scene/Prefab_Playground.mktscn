@@ -31,6 +31,7 @@
     }
   ],
   "Atmosphere": {
+    "SunIlluminanceLux": 100000,
     "UseDirectionalLight": true,
     "GroundHeight": 0.1,
     "WorldUnitsPerKilometer": 1000,
@@ -126,7 +127,7 @@
             0.95,
             0.87
           ],
-          "Intensity": 3,
+          "Illuminance": 30000,
           "Direction": [
             0.45,
             -0.82,

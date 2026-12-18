@@ -120,7 +120,7 @@
             0.94,
             0.86
           ],
-          "Intensity": 1,
+          "Illuminance": 10000,
           "Direction": [
             0.4,
             -0.82,
@@ -1899,7 +1899,7 @@
                 0.22,
                 0.035
               ],
-              "Intensity": 5,
+              "LuminousPower": 628319,
               "Radius": 7,
               "CastShadows": false
             }
@@ -5055,7 +5055,7 @@
                 0.35,
                 0.03
               ],
-              "Intensity": 5,
+              "LuminousPower": 628319,
               "Radius": 7,
               "CastShadows": false
             }
@@ -11388,7 +11388,7 @@
                 0.1,
                 1
               ],
-              "Intensity": 5,
+              "LuminousPower": 628319,
               "Radius": 7,
               "CastShadows": false
             }
@@ -12770,7 +12770,7 @@
                 0.4,
                 1
               ],
-              "Intensity": 5,
+              "LuminousPower": 628319,
               "Radius": 7,
               "CastShadows": false
             }
@@ -13782,7 +13782,7 @@
                 0.25,
                 0.5
               ],
-              "Intensity": 5,
+              "LuminousPower": 628319,
               "Radius": 7,
               "CastShadows": false
             }
@@ -16905,7 +16905,7 @@
                 0.25,
                 0.04
               ],
-              "Intensity": 5,
+              "LuminousPower": 628319,
               "Radius": 7,
               "CastShadows": false
             }
@@ -17908,7 +17908,7 @@
                 0.45,
                 1
               ],
-              "Intensity": 5,
+              "LuminousPower": 628319,
               "Radius": 7,
               "CastShadows": false
             }
@@ -18012,6 +18012,7 @@
     }
   ],
   "Atmosphere": {
+    "SunIlluminanceLux": 100000,
     "UseDirectionalLight": true,
     "GroundHeight": 0.1,
     "WorldUnitsPerKilometer": 1000,

@@ -16,6 +16,18 @@
 
 #include "LightInfo.slang"
 
+// Light units ( Renderer/Core/LightUnits.hh ). The editor and files use photometric units: directional
+// lights in lux, point and spot lights in lumens, area lights in nits ( cd/m² ). The CPU converts them
+// for LightInfo.mIntensity and multiplies by kPhotometricScale ( 1e-4 ), so a 100,000 lx sun arrives
+// as 10 and daylight fits FP16 targets. Every light then shades with color × mIntensity:
+//
+//   directional  E = mIntensity cos θ                         ( scaled illuminance )
+//   point, spot  E = mIntensity window( d ) / d² cos θ         ( scaled luminous intensity: I = Φ / 4π for
+//                    × cone for spots                             points, I = Φ / Ω for spots, with
+//                                                                 Ω = 2π( 1 − cos θ_outer ) their cone,
+//                                                                 so a narrower spot is brighter )
+//   area         E = mIntensity × the shape's form factor      ( scaled luminance )
+
 // Squared cosine-space falloff from KHR_lights_punctual. Share this between
 // surfaces, volumes and traced lights so a cone keeps the same profile in each.
 // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_lights_punctual#inner-and-outer-cone-angles
@@ -32,6 +44,32 @@ float GetSpotConeAttenuation( float cosine, float innerCosine, float outerCosine
     float attenuation = saturate( ( cosine - outerCosine ) * scale );
 
     return attenuation * attenuation;
+}
+
+// Closest distance the inverse-square falloff takes ( 1 cm ): bounds the response at the light itself.
+static const float kMinimumPunctualDistanceSquared = 0.0001;
+
+// Point and spot falloff ( Karis 2013; Lagarde, Moving Frostbite to PBR ): inverse square, windowed
+// to zero at the light's radius r so its influence ends there without a hard edge.
+//   attenuation = saturate( 1 - ( d / r )^4 )^2 / max( d², d_min² )
+// https://www.ea.com/frostbite/news/moving-frostbite-to-pb
+float GetPunctualDistanceAttenuation( float distanceSquared, float radius ) {
+    float ratio = distanceSquared / max( radius * radius, 1e-8 );
+    float window = saturate( 1.0 - ratio * ratio );
+    return window * window / max( distanceSquared, kMinimumPunctualDistanceSquared );
+}
+
+// The falloff toward a point ( toLight = light position - point ), and the cone for spots.
+float GetPunctualAttenuation( LightInfo light, float3 toLight ) {
+    float distanceSquared = dot( toLight, toLight );
+    float attenuation = GetPunctualDistanceAttenuation( distanceSquared, light.mRadius );
+
+    if ( light.mActiveLightType == LIGHT_TYPE_SPOT ) {
+        float3 incoming = toLight * rsqrt( max( distanceSquared, 1e-12 ) );
+        attenuation *= GetSpotConeAttenuation( dot( normalize( -light.mDirection.xyz ), incoming ), light.mCutOff, light.mOuterCutOff );
+    }
+
+    return attenuation;
 }
 
 // Match the exact zero-support regions of the surface point/spot attenuation.

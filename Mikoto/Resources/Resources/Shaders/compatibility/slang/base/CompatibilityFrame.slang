@@ -20,7 +20,7 @@ static const uint kMaxLights = 32;
 struct Light {
     float4 PositionType;
     float4 DirectionRadius;
-    float4 Radiance;
+    float4 Radiance;// Color × intensity in shader units ( LightInfo.mIntensity, LightUnits.hh ).
     float4 Spot;
 };
 

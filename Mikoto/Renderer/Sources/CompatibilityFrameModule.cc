@@ -64,21 +64,22 @@ namespace mikoto::renderer {
                     const auto &source{ component.Get<DirectionalLight>() };
                     light.mPositionType.w = core::as<core::f32>( CompatibilityLightType::eDirectional );
                     light.mDirectionRadius = core::float4{ source.GetWorldDirection( world ), 0.0f };
-                    light.mRadiance = core::float4{ source.GetColor() * source.GetIntensity(), 0.0f };
+                    // Color × intensity in shader units ( GetShaderIntensity, LightUnits.hh ).
+                    light.mRadiance = core::float4{ source.GetColor() * GetShaderIntensity( source ), 0.0f };
                     break;
                 }
                 case LightType::ePoint: {
                     const auto &source{ component.Get<PointLight>() };
                     light.mPositionType.w = core::as<core::f32>( CompatibilityLightType::ePoint );
                     light.mDirectionRadius.w = source.GetRadius();
-                    light.mRadiance = core::float4{ source.GetColor() * source.GetIntensity(), 0.0f };
+                    light.mRadiance = core::float4{ source.GetColor() * GetShaderIntensity( source ), 0.0f };
                     break;
                 }
                 case LightType::eSpot: {
                     const auto &source{ component.Get<SpotLight>() };
                     light.mPositionType.w = core::as<core::f32>( CompatibilityLightType::eSpot );
                     light.mDirectionRadius = core::float4{ source.GetWorldDirection( world ), source.GetRadius() };
-                    light.mRadiance = core::float4{ source.GetColor() * source.GetIntensity(), 0.0f };
+                    light.mRadiance = core::float4{ source.GetColor() * GetShaderIntensity( source ), 0.0f };
                     light.mSpot = core::float4{ source.GetCutOff(), source.GetOuterCutOff(), 0.0f, 0.0f };
                     break;
                 }

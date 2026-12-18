@@ -559,7 +559,7 @@
             0.8,
             0.5
           ],
-          "Intensity": 10.0,
+          "LuminousPower": 1256637,
           "Radius": 8.0
         }
       }
@@ -598,6 +598,7 @@
     }
   ],
   "Atmosphere": {
+    "SunIlluminanceLux": 100000,
     "UseDirectionalLight": true,
     "GroundHeight": 0.1,
     "WorldUnitsPerKilometer": 1000,

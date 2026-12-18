@@ -34,11 +34,16 @@ enum class RasterAreaShape : uint {
 struct LightInfo {
     float4 mPosition;
     float4 mDirection;// w marks the directional light used as the atmospheric sun.
-    float4 mDiffuse;
+    float4 mDiffuse;  // Linear color; light with color × mIntensity.
 
     float mCutOff;
     float mOuterCutOff;
 
+    // Photometric amount × kPhotometricScale ( 1e-4, Renderer/Core/LightUnits.hh ):
+    //   directional  illuminance ( lx ):                          E = mIntensity cos θ
+    //   point, spot  luminous intensity ( cd ): I = Φ / 4π for points, Φ / Ω over the cone for spots
+    //                ( Φ in lm, Ω = 2π( 1 − cos θ_outer ) ):          E = mIntensity window / d² cos θ
+    //   area         luminance ( cd/m² ):                          E = mIntensity × form factor
     float mIntensity;
     float mRadius;
 

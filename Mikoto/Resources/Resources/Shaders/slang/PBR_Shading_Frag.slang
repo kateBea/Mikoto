@@ -284,8 +284,8 @@ float3 ComputeDirectionalLightContribution( float3 n, float3 v, LightInfo lightI
         -lightInfo.mDirection
             .xyz );               // Vector from surface point to light (multiply by -1 because otherwise wrong face is lit)
 
-    // Obtain final intensity as reflectance (BRDF) scaled by the energy of the light (cosine law)
-    float3 color = lightInfo.mDiffuse.xyz * SurfaceDirect(
+    // Illuminance ( color × mIntensity ) times the BRDF, which holds the cosine law
+    float3 color = lightInfo.mDiffuse.xyz * lightInfo.mIntensity * SurfaceDirect(
                                                EvaluatePunctualBrdf( n, v, l, inputs ),
                                                inputs.mDiffuseColor, inputs.mSpecularColor, inputs.mPerceptualRoughness,
                                                n, v, l, inputs.mModel, inputs.mSettings, inputs.mBands, visibility, inputs.mCoatNormal, 1.0, inputs.mSheen, inputs.mUseSimplerVisibilityTerm, inputs.mSheenAlbedo,
@@ -294,52 +294,12 @@ float3 ComputeDirectionalLightContribution( float3 n, float3 v, LightInfo lightI
     return color;
 }
 
-// Ref: Moving frostbite to PBR
-// https://www.ea.com/frostbite/news/moving-frostbite-to-pb
-// Window the inverse-square light response to zero at the authored range. Squaring the smooth
-// window removes the hard cutoff at the light boundary.
-float SmoothDistanceAtt( float d2, float invR2 ) {
-    float howFar = d2 * invR2;
-    float dontDie = saturate( 1.0 - howFar * howFar );
-    return dontDie * dontDie;
-}
-
-// Combine inverse-square falloff with the finite-range window; the minimum squared distance
-// bounds the response near the light origin.
-float GetDistanceAtt( float3 L_unorm, float invR2 ) {
-    float d2 = dot( L_unorm, L_unorm );
-    float invSq = 1.0 / max( d2, 0.0001 );
-
-    float fade = SmoothDistanceAtt( d2, invR2 );
-
-    return invSq * fade;
-}
-
-// Map the spotlight direction cosine into its inner/outer cone window. Squaring the result
-// softens the cone boundary.
-float GetAngleAtt( float3 L, float3 lightDir, float scale, float offset ) {
-    float howInsideCone = dot( lightDir, L );// are we in the cone or nah
-
-    float cone = saturate( howInsideCone * scale + offset );
-    cone *= cone;
-
-    return cone;
-}
-
 float3 ComputePointlLightContribution( float3 n, float3 v, LightInfo lightInfo, BaseInputs inputs, float3 worldPos, float visibility = 1.0 ) {
-    // Light vector and distance (v, l)
     const float3 lightVector = lightInfo.mPosition.xyz - worldPos;
     const float distance = length( lightVector );
 
-    float attenuation = 1;
-
-    const float radius = lightInfo.mRadius;
-    const float lightInvSqrAttRadius = 1 / ( radius * radius );
-
-    attenuation *= GetDistanceAtt( lightVector, lightInvSqrAttRadius );
-
-    const float intensityBaseFactor = 1.0f;
-    const float3 lightIntensity = lightInfo.mDiffuse.xyz * ( lightInfo.mIntensity * intensityBaseFactor ) * attenuation;
+    // Illuminance at the point: luminous intensity × falloff ( PunctualLighting_Helpers.slang ).
+    const float3 lightIntensity = lightInfo.mDiffuse.xyz * lightInfo.mIntensity * GetPunctualAttenuation( lightInfo, lightVector );
 
     const float3 l = lightVector / max( distance, 1e-5 );
 
@@ -359,21 +319,8 @@ float3 ComputeSpotLightContribution( float3 n, float3 v, LightInfo lightInfo, Ba
     float distance = length( lightVector );
     float3 l = lightVector / max( distance, 1e-5 );
 
-    // distance attenuation (Smooth fallof not physically correct)
-    float distanceAttenuation = saturate( 1.0 - distance / lightInfo.mRadius );
-    distanceAttenuation *= distanceAttenuation;
-
-    // spotlight cone
-    float theta = dot( normalize( -lightInfo.mDirection.xyz ), l );
-
-    float coneAttenuation = GetSpotConeAttenuation( theta, lightInfo.mCutOff, lightInfo.mOuterCutOff );
-
-    // final attenuation
-    float attenuation = distanceAttenuation * coneAttenuation;
-
-    const float intensityBaseFactor = 1000.0f;
-    const float3 lightIntensity = lightInfo.mDiffuse.xyz * ( lightInfo.mIntensity * intensityBaseFactor ) * attenuation;
-
+    // The point light's falloff masked by the cone ( PunctualLighting_Helpers.slang ).
+    const float3 lightIntensity = lightInfo.mDiffuse.xyz * lightInfo.mIntensity * GetPunctualAttenuation( lightInfo, lightVector );
 
     // Obtain final intensity as reflectance (BRDF) scaled by the energy of the light (cosine law)
     float3 color = lightIntensity * SurfaceDirect(
@@ -1184,8 +1131,10 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
             }
             if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL && light.mDirection.w > 0.5 && camera.mAtmosphere != 0 ) {
                 AtmosphereData atmosphere = ( ( BufferReference<AtmosphereData> )camera.mAtmosphere )[0];
+                // The atmosphere's sunlight reaching this point already holds the illuminance.
                 light.mDiffuse.xyz = AtmosSurfaceSun( atmosphere, input.mFragmentWorldPos,
                     textures2D[camera.mAtmosphereTransmittance], samplers[camera.mAtmosphereSampler] );
+                light.mIntensity = 1.0;
             }
 
             if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {

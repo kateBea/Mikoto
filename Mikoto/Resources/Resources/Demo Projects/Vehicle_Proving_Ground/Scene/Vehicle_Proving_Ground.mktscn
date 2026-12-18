@@ -15,7 +15,7 @@
     "GroundAlbedo": 0.1,
     "SunElevation": 48,
     "SunAzimuth": 135,
-    "SunIlluminance": 3,
+    "SunIlluminanceLux": 30000,
     "SunAngularRadius": 0.266,
     "AerialDistance": 128,
     "UseDirectionalLight": true,
@@ -3978,7 +3978,7 @@
             0.96,
             0.9
           ],
-          "Intensity": 3,
+          "Illuminance": 90000,
           "CastShadows": true,
           "AngularRadius": 0.5,
           "Direction": [

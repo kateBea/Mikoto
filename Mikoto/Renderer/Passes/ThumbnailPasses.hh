@@ -52,7 +52,7 @@ namespace mikoto::renderer {
         core::f32 mBackgroundBlur{ 0.0f };
         core::f32 mLightYaw{ -35.0f };
         core::f32 mLightElevation{ 55.0f };
-        core::f32 mLightIntensity{ 3.0f };
+        core::f32 mLightIntensity{ 3.0f };// In shader units ( LightUnits.hh ): 3 is a 30,000 lx sun.
         bool mGround{ true };
         bool mInfiniteGrid{}; // Interactive previews opt in; browser tiles stay uncluttered.
         bool mShadows{ true };

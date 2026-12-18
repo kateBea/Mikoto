@@ -97,7 +97,8 @@ namespace mikoto::editor {
         const auto yaw{ glm::radians( settings.mLightYaw ) };
         const auto elevation{ glm::radians( settings.mLightElevation ) };
         sun.SetDirection( glm::sin( yaw ) * glm::cos( elevation ), -glm::sin( elevation ), glm::cos( yaw ) * glm::cos( elevation ) );
-        sun.SetIntensity( settings.mLightIntensity );
+        // The preview's light is in shader units ( ThumbnailPasses.hh ); lights take lux.
+        sun.SetIntensity( settings.mLightIntensity / renderer::kPhotometricScale );
         sun.SetIsShadowCaster( settings.mShadows );
         mCamera.SetViewportSize( width, height );
         const auto angle{ glm::radians( settings.mYaw ) };

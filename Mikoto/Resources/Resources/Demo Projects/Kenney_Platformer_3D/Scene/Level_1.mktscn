@@ -45,7 +45,7 @@
             -0.75,
             -0.5
           ],
-          "Intensity": 3.2,
+          "Illuminance": 32000,
           "CastShadows": true,
           "AngularRadius": 0.266
         }
@@ -5833,6 +5833,7 @@
   ],
   "Materials": [],
   "Atmosphere": {
+    "SunIlluminanceLux": 100000,
     "UseDirectionalLight": true,
     "GroundHeight": 0.1,
     "WorldUnitsPerKilometer": 1000,

@@ -480,7 +480,7 @@ Objects:
       Type: 1
       Point:
         Color: [0.25, 0.5, 1]
-        Intensity: 8
+        LuminousPower: 1005310
         Radius: 9
         CastShadows: false
   - Type: 3
@@ -498,7 +498,7 @@ Objects:
       Type: 1
       Point:
         Color: [1, 0.4, 0.15]
-        Intensity: 8
+        LuminousPower: 1005310
         Radius: 9
         CastShadows: false
   - Type: 6
@@ -552,7 +552,7 @@ Objects:
       Type: 0
       Directional:
         Color: [1, 0.95, 0.85]
-        Intensity: 2
+        Illuminance: 20000
         Direction: [-0.5, -1, -0.35]
         CastShadows: true
   - Type: 0

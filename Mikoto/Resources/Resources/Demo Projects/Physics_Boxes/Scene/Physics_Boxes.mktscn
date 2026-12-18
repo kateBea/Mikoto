@@ -29136,7 +29136,7 @@ Objects:
       Type: 0
       Directional:
         Color: [1,0.95,0.85]
-        Intensity: 3
+        Illuminance: 30000
         Direction: [-0.5,-1,-0.35]
         CastShadows: true
 Materials:

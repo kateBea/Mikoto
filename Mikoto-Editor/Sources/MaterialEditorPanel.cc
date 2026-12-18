@@ -1246,6 +1246,7 @@ namespace mikoto::editor {
             }
 
             scalar( MKT_LOC( "material_editor_emission_strength" ).c_str(), &material::SurfaceMaterial::GetEmissiveStrength, &material::SurfaceMaterial::SetEmissiveStrength, 0, 20 );
+            imgui::widget::TooltipText( MKT_LOC( "emission_strength_help" ) );
             bool bloomy{ mMaterial->IsBloomy() };
 
             if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "material_editor_bloom_emission", "Bloom emission" ).c_str(), bloomy ) ) {

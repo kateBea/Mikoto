@@ -794,6 +794,8 @@ namespace mikoto::editor {
             ImGui::TableSetColumnIndex( 0 );
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted( MKT_LOC( "inspector_strength" ).c_str() );
+            ImGui::SameLine();
+            imgui::widget::MakeHelpPopUp( MKT_LOC( "emission_strength_help" ).c_str() );
             ImGui::TableSetColumnIndex( 1 );
             float strength{ material.GetEmissiveStrength() };
             ImGui::SetNextItemWidth( -1.0f );
@@ -1304,6 +1306,20 @@ namespace mikoto::editor {
         ImGui::SetNextItemWidth( -1.0f );
     }
 
+    // A light's intensity in its unit ( LightUnits.hh ): a logarithmic track up to the type's editor
+    // limit, then the number with its unit, which also takes values beyond the track.
+    static auto DrawLightIntensity( core::cstr id, const renderer::LightType type, renderer::LightObject &light ) -> void {
+        const core::f32 maximum{ type == renderer::LightType::eDirectional ? renderer::kMaxIlluminance :
+                                 type == renderer::LightType::eAreaLight   ? renderer::kMaxLuminance :
+                                                                             renderer::kMaxLuminousPower };
+        const auto format{ string::Format( "%.1f {}", renderer::GetIntensityUnit( type ) ) };
+        float intensity{ light.GetIntensity() };
+
+        if ( imgui::widget::CircleSlider( id, &intensity, 0.0f, maximum, format, false, true ) ) {
+            light.SetIntensity( intensity );
+        }
+    }
+
     static auto DrawPointLightOptions( scene::LightComponent &lightComponent ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -1317,12 +1333,8 @@ namespace mikoto::editor {
                 pointLightData.SetColor( diffuseComponent );
             }
 
-            LightPropertyRow( "inspector_intensity" );
-            float intensity{ pointLightData.GetIntensity() };
-
-            if ( DrawFloatProperty( "##PointLightIntensity", &intensity, { 1.0f, 1000.0f }, "%.3f", false ) ) {
-                pointLightData.SetIntensity( intensity );
-            }
+            LightPropertyRow( "inspector_luminous_power", "inspector_point_luminous_power_help" );
+            DrawLightIntensity( "##PointLightIntensity", renderer::LightType::ePoint, pointLightData );
 
             LightPropertyRow( "inspector_source_radius", "inspector_source_radius_help" );
             float sourceRadius{ pointLightData.GetSourceRadius() };
@@ -1375,12 +1387,8 @@ namespace mikoto::editor {
 
             imgui::SetCursorHandOnLastItemHovered();
 
-            LightPropertyRow( "inspector_intensity" );
-            float intensity{ spotLightData.GetIntensity() };
-
-            if ( DrawFloatProperty( "##SpotLightIntensity", &intensity, { 1.0f, 1000.0f }, "%.3f", false ) ) {
-                spotLightData.SetIntensity( intensity );
-            }
+            LightPropertyRow( "inspector_luminous_power", "inspector_spot_luminous_power_help" );
+            DrawLightIntensity( "##SpotLightIntensity", renderer::LightType::eSpot, spotLightData );
 
             imgui::SetCursorHandOnLastItemHovered();
 
@@ -1437,12 +1445,8 @@ namespace mikoto::editor {
         if ( BeginLightPropertiesTable( "DirectionalLightEditTable" ) ) {
             auto &direLightData{ lightComponent.Get<renderer::DirectionalLight>() };
 
-            LightPropertyRow( "inspector_intensity" );
-            float intensity{ direLightData.GetIntensity() };
-
-            if ( DrawFloatProperty( "##Intensity", &intensity, { 1.0f, 1000.0f }, "%.3f", false ) ) {
-                direLightData.SetIntensity( intensity );
-            }
+            LightPropertyRow( "inspector_illuminance", "inspector_illuminance_help" );
+            DrawLightIntensity( "##Intensity", renderer::LightType::eDirectional, direLightData );
 
             LightPropertyRow( "inspector_color" );
             glm::vec4 diffuse{ direLightData.GetColor(), 1.0f };
@@ -4245,12 +4249,8 @@ namespace mikoto::editor {
                 light.SetColor( color );
             }
 
-            LightPropertyRow( "inspector_intensity" );
-            float intensity{ light.GetIntensity() };
-
-            if ( DrawFloatProperty( "##AreaIntensity", &intensity, { 0.0f, FLT_MAX }, "%.2f", true ) ) {
-                light.SetIntensity( intensity );
-            }
+            LightPropertyRow( "inspector_luminance", "inspector_area_luminance_help" );
+            DrawLightIntensity( "##AreaIntensity", renderer::LightType::eAreaLight, light );
 
             if ( light.GetShape() == renderer::AreaLightShape::eRectangle ) {
                 LightPropertyRow( "inspector_area_light_size" );
@@ -5526,6 +5526,8 @@ namespace mikoto::editor {
         if ( DrawFloatProperty( "Intensity", &intensity, { 0.0f, 10.0f }, "%.3f", true ) ) {
             sky.SetIntensity( intensity );
         }
+
+        imgui::widget::TooltipText( MKT_LOC( "inspector_sky_intensity_help" ) );
 
         if ( sky.GetSource() == scene::SkyLightSource::eEnvironmentMap ) {
             auto environment{ sky.GetEnvironmentMaterial() };

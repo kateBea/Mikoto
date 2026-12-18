@@ -92,11 +92,8 @@
             float attenuation = 1.0;
             float3 emission = 1;
             if ( !directional ) {
-                float window = saturate( 1.0 - pow( lightDistance / max( light.mRadius, 1e-6 ), 4.0 ) );
-                attenuation = window * window / max( lightDistance * lightDistance, 1e-6 );
-                if ( light.mActiveLightType == LIGHT_TYPE_SPOT ) {
-                    attenuation *= GetSpotConeAttenuation( dot( -incoming, normalize( light.mDirection.xyz ) ), light.mCutOff, light.mOuterCutOff );
-                }
+                // Falloff, and the cone for spots ( PunctualLighting_Helpers.slang ).
+                attenuation = GetPunctualAttenuation( light, toLight );
             }
             if ( light.mActiveLightType == LIGHT_TYPE_AREA ) {
                 // Dominant-direction approximation for volumetric lighting; surface shading uses the full shape below.

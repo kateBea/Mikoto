@@ -425,7 +425,7 @@ namespace mikoto::renderer {
         if ( !atmosphere ) {
             if ( const auto sun{ mScene->FindSunLight() } ) {
                 mFrame.mSunDirection = float4{ sun->mDirection, 0 };
-                mFrame.mSunColor = float4{ sun->mRadiance, 1 };
+                mFrame.mSunColor = float4{ sun->mIlluminance * kPhotometricScale, 1 };
             }
         }
 

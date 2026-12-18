@@ -31,6 +31,9 @@ namespace mikoto::editor {
     static constexpr core::f32 kStarterGamma{ 2.2f };
     static constexpr core::f32 kStarterExposure{ 0.85f };
 
+    // A hazy afternoon sun, in lux ( LightUnits.hh ).
+    static constexpr core::f32 kStarterSunIlluminance{ 30000.0f };
+
     auto GetStarterCloudMaterial( const filesystem::Path &destination ) -> material::VolumeMaterialHandle {
         auto cloudMaterial{ material::VolumeMaterialHandle::New( "Procedural cumulus sky" ) };
 
@@ -215,16 +218,13 @@ namespace mikoto::editor {
         auto &light{ sun->AddComponent<scene::LightComponent>( renderer::LightType::eDirectional ).Get<renderer::DirectionalLight>() };
         light.SetDirection( core::float3{ -0.65f, -0.44f, -0.62f } );
         light.SetColor( core::float3{ 1.0f, 0.95f, 0.85f } );
-        light.SetIntensity( 3.0f );
+        light.SetIntensity( kStarterSunIlluminance );
         light.SetIsShadowCaster( true );
 
         auto atmosphere{ scene->GetAtmosphereSettings() };
         atmosphere.mSunElevation = 26.0f;
         atmosphere.mSunAzimuth = 135.0f;
 
-        // This is a multiplier on the directional light's intensity.
-        // A neutral value avoids amplifying the starter sun twice.
-        atmosphere.mSunIlluminance = 1.0f;
         atmosphere.mAerialDistance = 80.0f;
         atmosphere.mUseDirectionalLight = true;
         scene->SetAtmosphereSettings( atmosphere );

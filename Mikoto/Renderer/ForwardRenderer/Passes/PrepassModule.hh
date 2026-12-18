@@ -61,11 +61,13 @@ namespace mikoto::renderer {
     struct alignas( 16 ) LightParameters {
         core::float4 mPosition{};
         core::float4 mDirection{};// w marks the directional light used as the atmospheric sun.
-        core::float4 mDiffuse{};
+        core::float4 mDiffuse{};  // Linear color; shaders light with color × mIntensity.
 
         core::f32 mCutOff{};
         core::f32 mOuterCutOff{};
 
+        // Shader units ( GetShaderIntensity, LightUnits.hh ): directional illuminance, point luminous
+        // intensity Φ / 4π, spot Φ / Ω over its cone, area luminance, each × kPhotometricScale.
         core::f32 mIntensity{};
         core::f32 mRadius{};
 

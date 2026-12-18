@@ -417,15 +417,17 @@ namespace mikoto::renderer {
                 continue;
             }
 
+            // mDiffuse is the linear color; mIntensity the photometric amount in shader units
+            // ( GetShaderIntensity, LightUnits.hh ). Shaders light with color × intensity.
             switch ( lightComp.GetActiveType() ) {
                 case LightType::eDirectional: {
                     auto &dir{ lightComp.Get<DirectionalLight>() };
 
                     uboLight.mPadding = glm::tan( glm::radians( dir.GetAngularRadius() ) );
-                    uboLight.mIntensity = dir.GetIntensity();
+                    uboLight.mIntensity = GetShaderIntensity( dir );
                     uboLight.mDirection = core::float4{ dir.GetWorldDirection( world ), 0.0f };
                     uboLight.mPosition = float4( position, 1.0f );
-                    uboLight.mDiffuse = float4( dir.GetColor() * dir.GetIntensity(), 1.0f );
+                    uboLight.mDiffuse = float4( dir.GetColor(), 1.0f );
                     uboLight.mActiveLightType = core::as<core::i32>( LightType::eDirectional );
                     castsShadows = dir.IsShadowCaster();
 
@@ -439,7 +441,7 @@ namespace mikoto::renderer {
                     uboLight.mDiffuse = float4( point.GetColor(), 0.0f );
 
                     uboLight.mPadding = point.GetSourceRadius();
-                    uboLight.mIntensity = point.GetIntensity();
+                    uboLight.mIntensity = GetShaderIntensity( point );
                     uboLight.mRadius = point.GetRadius();
 
                     uboLight.mActiveLightType = core::as<core::i32>( LightType::ePoint );
@@ -458,7 +460,7 @@ namespace mikoto::renderer {
                     uboLight.mCutOff = spot.GetCutOff();
                     uboLight.mOuterCutOff = spot.GetOuterCutOff();
 
-                    uboLight.mIntensity = spot.GetIntensity();
+                    uboLight.mIntensity = GetShaderIntensity( spot );
                     uboLight.mRadius = spot.GetRadius();
 
                     uboLight.mActiveLightType = core::as<core::i32>( LightType::eSpot );
@@ -493,7 +495,7 @@ namespace mikoto::renderer {
                     uboLight.mPosition = float4{ position, as<float>( area.GetShape() ) };
                     uboLight.mDirection = float4{ normal, area.IsTwoSided() ? 1.0f : 0.0f };
                     uboLight.mDiffuse = float4{ area.GetColor(), 1.0f };
-                    uboLight.mIntensity = area.GetIntensity();
+                    uboLight.mIntensity = GetShaderIntensity( area );
                     uboLight.mRadius = area.GetRange();
 
                     const float sourceScale{ area.GetShape() == AreaLightShape::eTube ? glm::max( lengthY, lengthZ ) : glm::max( lengthX, glm::max( lengthY, lengthZ ) ) };

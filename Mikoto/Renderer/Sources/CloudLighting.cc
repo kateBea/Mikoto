@@ -128,7 +128,8 @@ namespace mikoto::renderer {
             if ( type == LightType::ePoint ) {
                 const auto &source{ component.Get<PointLight>() };
                 light.mPositionRange.w = source.GetRadius();
-                light.mColorIntensity = float4{ source.GetColor(), source.GetIntensity() };
+                // Luminous intensity in shader units ( GetShaderIntensity, LightUnits.hh ).
+                light.mColorIntensity = float4{ source.GetColor(), GetShaderIntensity( source ) };
                 light.mParameters.y = source.GetSourceRadius();
                 light.mControl = uint4{ as<u32>( CloudLightType::ePoint ), source.IsShadowCaster() ? 1u : 0u, 0, 0 };
             }
@@ -136,7 +137,7 @@ namespace mikoto::renderer {
                 const auto &source{ component.Get<SpotLight>() };
                 light.mPositionRange.w = source.GetRadius();
                 light.mDirectionOuter = float4{ source.GetWorldDirection( world ), source.GetOuterCutOff() };
-                light.mColorIntensity = float4{ source.GetColor(), source.GetIntensity() };
+                light.mColorIntensity = float4{ source.GetColor(), GetShaderIntensity( source ) };
                 light.mParameters = float4{ source.GetCutOff(), kSpotSourceRadius, 0, 0 };
                 light.mControl = uint4{ as<u32>( CloudLightType::eSpot ), source.IsShadowCaster() ? 1u : 0u, 0, 0 };
             }

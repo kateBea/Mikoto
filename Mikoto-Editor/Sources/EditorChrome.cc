@@ -71,6 +71,7 @@
 
 #include <Math/Math.hh>
 
+#include <Panels/AssetsBrowser.hh>
 #include <Panels/AssistantPanel.hh>
 #include <Panels/GamePreviewPanel.hh>
 #include <Panels/HierarchyPanel.hh>
@@ -118,6 +119,37 @@ namespace mikoto::editor {
     using namespace mikoto::platform;
     using namespace mikoto::renderer;
     using namespace mikoto::renderer::rhi;
+
+    static constexpr float kMcpDotRadius{ 4.0f };
+
+    // A dot beside the Assistant button while agents can reach the editor: filled once one is approved.
+    static auto DrawMcpIndicator( EditorMcp &mcp ) -> void {
+        const float height{ ImGui::GetFrameHeight() };
+        const ImVec2 position{ ImGui::GetCursorScreenPos() };
+        core::usize connected{};
+
+        for ( const auto &client: mcp.GetServer().GetClients() ) {
+            connected += client.mTrust == mcp::ClientTrust::eApproved || client.mTrust == mcp::ClientTrust::eTrusted;
+        }
+
+        const ImVec2 center{ position.x + kMcpDotRadius * 2.0f, position.y + height * 0.5f };
+        auto *draw{ ImGui::GetWindowDrawList() };
+
+        if ( connected > 0 ) {
+            draw->AddCircleFilled( center, kMcpDotRadius, ImGui::GetColorU32( ImGuiCol_CheckMark ) );
+        }
+        else {
+            draw->AddCircle( center, kMcpDotRadius, ImGui::GetColorU32( ImGuiCol_TextDisabled ) );
+        }
+
+        ImGui::Dummy( { kMcpDotRadius * 4.0f, height } );
+
+        if ( ImGui::IsItemHovered() ) {
+            ImGui::SetTooltip( MKT_LOC( "editor_layer_mcp_status" ).c_str(), mcp.GetEndpoint().c_str(), static_cast<int>( connected ) );
+        }
+
+        ImGui::SameLine();
+    }
 
     auto EditorChrome::InitTitleBar() -> void {
         // The logo comes from the editor configuration ( Resources/Editor/app-config.toml ).
@@ -730,6 +762,7 @@ namespace mikoto::editor {
         place( mContext.mPanelRegistry.Get<SettingsPanel>(), right );
         place( mContext.mPanelRegistry.Get<LayoutsPanel>(), right );
         place( mContext.mPanelRegistry.Get<ContentBrowserPanel>(), bottom );
+        place( mContext.mPanelRegistry.Get<MaterialsBrowserPanel>(), bottom );
         place( mContext.mPanelRegistry.Get<RuntimeConsolePanel>(), bottom );
 
         ImGui::DockBuilderFinish( dock );
@@ -952,6 +985,10 @@ namespace mikoto::editor {
 
             if ( toolbar.mAssistant && button( ICON_MD_AUTO_AWESOME, "Assistant", "editor_layer_assistant", MKT_LOC( "editor_layer_open_assistant" ).c_str() ) ) {
                 mContext.mPanelRegistry.Get<AssistantPanel>()->SetVisible( true );
+            }
+
+            if ( mContext.mMcp && mContext.mMcp->IsRunning() ) {
+                DrawMcpIndicator( *mContext.mMcp );
             }
 
             if ( mContext.mEditorState->HasWorkspace() && ( toolbar.mPlay || toolbar.mSimulate || toolbar.mStop ) ) {

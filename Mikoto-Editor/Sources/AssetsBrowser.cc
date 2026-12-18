@@ -254,7 +254,9 @@ namespace mikoto::editor {
           mEditorState{ info.mState } {
         MKT_BEGIN_PROFILER();
         mPanelHeaderName = imgui::widget::MakeIconTitle( ICON_MD_PALETTE, mPanelName );
-        mPanelIsVisible = false;
+
+        // Open by default, docked with the Content Browser ( EditorChrome::ResetPanelLayout ).
+        mPanelIsVisible = true;
     }
 
     // Lists the project's material files on a worker, reading each one's Type. Files that can't
@@ -473,7 +475,9 @@ namespace mikoto::editor {
 
         TextureHandle thumbnail{};
 
-        if ( mThumbnailCache ) {
+        // Previews are made for cards on screen only: hundreds of materials would otherwise all
+        // render and compress at once.
+        if ( mThumbnailCache && ImGui::IsRectVisible( cardMin, cardMax ) ) {
             if ( !mThumbnailCache->Contains( entry.mPath ) ) {
                 mThumbnailCache->CreateThumbnailAsync( entry.mPath );
             }
@@ -811,7 +815,8 @@ namespace mikoto::editor {
 
                         ImGui::SetCursorPosY( ImGui::GetCursorPosY() + kCardPadding );
 
-                        if ( mThumbnailCache && prefab.mRequest.GetState() == asset::AssetState::eReady && !modelPath.IsEmpty() ) {
+                        // Previews are made for cards on screen only.
+                        if ( mThumbnailCache && ImGui::IsRectVisible( cardMin, cardMax ) && prefab.mRequest.GetState() == asset::AssetState::eReady && !modelPath.IsEmpty() ) {
                             if ( !mThumbnailCache->Contains( modelPath ) ) {
                                 mThumbnailCache->CreateThumbnailAsync( modelPath );
                             }

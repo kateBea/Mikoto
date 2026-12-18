@@ -166,6 +166,8 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Editor themes and preferences
 - [x] Dockable editing Viewport panel with a top-level editor toolbar, flat theme-aware buttons and fading tooltips. Multiple independent scenes/views are not implemented yet.
 - [x] Syntax-highlighted Lua, C#, and C++ script previews using the maintained goossens/ImGuiColorTextEdit, with Mikoto identifiers, line numbers, and shared Inspector/Hierarchy/Script Graph integration
+- [x] AI agents drive the editor through its MCP server: about fifty tools to read and edit scenes, assets, scripts, render settings and Play, screenshots, the console and stats, every edit one undo step; bearer tokens, one-time client approval, read-only mode, per-tool switches, tool search, agent memory, skills and generated configurations for Claude Code, Codex, Cursor, VS Code and Gemini
+- [x] Assistant panel hosting coding agents ( Claude Code, Codex, Gemini CLI, OpenCode, Cursor or a custom command ) through the Agent Client Protocol, with streamed messages, tool calls, plans, permission prompts and chats kept per project
 - [ ] Multiple-entity selection
 - [ ] Select entities by clicking their viewport overlay icons
 - [ ] Replace Dear ImGui's backend renderers with a Mikoto-owned renderer through the RHI

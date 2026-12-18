@@ -15,6 +15,8 @@
 #ifndef MIKOTO_SCRIPTING_LUA_BEHAVIOUR_RUNTIME_HH
 #define MIKOTO_SCRIPTING_LUA_BEHAVIOUR_RUNTIME_HH
 
+#include <EASTL/string.h>
+#include <EASTL/string_view.h>
 #include <EASTL/unique_ptr.h>
 
 #include <Scripting/Behaviour/BehaviourRuntime.hh>
@@ -75,6 +77,13 @@ namespace mikoto::scripting {
         MKT_NODISCARD auto Describe( scene::World &world, const scene::BehaviourSlot &slot ) -> eastl::optional<BehaviourClassInfo> override;
         MKT_NODISCARD auto Create( const BehaviourCreateInfo &info ) -> eastl::unique_ptr<IBehaviourInstance> override;
         MKT_NODISCARD auto ListClasses( const filesystem::Path &source ) -> eastl::vector<BehaviourSchema> override;
+
+        /**
+         * @brief Runs Lua in the world's state, as a console would: an expression gives its value.
+         * @param[out] output What print wrote, then the values returned, or the error.
+         * @returns False when the code does not compile or raises an error.
+         */
+        MKT_NODISCARD auto Execute( const scene::World &world, eastl::string_view code, eastl::string &output ) -> bool;
 
     private:
         /** The world's Lua state with the API registered, made on first use. */

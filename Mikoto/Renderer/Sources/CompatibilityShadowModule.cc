@@ -113,6 +113,10 @@ namespace mikoto::renderer {
         core::float3 direction{};
         core::u32 index{};
 
+        // The sun casts the one shadow when it can ( World::FindSunLight ), else the first directional caster.
+        const auto sun{ scene.FindSunLight() };
+        bool sunPicked{};
+
         // The same active-light order and limit as the frame constants.
         for ( const auto &[entity, tag, transform, component]:
             scene.GetRegistry().view<scene::TagComponent, scene::TransformComponent, scene::LightComponent>().each() ) {
@@ -125,9 +129,14 @@ namespace mikoto::renderer {
             ++mDiagnostics.mActiveLights[core::as<core::usize>( type )];
             ++index;
 
-            if ( !mLightIndex && type == LightType::eDirectional && component.Get<DirectionalLight>().IsShadowCaster() ) {
-                direction = component.Get<DirectionalLight>().GetWorldDirection( transform.GetWorldTransform() );
-                mLightIndex = index;
+            if ( !sunPicked && type == LightType::eDirectional && component.Get<DirectionalLight>().IsShadowCaster() ) {
+                const bool isSun{ sun && tag.GetGuid() == sun->mGuid };
+
+                if ( !mLightIndex || isSun ) {
+                    direction = component.Get<DirectionalLight>().GetWorldDirection( transform.GetWorldTransform() );
+                    mLightIndex = index;
+                    sunPicked = isSun;
+                }
             }
 
             if ( index == kCompatibilityMaxLights ) {

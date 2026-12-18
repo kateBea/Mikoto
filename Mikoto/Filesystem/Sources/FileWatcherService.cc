@@ -36,6 +36,14 @@ namespace mikoto::filesystem {
 
     using namespace mikoto::core;
 
+    // Windows watches a folder's subfolders too ( ReadDirectoryChangesW with a subtree ), so one
+    // watch serves a whole tree; inotify watches a single folder.
+#if defined( MIKOTO_PLATFORM_WINDOWS )
+    static constexpr bool kWatchesSubfolders{ true };
+#else
+    static constexpr bool kWatchesSubfolders{ false };
+#endif
+
     FileWatcherService::FileWatcherService( const FileWatcherServiceCreateInfo& ) {
     }
 
@@ -47,14 +55,28 @@ namespace mikoto::filesystem {
             return;
         }
 
-        const Path fileAbsolutePath{ path.ToAbsolute() };
-        auto it{ mWatchedPaths.find( fileAbsolutePath ) };
+        const auto target{ path.ToAbsolute().GetPathTyped<std::filesystem::path>().lexically_normal() };
+        std::error_code error{};
+        const auto folder{ std::filesystem::is_directory( target, error ) ? target : target.parent_path() };
+        auto* watcher{ FindWatcher( folder ) };
 
-        if ( it == mWatchedPaths.end() ) {
-            it = mWatchedPaths.try_emplace( it, fileAbsolutePath, eastl::make_unique<FileWatcher>( fileAbsolutePath ) );
+        if ( !watcher ) {
+            watcher = mWatchedPaths.try_emplace( Path{ folder }, eastl::make_unique<FileWatcher>( Path{ folder } ) ).first->second.get();
         }
 
-        it->second->RegisterWatchCallback( eastl::move( callback ) );
+        watcher->RegisterWatchCallback( Path{ target }, eastl::move( callback ) );
+    }
+
+    auto FileWatcherService::FindWatcher( const std::filesystem::path& folder ) -> FileWatcher* {
+        for ( auto current{ folder };; current = current.parent_path() ) {
+            if ( const auto found{ mWatchedPaths.find( Path{ current } ) }; found != mWatchedPaths.end() ) {
+                return found->second.get();
+            }
+
+            if ( !kWatchesSubfolders || current == current.parent_path() ) {
+                return nullptr;
+            }
+        }
     }
 
     auto FileWatcherService::Initialize() -> void {

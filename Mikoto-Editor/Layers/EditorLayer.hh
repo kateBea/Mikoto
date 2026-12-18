@@ -17,11 +17,14 @@
 
 #include <EASTL/unique_ptr.h>
 
+#include <Application/MaterialMerging.hh>
+
 #include <Engine/Layer.hh>
 
 #include <Layers/EditorAssetDrop.hh>
 #include <Layers/EditorChrome.hh>
 #include <Layers/EditorContext.hh>
+#include <Layers/EditorMcp.hh>
 #include <Layers/EditorMenuBar.hh>
 #include <Layers/EditorPlaySession.hh>
 #include <Layers/EditorWorkspace.hh>
@@ -132,6 +135,8 @@ namespace mikoto::editor {
         eastl::unique_ptr<EditorWorkspace> mWorkspace{};
         eastl::unique_ptr<EditorPlaySession> mPlaySession{};
         eastl::unique_ptr<EditorAssetDrop> mAssetDrop{};
+        eastl::unique_ptr<EditorMcp> mMcp{};
+        MaterialMergePrompt mMaterialMerge{};
 
         eastl::string mName{};
         eastl::vector<eastl::pair<eastl::string, bool>> mPendingPanelVisibility{};

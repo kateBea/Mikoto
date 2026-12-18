@@ -15,6 +15,9 @@
 #include <mutex>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
 
 #include <EASTL/sort.h>
 #include <EASTL/deque.h>
@@ -64,6 +67,42 @@ namespace mikoto::editor {
 
 
     static constexpr core::u32 kSampleSize{ 512 };
+
+    // FNV-1a, 64-bit: hash = ( hash xor byte ) * prime, from the offset basis.
+    static constexpr core::u64 kFnvOffsetBasis{ 14695981039346656037ull };
+    static constexpr core::u64 kFnvPrime{ 1099511628211ull };
+
+    // Files up to this size are known by their bytes rather than their time: a save rewrites
+    // material and particle files whose contents often did not change.
+    static constexpr std::uintmax_t kContentIdentityLimit{ 1u << 20 };
+
+    static auto HashBytes( const std::string_view bytes, core::u64 hash = kFnvOffsetBasis ) -> core::u64 {
+        for ( const auto character: bytes ) {
+            hash = ( hash ^ static_cast<core::ubyte>( character ) ) * kFnvPrime;
+        }
+
+        return hash;
+    }
+
+    // What a source's preview depends on: its bytes when it is small, else its time and size.
+    // A rewrite with the same contents keeps the preview, in memory and on disk.
+    static auto GetSourceIdentity( const std::filesystem::path& native ) -> core::u64 {
+        std::error_code error{};
+        const auto size{ std::filesystem::file_size( native, error ) };
+
+        if ( error ) {
+            return 0;
+        }
+
+        if ( size <= kContentIdentityLimit ) {
+            std::ifstream file{ native, std::ios::binary };
+            const std::string bytes{ std::istreambuf_iterator<char>{ file }, std::istreambuf_iterator<char>{} };
+            return HashBytes( bytes ) ^ static_cast<core::u64>( size );
+        }
+
+        const auto modified{ std::filesystem::last_write_time( native, error ) };
+        return static_cast<core::u64>( modified.time_since_epoch().count() ) ^ static_cast<core::u64>( size );
+    }
 
     static auto CreateTextCoverage() -> eastl::vector<core::ubyte> {
         filesystem::Path path{ "Resources/Fonts/Inter/static/Inter-Regular.ttf" };
@@ -200,15 +239,8 @@ namespace mikoto::editor {
         const auto native{ source.GetPathTyped<std::filesystem::path>() };
         // Version and source metadata invalidate stale files without loading the
         // original texture again. The stable hash survives editor restarts.
-        const auto identity{ std::filesystem::absolute( native ).generic_string() };
-        core::u64 hash{ 14695981039346656037ull };
-
-        for ( const auto character: identity ) {
-            hash = ( hash ^ static_cast<core::ubyte>( character ) ) * 1099511628211ull;
-        }
-
-        hash ^= static_cast<core::u64>( std::filesystem::last_write_time( native ).time_since_epoch().count() );
-        hash ^= std::filesystem::file_size( native );
+        core::u64 hash{ HashBytes( std::filesystem::absolute( native ).generic_string() ) };
+        hash ^= GetSourceIdentity( native );
         const bool isAnimation{ source.GetNormalizedExtension() == "mktanim" };
         auto animation{ isAnimation ? asset::AssetRegistryService::Get()->LoadNow<asset::Animation>( source ).Get() : core::Ref<asset::Animation>{} };
         if ( isAnimation && !animation ) {
@@ -342,6 +374,7 @@ namespace mikoto::editor {
             filesystem::Path mCachePath{};
             filesystem::Path mMaterialPath{};
             std::filesystem::file_time_type mModified{};
+            core::u64 mIdentity{};
             std::chrono::steady_clock::time_point mChecked{ std::chrono::steady_clock::now() };
             std::chrono::steady_clock::time_point mRetryAfter{};
             bool mFailed{};
@@ -582,7 +615,11 @@ namespace mikoto::editor {
             std::error_code error{};
             const auto modified{ std::filesystem::last_write_time( path.GetPathTyped<std::filesystem::path>(), error ) };
 
-            if ( !error && modified != found->second.mModified ) {
+            // A new time alone is not a new file: saving rewrites unchanged materials.
+            if ( !error && modified != found->second.mModified && GetSourceIdentity( path.GetPathTyped<std::filesystem::path>() ) == found->second.mIdentity ) {
+                found->second.mModified = modified;
+            }
+            else if ( !error && modified != found->second.mModified ) {
                 mState->mPendingModels -= found->second.mAwaitingModel ? 1 : 0;
                 mState->mEntries.erase( found );
                 return false;
@@ -632,6 +669,7 @@ namespace mikoto::editor {
 
         std::error_code error{};
         mState->mEntries[path].mModified = std::filesystem::last_write_time( path.GetPathTyped<std::filesystem::path>(), error );
+        mState->mEntries[path].mIdentity = GetSourceIdentity( path.GetPathTyped<std::filesystem::path>() );
         return result;
     }
 
@@ -662,6 +700,7 @@ namespace mikoto::editor {
 
             std::error_code error{};
             entry.mModified = std::filesystem::last_write_time( path.GetPathTyped<std::filesystem::path>(), error );
+            entry.mIdentity = GetSourceIdentity( path.GetPathTyped<std::filesystem::path>() );
 
             ++state->mActiveJobs;
         }

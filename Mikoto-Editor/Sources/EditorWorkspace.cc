@@ -1525,7 +1525,7 @@ namespace mikoto::editor {
         auto *world{ scene::SceneManager::Get()->CreateScene( "Starter Scene" ) };
         try {
             PopulateStarterWorld( *world, StarterWorldResources{
-                .mCube = mContext.mEditorState->GetPrefab( PrefabModelType::eCube ),
+                .mCube = mContext.mEditorState->LoadPrefabNow( PrefabModelType::eCube ),
                 .mCubeController = cubeController,
                 .mCharacterProject = project.GetScriptProjectPath(),
                 .mCloudMaterial = GetStarterCloudMaterial( cloudPath ),

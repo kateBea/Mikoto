@@ -67,6 +67,8 @@
 #include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
 
+#include <Mcp/McpSettings.hh>
+
 namespace mikoto::platform {
     class KeyPressedEvent;
     class ContentDroppedEvent;
@@ -208,6 +210,9 @@ namespace mikoto::editor {
             bool mStop{ true };
         } mToolbarSettings{};
 
+        // How agents may use the editor through its MCP server ( Preferences › Assistant ).
+        mcp::McpSettings mMcpSettings{};
+
         bool mShowStatusDateTime{ true };
 
         static constexpr core::float4 kDefaultHeaderGradientColor{
@@ -260,6 +265,10 @@ namespace mikoto::editor {
 
         // The decal awaiting "Place on surface": the viewport moves it to the next surface clicked.
         core::u64 mDecalPlacementID{};
+
+        // Model roots placed in the editor, until their materials are checked for duplicates
+        // ( MaterialMergePrompt ).
+        eastl::vector<core::u64> mPlacedModels{};
 
         scene::SceneCamera *mActiveCamera{};
         const scene::SceneCamera *mGameCamera{};
@@ -314,6 +323,15 @@ namespace mikoto::editor {
          * @return Loaded model, or an empty handle while unavailable.
          */
         MKT_NODISCARD auto GetPrefab( PrefabModelType model ) -> asset::ModelHandle;
+
+        /** @brief Gets prefab geometry, importing it now when streaming has not made it resident.
+         *
+         * For code that cannot wait a frame: a texture compression change drops the streamed
+         * copy, and a new project builds its starter scene right after one.
+         * @param model Built-in prefab to load.
+         * @return The model, or an empty handle when its file cannot be imported.
+         */
+        MKT_NODISCARD auto LoadPrefabNow( PrefabModelType model ) -> asset::ModelHandle;
 
         /** @brief Gets the asset identity for deferred scene creation.
          * @param model Registered built-in prefab to look up.

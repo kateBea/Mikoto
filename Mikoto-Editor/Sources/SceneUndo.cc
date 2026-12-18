@@ -397,6 +397,10 @@ namespace mikoto::editor {
         info.mGuid = NewActorGuid( *state.mActiveScene );
         const auto id{ info.mGuid };
 
+        if ( info.mModel || info.mModelAsset.GetID() ) {
+            state.mPlacedModels.push_back( id );
+        }
+
         eastl::string label{ MKT_LOC( "undo_create" ) };
         label += " ";
         label += info.mName;

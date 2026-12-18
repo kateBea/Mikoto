@@ -15,6 +15,10 @@
 #ifndef MIKOTO_EDITOR_APPLICATION_RENDER_OUTPUT_VIEWS_HH
 #define MIKOTO_EDITOR_APPLICATION_RENDER_OUTPUT_VIEWS_HH
 
+#include <EASTL/string.h>
+#include <EASTL/string_view.h>
+#include <EASTL/vector.h>
+
 #include <Renderer/Core/SceneRenderer.hh>
 
 namespace mikoto::editor {
@@ -22,6 +26,12 @@ namespace mikoto::editor {
     MKT_NODISCARD auto GetRenderOutputLabel( const renderer::ISceneRenderer &renderer ) -> eastl::string;
     // Shared popup contents keep menu/combobox availability, IDs and actions identical.
     auto DrawRenderOutputChoices( renderer::ISceneRenderer &renderer, renderer::rhi::TextureHandle &composition ) -> void;
+
+    /** @brief Every output view by the name agents use: the menu's English label, with its group for repeated ones. */
+    MKT_NODISCARD auto GetRenderOutputNames() -> eastl::vector<eastl::string>;
+
+    /** @brief Shows the named output view, as the menu does; false for an unknown name. */
+    MKT_NODISCARD auto SetRenderOutput( renderer::ISceneRenderer &renderer, renderer::rhi::TextureHandle &composition, eastl::string_view name ) -> bool;
 
 }// namespace mikoto::editor
 

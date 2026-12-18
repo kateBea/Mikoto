@@ -68,6 +68,7 @@
 #include <Application/SpriteInspector.hh>
 #include <Application/DecalInspector.hh>
 #include <Application/ReflectionProbeInspector.hh>
+#include <Application/SceneUndo.hh>
 #include <Application/SpringArmInspector.hh>
 #include <Application/UiDocumentInspector.hh>
 #include <Application/EditorState.hh>
@@ -829,7 +830,7 @@ namespace mikoto::editor {
         }
     }
 
-    static auto EditMaterial( scene::MaterialComponent &component, bool sandbox ) -> void {
+    static auto EditMaterial( EditorState &state, core::u64 actor, scene::MaterialComponent &component, bool sandbox ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
         auto *material{ core::checked_cast<material::SurfaceMaterial *>( component.GetMaterial().GetPtr() ) };
@@ -872,6 +873,8 @@ namespace mikoto::editor {
             ImGui::SameLine();
 
             if ( imgui::widget::IconButton( "MakeUniqueMaterial", ICON_MD_CONTENT_COPY, { actionSize, actionSize } ) ) {
+                // Undoable: a material merged on import can be split off again and back.
+                const ScopedActorEdit edit{ state, MKT_LOC( "undo_make_material_unique" ), eastl::span<const core::u64>{ &actor, 1 } };
                 component.SetMaterial( material::SurfaceMaterialHandle::New( *material ) );
                 component.SetIsInternal( false );
                 material = core::checked_cast<material::SurfaceMaterial *>( component.GetMaterial().GetPtr() );
@@ -1419,8 +1422,17 @@ namespace mikoto::editor {
         }
     }
 
-    static auto DrawDirectionalLightOptions( scene::LightComponent &lightComponent ) -> void {
+    // How a directional light stands as the scene's sun ( World::FindSunLight ).
+    enum class SunRole : core::u8 {
+        eNone,
+        eAutomatic,// The brightest directional light, chosen with nothing picked.
+        eChosen,   // Picked: the atmosphere's sun actor.
+    };
+
+    // Returns the new "Use as sun" state when the box is toggled.
+    static auto DrawDirectionalLightOptions( scene::LightComponent &lightComponent, const SunRole role ) -> eastl::optional<bool> {
         MKT_BEGIN_PROFILER();
+        eastl::optional<bool> useAsSun{};
 
         if ( BeginLightPropertiesTable( "DirectionalLightEditTable" ) ) {
             auto &direLightData{ lightComponent.Get<renderer::DirectionalLight>() };
@@ -1461,8 +1473,23 @@ namespace mikoto::editor {
                 direLightData.SetIsShadowCaster( castShadows );
             }
 
+            // The atmosphere's sun choice, seen from the light: the Lighting panel's picker sets the same value.
+            LightPropertyRow( "inspector_use_as_sun", "inspector_use_as_sun_help" );
+            bool chosen{ role == SunRole::eChosen };
+
+            if ( imgui::CheckBox( "##DirectionalLightSun", chosen ) ) {
+                useAsSun = chosen;
+            }
+
+            if ( role == SunRole::eAutomatic ) {
+                ImGui::SameLine();
+                ImGui::TextDisabled( "%s", MKT_LOC( "inspector_sun_automatic" ).c_str() );
+            }
+
             ImGui::EndTable();
         }
+
+        return useAsSun;
     }
 
     static auto DrawJointPicker( core::cstr label, core::i32 &joint, const ozz::animation::Skeleton &skeleton ) -> void {
@@ -3329,7 +3356,7 @@ namespace mikoto::editor {
         scene::MaterialComponent &materialComponent{ entity.GetComponent<scene::MaterialComponent>() };
 
         if ( materialComponent.HasMaterial() ) {
-            EditMaterial( materialComponent, mState->mSandboxMode );
+            EditMaterial( *mState, entity.GetComponent<scene::TagComponent>().GetGuid(), materialComponent, mState->mSandboxMode );
         }
         else {
             ( void )imgui::InputText( MKT_LOC( "inspector_mesh_has_no_material" ).c_str(), true );
@@ -4167,9 +4194,23 @@ namespace mikoto::editor {
         }
 
         switch ( lightComponent.GetActiveType() ) {
-            case renderer::LightType::eDirectional:
-                DrawDirectionalLightOptions( lightComponent );
+            case renderer::LightType::eDirectional: {
+                const auto guid{ entity.GetComponent<scene::TagComponent>().GetGuid() };
+                const auto *world{ mState ? mState->mActiveScene : nullptr };
+                const auto sun{ world ? world->FindSunLight() : eastl::nullopt };
+                const bool chosen{ world && world->GetAtmosphereSettings().mSunActor == guid };
+                const SunRole role{ chosen ? SunRole::eChosen : sun && sun->mGuid == guid ? SunRole::eAutomatic : SunRole::eNone };
+
+                if ( const auto useAsSun{ DrawDirectionalLightOptions( lightComponent, role ) }; useAsSun && mState ) {
+                    EditSceneSettings( *mState, MKT_LOC( "undo_sun_light" ), [guid, use = *useAsSun]( scene::World &scene ) {
+                        auto settings{ scene.GetAtmosphereSettings() };
+                        settings.mSunActor = use ? guid : 0;
+                        scene.SetAtmosphereSettings( settings );
+                    } );
+                }
+
                 break;
+            }
 
             case renderer::LightType::ePoint:
                 DrawPointLightOptions( lightComponent );

@@ -373,6 +373,14 @@ namespace mikoto::material {
         MKT_NODISCARD auto CaptureSnapshot() const -> eastl::string;
         auto RestoreSnapshot( eastl::string_view snapshot ) -> void;
 
+        /**
+         * @brief What makes two materials interchangeable: every property but the name, the graph and each
+         * texture's file.
+         * Materials with equal keys can share one material. Empty when this one can't be compared: a
+         * texture with no file ( embedded in a model ) could differ while looking the same here.
+         */
+        MKT_NODISCARD auto GetSharingKey() const -> eastl::string;
+
         auto SetSpecular( const SpecularSettings &settings ) -> void;
         auto SetIridescence( const IridescenceSettings &settings ) -> void;
         auto SetSheen( const SheenSettings &settings ) -> void;

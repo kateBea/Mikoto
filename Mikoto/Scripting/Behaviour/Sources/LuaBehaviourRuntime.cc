@@ -273,18 +273,23 @@ namespace mikoto::scripting {
         }
     }
 
-    // print writes to the Console, as Debug.Log does.
-    static auto Print( sol::variadic_args arguments, sol::this_state state ) -> void {
-        sol::state_view lua{ state };
+    // Values as Lua's tostring writes them, separated by tabs, as print joins its arguments.
+    template<typename Values>
+    static auto JoinValues( sol::state_view lua, const Values &values ) -> std::string {
         const sol::protected_function toString{ lua["tostring"] };
         std::string line{};
 
-        for ( const auto &argument: arguments ) {
-            const sol::protected_function_result text{ toString( argument ) };
+        for ( const auto &value: values ) {
+            const sol::protected_function_result text{ toString( value ) };
             line += ( line.empty() ? "" : "\t" ) + ( text.valid() ? text.get<std::string>() : std::string{ "?" } );
         }
 
-        Report( engine::ConsoleLogLevel::eInfo, line );
+        return line;
+    }
+
+    // print writes to the Console, as Debug.Log does.
+    static auto Print( sol::variadic_args arguments, sol::this_state state ) -> void {
+        Report( engine::ConsoleLogLevel::eInfo, JoinValues( sol::state_view{ state }, arguments ) );
     }
 
     /** A component reference waiting for its behaviour to exist: target[key] = the actor's
@@ -997,6 +1002,51 @@ namespace mikoto::scripting {
         }
 
         return *session;
+    }
+
+    auto LuaBehaviourRuntime::Execute( const scene::World &world, const eastl::string_view code, eastl::string &output ) -> bool {
+        auto &lua{ GetSession( world ).mState };
+        const std::string_view source{ code.data(), code.size() };
+        std::string printed{};
+
+        // While the code runs, print also writes into the output.
+        lua.set_function( "print", [&printed]( sol::variadic_args arguments, sol::this_state state ) {
+            const auto line{ JoinValues( sol::state_view{ state }, arguments ) };
+            Report( engine::ConsoleLogLevel::eInfo, line );
+            printed += line + '\n';
+        } );
+
+        // An expression gives its value back; anything else runs as a chunk.
+        auto chunk{ lua.load( fmt::format( "return {}", source ), "=agent" ) };
+
+        if ( !chunk.valid() ) {
+            chunk = lua.load( source, "=agent" );
+        }
+
+        std::string result{};
+        bool succeeded{ chunk.valid() };
+
+        if ( succeeded ) {
+            const auto function{ chunk.get<sol::protected_function>() };
+            const sol::protected_function_result returned{ function() };
+            succeeded = returned.valid();
+
+            if ( succeeded ) {
+                result = JoinValues( lua, returned );
+            }
+            else {
+                const sol::error error = returned;
+                result = error.what();
+            }
+        }
+        else {
+            const sol::error error = chunk;
+            result = error.what();
+        }
+
+        lua.set_function( "print", &Print );
+        output = ( printed + result ).c_str();
+        return succeeded;
     }
 
     auto LuaBehaviourRuntime::Describe( scene::World &world, const scene::BehaviourSlot &slot ) -> eastl::optional<BehaviourClassInfo> {

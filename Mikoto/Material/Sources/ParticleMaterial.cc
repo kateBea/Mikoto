@@ -21,6 +21,7 @@
 #include <Core/Types.hh>
 
 #include <Filesystem/FileService.hh>
+#include <Filesystem/FileSystem.hh>
 
 #include <Material/Graph/MaterialPaths.hh>
 #include <Material/ParticleMaterial.hh>
@@ -194,13 +195,8 @@ namespace mikoto::material {
             MKT_THROW_RUNTIME_ERROR( "Could not encode material." );
         }
 
-        filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( filename ) };
-
-        if ( file.IsEmpty() ) {
-            MKT_THROW_RUNTIME_ERROR( "Cannot open material file for writing." );
-        }
-
-        file->Write( emitter.c_str() );
+        // Unchanged materials are left alone, so their files keep their time.
+        ( void )filesystem::WriteTextIfChanged( filename, emitter.c_str() );
         mSourcePath = filename.ToAbsolute();
     }
 

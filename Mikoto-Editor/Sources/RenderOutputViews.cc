@@ -73,6 +73,39 @@ namespace mikoto::editor {
         { renderer::FinalImageType::eDenoiserValidation, "renderer_output_validation", "Validation", RenderOutputGroup::eNrdPreview },
     };
 
+    // Guide images repeat general labels ( Normals, Depth ): their group names them apart.
+    static auto GetAgentName( const RenderOutputChoice &choice ) -> eastl::string {
+        switch ( choice.mGroup ) {
+            case RenderOutputGroup::eDlssInputs: return eastl::string{ "DLSS inputs: " } + choice.mFallback;
+            case RenderOutputGroup::eNrdPreview: return eastl::string{ "Denoiser: " } + choice.mFallback;
+            default: return choice.mFallback;
+        }
+    }
+
+    auto GetRenderOutputNames() -> eastl::vector<eastl::string> {
+        eastl::vector<eastl::string> names{};
+
+        for ( const auto &choice: kRenderOutputChoices ) {
+            names.push_back( GetAgentName( choice ) );
+        }
+
+        return names;
+    }
+
+    auto SetRenderOutput( renderer::ISceneRenderer &renderer, renderer::rhi::TextureHandle &composition, const eastl::string_view name ) -> bool {
+        for ( const auto &choice: kRenderOutputChoices ) {
+            if ( GetAgentName( choice ) == name ) {
+                auto settings{ renderer.GetSettings() };
+                settings.mView.mFinalImage = choice.mType;
+                renderer.ApplySettings( settings );
+                composition = renderer.GetFinalImage();
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     auto GetRenderOutputLabel( const renderer::ISceneRenderer &renderer ) -> eastl::string {
         const auto settings{ renderer.GetSettings() };
         const auto type{ settings.mView.mFinalImage };

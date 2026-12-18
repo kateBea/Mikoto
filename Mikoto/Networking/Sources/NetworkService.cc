@@ -18,6 +18,7 @@
 
 #include <Networking/TcpSocket.hh>
 #include <Networking/NetworkService.hh>
+#include <Networking/Server.hh>
 
 namespace mikoto::network {
 
@@ -96,6 +97,11 @@ namespace mikoto::network {
 
             for ( auto *socket: mContext->sockets ) {
                 socket->Disconnect();
+            }
+
+            // A server still listening ( its owner outlives the service ) keeps an accept and its connections pending.
+            for ( auto *server: mContext->servers ) {
+                server->Stop();
             }
         }
 

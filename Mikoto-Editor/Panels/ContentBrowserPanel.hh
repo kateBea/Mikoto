@@ -41,6 +41,8 @@
 
 #include <Panels/Panel.hh>
 
+#include <Application/AssetTemplates.hh>
+
 namespace mikoto::editor {
 
     struct EditorState;
@@ -103,23 +105,6 @@ namespace mikoto::editor {
             eNewFile,
             eRename,
             eRemove
-        };
-
-        enum class NewFileType {
-            eText,
-            eLua,
-            eCSharp,
-            eNative,
-            eSurfaceMaterial,
-            eParticleMaterial,
-            eTextMaterial,
-            eSkyboxMaterial,
-            ePostProcessMaterial,
-            eVolumeMaterial,
-            eMaterialFunction,
-            eParameterCollection,
-            eDecal,
-            eUiDocument,
         };
 
     private:
@@ -198,7 +183,7 @@ namespace mikoto::editor {
         eastl::vector<core::usize> mFilteredEntries{};
 
         FileOperation mFileOperation{ FileOperation::eNone };
-        NewFileType mNewFileType{ NewFileType::eText };
+        NewAssetType mNewFileType{ NewAssetType::eText };
         
         bool mOpenOperationDialog{};
         eastl::string mOperationError{};

@@ -47,6 +47,10 @@ namespace mikoto::renderer {
         core::f32 mSunAngularRadius{ 0.266f };
         core::f32 mAerialDistance{ 128.0f };
 
+        // The actor whose directional light is the sun, or 0 for automatic: the brightest
+        // active directional light ( World::FindSunLight ).
+        core::u32 mSunActor{};
+
         bool mUseDirectionalLight{ true };
         bool mAerialPerspective{ true };
 

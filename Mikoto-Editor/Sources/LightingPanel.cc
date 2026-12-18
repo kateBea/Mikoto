@@ -14,6 +14,11 @@
 
 #include <exception>
 
+#include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
+#include <EASTL/string.h>
+#include <EASTL/vector.h>
+
 #include <imgui.h>
 
 #include <Core/Core.hh>
@@ -49,6 +54,69 @@ namespace mikoto::editor {
     using namespace mikoto::core;
     using namespace mikoto::renderer;
     using namespace mikoto::renderer::rhi;
+
+    // Picks the scene's sun among its directional lights; Automatic takes the brightest.
+    // The directional light's "Use as sun" box sets the same value.
+    static auto DrawSunPicker( const scene::World &scene, AtmosphereSettings &settings ) -> bool {
+        struct Choice {
+            u32 mGuid{};
+            eastl::string mName{};
+        };
+
+        eastl::vector<Choice> lights{};
+
+        for ( const auto [entity, tag, light]: scene.GetRegistry().view<const scene::TagComponent, const scene::LightComponent>().each() ) {
+            if ( light.GetActiveType() == LightType::eDirectional ) {
+                lights.push_back( { .mGuid = tag.GetGuid(), .mName = tag.GetTag() } );
+            }
+        }
+
+        eastl::sort( lights.begin(), lights.end(), []( const Choice &left, const Choice &right ) { return left.mName < right.mName; } );
+
+        const auto current{ scene.FindSunLight() };
+        const auto nameOf = [&lights]( const u32 guid ) -> eastl::string {
+            const auto found{ eastl::find_if( lights.begin(), lights.end(), [guid]( const Choice &choice ) { return choice.mGuid == guid; } ) };
+            return found != lights.end() ? found->mName : eastl::string{};
+        };
+
+        const eastl::string automatic{ MKT_LOC( "lighting_sun_automatic" ) };
+        eastl::string preview{ settings.mSunActor != 0 ? nameOf( settings.mSunActor ) : automatic };
+
+        // Automatic also says which light it found.
+        if ( settings.mSunActor == 0 && current ) {
+            preview += " · ";
+            preview += nameOf( current->mGuid );
+        }
+
+        bool changed{};
+
+        if ( ImGui::BeginCombo( widget::LocalizedLabel( "lighting_sun_light", "Sun light" ).c_str(), preview.c_str() ) ) {
+            if ( ImGui::Selectable( automatic.c_str(), settings.mSunActor == 0 ) ) {
+                settings.mSunActor = 0;
+                changed = true;
+            }
+
+            for ( const auto &light: lights ) {
+                ImGui::PushID( static_cast<int>( light.mGuid ) );
+
+                if ( ImGui::Selectable( light.mName.c_str(), settings.mSunActor == light.mGuid ) ) {
+                    settings.mSunActor = light.mGuid;
+                    changed = true;
+                }
+
+                ImGui::PopID();
+            }
+
+            ImGui::EndCombo();
+        }
+
+        // A chosen light that is inactive or deleted falls back to Automatic.
+        if ( settings.mSunActor != 0 && ( !current || current->mGuid != settings.mSunActor ) ) {
+            ImGui::TextWrapped( "%s", MKT_LOC( "lighting_sun_missing" ).c_str() );
+        }
+
+        return changed;
+    }
 
     LightingPanel::LightingPanel( const LightingPanelCreateInfo& info )
         : Panel{ "Lighting", "Panel", info.mGroup, info.mIsToggleable },
@@ -215,7 +283,7 @@ namespace mikoto::editor {
             changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "lighting_use_scene_directional_light", "Use scene directional light" ).c_str(), settings.mUseDirectionalLight );
 
             if ( settings.mUseDirectionalLight ) {
-                ImGui::TextWrapped( MKT_LOC( "lighting_uses_the_active_directional_light_with_the_lowest_entity_id" ).c_str() );
+                changed |= DrawSunPicker( scene, settings );
             }
 
             changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_fallback_elevation", "Fallback elevation" ).c_str(), &settings.mSunElevation, -90.0f, 90.0f, MKT_LOC( "lighting_degrees" ).c_str() );

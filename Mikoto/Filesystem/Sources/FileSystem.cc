@@ -13,6 +13,8 @@
 // limitations under the License.
 
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 
 #include <EASTL/vector.h>
 #include <EASTL/fixed_vector.h>
@@ -31,6 +33,9 @@
 
 #include <Logging/Logger.hh>
 
+#include <Core/Exception.hh>
+
+#include <Filesystem/FileService.hh>
 #include <Filesystem/FileSystem.hh>
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
@@ -110,6 +115,33 @@ namespace mikoto::filesystem {
         MKT_BEGIN_PROFILER();
         Path absolutePath{ std::filesystem::absolute( path ) };
         return absolutePath;
+    }
+
+    auto WriteTextIfChanged( const Path &path, const eastl::string_view text ) -> bool {
+        MKT_BEGIN_PROFILER();
+        const auto native{ path.GetPathTyped<std::filesystem::path>() };
+        std::error_code error{};
+
+        // Same size first: most changed files differ in length, and then nothing is read.
+        if ( std::filesystem::file_size( native, error ) == text.size() && !error ) {
+            std::ifstream current{ native, std::ios::binary };
+            const std::string contents{ std::istreambuf_iterator<char>{ current }, std::istreambuf_iterator<char>{} };
+
+            if ( current.good() || current.eof() ) {
+                if ( eastl::string_view{ contents.data(), contents.size() } == text ) {
+                    return false;
+                }
+            }
+        }
+
+        filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( path ) };
+
+        if ( file.IsEmpty() ) {
+            MKT_THROW_RUNTIME_ERROR( "Cannot open file for writing." );
+        }
+
+        file->Write( text );
+        return true;
     }
 
     auto CreateIfNotExistsDirectory( const Path &path ) -> bool {

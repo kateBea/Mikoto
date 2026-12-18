@@ -12,62 +12,120 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+
 #ifndef MIKOTO_PANELS_ASSISTANT_PANEL_HH
 #define MIKOTO_PANELS_ASSISTANT_PANEL_HH
 
+#include <filesystem>
+#include <string>
+
 #include <EASTL/array.h>
 #include <EASTL/string.h>
+#include <EASTL/unique_ptr.h>
+#include <EASTL/vector.h>
+
+#include <Mcp/AcpClient.hh>
 
 #include <Panels/Panel.hh>
 
 namespace mikoto::editor {
-    /** @brief Coding agents the assistant can talk to. Only the interface exists so far. */
+    struct EditorState;
+    class EditorMcp;
+
+    /** @brief The coding agents the panel hosts through the Agent Client Protocol. */
     enum class AssistantAgent : core::u8 {
-        eMikoto,
         eClaudeCode,
         eCodex,
-        eCursor,
+        eGemini,
         eOpenCode,
-        eAntigravity,
+        eCursor,
         eCustom,
         COUNT,
     };
 
     struct AssistantPanelCreateInfo {
+        EditorState* mState{};
+        EditorMcp* mMcp{};
+
         eastl::string mGroup{ "Tools" };
         bool mIsToggleable{ true };
     };
 
-    /** @brief Chat panel for an editor assistant: agent picker, chat list, prompt and empty state.
-     *  Nothing is sent anywhere yet; the backend is wired up in a later change. */
+    /** @brief Chats with a coding agent that works on the project through the editor's MCP tools.
+     *
+     * The panel starts the chosen agent ( Claude Code, Codex, … ) as a child process, opens a
+     * session in the project folder with the editor's MCP server, and shows the conversation:
+     * the agent's messages, its tool calls and its permission requests. Chats are kept in the
+     * project's .mikoto/Chats folder. The Connect view writes the configurations agents run in
+     * a terminal need, and lists the clients connected to the server.
+     */
     class AssistantPanel final : public Panel {
     public:
         static constexpr core::usize kPromptCapacity{ 4096 };
+        static constexpr core::usize kCommandCapacity{ 512 };
 
         explicit AssistantPanel( const AssistantPanelCreateInfo& info );
+        ~AssistantPanel() override;
+
         auto OnRender( core::f32 timeStep ) -> void override;
 
     private:
-        /** @brief Draws the left column: agent picker and the chat list. */
-        auto DrawSidebar() -> void;
-        /** @brief Draws the agent button and its popup.
-         * @param width Button width, or zero to fit the label.
-         */
-        auto DrawAgentPicker( core::f32 width ) -> void;
-        /** @brief Draws the chat header: sidebar toggle, chat title and the options menu. */
-        auto DrawHeader() -> void;
-        /** @brief Draws the empty chat: agent title, prompt box and what the assistant can do. */
-        auto DrawEmptyChat() -> void;
-        /** @brief Draws the prompt box with its placeholder and send button.
-         * @param width Width of the box.
-         */
-        auto DrawPrompt( core::f32 width ) -> void;
-        /** @brief Draws the disclaimer pinned to the bottom of the chat. */
-        auto DrawFooter() -> void;
+        struct ChatFile {
+            std::filesystem::path mPath{};
+            std::string mTitle{};
+        };
 
-        AssistantAgent mAgent{ AssistantAgent::eMikoto };
+        auto DrawSidebar() -> void;
+        auto DrawAgentPicker( core::f32 width ) -> void;
+        auto DrawHeader() -> void;
+        auto DrawEmptyChat() -> void;
+        auto DrawConversation() -> void;
+        auto DrawEntry( const acp::ChatEntry& entry, core::usize index ) -> void;
+        auto DrawToolGroup( eastl::span<const acp::ChatEntry> tools, core::usize first ) -> void;
+        auto DrawToolRow( const acp::ChatEntry& tool, core::usize index ) -> void;
+        auto DrawPermission( const acp::PermissionRequest& request ) -> void;
+        auto DrawPrompt( core::f32 width ) -> void;
+        auto DrawConnectView() -> void;
+        auto DrawFooter() -> void;
+        auto DrawCommandPopup() -> void;
+
+        /** @brief Sends the prompt, starting the agent first when it is not running. */
+        auto Send() -> void;
+        auto StartAgent() -> bool;
+        auto NewChat() -> void;
+
+        auto RefreshChats() -> void;
+        auto SaveChat() -> void;
+        auto OpenChat( const ChatFile& chat ) -> void;
+        auto ClearHistory() -> void;
+
+        MKT_NODISCARD auto GetCommand( AssistantAgent agent ) const -> std::string;
+        auto SetCommand( AssistantAgent agent, std::string command ) -> void;
+        MKT_NODISCARD auto GetChatsFolder() const -> std::filesystem::path;
+        MKT_NODISCARD auto GetChatTitle() const -> std::string;
+
+        EditorState* mState{};
+        EditorMcp* mMcp{};
+
+        AssistantAgent mAgent{ AssistantAgent::eClaudeCode };
+        eastl::unique_ptr<acp::AcpClient> mClient{};
         eastl::array<char, kPromptCapacity> mPrompt{};
+        eastl::array<char, kCommandCapacity> mCommand{};
+
+        // A prompt typed before the agent was ready; sent once it is.
+        std::string mQueuedPrompt{};
+
+        eastl::vector<ChatFile> mChats{};
+        std::filesystem::path mChatPath{};
+        std::filesystem::path mChatsFolder{};
+        acp::AgentState mSavedState{ acp::AgentState::eStopped };
+        core::usize mSavedEntries{};
+        core::usize mShownEntries{};
+
+        std::string mConnectStatus{};
         bool mShowSidebar{ true };
+        bool mShowConnect{};
+        bool mOpenCommandPopup{};
     };
 }// namespace mikoto::editor
 

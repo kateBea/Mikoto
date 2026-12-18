@@ -16,6 +16,7 @@
 #define MIKOTO_FILESYSTEM_FILE_WATCHER_SERVICE_HH
 
 #include <mutex>
+#include <filesystem>
 
 #include <EASTL/utility.h>
 #include <EASTL/unique_ptr.h>
@@ -41,13 +42,17 @@ namespace mikoto::filesystem {
         auto Initialize() -> void override;
         auto Shutdown() -> void override;
 
+        /** @brief Calls back on changes to a file or folder; the files of one folder share its watch. */
         auto Watch( const Path& path, WatcherCallback&& callback ) -> void;
 
     private:
+        /** @brief The watch that already sees a folder: its own, or a parent's where watches cover subfolders. */
+        MKT_NODISCARD auto FindWatcher( const std::filesystem::path& folder ) -> FileWatcher*;
+
         bool mAcceptingWatches{};
         std::mutex mWatcherInsertMutex{};
 
-        // Unique pointers for stable references
+        // Watched folders. Unique pointers for stable references
         ankerl::unordered_dense::map<Path, eastl::unique_ptr<FileWatcher>> mWatchedPaths{};
     };
 }// namespace mikoto::filesystem

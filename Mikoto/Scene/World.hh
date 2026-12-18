@@ -161,6 +161,13 @@ namespace mikoto::scene {
     // Parents precede children. Dirty flags enter as local changes and leave as
     // world changes; the caller supplies fresh local flags before each update.
     // This pass touches only contiguous arrays, without ECS or hierarchy lookups.
+    /** @brief The scene's sun as the renderer uses it. */
+    struct SunLight {
+        core::float3 mDirection{};// Toward the sun, unit length.
+        core::float3 mRadiance{}; // Color times intensity.
+        core::u32 mGuid{};
+    };
+
     class World final : public core::ISerializable, public core::RevisionTracked {
     public:
         // Observers retain the signal, not the scene. Connections can therefore
@@ -272,6 +279,16 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetSkyLight() const -> const SkyLightComponent *;
         MKT_NODISCARD auto GetEnvironmentIntensity() const -> core::f32;
         MKT_NODISCARD auto GetAtmosphereSettings() const -> const renderer::AtmosphereSettings &;
+
+        /**
+         * @brief The directional light that is the sun, for the atmosphere, clouds and shadows alike.
+         *
+         * The atmosphere's chosen actor while it is an active directional light; else the
+         * brightest active one, the lowest GUID breaking ties. A dark light is never chosen
+         * automatically ( an imported glTF "SUN" often comes at intensity 0 ). None when no
+         * directional light is lit.
+         */
+        MKT_NODISCARD auto FindSunLight() const -> eastl::optional<SunLight>;
 
         MKT_NODISCARD auto GetToneMapping() const -> renderer::ToneMapper;
         MKT_NODISCARD auto GetEnvironmentMaterial() const -> material::MaterialHandle;

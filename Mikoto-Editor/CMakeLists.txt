@@ -44,7 +44,7 @@ if(MSVC)
     # File too complex for MSVC to compile with default settings.
     set_property(SOURCE Sources/InspectorPanel.cc APPEND PROPERTY COMPILE_OPTIONS /bigobj)
 endif()
-
+ 
 # Editor branding lives in Resources/Branding and is deployed to Resources/Editor/Branding.
 # The executable embeds the folder's Mikoto.ico through the folder's Editor.rc.in at build
 # time ( Windows only reads an executable's icon from its resources ); the window and
@@ -171,6 +171,22 @@ add_custom_target(${PROJECT_NAME}Resources
     # restore it when the executable relinks.
     COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different
         "${MIKOTO_MATERIALX_LIBRARIES}" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/MaterialX/libraries"
+    # What agents read through the MCP server: the Assistant's instructions and the engine's guides.
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/Resources/Assistant" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Editor/Assistant"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Editor/Assistant/Docs"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/Mikoto/Scripting/Scripting.md" "${CMAKE_SOURCE_DIR}/FEATURE.md"
+        "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Editor/Assistant/Docs"
     COMMENT "Synchronizing ${PROJECT_NAME} resources..."
     VERBATIM)
 mikoto_deploy_application(${PROJECT_NAME})
+
+# The scripting API reference is generated with the engine, so it is copied once the generator ran.
+add_custom_target(${PROJECT_NAME}AssistantDocs
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${CMAKE_BINARY_DIR}/Generated/ScriptApi/ScriptingApi.md"
+        "$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Editor/Assistant/Docs"
+    VERBATIM)
+add_dependencies(${PROJECT_NAME}AssistantDocs ${PROJECT_NAME}Resources MikotoScriptApi)
+add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}AssistantDocs)

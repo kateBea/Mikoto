@@ -82,7 +82,7 @@ namespace mikoto::network {
 
         /** @brief Stops request submission, cancels networking work and joins the worker.
          *
-         * Disconnects tracked sockets and drains cancellation callbacks on the
+         * Disconnects tracked sockets, stops listening servers and drains cancellation callbacks on the
          * calling thread. Call from the owning thread, never from a networking
          * callback. Has no effect when the service is not initialized.
          */
@@ -189,6 +189,7 @@ namespace mikoto::network {
 
     private:
         friend class HttpClient;
+        friend class HttpServer;
 
         NetworkServiceCreateInfo mOptions{};
         std::shared_ptr<SocketContext> mContext{ std::make_shared<SocketContext>() };

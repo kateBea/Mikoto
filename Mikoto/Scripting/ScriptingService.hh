@@ -16,6 +16,7 @@
 #ifndef MIKOTO_SCRIPTING_SCRIPTING_SERVICE_HH
 #define MIKOTO_SCRIPTING_SCRIPTING_SERVICE_HH
 
+#include <EASTL/string.h>
 #include <EASTL/string_view.h>
 #include <EASTL/unique_ptr.h>
 
@@ -27,6 +28,10 @@
 #include <Filesystem/Path.hh>
 
 #include <Scripting/Script.hh>
+
+namespace mikoto::scene {
+    class World;
+}
 
 namespace mikoto::scripting {
 
@@ -74,6 +79,9 @@ namespace mikoto::scripting {
 
         /** @return The folder a language's scripts live in ( Assets/Scripts/CSharp, Lua or Cpp ). */
         MKT_NODISCARD auto GetScriptDirectory( ScriptLanguage language ) const -> filesystem::Path;
+
+        /** @brief Runs Lua in the world's Lua state ( LuaBehaviourRuntime::Execute ). */
+        MKT_NODISCARD auto ExecuteLua( const scene::World &world, eastl::string_view code, eastl::string &output ) -> bool;
 
         ~ScriptingService() override;
 

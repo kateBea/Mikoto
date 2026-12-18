@@ -165,6 +165,15 @@ namespace mikoto::filesystem {
     // solution launcher; otherwise use the chosen executable.
     MKT_NODISCARD auto OpenInTextEditor( const Path& path, const Path& editor = {} ) -> bool;
 
+    /**
+     * @brief Writes text to a file unless the file already holds exactly that text.
+     *
+     * An unchanged file keeps its modification time, so a save that changed nothing does not
+     * wake file watchers or caches keyed on that time ( thumbnails, hot reload ).
+     * @return True when the file was written, false when it already matched.
+     */
+    auto WriteTextIfChanged( const Path& path, eastl::string_view text ) -> bool;
+
     MKT_NODISCARD auto IsRegularFile(const Path& path) -> bool;
     MKT_NODISCARD auto IsDirectory(const Path& path) -> bool;
 

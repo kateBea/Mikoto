@@ -107,6 +107,17 @@ namespace mikoto::editor {
         return prefab != mPrefabs.end() ? prefab->second.mRequest.GetIfReady() : asset::ModelHandle{};
     }
 
+    auto EditorState::LoadPrefabNow( PrefabModelType model ) -> asset::ModelHandle {
+        MKT_BEGIN_PROFILER();
+
+        if ( auto resident{ GetPrefab( model ) } ) {
+            return resident;
+        }
+
+        const auto prefab{ mPrefabs.find( model ) };
+        return prefab != mPrefabs.end() ? asset::AssetRegistryService::Get()->LoadNow<asset::Model>( prefab->second.mReference.GetPath() ).Get() : asset::ModelHandle{};
+    }
+
     auto EditorState::GetPrefabReference( PrefabModelType model ) const -> asset::AssetRef<asset::Model> {
         return mPrefabs.at( model ).mReference;
     }

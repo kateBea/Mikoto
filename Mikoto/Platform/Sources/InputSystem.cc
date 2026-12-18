@@ -126,6 +126,10 @@ namespace mikoto::platform {
                 value += ReadBinding( binding );
             }
 
+            if ( const auto synthetic{ mSyntheticActions.find( action.mName ) }; synthetic != mSyntheticActions.end() ) {
+                value += synthetic->second;
+            }
+
             mCurrent.mActions.push_back( glm::clamp( value, -1.0f, 1.0f ) );
         }
     }
@@ -289,7 +293,35 @@ namespace mikoto::platform {
 
     auto InputSystem::IsKeyPressed( KeyCode key ) const -> bool {
         MKT_BEGIN_PROFILER();
-        return mHandle && mHandle->IsKeyPressed( key );
+        const bool synthetic{ key >= 0 && static_cast<core::usize>( key ) < kKeyCount && mSyntheticKeys.test( static_cast<core::usize>( key ) ) };
+        return synthetic || ( mHandle && mHandle->IsKeyPressed( key ) );
+    }
+
+    auto InputSystem::SetSyntheticKey( const KeyCode key, const bool pressed ) -> void {
+        if ( key >= 0 && static_cast<core::usize>( key ) < kKeyCount ) {
+            mSyntheticKeys.set( static_cast<core::usize>( key ), pressed );
+        }
+    }
+
+    auto InputSystem::SetSyntheticMouseButton( const MouseButton button, const bool pressed ) -> void {
+        if ( button >= 0 && static_cast<core::usize>( button ) < kMouseButtonCount ) {
+            mSyntheticMouseButtons.set( static_cast<core::usize>( button ), pressed );
+        }
+    }
+
+    auto InputSystem::SetSyntheticAction( const eastl::string_view name, const core::f32 value ) -> void {
+        if ( value == 0.0f ) {
+            mSyntheticActions.erase( eastl::string{ name } );
+            return;
+        }
+
+        mSyntheticActions[eastl::string{ name }] = value;
+    }
+
+    auto InputSystem::ClearSyntheticInput() -> void {
+        mSyntheticKeys.reset();
+        mSyntheticMouseButtons.reset();
+        mSyntheticActions.clear();
     }
 
     auto InputSystem::IsKeyReleased( KeyCode key ) const -> bool {
@@ -299,7 +331,8 @@ namespace mikoto::platform {
 
     auto InputSystem::IsMouseKeyPressed( MouseButton button ) const -> bool {
         MKT_BEGIN_PROFILER();
-        return mHandle && mHandle->IsMouseKeyPressed( button );
+        const bool synthetic{ button >= 0 && static_cast<core::usize>( button ) < kMouseButtonCount && mSyntheticMouseButtons.test( static_cast<core::usize>( button ) ) };
+        return synthetic || ( mHandle && mHandle->IsMouseKeyPressed( button ) );
     }
 
     auto InputSystem::IsMouseKeyReleased( MouseButton button ) const -> bool {

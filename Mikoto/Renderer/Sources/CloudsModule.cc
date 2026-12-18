@@ -418,18 +418,14 @@ namespace mikoto::renderer {
         mFrame.mPreviousCamera = previousCamera;
         mFrame.mCamera = float4{ mCamera->GetPosition(), mCamera->IsOrthographic() ? 1.0f : 0.0f };
 
-        // The sun: the atmosphere's, else the first directional light, else a default.
+        // The sun: the atmosphere's, else the scene's sun ( World::FindSunLight ), else a default.
         mFrame.mSunDirection = atmosphere ? atmosphere->mSunDirection : float4{ glm::normalize( kDefaultSunDirection ), 0 };
         mFrame.mSunColor = atmosphere ? atmosphere->mSunIlluminance : kDefaultSunColor;
 
         if ( !atmosphere ) {
-            for ( const auto [entity, tag, transform, light]: mScene->GetRegistry().view<scene::TagComponent, scene::TransformComponent, scene::LightComponent>().each() ) {
-                if ( tag.IsActive() && light.GetActiveType() == LightType::eDirectional ) {
-                    const auto &sun{ light.Get<DirectionalLight>() };
-                    mFrame.mSunDirection = float4{ -sun.GetWorldDirection( transform.GetWorldTransform() ), 0 };
-                    mFrame.mSunColor = float4{ sun.GetColor() * sun.GetIntensity(), 1 };
-                    break;
-                }
+            if ( const auto sun{ mScene->FindSunLight() } ) {
+                mFrame.mSunDirection = float4{ sun->mDirection, 0 };
+                mFrame.mSunColor = float4{ sun->mRadiance, 1 };
             }
         }
 

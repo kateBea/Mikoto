@@ -45,6 +45,8 @@
 #include <Application/GameClassesEditor.hh>
 #include <Application/ScriptClassCatalog.hh>
 
+#include <Layers/EditorMcp.hh>
+
 #include <Panels/PreferencesPanel.hh>
 #include <Panels/SettingsPanel.hh>
 #include <Panels/ViewportPanel.hh>
@@ -76,6 +78,62 @@ namespace mikoto::editor {
         { "simulate", "viewport_simulate", &EditorState::ToolbarSettings::mSimulate },
         { "stop", "viewport_stop", &EditorState::ToolbarSettings::mStop } } };
 
+    // Ports below 1024 need administrator rights on most systems.
+    static constexpr int kMinMcpPort{ 1024 };
+    static constexpr int kMaxMcpPort{ 65535 };
+
+    static auto ApplyMcpSettings( const toml::node_view<const toml::node> node, mcp::McpSettings &settings ) -> void {
+        const mcp::McpSettings defaults{};
+        settings.mAutoStart = node["auto_start"].value_or( defaults.mAutoStart );
+        settings.mPort = static_cast<core::u16>( glm::clamp( node["port"].value_or( static_cast<int>( defaults.mPort ) ), kMinMcpPort, kMaxMcpPort ) );
+        settings.mReadOnly = node["read_only"].value_or( defaults.mReadOnly );
+        settings.mAllowCode = node["allow_code"].value_or( defaults.mAllowCode );
+        settings.mToolSearch = node["tool_search"].value_or( defaults.mToolSearch );
+        settings.mDisabledTools.clear();
+
+        if ( const auto *disabled{ node["disabled_tools"].as_array() } ) {
+            for ( const auto &tool: *disabled ) {
+                if ( const auto name{ tool.value<std::string>() } ) {
+                    settings.mDisabledTools.push_back( *name );
+                }
+            }
+        }
+
+        settings.mAgentCommands.clear();
+
+        if ( const auto *commands{ node["agent_commands"].as_table() } ) {
+            for ( const auto &[agent, command]: *commands ) {
+                if ( const auto line{ command.value<std::string>() } ) {
+                    settings.mAgentCommands.emplace_back( std::string{ agent.str() }, *line );
+                }
+            }
+        }
+    }
+
+    static auto CaptureMcpSettings( const mcp::McpSettings &settings ) -> toml::table {
+        toml::array disabled{};
+
+        for ( const auto &tool: settings.mDisabledTools ) {
+            disabled.push_back( tool );
+        }
+
+        toml::table commands{};
+
+        for ( const auto &[agent, command]: settings.mAgentCommands ) {
+            commands.insert( agent, command );
+        }
+
+        return toml::table{
+            { "agent_commands", std::move( commands ) },
+            { "auto_start", settings.mAutoStart },
+            { "port", static_cast<int>( settings.mPort ) },
+            { "read_only", settings.mReadOnly },
+            { "allow_code", settings.mAllowCode },
+            { "tool_search", settings.mToolSearch },
+            { "disabled_tools", std::move( disabled ) },
+        };
+    }
+
     static auto GetBundledInterfaceFonts() -> eastl::vector<platform::InstalledFontFamily> {
         // The first family is the editor default; the console selects its own face.
         return {
@@ -92,6 +150,7 @@ namespace mikoto::editor {
     PreferencesPanel::PreferencesPanel( const PreferencesPanelCreateInfo &info )
         : Panel{ "Preferences", "Preferences", info.mGroup, info.mIsToggleable },
           mState{ info.mState },
+          mMcp{ info.mMcp },
           mViewportPanel{ info.mViewportPanel },
           mCameraPanel{ info.mCameraPanel },
           mActionManager{ info.mActions },
@@ -261,6 +320,7 @@ namespace mikoto::editor {
                 as<i32>( OrientationAnchor::eBottomLeft ), as<i32>( OrientationAnchor::eTopRight ) ) );
 
         mState->mExternalEditor = filesystem::Path{ table["scripting"]["editor"].value_or( std::string{} ) };
+        ApplyMcpSettings( table["mcp"], mState->mMcpSettings );
         return true;
     }
 
@@ -286,7 +346,8 @@ namespace mikoto::editor {
                                 { "show_status_date_time", mState->mShowStatusDateTime },
                                 { "header_gradient_color", toml::array{ color.r, color.g, color.b, color.a } },
                                 { "toolbar_buttons", std::move( toolbarButtons ) } } },
-            { "viewport", toml::table{ { "vsync", mVsync }, { "performance_overlay", mPerformanceOverlay }, { "utility_overlay", mUtilityOverlay }, { "center_pivot", mState->mCenterPivot }, { "transform_children", mState->mTransformChildren }, { "cloth_vertices", as<i32>( mState->mViewSettings.mSoftBodyVertexVisibility ) }, { "tools_layout", as<i32>( mState->mViewSettings.mToolsLayout ) }, { "orientation_anchor", as<i32>( mState->mViewSettings.mOrientationAnchor ) }, { "classic_orientation_anchor", as<i32>( mState->mViewSettings.mClassicOrientationAnchor ) } } }, { "scripting", toml::table{ { "editor", mState->mExternalEditor.GetC_Str() } } }
+            { "viewport", toml::table{ { "vsync", mVsync }, { "performance_overlay", mPerformanceOverlay }, { "utility_overlay", mUtilityOverlay }, { "center_pivot", mState->mCenterPivot }, { "transform_children", mState->mTransformChildren }, { "cloth_vertices", as<i32>( mState->mViewSettings.mSoftBodyVertexVisibility ) }, { "tools_layout", as<i32>( mState->mViewSettings.mToolsLayout ) }, { "orientation_anchor", as<i32>( mState->mViewSettings.mOrientationAnchor ) }, { "classic_orientation_anchor", as<i32>( mState->mViewSettings.mClassicOrientationAnchor ) } } }, { "scripting", toml::table{ { "editor", mState->mExternalEditor.GetC_Str() } } },
+            { "mcp", CaptureMcpSettings( mState->mMcpSettings ) }
         };
 
         std::ostringstream text;
@@ -417,6 +478,100 @@ namespace mikoto::editor {
 
             ImGui::EndTable();
         }
+    }
+
+    auto PreferencesPanel::DrawAssistantSettings() -> bool {
+        auto &settings{ mState->mMcpSettings };
+        bool changed{};
+
+        ImGui::SeparatorText( MKT_LOC( "preferences_mcp_server" ).c_str() );
+
+        // Starting and stopping is immediate, not a preference.
+        if ( mMcp ) {
+            const bool running{ mMcp->IsRunning() };
+
+            if ( running ) {
+                ImGui::TextWrapped( MKT_LOC( "preferences_mcp_running" ).c_str(), mMcp->GetEndpoint().c_str() );
+            }
+            else {
+                ImGui::TextDisabled( "%s", MKT_LOC( "preferences_mcp_stopped" ).c_str() );
+            }
+
+            if ( ImGui::Button( imgui::widget::LocalizedLabel( running ? "preferences_mcp_stop" : "preferences_mcp_start" ).c_str() ) ) {
+                if ( running ) {
+                    mMcp->Stop();
+                }
+                else if ( !mMcp->Start() ) {
+                    mStatus = MKT_LOC( "preferences_mcp_start_failed" ).c_str();
+                }
+            }
+        }
+
+        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_mcp_auto_start" ).c_str(), settings.mAutoStart );
+
+        int port{ settings.mPort };
+
+        if ( ImGui::InputInt( imgui::widget::LocalizedLabel( "preferences_mcp_port" ).c_str(), &port ) ) {
+            settings.mPort = static_cast<core::u16>( glm::clamp( port, kMinMcpPort, kMaxMcpPort ) );
+            changed = true;
+        }
+
+        ImGui::TextDisabled( "%s", MKT_LOC( "preferences_mcp_port_help" ).c_str() );
+
+        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_mcp_read_only" ).c_str(), settings.mReadOnly );
+        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_mcp_allow_code" ).c_str(), settings.mAllowCode );
+        ImGui::TextWrapped( "%s", MKT_LOC( "preferences_mcp_allow_code_help" ).c_str() );
+        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_mcp_tool_search" ).c_str(), settings.mToolSearch );
+        ImGui::TextWrapped( "%s", MKT_LOC( "preferences_mcp_tool_search_help" ).c_str() );
+
+        if ( !mMcp ) {
+            return changed;
+        }
+
+        ImGui::SeparatorText( MKT_LOC( "preferences_mcp_tools" ).c_str() );
+        ImGui::TextWrapped( "%s", MKT_LOC( "preferences_mcp_tools_help" ).c_str() );
+
+        // Groups in the order their first tool registered.
+        const auto tools{ mMcp->GetCatalog().GetTools() };
+        eastl::vector<std::string_view> groups{};
+
+        for ( const auto &tool: tools ) {
+            if ( eastl::find( groups.begin(), groups.end(), std::string_view{ tool.mGroup } ) == groups.end() ) {
+                groups.push_back( tool.mGroup );
+            }
+        }
+
+        auto &disabled{ settings.mDisabledTools };
+
+        for ( const auto group: groups ) {
+            ImGui::TextDisabled( "%.*s", static_cast<int>( group.size() ), group.data() );
+
+            for ( const auto &tool: tools ) {
+                if ( tool.mGroup != group ) {
+                    continue;
+                }
+
+                const auto entry{ eastl::find( disabled.begin(), disabled.end(), tool.mName ) };
+                bool enabled{ entry == disabled.end() };
+
+                if ( imgui::CheckBox( tool.mName.c_str(), enabled ) ) {
+                    if ( enabled ) {
+                        disabled.erase( entry );
+                    }
+                    else {
+                        disabled.push_back( tool.mName );
+                    }
+
+                    changed = true;
+                }
+
+                if ( ImGui::IsItemHovered() ) {
+                    ImGui::SetTooltip( "%s", tool.mDescription.c_str() );
+                }
+            }
+        }
+
+        return changed;
     }
 
     auto PreferencesPanel::OpenPlatformSettings() -> void {
@@ -598,7 +753,7 @@ namespace mikoto::editor {
 
             ImGui::Separator();
             ImGui::BeginChild( "Categories", { 150.0f, -65.0f }, ImGuiChildFlags_Borders );
-            const char *categories[]{ MKT_LOC( "preferences_appearance" ).c_str(), MKT_LOC( "preferences_viewport" ).c_str(), MKT_LOC( "preferences_external_tools" ).c_str(), MKT_LOC( "preferences_shortcuts" ).c_str(), MKT_LOC( "preferences_assets" ).c_str(), MKT_LOC( "platform_title" ).c_str() };
+            const char *categories[]{ MKT_LOC( "preferences_appearance" ).c_str(), MKT_LOC( "preferences_viewport" ).c_str(), MKT_LOC( "preferences_external_tools" ).c_str(), MKT_LOC( "preferences_shortcuts" ).c_str(), MKT_LOC( "preferences_assets" ).c_str(), MKT_LOC( "platform_title" ).c_str(), MKT_LOC( "preferences_assistant" ).c_str() };
 
             for ( int index{}; index < IM_ARRAYSIZE( categories ); ++index ) {
                 ImGui::PushID( index );
@@ -811,6 +966,10 @@ namespace mikoto::editor {
                 DrawPlatformSettings();
             }
 
+            if ( section( kAssistantCategory, MKT_LOC( "preferences_assistant_search" ).c_str() ) ) {
+                changed |= DrawAssistantSettings();
+            }
+
             mPending |= changed;
             mDirty |= changed;
             ImGui::EndChild();
@@ -843,6 +1002,7 @@ namespace mikoto::editor {
                 mState->mTransformChildren = true;
                 mState->mTransformEditRejected = false;
                 mState->mExternalEditor = filesystem::Path{};
+                mState->mMcpSettings = {};
                 mPending = mDirty = true;
             }
 

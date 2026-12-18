@@ -1119,8 +1119,13 @@ namespace mikoto::editor {
         renderer::rhi::TextureHandle thumbnail{};
         bool animationSource{};
 
+        // Previews are made for cards on screen only: a folder of hundreds of assets would
+        // otherwise render ( and compress ) every preview at once.
+        const core::f32 previewWidth{ size + 2.0f * kThumbnailPadding };
+        const bool onScreen{ ImGui::IsRectVisible( ImVec2{ previewWidth, GetCardHeight( previewWidth, mShowFileTypeHint ) } ) };
+
         // A MaterialX document shows its first imported material.
-        if ( IsMaterialXDocument( entry.mPath ) ) {
+        if ( onScreen && IsMaterialXDocument( entry.mPath ) ) {
             if ( const auto imported{ GetImportedMaterials( entry.mPath ) }; !imported.empty() ) {
                 if ( mThumbnailCache->Contains( imported.front() ) ) {
                     thumbnail = mThumbnailCache->GetThumbnail( imported.front() ).mThumbnail;
@@ -1136,8 +1141,8 @@ namespace mikoto::editor {
         }
 
         // Use the file icon until a generated preview is available.
-        if ( image || model || audio || material || entry.mType == filesystem::FileType::eMp4 ||
-             entry.mType == filesystem::FileType::eMikoto_Particle || entry.mType == filesystem::FileType::eMikoto_Animation ) {
+        if ( onScreen && ( image || model || audio || material || entry.mType == filesystem::FileType::eMp4 ||
+             entry.mType == filesystem::FileType::eMikoto_Particle || entry.mType == filesystem::FileType::eMikoto_Animation ) ) {
             if ( mThumbnailCache->Contains( entry.mPath ) ) {
                 const auto preview{ mThumbnailCache->GetThumbnail( entry.mPath ) };
                 thumbnail = preview.mThumbnail;
@@ -1422,26 +1427,7 @@ namespace mikoto::editor {
     }
 
     auto ContentBrowserPanel::GetNewFileExtension() const -> cstr {
-        switch ( mNewFileType ) {
-            case NewFileType::eText:
-                return ".txt";
-            case NewFileType::eLua:
-                return ".lua";
-            case NewFileType::eCSharp:
-                return ".cs";
-            case NewFileType::eNative:
-                return ".cpp";
-            case NewFileType::eMaterialFunction:
-                return ".mfunc";
-            case NewFileType::eParameterCollection:
-                return ".mpc";
-            case NewFileType::eDecal:
-                return scene::DecalAsset::kExtension;
-            case NewFileType::eUiDocument:
-                return kUiDocumentExtension;
-            default:
-                return ".mktmtl";
-        }
+        return GetNewAssetExtension( mNewFileType );
     }
 
     auto ContentBrowserPanel::DrawCreateMenuItems() -> void {
@@ -1450,7 +1436,7 @@ namespace mikoto::editor {
         }
 
         ImGui::Separator();
-        const auto fileItem{ [&]( core::cstr label, NewFileType type ) {
+        const auto fileItem{ [&]( core::cstr label, NewAssetType type ) {
             if ( ImGui::MenuItem( label ) ) {
                 mNewFileType = type;
                 BeginFileOperation( FileOperation::eNewFile );
@@ -1458,28 +1444,28 @@ namespace mikoto::editor {
         } };
 
         if ( ImGui::BeginMenu( imgui::widget::LocalizedLabel( "content_browser_material", "Material" ).c_str() ) ) {
-            fileItem( MKT_LOC( "content_browser_surface_material" ).c_str(), NewFileType::eSurfaceMaterial );
-            fileItem( MKT_LOC( "content_browser_particle_material" ).c_str(), NewFileType::eParticleMaterial );
-            fileItem( MKT_LOC( "volume_material" ).c_str(), NewFileType::eVolumeMaterial );
-            fileItem( MKT_LOC( "content_browser_text_material" ).c_str(), NewFileType::eTextMaterial );
-            fileItem( MKT_LOC( "content_browser_skybox_material" ).c_str(), NewFileType::eSkyboxMaterial );
-            fileItem( MKT_LOC( "content_browser_color_grading_material" ).c_str(), NewFileType::ePostProcessMaterial );
+            fileItem( MKT_LOC( "content_browser_surface_material" ).c_str(), NewAssetType::eSurfaceMaterial );
+            fileItem( MKT_LOC( "content_browser_particle_material" ).c_str(), NewAssetType::eParticleMaterial );
+            fileItem( MKT_LOC( "volume_material" ).c_str(), NewAssetType::eVolumeMaterial );
+            fileItem( MKT_LOC( "content_browser_text_material" ).c_str(), NewAssetType::eTextMaterial );
+            fileItem( MKT_LOC( "content_browser_skybox_material" ).c_str(), NewAssetType::eSkyboxMaterial );
+            fileItem( MKT_LOC( "content_browser_color_grading_material" ).c_str(), NewAssetType::ePostProcessMaterial );
             ImGui::Separator();
-            fileItem( imgui::widget::LocalizedLabel( "content_browser_material_function", "Material function" ).c_str(), NewFileType::eMaterialFunction );
-            fileItem( imgui::widget::LocalizedLabel( "content_browser_parameter_collection", "Parameter collection" ).c_str(), NewFileType::eParameterCollection );
+            fileItem( imgui::widget::LocalizedLabel( "content_browser_material_function", "Material function" ).c_str(), NewAssetType::eMaterialFunction );
+            fileItem( imgui::widget::LocalizedLabel( "content_browser_parameter_collection", "Parameter collection" ).c_str(), NewAssetType::eParameterCollection );
             ImGui::EndMenu();
         }
 
         if ( ImGui::BeginMenu( imgui::widget::LocalizedLabel( "content_browser_script", "Script" ).c_str() ) ) {
-            fileItem( "Native (C++)", NewFileType::eNative );
-            fileItem( MKT_LOC( "content_browser_c_script" ).c_str(), NewFileType::eCSharp );
-            fileItem( MKT_LOC( "content_browser_lua_script" ).c_str(), NewFileType::eLua );
+            fileItem( "Native (C++)", NewAssetType::eNative );
+            fileItem( MKT_LOC( "content_browser_c_script" ).c_str(), NewAssetType::eCSharp );
+            fileItem( MKT_LOC( "content_browser_lua_script" ).c_str(), NewAssetType::eLua );
             ImGui::EndMenu();
         }
 
-        fileItem( MKT_LOC( "content_browser_decal" ).c_str(), NewFileType::eDecal );
-        fileItem( MKT_LOC( "content_browser_ui_document" ).c_str(), NewFileType::eUiDocument );
-        fileItem( MKT_LOC( "content_browser_text_file" ).c_str(), NewFileType::eText );
+        fileItem( MKT_LOC( "content_browser_decal" ).c_str(), NewAssetType::eDecal );
+        fileItem( MKT_LOC( "content_browser_ui_document" ).c_str(), NewAssetType::eUiDocument );
+        fileItem( MKT_LOC( "content_browser_text_file" ).c_str(), NewAssetType::eText );
 
         if ( mScriptableAssets.DrawCreateMenu( mCurrentDirectory ) ) {
             mDirectoryRefreshElapsed = 1.0f;
@@ -1493,21 +1479,7 @@ namespace mikoto::editor {
         mOperationTarget = create ? mCurrentDirectory : mSelectedItem;
 
         if ( operation == FileOperation::eNewFile ) {
-            scripting::ScriptLanguage language{ scripting::ScriptLanguage::eUnknown };
-
-            switch ( mNewFileType ) {
-                case NewFileType::eNative:
-                    language = scripting::ScriptLanguage::eNative;
-                    break;
-                case NewFileType::eLua:
-                    language = scripting::ScriptLanguage::eLua;
-                    break;
-                case NewFileType::eCSharp:
-                    language = scripting::ScriptLanguage::eCSharp;
-                    break;
-                default:
-                    break;
-            }
+            const auto language{ GetNewAssetLanguage( mNewFileType ) };
 
             if ( language != scripting::ScriptLanguage::eUnknown ) {
                 const auto directory{ scripting::ScriptingService::Get()->GetScriptDirectory( language ) };
@@ -1525,39 +1497,39 @@ namespace mikoto::editor {
             core::cstr baseName{ "NewFile" };
 
             switch ( mNewFileType ) {
-                case NewFileType::eLua:
-                case NewFileType::eNative:
-                case NewFileType::eCSharp:
+                case NewAssetType::eLua:
+                case NewAssetType::eNative:
+                case NewAssetType::eCSharp:
                     baseName = "NewScript";
                     break;
-                case NewFileType::eSurfaceMaterial:
+                case NewAssetType::eSurfaceMaterial:
                     baseName = "NewMaterial";
                     break;
-                case NewFileType::eParticleMaterial:
+                case NewAssetType::eParticleMaterial:
                     baseName = "NewParticleMaterial";
                     break;
-                case NewFileType::eVolumeMaterial:
+                case NewAssetType::eVolumeMaterial:
                     baseName = "NewVolumeMaterial";
                     break;
-                case NewFileType::eTextMaterial:
+                case NewAssetType::eTextMaterial:
                     baseName = "NewTextMaterial";
                     break;
-                case NewFileType::eSkyboxMaterial:
+                case NewAssetType::eSkyboxMaterial:
                     baseName = "NewSkyboxMaterial";
                     break;
-                case NewFileType::ePostProcessMaterial:
+                case NewAssetType::ePostProcessMaterial:
                     baseName = "NewColorGradingMaterial";
                     break;
-                case NewFileType::eMaterialFunction:
+                case NewAssetType::eMaterialFunction:
                     baseName = "NewMaterialFunction";
                     break;
-                case NewFileType::eParameterCollection:
+                case NewAssetType::eParameterCollection:
                     baseName = "NewParameterCollection";
                     break;
-                case NewFileType::eDecal:
+                case NewAssetType::eDecal:
                     baseName = "NewDecal";
                     break;
-                case NewFileType::eUiDocument:
+                case NewAssetType::eUiDocument:
                     baseName = "NewInterface";
                     break;
                 default:
@@ -1737,100 +1709,7 @@ namespace mikoto::editor {
                 std::filesystem::create_directories( source );
                 const filesystem::Path assetPath{ target };
 
-                switch ( mNewFileType ) {
-                    case NewFileType::eSurfaceMaterial: {
-                        material::SurfaceMaterial asset{ assetPath.GetStem() };
-                        asset.SetMetallicFactor( 0.0f );
-                        asset.SetRoughnessFactor( 0.5f );
-                        asset.Serialize( assetPath );
-                        break;
-                    }
-
-                    case NewFileType::eParticleMaterial: {
-                        material::ParticleMaterial{ assetPath.GetStem() }.Serialize( assetPath );
-                        break;
-                    }
-                    case NewFileType::eVolumeMaterial: {
-                        material::VolumeMaterial{ assetPath.GetStem() }.Serialize( assetPath );
-                        break;
-                    }
-
-                    case NewFileType::eTextMaterial: {
-                        material::TextMaterial{ assetPath.GetStem() }.Serialize( assetPath );
-                        break;
-                    }
-
-                    case NewFileType::eSkyboxMaterial: {
-                        material::SkyboxMaterial{ assetPath.GetStem() }.Serialize( assetPath );
-                        break;
-                    }
-
-                    case NewFileType::ePostProcessMaterial: {
-                        material::PostProcessMaterial{ assetPath.GetStem() }.Serialize( assetPath );
-                        break;
-                    }
-
-                    case NewFileType::eMaterialFunction: {
-                        ( void )WriteMaterialFunction( material::graph::MaterialDocument::CreateFunction(), assetPath );
-                        break;
-                    }
-
-                    case NewFileType::eParameterCollection: {
-                        ( void )WriteParameterCollection( material::graph::ParameterCollection{}, assetPath );
-                        break;
-                    }
-
-                    case NewFileType::eDecal: {
-                        if ( !scene::DecalAsset::Save( assetPath, scene::DecalSettings{} ) ) {
-                            MKT_THROW_RUNTIME_ERROR( "Cannot create the decal asset." );
-                        }
-
-                        break;
-                    }
-
-                    case NewFileType::eUiDocument: {
-                        if ( !UiDocumentInspector::CreateDocument( assetPath.GetPathTyped<std::filesystem::path>() ) ) {
-                            MKT_THROW_RUNTIME_ERROR( "Cannot create the UI document." );
-                        }
-
-                        break;
-                    }
-
-                    case NewFileType::eNative: {
-                        if ( !scripting::ScriptingService::Get()->CreateScript( scripting::ScriptLanguage::eNative, assetPath ) ) {
-                            MKT_THROW_RUNTIME_ERROR( "Could not create the native script. Check the console for details." );
-                        }
-
-                        break;
-                    }
-
-                    case NewFileType::eCSharp: {
-                        if ( !scripting::ScriptingService::Get()->CreateScript( scripting::ScriptLanguage::eCSharp, assetPath ) ) {
-                            MKT_THROW_RUNTIME_ERROR( MKT_LOC( "content_browser_could_not_create_the_c_script_use_letters_digits_and" ).c_str() );
-                        }
-
-                        break;
-                    }
-
-                    case NewFileType::eLua: {
-                        if ( !scripting::ScriptingService::Get()->CreateScript( scripting::ScriptLanguage::eLua, assetPath ) ) {
-                            MKT_THROW_RUNTIME_ERROR( MKT_LOC( "content_browser_could_not_create_the_lua_script_check_the_console_for" ).c_str() );
-                        }
-
-                        break;
-                    }
-
-                    case NewFileType::eText: {
-                        filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( assetPath ) };
-
-                        if ( file.IsEmpty() ) {
-                            MKT_THROW_RUNTIME_ERROR( "Cannot create text file." );
-                        }
-
-                        file->Write( "" );
-                        break;
-                    }
-                }
+                CreateNewAsset( mNewFileType, assetPath );
             }
             else {
                 std::filesystem::rename( source, target );

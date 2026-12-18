@@ -40,9 +40,11 @@ namespace mikoto::editor {
     struct EditorState;
     class ViewportPanel;
     class SettingsPanel;
+    class EditorMcp;
 
     struct PreferencesPanelCreateInfo {
         EditorState* mState{};
+        EditorMcp* mMcp{};
         ViewportPanel* mViewportPanel{};
         SettingsPanel* mCameraPanel{};
         const platform::ActionManager* mActions{};
@@ -67,11 +69,13 @@ namespace mikoto::editor {
         auto ApplyText( eastl::string_view text ) -> bool;
         auto DrawShortcuts() const -> void;
         auto DrawPlatformSettings() -> void;
+        MKT_NODISCARD auto DrawAssistantSettings() -> bool;
         auto DrawFontSelector( core::usize &index, const char *labelKey ) -> bool;
         auto LoadSystemFonts() -> void;
         MKT_NODISCARD auto GetDefaultConsoleFontIndex() const -> core::usize;
 
         static constexpr core::i32 kPlatformCategory{ 5 };
+        static constexpr core::i32 kAssistantCategory{ 6 };
         static constexpr core::f32 kDefaultTextScale{ 1.20f };
         static constexpr core::cstr kDefaultConsoleFontFamily{ "JetBrains Mono" };
         static constexpr core::f32 kDefaultConsoleTextScale{ 0.95f };
@@ -79,6 +83,7 @@ namespace mikoto::editor {
         static constexpr bool kDefaultCompactSpacing{ true };
 
         EditorState* mState{};
+        EditorMcp* mMcp{};
         ViewportPanel* mViewportPanel{};
         SettingsPanel* mCameraPanel{};
         const platform::ActionManager* mActionManager{};

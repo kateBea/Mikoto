@@ -37,6 +37,15 @@ static const uint kSsrRadicalInverseDigits = 16;
 // A 3x3 current reflection neighborhood bounds temporal history.
 static const int kSsrHistoryClampRadius = 1;
 
+// Variance clipping width in standard deviations ( Salvi, "An Excursion in Temporal Supersampling", GDC 2016 ).
+static const float kSsrVarianceClipGamma = 1.25;
+
+// Compatible neighbours with hits needed before a lone bright reflection counts as a sparkle.
+static const uint kSsrSparkleNeighbours = 3;
+
+// Rec. 709 luma weights.
+static const float3 kSsrLuma = float3( 0.2126, 0.7152, 0.0722 );
+
 struct SsrFrame {
     float4x4 mInverseView;
     float4x4 mPreviousViewProjection;
@@ -172,6 +181,17 @@ float3 SsrDecodeNormal( float2 packed ) {
     }
 
     return normalize( normal );
+}
+
+// Weight that averages radiance as if tonemapped ( Karis, "High Quality Temporal Supersampling",
+// SIGGRAPH 2014 ):
+//
+//   L_avg = sum( w_i L_i / ( 1 + luma( L_i ) ) ) / sum( w_i / ( 1 + luma( L_i ) ) )
+//
+// A ray that happens to hit a lamp or a sunlit patch counts for about as much as a dark one,
+// so one bright sample cannot light up a pixel on its own.
+float SsrToneWeight( float3 radiance ) {
+    return 1.0 / ( 1.0 + dot( max( radiance, 0 ), kSsrLuma ) );
 }
 
 bool SsrInside( float2 uv ) {

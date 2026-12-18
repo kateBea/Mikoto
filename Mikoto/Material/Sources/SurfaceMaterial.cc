@@ -27,6 +27,7 @@
 #include <Core/Profiler.hh>
 
 #include <Filesystem/FileService.hh>
+#include <Filesystem/FileSystem.hh>
 
 #include <Material/Graph/MaterialPaths.hh>
 #include <Material/SurfaceMaterial.hh>
@@ -1129,13 +1130,8 @@ namespace mikoto::material {
             MKT_THROW_RUNTIME_ERROR( "Could not encode material." );
         }
 
-        filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( filename ) };
-
-        if ( file.IsEmpty() ) {
-            MKT_THROW_RUNTIME_ERROR( "Cannot open material file for writing." );
-        }
-
-        file->Write( emitter.c_str() );
+        // Unchanged materials are left alone, so their files keep their time.
+        ( void )filesystem::WriteTextIfChanged( filename, emitter.c_str() );
         mSourcePath = filename.ToAbsolute();
     }
 
@@ -1510,6 +1506,24 @@ namespace mikoto::material {
 
     auto SurfaceMaterial::CaptureSnapshot() const -> eastl::string {
         const auto text{ YAML::Dump( SerializeProperties() ) };
+        return { text.data(), text.size() };
+    }
+
+    auto SurfaceMaterial::GetSharingKey() const -> eastl::string {
+        for ( core::i32 index{}; index < core::as<core::i32>( MapType::eCount ); ++index ) {
+            const auto map{ core::as<MapType>( index ) };
+
+            if ( GetTexture( map ) && GetTexturePath( map ).IsEmpty() ) {
+                return {};
+            }
+        }
+
+        // The properties hold each texture's absolute path. The name is left out: copies imported
+        // under different names still look the same.
+        auto properties{ SerializeProperties() };
+        ( void )properties.remove( "Name" );
+
+        const auto text{ YAML::Dump( properties ) };
         return { text.data(), text.size() };
     }
 

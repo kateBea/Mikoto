@@ -105,7 +105,17 @@ namespace mikoto::network {
                 return;
             }
 
-            mOutput = SerializeHttpResponse( mServer.Dispatch( request ) );
+            // Deferred handlers answer from other threads, so the write always runs on the socket's executor.
+            mServer.Dispatch( request, [self = shared_from_this()]( HttpResponse response ) {
+                asio::post( self->mSocket.get_executor(), [self, response = eastl::move( response )]() {
+                    self->Write( response );
+                } );
+            } );
+        }
+
+        auto Write( const HttpResponse& response ) -> void {
+            MKT_BEGIN_PROFILER();
+            mOutput = SerializeHttpResponse( response );
             asio::async_write( mSocket, asio::buffer( mOutput.data(), mOutput.size() ),
                 [self = shared_from_this()]( const asio::error_code&, const core::usize ) {
                 asio::error_code ignored{};
@@ -140,6 +150,17 @@ namespace mikoto::network {
     HttpServer::~HttpServer() {
         MKT_BEGIN_PROFILER();
         Stop();
+        Unregister();
+    }
+
+    auto HttpServer::Unregister() -> void {
+        if ( !mContextOwner ) {
+            return;
+        }
+
+        std::lock_guard lock{ mContextOwner->mutex };
+        eastl::erase( mContextOwner->servers, this );
+        mContextOwner.reset();
     }
 
     auto HttpServer::Get( const std::string_view path, Handler handler ) -> void {
@@ -150,6 +171,11 @@ namespace mikoto::network {
     auto HttpServer::Post( const std::string_view path, Handler handler ) -> void {
         MKT_BEGIN_PROFILER();
         mPostRoutes[eastl::string{ path.data(), path.size() }] = eastl::move( handler );
+    }
+
+    auto HttpServer::PostDeferred( const std::string_view path, DeferredHandler handler ) -> void {
+        MKT_BEGIN_PROFILER();
+        mDeferredRoutes[eastl::string{ path.data(), path.size() }] = eastl::move( handler );
     }
 
     auto HttpServer::Listen( const std::string_view address, const core::u16 port ) -> bool {
@@ -188,6 +214,14 @@ namespace mikoto::network {
 
         mStopping = false;
 
+        if ( mContextOwner != mNetwork.mContext ) {
+            Unregister();
+            mContextOwner = mNetwork.mContext;
+
+            std::lock_guard lock{ mContextOwner->mutex };
+            mContextOwner->servers.push_back( this );
+        }
+
         AcceptNext();
 
         return true;
@@ -202,6 +236,20 @@ namespace mikoto::network {
             mAcceptor->close( ignored );
             mAcceptor.reset();
         }
+
+        // Connections still reading or waiting close on their own executor; a deferred answer for one is dropped.
+        std::lock_guard lock{ mSessionsMutex };
+
+        for ( const auto& entry: mSessions ) {
+            if ( auto session{ entry.lock() } ) {
+                asio::post( session->mSocket.get_executor(), [session]() {
+                    asio::error_code ignored{};
+                    session->mSocket.close( ignored );
+                } );
+            }
+        }
+
+        mSessions.clear();
     }
 
     auto HttpServer::IsListening() const -> bool {
@@ -218,7 +266,20 @@ namespace mikoto::network {
 
         auto session{ std::make_shared<Session>( *this, mNetwork.GetContext() ) };
         mAcceptor->async_accept( session->mSocket, [this, session]( const asio::error_code& error ) {
+            // A connection accepted just as the server stopped is closed instead of read.
+            if ( mStopping ) {
+                asio::error_code ignored{};
+                session->mSocket.close( ignored );
+                return;
+            }
+
             if ( !error ) {
+                {
+                    std::lock_guard lock{ mSessionsMutex };
+                    eastl::erase_if( mSessions, []( const std::weak_ptr<Session>& entry ) { return entry.expired(); } );
+                    mSessions.push_back( session );
+                }
+
                 session->Start();
             }
 
@@ -228,21 +289,35 @@ namespace mikoto::network {
         } );
     }
 
-    auto HttpServer::Dispatch( const HttpRequest& request ) const -> HttpResponse {
+    auto HttpServer::Dispatch( const HttpRequest& request, const Responder& respond ) const -> void {
         MKT_BEGIN_PROFILER();
+
+        if ( request.mMethod != "GET" && request.mMethod != "POST" ) {
+            respond( HttpResponse{ .mStatus = "405", .mReason = "Method Not Allowed" } );
+            return;
+        }
+
+        if ( request.mMethod == "POST" ) {
+            if ( const auto deferred{ mDeferredRoutes.find( request.mPath ) }; deferred != mDeferredRoutes.end() ) {
+                deferred->second( request, respond );
+                return;
+            }
+        }
+
         const auto& routes{ request.mMethod == "GET" ? mGetRoutes : mPostRoutes };
         const auto route{ routes.find( request.mPath ) };
 
         if ( route == routes.end() ) {
-            return HttpResponse{
+            respond( HttpResponse{
                 .mBody = "Route not found",
                 .mStatus = "404",
                 .mReason = "Not Found"
-            };
+            } );
+            return;
         }
 
         HttpResponse response{};
         route->second( request, response );
-        return response;
+        respond( eastl::move( response ) );
     }
 }

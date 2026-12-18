@@ -114,26 +114,12 @@ namespace mikoto::renderer {
             glm::cos( elevation ) * glm::sin( azimuth ) };
         core::float3 illuminance{ settings.mSunIlluminance };
 
+        // The scene's sun ( World::FindSunLight ): the chosen actor, else the brightest directional light.
         if ( settings.mUseDirectionalLight ) {
-            // Stable GUID ordering prevents another sun being chosen when ECS
-            // storage order changes. Light direction points away from the sun.
-            for ( const auto [entity, tag, transform, light]: scene->GetRegistry().view<scene::TagComponent, scene::TransformComponent, scene::LightComponent>().each() ) {
-                if ( !tag.IsActive() || light.GetActiveType() != LightType::eDirectional ||
-                    ( sunLight && tag.GetGuid() >= *sunLight ) ) {
-                    continue;
-                }
-
-                const auto& directional{ light.Get<DirectionalLight>() };
-                const core::float3 direction{ transform.GetWorldTransform() * core::float4{ directional.GetDirection(), 0.0f } };
-                const core::f32 lengthSquared{ glm::dot( direction, direction ) };
-
-                if ( lengthSquared < 1e-8f ) {
-                    continue;
-                }
-
-                sunLight = tag.GetGuid();
-                sun = -direction / glm::sqrt( lengthSquared );
-                illuminance = glm::clamp( directional.GetColor() * directional.GetIntensity() * settings.mSunIlluminance, core::float3{ 0.0f }, core::float3{ 1000.0f } );
+            if ( const auto found{ scene->FindSunLight() } ) {
+                sunLight = found->mGuid;
+                sun = found->mDirection;
+                illuminance = glm::clamp( found->mRadiance * settings.mSunIlluminance, core::float3{ 0.0f }, core::float3{ 1000.0f } );
             }
         }
 

@@ -93,6 +93,20 @@ namespace mikoto::platform {
         MKT_NODISCARD auto WasActionReleasedThisFrame( eastl::string_view name ) const -> bool;
         auto AddMouseScroll( const platform::IWindow* window, core::f32 x, core::f32 y ) -> void;
 
+        /** @brief Holds a key or mouse button down as if the user did, until released here.
+         *
+         * For automation ( agents driving Play, tests ): synthetic controls add to the real ones
+         * and feed the actions bound to them.
+         */
+        auto SetSyntheticKey( KeyCode key, bool pressed ) -> void;
+        auto SetSyntheticMouseButton( MouseButton button, bool pressed ) -> void;
+
+        /** @brief Adds a value to an action, on top of its bindings ( clamped like them ). */
+        auto SetSyntheticAction( eastl::string_view name, core::f32 value ) -> void;
+
+        /** @brief Releases every synthetic key, button and action. */
+        auto ClearSyntheticInput() -> void;
+
         /** @brief Tests whether the gamepad with this connection ID is available. */
         MKT_NODISCARD auto IsGamepadConnected( core::u32 deviceID ) const -> bool;
         MKT_NODISCARD auto IsGamepadButtonPressed( core::u32 deviceID, GamepadButton button ) const -> bool;
@@ -150,6 +164,10 @@ namespace mikoto::platform {
 
         ControlFrame mCurrent{};
         ControlFrame mPrevious{};
+
+        eastl::bitset<kKeyCount> mSyntheticKeys{};
+        eastl::bitset<kMouseButtonCount> mSyntheticMouseButtons{};
+        eastl::hash_map<eastl::string, core::f32> mSyntheticActions{};
 
         // A slot holds a connection ID, or nothing.
         eastl::array<eastl::optional<core::u32>, kGamepadSlots> mGamepadSlots{};

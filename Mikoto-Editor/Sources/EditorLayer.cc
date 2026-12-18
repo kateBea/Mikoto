@@ -156,6 +156,7 @@ namespace mikoto::editor {
         mWorkspace = eastl::make_unique<EditorWorkspace>( mContext );
         mPlaySession = eastl::make_unique<EditorPlaySession>( mContext );
         mAssetDrop = eastl::make_unique<EditorAssetDrop>( mContext );
+        mMcp = eastl::make_unique<EditorMcp>( mContext );
 
         mContext.mLayer = this;
         mContext.mMenuBar = mMenuBar.get();
@@ -163,6 +164,7 @@ namespace mikoto::editor {
         mContext.mWorkspace = mWorkspace.get();
         mContext.mPlaySession = mPlaySession.get();
         mContext.mAssetDrop = mAssetDrop.get();
+        mContext.mMcp = mMcp.get();
     }
 
     auto EditorLayer::OnCreate() -> void {
@@ -277,6 +279,7 @@ namespace mikoto::editor {
         DrawRenderingUnavailableNotice();
 
         if ( !mContext.mEditorState->HasWorkspace() ) {
+            mMcp->Update();
             DrawEmptyWorkspace();
             return;
         }
@@ -288,6 +291,9 @@ namespace mikoto::editor {
         auto &undo{ mContext.mEditorState->mUndo };
         undo.SetEnabled( !mContext.mEditorState->mRuntimeActive );
         undo.ApplyRequests( *mContext.mEditorState );
+
+        // Agents' requests run here: between frames like undo, before the world updates.
+        mMcp->Update();
 
         UpdateCameraState( timeStep );
 
@@ -437,6 +443,8 @@ namespace mikoto::editor {
         }
 
         mContext.mWorkspace->DrawWorkspaceProgress();
+        mMcp->DrawApprovalPrompt();
+        mMaterialMerge.Draw( *mContext.mEditorState );
     }
 
     auto EditorLayer::OnRender( float ) -> void {
@@ -866,6 +874,8 @@ namespace mikoto::editor {
             .mIsToggleable = true } );
 
         mContext.mPanelRegistry.Register<AssistantPanel>( AssistantPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mMcp = mContext.mMcp,
             .mGroup = "Tools",
             .mIsToggleable = true } );
 
@@ -923,6 +933,7 @@ namespace mikoto::editor {
 
         mContext.mPanelRegistry.Register<PreferencesPanel>( PreferencesPanelCreateInfo{
             .mState = mContext.mEditorState.get(),
+            .mMcp = mContext.mMcp,
             .mViewportPanel = mContext.mPanelRegistry.Get<ViewportPanel>(),
             .mCameraPanel = mContext.mPanelRegistry.Get<SettingsPanel>(),
             .mActions = mContext.mActionManager.get(),

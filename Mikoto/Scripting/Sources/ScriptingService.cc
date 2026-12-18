@@ -227,6 +227,15 @@ auto {0}::Update() -> void {{
         }
     }
 
+    auto ScriptingService::ExecuteLua( const scene::World &world, const eastl::string_view code, eastl::string &output ) -> bool {
+        if ( !mLuaBehaviours ) {
+            output = "Lua is not running.";
+            return false;
+        }
+
+        return mLuaBehaviours->Execute( world, code, output );
+    }
+
     auto ScriptingService::CreateScript( ScriptLanguage language, const filesystem::Path &path ) -> bool {
         const auto file{ path.GetPathTyped<std::filesystem::path>() };
         const auto name{ file.stem().string() };

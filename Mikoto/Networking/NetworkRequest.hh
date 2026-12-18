@@ -30,6 +30,7 @@
 namespace mikoto::network {
 
     class TcpSocket;
+    class HttpServer;
 
     /** @brief Cancellation interface for requests using the shared networking context. */
     class INetworkRequest {
@@ -64,6 +65,9 @@ namespace mikoto::network {
         std::mutex mutex{};
 
         eastl::vector<TcpSocket *> sockets{};
+
+        // Listening servers are borrowed too: shutdown stops them, or draining would wait on their accepts.
+        eastl::vector<HttpServer *> servers{};
         // Weak registration lets shutdown cancel pending work without extending
         // client lifetime. Access is protected by mutex.
         eastl::vector<std::weak_ptr<INetworkRequest>> requests{};

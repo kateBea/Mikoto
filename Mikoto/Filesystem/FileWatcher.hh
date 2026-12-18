@@ -18,6 +18,7 @@
 #include <mutex>
 
 #include <EASTL/chrono.h>
+#include <EASTL/string.h>
 #include <EASTL/vector.h>
 #include <EASTL/functional.h>
 #include <EASTL/unique_ptr.h>
@@ -25,6 +26,8 @@
 #include <Platform/Windows/Windows.hh>
 
 #include <FileWatch.hh>
+
+#include <ankerl/unordered_dense.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
@@ -43,19 +46,31 @@ namespace mikoto::filesystem {
 
     using WatcherCallback = eastl::function<void( const Path& path, FileWatchEvent )>;
 
+    /**
+     * @brief Watches one folder and tells each registered file of its own changes.
+     *
+     * An OS watch costs two threads and a handle, so the files of a folder share one
+     * ( on Windows it also covers the folders below ) instead of each spending its own.
+     */
     class FileWatcher final {
     public:
         // eventTimeOut is used for debouncing (in ms).
         // Helps to prevent redundant, rapid-fire actions by waiting for an event to
         // stop triggering (e.g., after 100-500ms) before executing a handler
-        explicit FileWatcher( const Path& path, core::u32 timeOut = 500 );
+        explicit FileWatcher( const Path& directory, core::u32 timeOut = 500 );
 
-        auto RegisterWatchCallback( WatcherCallback&& callback ) -> void;
+        /**
+         * @brief Calls back on changes to target, a file or folder inside the watched folder.
+         * @param target Absolute path; the watched folder itself hears every change inside it.
+         */
+        auto RegisterWatchCallback( const Path& target, WatcherCallback&& callback ) -> void;
 
     private:
         Path mWatchedPath{};
         eastl::chrono::milliseconds mDebounceTime{};
-        eastl::vector<WatcherCallback> mCallbacks{};
+
+        // Callbacks by their target's path inside the folder, '/'-separated; "" is the folder itself.
+        ankerl::unordered_dense::map<eastl::string, eastl::vector<WatcherCallback>> mCallbacks{};
         std::mutex mCallbacksMutex{};
 
         // filewatch::FileWatch has specialization for std::string

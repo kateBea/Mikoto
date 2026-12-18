@@ -481,6 +481,7 @@ namespace mikoto::scene {
         }
 
         output << YAML::Key << "UseDirectionalLight" << YAML::Value << settings.mUseDirectionalLight;
+        output << YAML::Key << "SunActor" << YAML::Value << settings.mSunActor;
         output << YAML::Key << "AerialPerspective" << YAML::Value << settings.mAerialPerspective;
         output << YAML::EndMap;
     }
@@ -532,6 +533,7 @@ namespace mikoto::scene {
         }
 
         settings.mUseDirectionalLight = node["UseDirectionalLight"].as<bool>( settings.mUseDirectionalLight );
+        settings.mSunActor = node["SunActor"].as<core::u32>( settings.mSunActor );
         settings.mAerialPerspective = node["AerialPerspective"].as<bool>( settings.mAerialPerspective );
         settings.Sanitize();
 
@@ -5706,6 +5708,53 @@ namespace mikoto::scene {
         return mAtmosphereSettings;
     }
 
+    auto World::FindSunLight() const -> eastl::optional<SunLight> {
+        // Rec. 709 luma weights: how bright a light's color times intensity looks.
+        static constexpr core::float3 kLuminanceWeights{ 0.2126f, 0.7152f, 0.0722f };
+        static constexpr core::f32 kMinimumDirectionLengthSquared{ 1e-8f };
+
+        const auto chosen{ mAtmosphereSettings.mSunActor };
+        eastl::optional<SunLight> sun{};
+        core::f32 sunBrightness{};
+
+        for ( const auto [entity, tag, transform, light]: mRegistry.view<const TagComponent, const TransformComponent, const LightComponent>().each() ) {
+            if ( !tag.IsActive() || light.GetActiveType() != renderer::LightType::eDirectional ) {
+                continue;
+            }
+
+            // Light direction points away from the sun.
+            const auto &directional{ light.Get<renderer::DirectionalLight>() };
+            const core::float3 axis{ transform.GetWorldTransform() * core::float4{ directional.GetDirection(), 0.0f } };
+            const core::f32 lengthSquared{ glm::dot( axis, axis ) };
+
+            if ( lengthSquared < kMinimumDirectionLengthSquared ) {
+                continue;
+            }
+
+            const SunLight candidate{
+                .mDirection = -axis / glm::sqrt( lengthSquared ),
+                .mRadiance = directional.GetColor() * directional.GetIntensity(),
+                .mGuid = tag.GetGuid(),
+            };
+
+            // The user's choice wins, even dimmed: they picked it.
+            if ( chosen != 0 && candidate.mGuid == chosen ) {
+                return candidate;
+            }
+
+            const core::f32 brightness{ glm::dot( candidate.mRadiance, kLuminanceWeights ) };
+            const bool brighter{ brightness > sunBrightness };
+            const bool tied{ brightness == sunBrightness && sun && candidate.mGuid < sun->mGuid };
+
+            if ( brightness > 0.0f && ( !sun || brighter || tied ) ) {
+                sun = candidate;
+                sunBrightness = brightness;
+            }
+        }
+
+        return sun;
+    }
+
     auto World::OnViewPortResize( const core::f32 width, const core::f32 height ) -> void {
         MKT_BEGIN_PROFILER();
         // Resize non-fixed aspect ratio cameras
@@ -5884,6 +5933,12 @@ namespace mikoto::scene {
 
         if ( !node.HasGeometry() ) {
             entity->SetType( ActorType::eLight );
+
+            // A light authored at zero ( Intel Sponza's lamps and its "SUN" ) arrives switched off,
+            // so the hierarchy shows it as unused rather than as a light that does nothing.
+            if ( imported.mLightIntensity <= 0.0f ) {
+                entity->GetComponent<TagComponent>().SetActive( false );
+            }
         }
 
         // glTF directions are local -Z; keep them local so later entity/parent

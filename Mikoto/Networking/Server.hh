@@ -15,11 +15,14 @@
 #ifndef MIKOTO_NETWORKING_SERVER_HH
 #define MIKOTO_NETWORKING_SERVER_HH
 
+#include <mutex>
+#include <atomic>
 #include <memory>
 #include <functional>
 #include <string_view>
 
 #include <EASTL/unique_ptr.h>
+#include <EASTL/vector.h>
 
 #include <ankerl/unordered_dense.h>
 
@@ -34,15 +37,30 @@
 namespace mikoto::network {
 
     /**
-     * @brief Asynchronous HTTP/1.1 server. One request is served per connection. */
+     * @brief Asynchronous HTTP/1.1 server. One request is served per connection.
+     *
+     * A listening server registers with the NetworkService, which stops it on shutdown. */
     class HttpServer final {
     public:
         using Handler = std::function<void( const HttpRequest&, HttpResponse& )>;
+
+        /** @brief Sends a deferred request's response. Call it once, from any thread. */
+        using Responder = std::function<void( HttpResponse )>;
+
+        /** @brief Handles a request whose response comes later, possibly from another thread. */
+        using DeferredHandler = std::function<void( const HttpRequest&, Responder )>;
 
         explicit HttpServer( NetworkService& network );
 
         auto Get( std::string_view path, Handler handler ) -> void;
         auto Post( std::string_view path, Handler handler ) -> void;
+
+        /**
+         * @brief Routes POST requests to a handler that answers later.
+         * @param path Request target to match.
+         * @param handler Receives the request and the responder that writes the answer.
+         */
+        auto PostDeferred( std::string_view path, DeferredHandler handler ) -> void;
 
         MKT_NODISCARD auto IsListening() const -> bool;
         MKT_NODISCARD auto Listen( std::string_view address, core::u16 port ) -> bool;
@@ -55,17 +73,26 @@ namespace mikoto::network {
         class Session;
 
         auto AcceptNext() -> void;
-        auto Dispatch( const HttpRequest& request ) const -> HttpResponse;
+        auto Unregister() -> void;
+        auto Dispatch( const HttpRequest& request, const Responder& respond ) const -> void;
 
     private:
         NetworkService& mNetwork;
 
         eastl::unique_ptr<asio::ip::tcp::acceptor> mAcceptor{};
 
+        // The context this server registered with while listening.
+        std::shared_ptr<SocketContext> mContextOwner{};
+
+        // Open connections, closed on Stop. Accepts add to it on the networking thread.
+        std::mutex mSessionsMutex{};
+        eastl::vector<std::weak_ptr<Session>> mSessions{};
+
         ankerl::unordered_dense::map<eastl::string, Handler> mGetRoutes{};
         ankerl::unordered_dense::map<eastl::string, Handler> mPostRoutes{};
+        ankerl::unordered_dense::map<eastl::string, DeferredHandler> mDeferredRoutes{};
 
-        bool mStopping{};
+        std::atomic<bool> mStopping{};
     };
 }
 

@@ -74,6 +74,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     float3 color = 0;
     float weightSum = 0;
     float hitWeight = 0;
+    float colorWeight = 0;
     float reflectedDistance = 0;
     float2 tracePosition = ( float2( pixel ) + 0.5 ) * frame.mScreen.zw / frame.mScreen.xy;
     float radius = lerp( 0.75, 3.0, surface.w );
@@ -126,15 +127,18 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         footprint *= lerp( 0.5, 1.0, frame.mTrace.w );
         float mip = log2( max( footprint, 1.0 ) );
         float confidence = hit.w;
-        color += FilteredRadiance( hit.xy, mip ) * weight * confidence;
+        float3 radiance = FilteredRadiance( hit.xy, mip );
+        float toneWeight = SsrToneWeight( radiance );
+        color += radiance * weight * confidence * toneWeight;
+        colorWeight += weight * confidence * toneWeight;
         hitWeight += weight * confidence;
         reflectedDistance += distance * weight * confidence;
     }
 
     if ( hitWeight > 1e-8 && weightSum > 1e-8 ) {
-        // Frostbite ratio estimator: normalize by the local BRDF/PDF weights,
-        // then apply PBR's own pre-integrated response captured at full resolution.
-        images[parameters.mOutput][pixel] = float4( color / hitWeight * surface.rgb, saturate( hitWeight / weightSum ) );
+        // Frostbite ratio estimator: normalize by the local BRDF/PDF weights ( here also tone
+        // weighted against fireflies ), then apply PBR's own pre-integrated response captured at full resolution.
+        images[parameters.mOutput][pixel] = float4( color / max( colorWeight, 1e-8 ) * surface.rgb, saturate( hitWeight / weightSum ) );
         images[parameters.mReflectionDistance][pixel] = float4( reflectedDistance / hitWeight, 0, 0, 0 );
     }
 }

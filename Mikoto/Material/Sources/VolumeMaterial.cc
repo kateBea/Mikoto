@@ -21,6 +21,7 @@
 #include <Core/Exception.hh>
 
 #include <Filesystem/FileService.hh>
+#include <Filesystem/FileSystem.hh>
 
 #include <Material/Graph/MaterialPaths.hh>
 #include <Material/VolumeMaterial.hh>
@@ -627,11 +628,8 @@ namespace mikoto::material {
         if ( !emitter.good() ) {
             MKT_THROW_RUNTIME_ERROR( "Could not encode volume material." );
         }
-        auto file{ filesystem::FileService::Get()->CreateNewFile( filename ) };
-        if ( !file ) {
-            MKT_THROW_RUNTIME_ERROR( "Cannot open volume material for writing." );
-        }
-        file->Write( emitter.c_str() );
+        // Unchanged materials are left alone, so their files keep their time.
+        ( void )filesystem::WriteTextIfChanged( filename, emitter.c_str() );
         mSourcePath = filename.ToAbsolute();
     }
 

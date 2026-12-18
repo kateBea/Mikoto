@@ -27,6 +27,9 @@ namespace mikoto::editor {
     // Shared popup contents keep menu/combobox availability, IDs and actions identical.
     auto DrawRenderOutputChoices( renderer::ISceneRenderer &renderer, renderer::rhi::TextureHandle &composition ) -> void;
 
+    /** @brief The colour legend of the active output view, for views that tint the image ( Shadow path ); draws nothing otherwise. */
+    auto DrawRenderOutputLegend( const renderer::ISceneRenderer &renderer ) -> void;
+
     /** @brief Every output view by the name agents use: the menu's English label, with its group for repeated ones. */
     MKT_NODISCARD auto GetRenderOutputNames() -> eastl::vector<eastl::string>;
 

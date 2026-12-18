@@ -25,6 +25,16 @@
 
 namespace mikoto::renderer {
 
+    // Shadow diagnostics the forward shading pass draws over the shaded image. The values
+    // are mirrored by kShadowDebugView* in Camera_Helpers.slang.
+    enum class ShadowDebugView : core::u32 {
+        eOff,
+        // Tint by the directional cascade that shades the pixel.
+        eCascades,
+        // Tint by why a pixel did or did not read the screen-space visibility image.
+        eShadowPath,
+    };
+
     // https://www.sidefx.com/docs/houdini/solaris/kug/cameras.html
     // https://github.com/mmp/pbrt-v3/blob/master/src/cameras/realistic.cpp
     // https://www.pbr-book.org/3ed-2018/Camera_Models/Realistic_Cameras
@@ -44,7 +54,7 @@ namespace mikoto::renderer {
 
         core::f32 mGamma{ 2.0f };
         core::f32 mExposure{ 1.0f };
-        core::u32 mVisualizeCascades{};
+        core::u32 mShadowDebugView{};// ShadowDebugView
         core::u64 mVolumes{};
         core::u64 mFogFrame{};
 
@@ -82,7 +92,7 @@ namespace mikoto::renderer {
         auto SetGamma( core::f32 value ) -> void;
         auto SetExposure( core::f32 value ) -> void;
 
-        auto SetVisualizeCascades( bool enabled ) -> void;
+        auto SetShadowDebugView( ShadowDebugView view ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
 
     private:

@@ -60,12 +60,13 @@ void main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
         discard;
     }
 
-    MaterialParameters material = ( ( BufferReference<MaterialParameters> )parameters.mMaterialsPtr )[input.mMaterialIndex];
+    MaterialParameters material = LoadMaterial( parameters.mMaterialsPtr, input.mMaterialIndex );
     float2 graphUV = input.mUv0 * material.mUvTransform.xy + material.mUvTransform.zw;
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
         normalize( input.mGraphNormal ), input.mGraphColor,
         ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
-    ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( material.mGraph, graphInput,
+    MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
+    ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput,
         samplers[parameters.mBasicSamplerID], GraphOpacity ) );
 
     int textureIndex = MaterialAlphaTexture( material );

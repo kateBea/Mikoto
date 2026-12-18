@@ -1177,6 +1177,7 @@ namespace mikoto::renderer {
             result.mOpticalProperties.x = 0;
         }
 
+        FinishMaterialInfo( result );
         return result;
     }
 

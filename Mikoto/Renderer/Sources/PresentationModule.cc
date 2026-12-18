@@ -248,6 +248,7 @@ namespace mikoto::renderer {
             case FinalImageType::ePBRadiance_Output:
                 return b.Get<GeomShadingModuleInfo>().mColorImage;
             case FinalImageType::ePostProcessVolumes:
+            case FinalImageType::eShadowPath:
             case FinalImageType::eTonemap_Output:
                 return b.Get<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
 

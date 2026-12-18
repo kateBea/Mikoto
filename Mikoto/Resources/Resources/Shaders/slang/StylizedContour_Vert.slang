@@ -123,13 +123,14 @@ VSOutput main( VSInput input ) {
 
     o.mPositionH = CameraClipPosition( worldPos, camera );
 
-    MaterialParameters material = ( ( BufferReference<MaterialParameters> )parameters.mMaterialsPtr )[meshInfo.mMaterialIndex];
+    MaterialParameters material = LoadMaterial( parameters.mMaterialsPtr, meshInfo.mMaterialIndex );
     float4 projectedNormal = mul( camera.mProjection, mul( camera.mViewMatrix, float4( worldNormal, 0 ) ) );
     // Differentiate the perspective divide, then normalize in pixel space.
     float2 direction = ( projectedNormal.xy * o.mPositionH.w - o.mPositionH.xy * projectedNormal.w ) * camera.mScreenDimensions.xy;
     float lengthSquared = dot( direction, direction );
     if ( lengthSquared > 1e-12 && o.mPositionH.w > 0 ) {
-        o.mPositionH.xy += direction * rsqrt( lengthSquared ) * ( 2 * material.mSubsurfaceColorOpacity.a / camera.mScreenDimensions.xy ) * o.mPositionH.w;
+        float width = LoadMaterialVolume( material ).mSubsurfaceColorOpacity.a;
+        o.mPositionH.xy += direction * rsqrt( lengthSquared ) * ( 2 * width / camera.mScreenDimensions.xy ) * o.mPositionH.w;
     }
     return o;
 }

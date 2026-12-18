@@ -300,6 +300,7 @@ namespace mikoto::renderer {
                 const auto texture{ source.GetTexture( type ) };
                 return texture ? static_cast<core::i32>( ctx.GetExternalSRV( texture ) ) : kInvalidTextureID;
             } );
+            FinishMaterialInfo( info );
         }
 
         const auto rowBytes{ std::max<core::usize>( mMaterialRows.size(), 1 ) * sizeof( MeshMaterialInfo ) };

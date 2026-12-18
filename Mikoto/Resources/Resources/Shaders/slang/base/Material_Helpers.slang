@@ -31,19 +31,20 @@ static const float MIN_ROUGHNESS = 0.04;
 // Surface gradients tint albedo only. Coverage stays with authored material/
 // texture alpha, preserving identical depth, shadow, picking and shaded coverage.
 float3 GetSurfaceGradientTint( MaterialParameters material, float2 uv, float3 world ) {
-    if ( material.mColorGradient.mOptions.x == 0 ) {
+    if ( !HasMaterialFeature( material, MaterialFeatureColorGradient ) ) {
         return 1.0;
     }
-    float coordinate = GetColorGradientCoordinate( material.mColorGradient, uv, world, 0.0, 0.0, 0.0, 0.0 );
-    return lerp( float3( 1.0 ), EvaluateColorGradient( material.mColorGradient, coordinate ).rgb, material.mColorGradient.mRange.z );
+    ColorGradientSettings gradient = LoadMaterialColorGradient( material );
+    float coordinate = GetColorGradientCoordinate( gradient, uv, world, 0.0, 0.0, 0.0, 0.0 );
+    return lerp( float3( 1.0 ), EvaluateColorGradient( gradient, coordinate ).rgb, gradient.mRange.z );
 }
 
 float2 GetMaterialTextureUV( MaterialParameters material, uint map, float2 uv ) {
-    return GetTextureTransformUV( material.mTextureTransforms, map, uv );
+    return GetTextureTransformUV( LoadMaterialTextureTransform( material, map ), uv );
 }
 
 float2 GetMaterialTextureGradient( MaterialParameters material, uint map, float2 gradient ) {
-    return GetTextureTransformGradient( material.mTextureTransforms, map, gradient );
+    return GetTextureTransformGradient( LoadMaterialTextureTransform( material, map ), gradient );
 }
 
 uint GetMaterialBaseMap( MaterialParameters material ) {
@@ -51,10 +52,12 @@ uint GetMaterialBaseMap( MaterialParameters material ) {
 }
 
 bool GetMaterialTextureTransformsEqual( MaterialParameters material, uint first, uint second ) {
-    uint a = first * MaterialTextureRowsPerMap;
-    uint b = second * MaterialTextureRowsPerMap;
-    return all( material.mTextureTransforms[a] == material.mTextureTransforms[b] ) &&
-        all( material.mTextureTransforms[a + 1] == material.mTextureTransforms[b + 1] );
+    if ( !HasMaterialFeature( material, MaterialFeatureTextureTransforms ) ) {
+        return true;
+    }
+    TextureTransformRows a = LoadMaterialTextureTransform( material, first );
+    TextureTransformRows b = LoadMaterialTextureTransform( material, second );
+    return all( a.mRow0 == b.mRow0 ) && all( a.mRow1 == b.mRow1 );
 }
 
 struct MeshParameters {
@@ -137,27 +140,35 @@ void ApplySurfaceGraphFactors( inout MaterialParameters material, MaterialGraphR
     if ( ( graph.mMask & GraphEmissionColor ) != 0 ) {
         material.mEmissiveFactor.rgb = graph.mEmission.rgb;
     }
-    if ( ( material.mGraph.mConnectedMask & GraphEmissionColor ) != 0 ) {
+    if ( ( material.mGraphOutputs & GraphEmissionColor ) != 0 ) {
         material.mEmissiveIndex = INVALID_TEXTURE_INDEX;
     }
 
     // Layer weights replace the lobe's own weight in the lane its model reads: the
     // clear coat's weight and the dielectric's transmission share mSurfaceShading with other
-    // models ( MeshMaterialInfo's PackRasterShading ). Sheen scales its colour; the thin film's
-    // weight is the iridescence factor.
+    // models ( MeshMaterialInfo's PackRasterShading ). Sheen and thin film live in sections
+    // loaded later, which take their weights there ( ApplySheenGraphWeight,
+    // ApplyIridescenceGraphWeight ).
     uint model = uint( material.mSubsurface.z );
     if ( ( graph.mMask & GraphCoatWeight ) != 0 && model == SURFACE_CLEAR_COAT ) {
         material.mSurfaceShading.x = saturate( graph.mLayers.x );
     }
-    if ( ( graph.mMask & GraphSheenWeight ) != 0 ) {
-        material.mSheenColorRoughness.rgb *= saturate( graph.mLayers.y );
-    }
     if ( ( graph.mMask & GraphTransmission ) != 0 && model == SURFACE_DIELECTRIC ) {
         material.mSurfaceShading.y = saturate( graph.mLayers.z );
-        material.mOptical.y = material.mSurfaceShading.y;
     }
+}
+
+// The graph's sheen weight scales the sheen colour.
+void ApplySheenGraphWeight( inout MaterialSheen sheen, MaterialGraphResult graph ) {
+    if ( ( graph.mMask & GraphSheenWeight ) != 0 ) {
+        sheen.mSheenColorRoughness.rgb *= saturate( graph.mLayers.y );
+    }
+}
+
+// The graph's thin-film weight replaces the iridescence factor.
+void ApplyIridescenceGraphWeight( inout MaterialIridescence film, MaterialGraphResult graph ) {
     if ( ( graph.mMask & GraphThinFilmWeight ) != 0 ) {
-        material.mIridescence.x = saturate( graph.mLayers.w );
+        film.mIridescence.x = saturate( graph.mLayers.w );
     }
 }
 
@@ -210,7 +221,7 @@ float2 MaterialAlphaUV( MaterialParameters material, float2 uv0, float2 uv1 ) {
 float MaterialAlpha( MaterialParameters material, float textureAlpha, float vertexAlpha ) {
     float factor = material.mWorkflow == PBR_WORKFLOW_SPECULAR_GLOSSINESS ? material.mDiffuseFactor.a
                                                                          : material.mBaseColorFactor.a;
-    if ( ( material.mGraph.mConnectedMask & GraphOpacity ) != 0 ) {
+    if ( ( material.mGraphOutputs & GraphOpacity ) != 0 ) {
         return saturate( factor );
     }
     return saturate( factor * textureAlpha * vertexAlpha );

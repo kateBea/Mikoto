@@ -151,7 +151,7 @@ namespace mikoto::renderer {
         }
     }
 
-    auto CameraModule::SetVisualizeCascades( bool enabled ) -> void {
-        mCameraData.mVisualizeCascades = enabled ? MKT_SHADER_TRUE : MKT_SHADER_FALSE;
+    auto CameraModule::SetShadowDebugView( const ShadowDebugView view ) -> void {
+        mCameraData.mShadowDebugView = core::as<core::u32>( view );
     }
 }// namespace mikoto::renderer

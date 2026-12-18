@@ -118,7 +118,7 @@ struct DecalFrame {
     uint64_t mRecords;    // DecalRecord[ mCount ], sorted by sort order
     uint64_t mClusters;   // cluster item lists ( ClusterItems_Helpers ), kDecalMaxPerCluster each
     uint64_t mBvh;        // DecalBvhNode[ mBvhNodes ], then uint record indices
-    uint64_t mMaterials;  // MaterialParameters per decal material
+    uint64_t mMaterials;  // PackedMaterial per decal material
     uint64_t mDecalBuffer;// the DBuffer's planes ( DecalBuffer_Helpers )
     uint mCount;
     uint mClusterCount;

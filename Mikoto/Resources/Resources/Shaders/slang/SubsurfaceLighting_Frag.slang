@@ -543,9 +543,9 @@ float LightShadow( LightInfo light, float3 world, float3 normal, float viewDepth
 // https://github.com/bentoBAUX/Separable-Subsurface-Scattering-in-Unity-6
 // Attenuation is precomputed from near/far profiles on material edits. This
 // optional backlight approximation deliberately does not estimate shadow thickness.
-float3 SubsurfaceTransmission( LightInfo light, MaterialParameters material, float3 albedo,
+float3 SubsurfaceTransmission( LightInfo light, MaterialParameters material, MaterialVolume volume, float3 albedo,
     float3 world, float3 normal ) {
-    if ( !any( material.mSubsurfaceTransmission.rgb > 0 ) ) {
+    if ( !any( volume.mSubsurfaceTransmission.rgb > 0 ) ) {
         return float3( 0 );
     }
     float3 vector = light.mPosition.xyz - world;
@@ -568,16 +568,15 @@ float3 SubsurfaceTransmission( LightInfo light, MaterialParameters material, flo
         }
         back = 1.0;
     }
-    return albedo * radiance * material.mSubsurfaceTransmission.rgb * back *
-           saturate( material.mSubsurfaceColorOpacity.rgb ) * saturate( material.mSubsurface.y * ( 1 - material.mSubsurfaceColorOpacity.a ) );
+    return albedo * radiance * volume.mSubsurfaceTransmission.rgb * back *
+           saturate( volume.mSubsurfaceColorOpacity.rgb ) * saturate( material.mSubsurface.y * ( 1 - volume.mSubsurfaceColorOpacity.a ) );
 }
 
 [shader( "fragment" )]
 FSOutput main( FSInput input ) {
     FSOutput output = ( FSOutput )0;
 
-    BufferReference<MaterialParameters> materialsBuffer = ( BufferReference<MaterialParameters> )parameters.mMaterialsPtr;
-    MaterialParameters material = materialsBuffer[input.mMaterialIndex];
+    MaterialParameters material = LoadMaterial( parameters.mMaterialsPtr, input.mMaterialIndex );
     input.mTexCoord0 = input.mTexCoord0 * material.mUvTransform.xy + material.mUvTransform.zw;
     input.mTexCoord1 = input.mTexCoord1 * material.mUvTransform.xy + material.mUvTransform.zw;
 
@@ -610,10 +609,12 @@ FSOutput main( FSInput input ) {
     bool useRayLighting = !SurfaceRasterModel( shadingModel ) && shadingModel != 5;
     CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCameraPtr )[0];
     if ( material.mSubsurface.z != 5.0 || material.mSubsurface.x <= 0.0 || material.mSubsurface.y <= 0.0 ||
-         material.mAlphaMask == PBR_ALPHA_BLEND || material.mWorkflow == PBR_WORKFLOW_UNLIT || camera.mVisualizeCascades != 0 ||
+         material.mAlphaMask == PBR_ALPHA_BLEND || material.mWorkflow == PBR_WORKFLOW_UNLIT || camera.mShadowDebugView != kShadowDebugViewOff ||
          ( ( input.mFaceFlags >> 2 ) & 3u ) != 0 ) {
         discard;
     }
+    // Only subsurface materials reach here: their transmission and scattering weights.
+    MaterialVolume volume = LoadMaterialVolume( material );
 
     // Fetch textures and samplers as needed, based on the material properties
     SamplerState samplerCube = samplers[parameters.mSamplerCubeID];// Linear, clamped environment/LUT sampling.
@@ -738,19 +739,20 @@ FSOutput main( FSInput input ) {
 
     // KHR_materials_specular is independent from the legacy specular/glossiness
     // workflow. The latter already supplies its own F0 and must not be weighted twice.
-    bool customSpecular = material.mSpecularOptions.x != 0 && material.mWorkflow == PBR_WORKFLOW_METALLIC_ROUGHNESS &&
+    bool customSpecular = HasMaterialFeature( material, MaterialFeatureSpecular ) && material.mWorkflow == PBR_WORKFLOW_METALLIC_ROUGHNESS &&
         ( shadingModel == SURFACE_PBR || shadingModel == SURFACE_CLEAR_COAT || shadingModel == SURFACE_DIELECTRIC );
     float specularStrength = 1.0;
     if ( customSpecular ) {
-        specularStrength = material.mSpecularColorStrength.a;
-        float3 specularColorFactor = material.mSpecularColorStrength.rgb;
-        if ( material.mSpecularTextureInfo.x >= 0 ) {
-            float2 uv = GetMaterialTextureUV( material, MaterialMapSpecularStrength, ( material.mSpecularTextureInfo.z == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
-            specularStrength *= textures2D[NonUniformResourceIndex( material.mSpecularTextureInfo.x )].Sample( samplerBasic, uv ).a;
+        MaterialSpecular layer = LoadMaterialSpecular( material );
+        specularStrength = layer.mSpecularColorStrength.a;
+        float3 specularColorFactor = layer.mSpecularColorStrength.rgb;
+        if ( layer.mSpecularTextureInfo.x >= 0 ) {
+            float2 uv = GetMaterialTextureUV( material, MaterialMapSpecularStrength, ( layer.mSpecularTextureInfo.z == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
+            specularStrength *= textures2D[NonUniformResourceIndex( layer.mSpecularTextureInfo.x )].Sample( samplerBasic, uv ).a;
         }
-        if ( material.mSpecularTextureInfo.y >= 0 ) {
-            float2 uv = GetMaterialTextureUV( material, MaterialMapSpecularColor, ( material.mSpecularTextureInfo.w == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
-            specularColorFactor *= GetSpecularLinearColor( textures2D[NonUniformResourceIndex( material.mSpecularTextureInfo.y )].Sample( samplerBasic, uv ).rgb );
+        if ( layer.mSpecularTextureInfo.y >= 0 ) {
+            float2 uv = GetMaterialTextureUV( material, MaterialMapSpecularColor, ( layer.mSpecularTextureInfo.w == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
+            specularColorFactor *= GetSpecularLinearColor( textures2D[NonUniformResourceIndex( layer.mSpecularTextureInfo.y )].Sample( samplerBasic, uv ).rgb );
         }
         f0 = GetSpecularInterfaceF0( f0, specularColorFactor );
     }
@@ -790,10 +792,13 @@ FSOutput main( FSInput input ) {
                    : normalize( input.mNormal );
 
     float3 coatNormal = normalize( input.mNormal );
-    if ( shadingModel == SURFACE_CLEAR_COAT && material.mClearCoatNormalIndex >= 0 ) {
-        float2 coatUv = GetMaterialTextureUV( material, MaterialMapClearCoatNormal, ( material.mClearCoatNormalTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
-        coatNormal = GetClearCoatNormalFromMap( textures2D[NonUniformResourceIndex( material.mClearCoatNormalIndex )],
-            samplerBasic, coatUv, input.mNormal, input.mFragmentWorldPos, material.mClearCoatNormalScale );
+    if ( shadingModel == SURFACE_CLEAR_COAT ) {
+        MaterialLobes lobes = LoadMaterialLobes( material );
+        if ( lobes.mClearCoatNormalIndex >= 0 ) {
+            float2 coatUv = GetMaterialTextureUV( material, MaterialMapClearCoatNormal, ( lobes.mClearCoatNormalTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
+            coatNormal = GetClearCoatNormalFromMap( textures2D[NonUniformResourceIndex( lobes.mClearCoatNormalIndex )],
+                samplerBasic, coatUv, input.mNormal, input.mFragmentWorldPos, lobes.mClearCoatNormalScale );
+        }
     }
     if ( shadingModel == SURFACE_FLAT ) {
         n = flatNormal;
@@ -810,21 +815,26 @@ FSOutput main( FSInput input ) {
 
     // KHR_materials_sheen: multiply linear RGB and raw alpha before evaluating
     // the layer. Each map selects its own UV set and pixel footprint.
-    float4 sheen = material.mSheenColorRoughness;
-    bool useSimplerVisibilityTerm = material.mSheenOptions.x != 0;
+    float4 sheen = float4( 0.0 );
+    bool useSimplerVisibilityTerm = false;
     float sheenAlbedo = 0.0;
-    if ( any( sheen.rgb > 0.0 ) ) {
-        if ( material.mSheenTextureInfo.x >= 0 ) {
-            float2 uv = GetMaterialTextureUV( material, MaterialMapSheenColor, ( material.mSheenTextureInfo.z == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
-            float3 sample = textures2D[NonUniformResourceIndex( material.mSheenTextureInfo.x )].Sample( samplerBasic, uv ).rgb;
-            sheen.rgb *= GetSheenLinearColor( sample );
+    if ( HasMaterialFeature( material, MaterialFeatureSheen ) ) {
+        MaterialSheen layer = LoadMaterialSheen( material );
+        sheen = layer.mSheenColorRoughness;
+        useSimplerVisibilityTerm = layer.mSheenOptions.x != 0;
+        if ( any( sheen.rgb > 0.0 ) ) {
+            if ( layer.mSheenTextureInfo.x >= 0 ) {
+                float2 uv = GetMaterialTextureUV( material, MaterialMapSheenColor, ( layer.mSheenTextureInfo.z == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
+                float3 sample = textures2D[NonUniformResourceIndex( layer.mSheenTextureInfo.x )].Sample( samplerBasic, uv ).rgb;
+                sheen.rgb *= GetSheenLinearColor( sample );
+            }
+            if ( layer.mSheenTextureInfo.y >= 0 ) {
+                float2 uv = GetMaterialTextureUV( material, MaterialMapSheenRoughness, ( layer.mSheenTextureInfo.w == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
+                sheen.a *= textures2D[NonUniformResourceIndex( layer.mSheenTextureInfo.y )].Sample( samplerBasic, uv ).a;
+            }
+            sheenAlbedo = GetSheenDirectionalAlbedo( textures2D[layer.mSheenOptions.w],
+                saturate( dot( n, v ) ), sheen.a, useSimplerVisibilityTerm );
         }
-        if ( material.mSheenTextureInfo.y >= 0 ) {
-            float2 uv = GetMaterialTextureUV( material, MaterialMapSheenRoughness, ( material.mSheenTextureInfo.w == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
-            sheen.a *= textures2D[NonUniformResourceIndex( material.mSheenTextureInfo.y )].Sample( samplerBasic, uv ).a;
-        }
-        sheenAlbedo = GetSheenDirectionalAlbedo( textures2D[material.mSheenOptions.w],
-            saturate( dot( n, v ) ), sheen.a, useSimplerVisibilityTerm );
     }
 
     BaseInputs inputs;
@@ -907,7 +917,7 @@ FSOutput main( FSInput input ) {
                 contribution = ComputeSpotLightContribution( n, v, light, inputs, input.mFragmentWorldPos, lightSpecular, visibility );
             }
 
-            lightContribution += SubsurfaceTransmission( light, material, diffuseAlbedo, input.mFragmentWorldPos, n );
+            lightContribution += SubsurfaceTransmission( light, material, volume, diffuseAlbedo, input.mFragmentWorldPos, n );
 
             if ( light.mActiveLightType == LIGHT_TYPE_AREA ) {
                 AreaSurfaceLighting area = EvaluateAreaLight( light, input.mFragmentWorldPos, n, v,

@@ -39,21 +39,50 @@ namespace mikoto::renderer {
     // so the default, every channel taken, packs as zero.
     inline constexpr core::u32 kMaterialDecalRefusedShift{ 8 };
 
+    // MeshMaterialInfo::mFeatures: the optional sections a record fills, mirrored by
+    // MaterialFeature* in MaterialParameters.slang. Shaders load a section only when its
+    // feature can contribute; FinishMaterialInfo derives the bits.
+    inline constexpr core::u32 kMaterialFeatureSheen{ 1u << 0 };
+    inline constexpr core::u32 kMaterialFeatureSpecular{ 1u << 1 };
+    inline constexpr core::u32 kMaterialFeatureIridescence{ 1u << 2 };
+    inline constexpr core::u32 kMaterialFeatureLobes{ 1u << 3 };
+    inline constexpr core::u32 kMaterialFeatureCheckerboard{ 1u << 4 };
+    inline constexpr core::u32 kMaterialFeatureTextureTransforms{ 1u << 5 };
+    inline constexpr core::u32 kMaterialFeatureColorGradient{ 1u << 6 };
+    inline constexpr core::u32 kMaterialFeatureGraph{ 1u << 7 };
+
     // One material record for every renderer. Raster passes and the path tracer read
-    // the same layout (MaterialParameters in MaterialParameters.slang); each fills the
+    // the same layout (PackedMaterial in MaterialParameters.slang); each fills the
     // texture indices from its own descriptor table, and the raster path may apply
     // preview-only adjustments on top (see GeometryModule::ResolveMaterials).
+    //
+    // The record is a hot block every shaded pixel loads ( MaterialParameters ), then cold
+    // sections a shader loads only where their feature is used: lobes, sheen, specular,
+    // iridescence, volume, surface detail, texture transforms, colour gradient and graph.
+    // Each block is a multiple of 16 bytes, so the shader's section offsets add up exactly.
     struct alignas( 16 ) MeshMaterialInfo {
+        // Hot block ( MaterialParameters )
         core::float4 mBaseColorFactor{};
         core::float4 mEmissiveFactor{};
         core::float4 mDiffuseFactor{};
         core::float4 mSpecularFactor{};// RGB specular factor, W glossiness factor.
+        // xyz: screen-space scatter scale, weight, shading model; w: cell bands.
+        core::float4 mSubsurface{};
+        core::float4 mSurfaceShading{};
+        core::float4 mUvTransform{ 1, 1, 0, 0 };
+        glm::uvec4 mOpticalProperties{};// Shading model, thin wall, BSSRDF byte offset, kMaterial*Bit flags.
+
+        core::u64 mRecordAddress{};// Written by the shader's LoadMaterial; stored as 0.
 
         core::f32 mMetallicFactor{};
         core::f32 mRoughnessFactor{};
         core::f32 mAlphaMask{};
         core::f32 mAlphaMaskCutoff{};
         core::f32 mEmissiveStrength{};
+        core::f32 mNormalScale{ 1.0f };
+
+        core::i32 mWorkflow{};
+        core::i32 mIsBloomy{ MKT_SHADER_FALSE };
 
         core::i32 mBaseColorTextureSet{};
         core::i32 mMetallicRoughnessTextureSet{};
@@ -72,53 +101,56 @@ namespace mikoto::renderer {
         core::i32 mEmissiveIndex{ kInvalidTextureID };
         core::i32 mMetallicRoughnessIndex{ kInvalidTextureID };
         core::i32 mSpecularGlossinessIndex{ kInvalidTextureID };
+        core::i32 mHeightIndex{ kInvalidTextureID };
+        core::u32 mHeightUVSet{};
 
-        core::i32 mIsBloomy{ MKT_SHADER_FALSE };
+        core::u32 mFeatures{};    // kMaterialFeature* bits
+        core::u32 mGraphOutputs{};// mGraph.mConnectedMask, readable without the graph section
+        core::u32 mPadding[3]{};
 
-        core::i32 mWorkflow{};
-
-        core::i32 mPadding[2]{};
-        // xyz: screen-space scatter scale, weight, shading model; w: cell bands.
-        core::float4 mSubsurface{};
-        core::float4 mSurfaceShading{};
-        core::float4 mSubsurfaceColorOpacity{ 1.0f, 1.0f, 1.0f, 0.0f };
+        // Lobes ( MaterialLobes ). OpenPBR lobes ( material::LobeSettings ): EON diffuse roughness,
+        // specular anisotropy and its rotation in turns, coat darkening; then the clear coat's
+        // transmittance tint and IOR, and its normal map.
+        core::float4 mLobeShading{};
+        core::float4 mCoatTint{ 1.0f, 1.0f, 1.0f, 1.5f };
         core::i32 mClearCoatNormalIndex{ kInvalidTextureID };
         core::i32 mClearCoatNormalTextureSet{};
         core::f32 mClearCoatNormalScale{ 1.0f };
-        core::f32 mNormalScale{ 1.0f };
-        core::float4 mSubsurfaceTransmission{};// Precomputed profile attenuation RGB.
-        core::float4 mUvTransform{ 1, 1, 0, 0 };
-        core::float4 mHeightMapping{};
-        core::i32 mHeightIndex{ kInvalidTextureID };
-        core::u32 mHeightUVSet{};
-        core::u32 mHeightPadding[2]{};
-        core::float4 mCheckerboardColorA{};// RGB tint, enabled in W.
-        core::float4 mCheckerboardColorB{};// RGB tint, world-space cell size in W.
-        core::float4 mCheckerboardOffset{};
-        // KHR_materials_sheen: RGB factor/roughness; texture IDs/UV sets; visibility and lookup.
+        core::f32 mLobesPadding{};
+
+        // Sheen ( MaterialSheen ). KHR_materials_sheen: RGB factor/roughness; texture IDs/UV sets;
+        // visibility and lookup.
         core::float4 mSheenColorRoughness{};
         glm::ivec4 mSheenTextureInfo{ kInvalidTextureID, kInvalidTextureID, 0, 0 };
         glm::uvec4 mSheenOptions{};
-        // KHR_materials_specular: linear RGB/strength; texture indices/UVs; enabled.
+
+        // Specular ( MaterialSpecular ). KHR_materials_specular: linear RGB/strength; texture
+        // indices/UVs; enabled.
         core::float4 mSpecularColorStrength{ 1.0f };
         glm::ivec4 mSpecularTextureInfo{ kInvalidTextureID, kInvalidTextureID, 0, 0 };
         glm::uvec4 mSpecularOptions{};
-        // KHR_materials_iridescence: factor, IOR, thickness endpoints (nm).
+
+        // Iridescence ( MaterialIridescence ). KHR_materials_iridescence: factor, IOR, thickness
+        // endpoints (nm).
         core::float4 mIridescence{ 0.0f, 1.3f, 100.0f, 400.0f };
         glm::ivec4 mIridescenceTextureInfo{ kInvalidTextureID, kInvalidTextureID, 0, 0 };
-        // OpenPBR lobes ( material::LobeSettings ): EON diffuse roughness, specular anisotropy and
-        // its rotation in turns, coat darkening; then the clear coat's transmittance tint and IOR.
-        core::float4 mLobeShading{};
-        core::float4 mCoatTint{ 1.0f, 1.0f, 1.0f, 1.5f };
 
-        // Physical optics for path tracing; raster shading uses the preview lanes above.
+        // Volume ( MaterialVolume ): the raster subsurface lanes, then the physical optics for
+        // path tracing ( raster shading uses the preview lanes ).
         //   dielectric:  sigma_a = -ln( attenuation colour ) / attenuation distance, sigma_s
         //   subsurface:  sigma_a, sigma_s converted from per-millimetre to world units
         //   conductor:   complex IOR, eta in mAbsorption.xyz and k in mScattering.xyz
+        core::float4 mSubsurfaceColorOpacity{ 1.0f, 1.0f, 1.0f, 0.0f };
+        core::float4 mSubsurfaceTransmission{};// Precomputed profile attenuation RGB.
         core::float4 mOptical{};   // IOR, transmission, artist thickness, dispersion ( 20 / Abbe number ).
         core::float4 mAbsorption{};// Inverse world units (or eta); W: phase anisotropy.
         core::float4 mScattering{};// Inverse world units (or k).
-        glm::uvec4 mOpticalProperties{};// Shading model, thin wall, BSSRDF byte offset, kMaterial*Bit flags.
+
+        // Surface detail ( MaterialSurfaceDetail ): height mapping and procedural tint.
+        core::float4 mHeightMapping{};
+        core::float4 mCheckerboardColorA{};// RGB tint, enabled in W.
+        core::float4 mCheckerboardColorB{};// RGB tint, world-space cell size in W.
+        core::float4 mCheckerboardOffset{};
 
         // KHR_texture_transform: two affine UV rows per MapType.
         eastl::array<core::float4, static_cast<core::usize>( material::MapType::eCount ) * 2> mTextureTransforms{};
@@ -132,6 +164,13 @@ namespace mikoto::renderer {
      * Texture indices are left invalid; fill them with PackMaterialTextures.
      */
     MKT_NODISCARD auto PackMaterialInfo( const material::SurfaceMaterial &source ) -> MeshMaterialInfo;
+
+    /**
+     * @brief Derives the hot block's summary of the cold sections, mFeatures and
+     * mGraphOutputs. Call after the last change to a record ( textures, graph, preview
+     * adjustments ), right before it is uploaded.
+     */
+    auto FinishMaterialInfo( MeshMaterialInfo &info ) -> void;
 
     /**
      * @brief Calls visit( MapType, i32 &index ) for every texture index of a material,

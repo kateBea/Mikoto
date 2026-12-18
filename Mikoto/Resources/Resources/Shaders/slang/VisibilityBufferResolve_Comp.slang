@@ -172,7 +172,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     const VisibilitySample visibilitySample = UnpackVisibility( visibility[parameters.mVisibility].Load( int3( pixel, 0 ) ) );
     const VisibilitySurface surface = ReconstructSurface( visibilitySample, pixel, float2( width, height ), camera );
 
-    MaterialParameters material = ( ( BufferReference<MaterialParameters> )parameters.mMaterials )[surface.mMaterialIndex];
+    MaterialParameters material = LoadMaterial( parameters.mMaterials, surface.mMaterialIndex );
     const float3 flatNormal = SurfaceFaceNormal( surface.mWorld.mDdx, surface.mWorld.mDdy, surface.mNormal.mValue );
 
     // Material graph inputs use the UV0 transform, as in GBuffer_Frag.
@@ -181,15 +181,17 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         normalize( surface.mNormal.mValue ), surface.mColor.mValue,
         graphUv.mDdx, graphUv.mDdy, surface.mWorld.mDdx, surface.mWorld.mDdy,
         surface.mNormal.mDdx, surface.mNormal.mDdy );
-    SetSurfaceGraphPlacement( graphInput, material.mGraph, parameters.mScene, visibilitySample.mSlot );
-    MaterialGraphResult graphResult = EvaluateMaterialGraph( material.mGraph, graphInput, samplers[parameters.mSampler] );
+    MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
+    SetSurfaceGraphPlacement( graphInput, graphBinding, parameters.mScene, visibilitySample.mSlot );
+    MaterialGraphResult graphResult = EvaluateMaterialGraph( graphBinding, graphInput, samplers[parameters.mSampler] );
     ApplySurfaceGraphFactors( material, graphResult );
-    graphResult.mMask &= material.mGraph.mConnectedMask;
+    graphResult.mMask &= material.mGraphOutputs;
 
     // Only visible opaque toon/cel pixels participate in crease contours.
     float4 contour = float4( 0.0 );
     if ( SurfaceStylized( uint( material.mSubsurface.z ) ) && material.mAlphaMask == PBR_ALPHA_OPAQUE ) {
-        contour = float4( material.mSubsurfaceColorOpacity.rgb, saturate( material.mSubsurfaceColorOpacity.a / 12.0 ) );
+        float4 contourColor = LoadMaterialVolume( material ).mSubsurfaceColorOpacity;
+        contour = float4( contourColor.rgb, saturate( contourColor.a / 12.0 ) );
     }
 
     const VisibilityFloat2 uv0 = TransformMaterialUv( surface.mUv0, material.mUvTransform );

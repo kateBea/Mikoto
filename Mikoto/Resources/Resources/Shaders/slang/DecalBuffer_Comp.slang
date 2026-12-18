@@ -103,9 +103,9 @@ MaterialGraphInputs GetDecalGraphInputs( DecalMaterialPoint point ) {
 // The graph runs on graphInput, whose object space the caller has set.
 DecalMaterialSample EvaluateDecalMaterial( MaterialParameters material, DecalMaterialPoint point, MaterialGraphInputs graphInput,
     SamplerState sampler ) {
-    MaterialGraphResult graph = EvaluateMaterialGraph( material.mGraph, graphInput, sampler );
+    MaterialGraphResult graph = EvaluateMaterialGraph( LoadMaterialGraph( material ), graphInput, sampler );
     ApplySurfaceGraphFactors( material, graph );
-    graph.mMask &= material.mGraph.mConnectedMask;
+    graph.mMask &= material.mGraphOutputs;
 
     DecalMaterialSample result;
     result.mBaseColor = material.mBaseColorFactor;
@@ -205,10 +205,10 @@ void ApplyBoxDecal( inout DecalBufferEntry entry, DecalFrame frame, DecalRecord 
     point.mNormal = receiver.mGeometricNormal;
     point.mVertexColor = float4( 1.0 );
 
-    MaterialParameters material = ( ( BufferReference<MaterialParameters> )frame.mMaterials )[decal.mMaterial];
+    MaterialParameters material = LoadMaterial( frame.mMaterials, decal.mMaterial );
     MaterialGraphInputs graphInput = GetDecalGraphInputs( point );
 
-    if ( MaterialGraphReadsObjectSpace( material.mGraph ) ) {
+    if ( MaterialGraphReadsObjectSpace( LoadMaterialGraph( material ) ) ) {
         float3 axisX = decal.mHalfAxes[0].xyz * 2.0;
         float3 axisY = decal.mHalfAxes[1].xyz * 2.0;
         float3 axisZ = decal.mHalfAxes[2].xyz * 2.0;
@@ -285,7 +285,7 @@ void ApplyMeshDecal( inout DecalBufferEntry entry, uint slot, uint triangle, Dec
         return;
     }
 
-    MaterialParameters material = ( ( BufferReference<MaterialParameters> )scene.mMaterials )[mesh.mMaterialIndex];
+    MaterialParameters material = LoadMaterial( scene.mMaterials, mesh.mMaterialIndex );
     bool front = MaterialFrontFacing( mesh.mFaceFlags, IsVisibilityFrontFacing( worlds[0], worlds[1], worlds[2], receiver.mViewPosition ) );
     float3 normal = normalize( InterpolateVisibility( barycentrics, normals[0], normals[1], normals[2] ).mValue );
 
@@ -299,7 +299,7 @@ void ApplyMeshDecal( inout DecalBufferEntry entry, uint slot, uint triangle, Dec
     point.mVertexColor = InterpolateVisibility( barycentrics, colors[0], colors[1], colors[2] ).mValue;
 
     MaterialGraphInputs graphInput = GetDecalGraphInputs( point );
-    SetSurfaceGraphPlacement( graphInput, material.mGraph, parameters.mScene, slot );
+    SetSurfaceGraphPlacement( graphInput, LoadMaterialGraph( material ), parameters.mScene, slot );
     DecalMaterialSample sample = EvaluateDecalMaterial( material, point, graphInput, sampler );
 
     // Vertex colour tints and fades the decal, as it does the blended mesh decal.

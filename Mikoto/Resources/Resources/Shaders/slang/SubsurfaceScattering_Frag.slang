@@ -49,7 +49,7 @@ float4 main( float2 unusedUV : TEXCOORD0, float4 position : SV_Position ) : SV_T
         return float4( 0 );
     }
     uint index = uint( original.a ) - 1;
-    MaterialParameters material = ( ( BufferReference<MaterialParameters> )parameters.mMaterials )[index];
+    MaterialParameters material = LoadMaterial( parameters.mMaterials, index );
     float3 center = images[parameters.mInput].Load( int3( pixel, 0 ) ).rgb;
     if ( material.mSubsurface.x <= 0 || material.mSubsurface.y <= 0 ) {
         return float4( center, 0 );

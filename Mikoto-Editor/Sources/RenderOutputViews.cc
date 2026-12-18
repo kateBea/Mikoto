@@ -28,6 +28,7 @@ namespace mikoto::editor {
     enum class RenderOutputGroup {
         eGeneral,
         eLightClusters,
+        eShadows,
         eDlssInputs,
         eNrdPreview
     };
@@ -63,6 +64,7 @@ namespace mikoto::editor {
         { renderer::FinalImageType::eDecalClusterHeatmapOverlay, "editor_layer_decal_clusters_overlay", "Decal clusters: Overlay", RenderOutputGroup::eLightClusters },
         { renderer::FinalImageType::eLightContribution, "editor_layer_light_contribution_heatmap", "Light contribution: Heatmap", RenderOutputGroup::eLightClusters },
         { renderer::FinalImageType::eLightContributionOverlay, "editor_layer_light_contribution_overlay", "Light contribution: Overlay", RenderOutputGroup::eLightClusters },
+        { renderer::FinalImageType::eShadowPath, "editor_layer_shadow_path", "Shadow path", RenderOutputGroup::eShadows },
         { renderer::FinalImageType::eDlssNoisyColor, "renderer_output_noisy_hdr", "Noisy HDR", RenderOutputGroup::eDlssInputs },
         { renderer::FinalImageType::eDlssDiffuseAlbedo, "renderer_output_diffuse_albedo", "Diffuse albedo", RenderOutputGroup::eDlssInputs },
         { renderer::FinalImageType::eDlssSpecularAlbedo, "renderer_output_specular_albedo", "Specular albedo", RenderOutputGroup::eDlssInputs },
@@ -72,6 +74,47 @@ namespace mikoto::editor {
         { renderer::FinalImageType::eDlssRoughness, "renderer_output_roughness", "Roughness", RenderOutputGroup::eDlssInputs },
         { renderer::FinalImageType::eDenoiserValidation, "renderer_output_validation", "Validation", RenderOutputGroup::eNrdPreview },
     };
+
+    // Shadow path legend: the tints PBR_Shading_Frag multiplies into the image
+    // ( kShadowPath*Color there ), fast path first.
+    struct ShadowPathLegendEntry {
+        ImVec4 mColor{};
+        const char *mKey{};
+    };
+
+    static constexpr ShadowPathLegendEntry kShadowPathLegend[]{
+        { ImVec4{ 0.15f, 0.85f, 0.25f, 1.0f }, "editor_layer_shadow_path_image" },
+        { ImVec4{ 0.95f, 0.85f, 0.1f, 1.0f }, "editor_layer_shadow_path_near_miss" },
+        { ImVec4{ 0.95f, 0.15f, 0.1f, 1.0f }, "editor_layer_shadow_path_nearer" },
+        { ImVec4{ 0.85f, 0.2f, 0.9f, 1.0f }, "editor_layer_shadow_path_missing" },
+        { ImVec4{ 0.1f, 0.9f, 0.95f, 1.0f }, "editor_layer_shadow_path_outside" },
+        { ImVec4{ 0.2f, 0.35f, 1.0f, 1.0f }, "editor_layer_shadow_path_soft_off" },
+        { ImVec4{ 1.0f, 1.0f, 1.0f, 1.0f }, "editor_layer_shadow_path_not_camera" },
+        { ImVec4{ 0.15f, 0.15f, 0.15f, 1.0f }, "editor_layer_shadow_path_none" },
+    };
+
+    // What the view shows, then one swatch per colour, each swatch a text line high.
+    static auto DrawShadowPathLegend() -> void {
+        ImGui::TextWrapped( "%s", MKT_LOC( "editor_layer_shadow_path_help" ).c_str() );
+        ImGui::Spacing();
+
+        constexpr ImGuiColorEditFlags swatchFlags{ ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoDragDrop };
+        const float swatch{ ImGui::GetTextLineHeight() };
+
+        for ( const auto &entry: kShadowPathLegend ) {
+            ImGui::PushID( entry.mKey );
+            ImGui::ColorButton( "##Swatch", entry.mColor, swatchFlags, ImVec2{ swatch, swatch } );
+            ImGui::SameLine();
+            ImGui::TextUnformatted( MKT_LOC( entry.mKey ).c_str() );
+            ImGui::PopID();
+        }
+    }
+
+    auto DrawRenderOutputLegend( const renderer::ISceneRenderer &renderer ) -> void {
+        if ( renderer.GetSettings().mView.mFinalImage == renderer::FinalImageType::eShadowPath ) {
+            DrawShadowPathLegend();
+        }
+    }
 
     // Guide images repeat general labels ( Normals, Depth ): their group names them apart.
     static auto GetAgentName( const RenderOutputChoice &choice ) -> eastl::string {
@@ -184,6 +227,10 @@ namespace mikoto::editor {
             }
             else if ( choice.mType == renderer::FinalImageType::eLightContribution || choice.mType == renderer::FinalImageType::eLightContributionOverlay ) {
                 imgui::widget::ItemTooltip( MKT_LOC( "editor_layer_light_contribution_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eShadowPath && imgui::widget::BeginItemTooltip() ) {
+                DrawShadowPathLegend();
+                imgui::widget::EndItemTooltip();
             }
             ImGui::EndDisabled();
             ImGui::PopID();

@@ -73,22 +73,23 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
         discard;
     }
 
-    BufferReference<MaterialParameters> materialsBuffer = ( BufferReference<MaterialParameters> )parameters.mMaterialsBufferID;
-    MaterialParameters materialInfo = materialsBuffer[input.mMaterialIndex];
+    MaterialParameters materialInfo = LoadMaterial( parameters.mMaterialsBufferID, input.mMaterialIndex );
     float2 graphUV = input.mUv0 * materialInfo.mUvTransform.xy + materialInfo.mUvTransform.zw;
     
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mWorldPos, normalize( input.mNormal ), input.mColor, ddx( graphUV ), ddy( graphUV ), ddx( input.mWorldPos ), ddy( input.mWorldPos ) );
-    SetSurfaceGraphPlacement( graphInput, materialInfo.mGraph, parameters.mScene, input.mDrawIdentity - 1 );
-    MaterialGraphResult graphResult = EvaluateMaterialGraph( materialInfo.mGraph, graphInput, samplers[parameters.mBasicSamplerID] );
+    MaterialGraphBinding graphBinding = LoadMaterialGraph( materialInfo );
+    SetSurfaceGraphPlacement( graphInput, graphBinding, parameters.mScene, input.mDrawIdentity - 1 );
+    MaterialGraphResult graphResult = EvaluateMaterialGraph( graphBinding, graphInput, samplers[parameters.mBasicSamplerID] );
     
     ApplySurfaceGraphFactors( materialInfo, graphResult );
-    graphResult.mMask &= materialInfo.mGraph.mConnectedMask;
+    graphResult.mMask &= materialInfo.mGraphOutputs;
 
     // Only visible opaque toon/cel pixels participate in crease contours.
     o.mContour = float4( 0 );
 
     if ( SurfaceStylized( uint( materialInfo.mSubsurface.z ) ) && materialInfo.mAlphaMask == PBR_ALPHA_OPAQUE ) {
-        o.mContour = float4( materialInfo.mSubsurfaceColorOpacity.rgb, saturate( materialInfo.mSubsurfaceColorOpacity.a / 12.0 ) );
+        float4 contour = LoadMaterialVolume( materialInfo ).mSubsurfaceColorOpacity;
+        o.mContour = float4( contour.rgb, saturate( contour.a / 12.0 ) );
     }
 
     // SSAO and other depth consumers need the same nearest opaque surface as

@@ -508,9 +508,42 @@ float ShadowPCF( uint recordIndex, ShadowMetadata record, uint face, float3 worl
     return sum / float( kShadowPcfTapCount );
 }
 
-// Select the directional cascade or local-light face and evaluate visibility. Cached
-// directional visibility is valid only when its camera-depth receiver matches the shaded
-// fragment.
+// Why a directional light does or does not read the screen-space visibility image at a
+// fragment. Every path but the first falls back to per-pixel PCF ( with PCSS, 24 blocker
+// and 24 filter taps per cascade ), so the "Shadow path" output colours them apart.
+static const uint kShadowPathVisibilityImage = 0;  // the filtered visibility image is read
+static const uint kShadowPathNotCameraReceiver = 1;// a pass that is not the camera's ( water refraction )
+static const uint kShadowPathNoVisibilityImage = 2;// soft shadows are off: no image this frame
+static const uint kShadowPathOutsideReceiver = 3;  // the pixel lies outside the receiver image
+static const uint kShadowPathDepthMismatch = 4;    // the receiver image holds another depth
+
+// Largest device-depth difference at which the receiver image still counts as this fragment.
+static const float kReceiverDepthTolerance = 2e-6;
+
+// Cached directional visibility is valid only when its camera-depth receiver matches the
+// shaded fragment. receiverDepth is the stored depth, or 0 when the image was not read.
+uint DirectionalShadowPath( ShadowMetadata record, float3 screenPosition, out float receiverDepth ) {
+    receiverDepth = 0;
+    if ( ( parameters.mPrefilterMipLevelsAndSkybox & kPbrWaterRefractionPass ) != 0 ) {
+        return kShadowPathNotCameraReceiver;
+    }
+    uint receiverImage = record.TextureID( kDirectionalReceiverSlot );
+    if ( record.TextureID( kDirectionalVisibilitySlot ) == kMissingShadowTexture || receiverImage == kMissingShadowTexture ) {
+        return kShadowPathNoVisibilityImage;
+    }
+    Texture2D receivers = textures2D[NonUniformResourceIndex( receiverImage )];
+    uint width;
+    uint height;
+    receivers.GetDimensions( width, height );
+    int2 pixel = int2( screenPosition.xy );
+    if ( any( pixel >= int2( width, height ) ) ) {
+        return kShadowPathOutsideReceiver;
+    }
+    receiverDepth = receivers.Load( int3( pixel, 0 ) ).r;
+    return abs( receiverDepth - screenPosition.z ) <= kReceiverDepthTolerance ? kShadowPathVisibilityImage : kShadowPathDepthMismatch;
+}
+
+// Select the directional cascade or local-light face and evaluate visibility.
 float LightShadow( LightInfo light, float3 world, float3 normal, float viewDepth, float3 screenPosition ) {
     if ( light.mShadowIndex < 0 || uint( light.mShadowIndex ) >= parameters.mShadowRecordCount ) {
         return 1;
@@ -525,17 +558,15 @@ float LightShadow( LightInfo light, float3 world, float3 normal, float viewDepth
     float bias = record.mBias.x + record.mBias.y * ( 1 - saturate( abs( dot( normal, toLight ) ) ) );
     if ( light.mActiveLightType == LIGHT_TYPE_DIRECTIONAL ) {
         bool cameraReceiver = ( parameters.mPrefilterMipLevelsAndSkybox & kPbrWaterRefractionPass ) == 0;
-        float contact = !cameraReceiver || record.TextureID( kDirectionalReceiverSlot ) == 0xffffffffu ? 1 :
+        float contact = !cameraReceiver || record.TextureID( kDirectionalReceiverSlot ) == kMissingShadowTexture ? 1 :
             GrassContactVisibility( textures2D[NonUniformResourceIndex( record.TextureID( kDirectionalReceiverSlot ) )], screenPosition, false );
         // Tardif's filtered visibility applies only to the camera-depth receiver.
         // Transparent layers and uncovered MSAA samples retain per-surface shadow comparisons.
         // https://alextardif.com/shadowmapping.html
-        if ( cameraReceiver && record.TextureID( kDirectionalVisibilitySlot ) != 0xffffffffu && record.TextureID( kDirectionalReceiverSlot ) != 0xffffffffu ) {
-            int2 pixel = int2( screenPosition.xy );
-            float depth = textures2D[NonUniformResourceIndex( record.TextureID( kDirectionalReceiverSlot ) )].Load( int3( pixel, 0 ) ).r;
-            if ( abs( depth - screenPosition.z ) <= 2e-6 ) {
-                return min( contact, textures2D[NonUniformResourceIndex( record.TextureID( kDirectionalVisibilitySlot ) )].Load( int3( pixel, 0 ) ).r );
-            }
+        float receiverDepth;
+        if ( DirectionalShadowPath( record, screenPosition, receiverDepth ) == kShadowPathVisibilityImage ) {
+            Texture2D visibilityImage = textures2D[NonUniformResourceIndex( record.TextureID( kDirectionalVisibilitySlot ) )];
+            return min( contact, visibilityImage.Load( int3( int2( screenPosition.xy ), 0 ) ).r );
         }
         if ( viewDepth <= 0 || viewDepth > record.mCascadeSplits.w ) {
             return 1;
@@ -618,6 +649,78 @@ float LightShadow( LightInfo light, float3 world, float3 normal, float viewDepth
 }
 
 
+// Shadow debug views tint the first shadowed directional light's diagnosis over the shaded
+// image; pixels without one stay dark grey.
+static const float kShadowDebugTintWeight = 0.75;
+static const float3 kShadowDebugUnshadowed = float3( 0.15 );
+static const float3 kCascadePalette[4] = { float3( 0.9, 0.15, 0.12 ), float3( 0.15, 0.8, 0.25 ), float3( 0.15, 0.35, 1.0 ),
+    float3( 0.9, 0.7, 0.15 ) };
+
+// Shadow-path colours. A depth mismatch within kShadowPathNearMissScale tolerances is a
+// precision miss ( the prepass and this pass disagree by a few bits ); larger ones say which
+// surface the receiver image holds instead.
+static const float kShadowPathNearMissScale = 100.0;
+static const float3 kShadowPathImageColor = float3( 0.15, 0.85, 0.25 );         // green: image read
+static const float3 kShadowPathNearMissColor = float3( 0.95, 0.85, 0.1 );       // yellow: precision miss
+static const float3 kShadowPathNearerReceiverColor = float3( 0.95, 0.15, 0.1 ); // red: a nearer surface covers the pixel
+static const float3 kShadowPathMissingReceiverColor = float3( 0.85, 0.2, 0.9 ); // magenta: this fragment is absent ( farther or empty )
+static const float3 kShadowPathOutsideReceiverColor = float3( 0.1, 0.9, 0.95 ); // cyan: pixel outside the receiver image
+static const float3 kShadowPathNoImageColor = float3( 0.2, 0.35, 1.0 );         // blue: soft shadows off
+static const float3 kShadowPathNotCameraColor = float3( 1.0 );                  // white: not the camera's pass
+
+// The cascade that shades viewDepth, blended over the same interval as LightShadow.
+float3 CascadeTint( ShadowMetadata record, float viewDepth ) {
+    if ( viewDepth <= 0.0 || viewDepth > record.mCascadeSplits.w ) {
+        return kShadowDebugUnshadowed;
+    }
+    uint cascade = 0;
+    while ( cascade + 1 < record.mFaceCount && viewDepth > record.mCascadeSplits[cascade] ) {
+        ++cascade;
+    }
+    float start = cascade == 0 ? record.mPositionRange.w : record.mCascadeSplits[cascade - 1];
+    float blend = saturate( ( viewDepth - lerp( start, record.mCascadeSplits[cascade], 0.9 ) ) /
+                            max( ( record.mCascadeSplits[cascade] - start ) * 0.1, 0.0001 ) );
+    float3 next = cascade + 1 < record.mFaceCount ? kCascadePalette[min( cascade + 1, 3u )] : kShadowDebugUnshadowed;
+    return lerp( kCascadePalette[min( cascade, 3u )], next, blend );
+}
+
+// Why this fragment did or did not read the visibility image, from the same test LightShadow runs.
+float3 ShadowPathTint( CameraInfo camera, ShadowMetadata record, float viewDepth, float3 screenPosition ) {
+    float receiverDepth;
+    switch ( DirectionalShadowPath( record, screenPosition, receiverDepth ) ) {
+        case kShadowPathVisibilityImage:
+            return kShadowPathImageColor;
+        case kShadowPathNotCameraReceiver:
+            return kShadowPathNotCameraColor;
+        case kShadowPathNoVisibilityImage:
+            return kShadowPathNoImageColor;
+        case kShadowPathOutsideReceiver:
+            return kShadowPathOutsideReceiverColor;
+        default:
+            break;
+    }
+    if ( abs( receiverDepth - screenPosition.z ) <= kReceiverDepthTolerance * kShadowPathNearMissScale ) {
+        return kShadowPathNearMissColor;
+    }
+    // View depth follows from device depth alone, so the projection's centre ray converts it.
+    // An empty receiver ( the far plane ) converts to an infinite or far depth.
+    float receiverViewDepth = -CameraViewFromDepth( camera, float2( 0.0 ), receiverDepth ).z;
+    return receiverViewDepth < viewDepth ? kShadowPathNearerReceiverColor : kShadowPathMissingReceiverColor;
+}
+
+// Debug tint for the first shadowed directional light, the one the views describe.
+float3 ShadowDebugTint( CameraInfo camera, float viewDepth, float3 screenPosition ) {
+    for ( uint index = 0; index < parameters.mShadowRecordCount; ++index ) {
+        ShadowMetadata record = LoadShadowMetadata( index );
+        if ( record.mLightType != LIGHT_TYPE_DIRECTIONAL || record.mFaceCount == 0 ) {
+            continue;
+        }
+        return camera.mShadowDebugView == kShadowDebugViewCascades ? CascadeTint( record, viewDepth )
+                                                                   : ShadowPathTint( camera, record, viewDepth, screenPosition );
+    }
+    return kShadowDebugUnshadowed;
+}
+
 // Screen-space derivatives of the interpolated surface attributes. The fragment
 // entry takes them from the hardware; the visibility-buffer compute entry
 // reconstructs them analytically from the triangle (there are no helper lanes).
@@ -647,8 +750,8 @@ float4 SamplePbrMaterialMap( Texture2D map, SamplerState mapSampler, MaterialPar
 bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOutput output ) {
     output = ( FSOutput )0;
 
-    BufferReference<MaterialParameters> materialsBuffer = ( BufferReference<MaterialParameters> )parameters.mMaterialsPtr;
-    MaterialParameters material = materialsBuffer[input.mMaterialIndex];
+    // The hot block only; the sections below are loaded where their features shade.
+    MaterialParameters material = LoadMaterial( parameters.mMaterialsPtr, input.mMaterialIndex );
     input.mTexCoord0 = input.mTexCoord0 * material.mUvTransform.xy + material.mUvTransform.zw;
     input.mTexCoord1 = input.mTexCoord1 * material.mUvTransform.xy + material.mUvTransform.zw;
 
@@ -709,22 +812,25 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
     MaterialGraphInputs graphInput = GetSurfaceGraphInputsGrad( input.mTexCoord0, input.mFragmentWorldPos,
         normalize( input.mNormal ), float4( input.mVertexColor ), uv0Dx, uv0Dy,
         derivatives.mWorldDx, derivatives.mWorldDy, derivatives.mNormalDx, derivatives.mNormalDy );
+    MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
     if ( input.mDrawIdentity != 0 ) {
-        SetSurfaceGraphPlacement( graphInput, material.mGraph, parameters.mScene, input.mDrawIdentity - 1 );
+        SetSurfaceGraphPlacement( graphInput, graphBinding, parameters.mScene, input.mDrawIdentity - 1 );
     }
-    MaterialGraphResult graphResult = EvaluateMaterialGraph( material.mGraph, graphInput, samplerBasic );
+    MaterialGraphResult graphResult = EvaluateMaterialGraph( graphBinding, graphInput, samplerBasic );
     ApplySurfaceGraphFactors( material, graphResult );
-    graphResult.mMask &= material.mGraph.mConnectedMask;
+    graphResult.mMask &= material.mGraphOutputs;
 
+    // Scale, midlevel, mode, maximum POM steps; read by parallax here and bump mapping below.
+    float4 heightMapping = material.mHeightIndex >= 0 ? LoadMaterialSurfaceDetail( material ).mHeightMapping : float4( 0.0 );
     float3 heightDu = 0;
     float3 heightDv = 0;
     float2 heightUV = material.mHeightUVSet == 0 ? input.mTexCoord0 : input.mTexCoord1;
     bool heightFrame = HeightTangents( derivatives.mWorldDx, derivatives.mWorldDy,
         material.mHeightUVSet == 0 ? uv0Dx : uv1Dx, material.mHeightUVSet == 0 ? uv0Dy : uv1Dy, heightDu, heightDv );
-    if ( material.mHeightIndex >= 0 && uint( material.mHeightMapping.z ) == 2 && heightFrame ) {
+    if ( material.mHeightIndex >= 0 && uint( heightMapping.z ) == 2 && heightFrame ) {
         heightUV = HeightParallax( textures2D[NonUniformResourceIndex( material.mHeightIndex )], samplerBasic, heightUV,
             normalize( camera.mViewPosition.xyz - input.mFragmentWorldPos ), normalize( input.mNormal ), heightDu, heightDv,
-            material.mHeightMapping.x, material.mHeightMapping.y, uint( material.mHeightMapping.w ) );
+            heightMapping.x, heightMapping.y, uint( heightMapping.w ) );
         if ( material.mHeightUVSet == 0 ) {
             input.mTexCoord0 = heightUV;
         }
@@ -791,9 +897,10 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
         baseColor = float4( lerp( baseColorDiffusePart, baseColorSpecularPart, metallic * metallic ), diffuse.a );
     }
 
-    if ( material.mCheckerboardColorA.w != 0.0 ) {
+    if ( HasMaterialFeature( material, MaterialFeatureCheckerboard ) ) {
+        MaterialSurfaceDetail detail = LoadMaterialSurfaceDetail( material );
         baseColor.rgb *= CheckerboardColor( input.mFragmentWorldPos, ( abs( derivatives.mWorldDx ) + abs( derivatives.mWorldDy ) ), flatNormal,
-            material.mCheckerboardColorA.rgb, material.mCheckerboardColorB, material.mCheckerboardOffset.xyz );
+            detail.mCheckerboardColorA.rgb, detail.mCheckerboardColorB, detail.mCheckerboardOffset.xyz );
     }
 
     baseColor.rgb *= GetSurfaceGradientTint( material, input.mTexCoord0, input.mFragmentWorldPos );
@@ -831,10 +938,10 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
             metallic = clamp( metallic, 0.0, 1.0 );
         }
     }
-    if ( ( graphResult.mMask & GraphMetallic ) != 0 && ( material.mGraph.mConnectedMask & GraphMetallic ) != 0 ) {
+    if ( ( graphResult.mMask & GraphMetallic ) != 0 && ( material.mGraphOutputs & GraphMetallic ) != 0 ) {
         metallic = saturate( graphResult.mSurface.x );
     }
-    if ( ( graphResult.mMask & GraphRoughness ) != 0 && ( material.mGraph.mConnectedMask & GraphRoughness ) != 0 ) {
+    if ( ( graphResult.mMask & GraphRoughness ) != 0 && ( material.mGraphOutputs & GraphRoughness ) != 0 ) {
         perceptualRoughness = clamp( graphResult.mSurface.y, MIN_ROUGHNESS, 1.0 );
     }
     // Opaque and surviving cutout fragments fully cover their pixel. Only BLEND
@@ -898,20 +1005,24 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
     // KHR_materials_iridescence is a Fresnel layer over metallic/roughness,
     // not a shading model. Unlit and legacy specular/glossiness are excluded.
     float3 iridescence = float3( 0.0 );
-    if ( material.mIridescence.x > 0.0 && material.mWorkflow == PBR_WORKFLOW_METALLIC_ROUGHNESS &&
+    if ( HasMaterialFeature( material, MaterialFeatureIridescence ) && material.mWorkflow == PBR_WORKFLOW_METALLIC_ROUGHNESS &&
          ( shadingModel == SURFACE_PBR || shadingModel == SURFACE_CLEAR_COAT || shadingModel == SURFACE_DIELECTRIC ) ) {
-        int4 info = material.mIridescenceTextureInfo;
-        float factorSample = 1.0;
-        float thicknessSample = 1.0;
-        if ( info.x >= 0 ) {
-            factorSample = SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( info.x )], samplerBasic,
-                material, MaterialMapIridescence, info.z, input.mTexCoord0, input.mTexCoord1, derivatives ).r;
+        MaterialIridescence film = LoadMaterialIridescence( material );
+        ApplyIridescenceGraphWeight( film, graphResult );
+        if ( film.mIridescence.x > 0.0 ) {
+            int4 info = film.mIridescenceTextureInfo;
+            float factorSample = 1.0;
+            float thicknessSample = 1.0;
+            if ( info.x >= 0 ) {
+                factorSample = SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( info.x )], samplerBasic,
+                    material, MaterialMapIridescence, info.z, input.mTexCoord0, input.mTexCoord1, derivatives ).r;
+            }
+            if ( info.y >= 0 ) {
+                thicknessSample = SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( info.y )], samplerBasic,
+                    material, MaterialMapIridescenceThickness, info.w, input.mTexCoord0, input.mTexCoord1, derivatives ).g;
+            }
+            iridescence = GetIridescenceParameters( film.mIridescence, factorSample, thicknessSample );
         }
-        if ( info.y >= 0 ) {
-            thicknessSample = SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( info.y )], samplerBasic,
-                material, MaterialMapIridescenceThickness, info.w, input.mTexCoord0, input.mTexCoord1, derivatives ).g;
-        }
-        iridescence = GetIridescenceParameters( material.mIridescence, factorSample, thicknessSample );
     }
 
     // dielectrics default to 4%
@@ -929,19 +1040,20 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
 
     // KHR_materials_specular is independent from the legacy specular/glossiness
     // workflow. The latter already supplies its own F0 and must not be weighted twice.
-    bool customSpecular = material.mSpecularOptions.x != 0 && material.mWorkflow == PBR_WORKFLOW_METALLIC_ROUGHNESS &&
+    bool customSpecular = HasMaterialFeature( material, MaterialFeatureSpecular ) && material.mWorkflow == PBR_WORKFLOW_METALLIC_ROUGHNESS &&
         ( shadingModel == SURFACE_PBR || shadingModel == SURFACE_CLEAR_COAT || shadingModel == SURFACE_DIELECTRIC );
     float specularStrength = 1.0;
     if ( customSpecular ) {
-        specularStrength = material.mSpecularColorStrength.a;
-        float3 specularColorFactor = material.mSpecularColorStrength.rgb;
-        if ( material.mSpecularTextureInfo.x >= 0 ) {
-            specularStrength *= SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( material.mSpecularTextureInfo.x )], samplerBasic,
-                material, MaterialMapSpecularStrength, material.mSpecularTextureInfo.z, input.mTexCoord0, input.mTexCoord1, derivatives ).a;
+        MaterialSpecular layer = LoadMaterialSpecular( material );
+        specularStrength = layer.mSpecularColorStrength.a;
+        float3 specularColorFactor = layer.mSpecularColorStrength.rgb;
+        if ( layer.mSpecularTextureInfo.x >= 0 ) {
+            specularStrength *= SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( layer.mSpecularTextureInfo.x )], samplerBasic,
+                material, MaterialMapSpecularStrength, layer.mSpecularTextureInfo.z, input.mTexCoord0, input.mTexCoord1, derivatives ).a;
         }
-        if ( material.mSpecularTextureInfo.y >= 0 ) {
-            specularColorFactor *= GetSpecularLinearColor( SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( material.mSpecularTextureInfo.y )], samplerBasic,
-                material, MaterialMapSpecularColor, material.mSpecularTextureInfo.w, input.mTexCoord0, input.mTexCoord1, derivatives ).rgb );
+        if ( layer.mSpecularTextureInfo.y >= 0 ) {
+            specularColorFactor *= GetSpecularLinearColor( SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( layer.mSpecularTextureInfo.y )], samplerBasic,
+                material, MaterialMapSpecularColor, layer.mSpecularTextureInfo.w, input.mTexCoord0, input.mTexCoord1, derivatives ).rgb );
         }
         f0 = GetSpecularInterfaceF0( f0, specularColorFactor );
     }
@@ -982,13 +1094,15 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
                          input.mNormal, derivatives.mWorldDx, derivatives.mWorldDy, material.mNormalScale )
                    : normalize( input.mNormal );
 
+    // EON roughness, anisotropy and the clear coat ( its tint, IOR and normal map ).
+    MaterialLobes lobes = GetMaterialLobes( material, shadingModel == SURFACE_CLEAR_COAT );
     float3 coatNormal = normalize( input.mNormal );
-    if ( shadingModel == SURFACE_CLEAR_COAT && material.mClearCoatNormalIndex >= 0 ) {
-        float2 coatUv = GetMaterialTextureUV( material, MaterialMapClearCoatNormal, ( material.mClearCoatNormalTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
-        coatNormal = GetClearCoatNormalFromMapGrad( textures2D[NonUniformResourceIndex( material.mClearCoatNormalIndex )], samplerBasic, coatUv,
-            GetMaterialTextureGradient( material, MaterialMapClearCoatNormal, material.mClearCoatNormalTextureSet == 0 ? uv0Dx : uv1Dx ),
-            GetMaterialTextureGradient( material, MaterialMapClearCoatNormal, material.mClearCoatNormalTextureSet == 0 ? uv0Dy : uv1Dy ),
-            input.mNormal, derivatives.mWorldDx, derivatives.mWorldDy, material.mClearCoatNormalScale );
+    if ( shadingModel == SURFACE_CLEAR_COAT && lobes.mClearCoatNormalIndex >= 0 ) {
+        float2 coatUv = GetMaterialTextureUV( material, MaterialMapClearCoatNormal, ( lobes.mClearCoatNormalTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1 ) );
+        coatNormal = GetClearCoatNormalFromMapGrad( textures2D[NonUniformResourceIndex( lobes.mClearCoatNormalIndex )], samplerBasic, coatUv,
+            GetMaterialTextureGradient( material, MaterialMapClearCoatNormal, lobes.mClearCoatNormalTextureSet == 0 ? uv0Dx : uv1Dx ),
+            GetMaterialTextureGradient( material, MaterialMapClearCoatNormal, lobes.mClearCoatNormalTextureSet == 0 ? uv0Dy : uv1Dy ),
+            input.mNormal, derivatives.mWorldDx, derivatives.mWorldDy, lobes.mClearCoatNormalScale );
     }
     if ( shadingModel == SURFACE_FLAT ) {
         n = flatNormal;
@@ -998,9 +1112,9 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
         coatNormal = -coatNormal;
     }
 
-    if ( material.mHeightIndex >= 0 && material.mHeightMapping.z != 0 && heightFrame ) {
+    if ( material.mHeightIndex >= 0 && heightMapping.z != 0 && heightFrame ) {
         n = HeightBumpNormal( textures2D[NonUniformResourceIndex( material.mHeightIndex )], samplerBasic, heightUV,
-            n, heightDu, heightDv, material.mHeightMapping.x );
+            n, heightDu, heightDv, heightMapping.x );
     }
     if ( ( graphResult.mMask & GraphNormal ) != 0 ) {
         n = normalize( graphResult.mNormal.xyz );
@@ -1023,21 +1137,27 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
 
     // KHR_materials_sheen: multiply linear RGB and raw alpha before evaluating
     // the layer. Each map selects its own UV set and pixel footprint.
-    float4 sheen = material.mSheenColorRoughness;
-    bool useSimplerVisibilityTerm = material.mSheenOptions.x != 0;
+    float4 sheen = float4( 0.0 );
+    bool useSimplerVisibilityTerm = false;
     float sheenAlbedo = 0.0;
-    if ( any( sheen.rgb > 0.0 ) ) {
-        if ( material.mSheenTextureInfo.x >= 0 ) {
-            float3 sample = SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( material.mSheenTextureInfo.x )], samplerBasic,
-                material, MaterialMapSheenColor, material.mSheenTextureInfo.z, input.mTexCoord0, input.mTexCoord1, derivatives ).rgb;
-            sheen.rgb *= GetSheenLinearColor( sample );
+    if ( HasMaterialFeature( material, MaterialFeatureSheen ) ) {
+        MaterialSheen layer = LoadMaterialSheen( material );
+        ApplySheenGraphWeight( layer, graphResult );
+        sheen = layer.mSheenColorRoughness;
+        useSimplerVisibilityTerm = layer.mSheenOptions.x != 0;
+        if ( any( sheen.rgb > 0.0 ) ) {
+            if ( layer.mSheenTextureInfo.x >= 0 ) {
+                float3 sample = SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( layer.mSheenTextureInfo.x )], samplerBasic,
+                    material, MaterialMapSheenColor, layer.mSheenTextureInfo.z, input.mTexCoord0, input.mTexCoord1, derivatives ).rgb;
+                sheen.rgb *= GetSheenLinearColor( sample );
+            }
+            if ( layer.mSheenTextureInfo.y >= 0 ) {
+                sheen.a *= SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( layer.mSheenTextureInfo.y )], samplerBasic,
+                    material, MaterialMapSheenRoughness, layer.mSheenTextureInfo.w, input.mTexCoord0, input.mTexCoord1, derivatives ).a;
+            }
+            sheenAlbedo = GetSheenDirectionalAlbedo( textures2D[layer.mSheenOptions.w],
+                saturate( dot( n, v ) ), sheen.a, useSimplerVisibilityTerm );
         }
-        if ( material.mSheenTextureInfo.y >= 0 ) {
-            sheen.a *= SamplePbrMaterialMap( textures2D[NonUniformResourceIndex( material.mSheenTextureInfo.y )], samplerBasic,
-                material, MaterialMapSheenRoughness, material.mSheenTextureInfo.w, input.mTexCoord0, input.mTexCoord1, derivatives ).a;
-        }
-        sheenAlbedo = GetSheenDirectionalAlbedo( textures2D[material.mSheenOptions.w],
-            saturate( dot( n, v ) ), sheen.a, useSimplerVisibilityTerm );
     }
 
     BaseInputs inputs;
@@ -1063,13 +1183,13 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
     inputs.mSpecularColor = specularColor;
 
     // OpenPBR lobes. EON roughens the opaque models' diffuse lobe.
-    inputs.mDiffuseRoughness = shadingModel == SURFACE_PBR || shadingModel == SURFACE_CLEAR_COAT ? material.mLobeShading.x : 0.0;
-    inputs.mAnisotropy = material.mLobeShading.y;
+    inputs.mDiffuseRoughness = shadingModel == SURFACE_PBR || shadingModel == SURFACE_CLEAR_COAT ? lobes.mLobeShading.x : 0.0;
+    inputs.mAnisotropy = lobes.mLobeShading.y;
     inputs.mTangent = float3( 1.0, 0.0, 0.0 );
     inputs.mBitangent = float3( 0.0, 0.0, 1.0 );
 
     if ( inputs.mAnisotropy > 0.0 ) {
-        GetAnisotropicFrame( n, derivatives.mWorldDx, derivatives.mWorldDy, uv0Dx, uv0Dy, material.mLobeShading.z, inputs.mTangent, inputs.mBitangent );
+        GetAnisotropicFrame( n, derivatives.mWorldDx, derivatives.mWorldDy, uv0Dx, uv0Dy, lobes.mLobeShading.z, inputs.mTangent, inputs.mBitangent );
 
         // Image lighting has one prefiltered lobe: bend its normal across the stretch, as Filament does.
         // https://google.github.io/filament/Filament.html#lighting/imagebasedlights/anisotropy
@@ -1088,9 +1208,9 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
         float coatWeight = saturate( material.mSurfaceShading.x );
         float baseAlbedo = dot( baseColor.rgb, float3( 1.0 / 3.0 ) );
         float baseRoughness = lerp( 1.0, perceptualRoughness, metallic );
-        inputs.mCoatF0 = GetCoatF0( material.mCoatTint.w );
-        inputs.mCoatSubstrate = lerp( float3( 1.0 ), material.mCoatTint.rgb, coatWeight ) *
-            GetCoatDarkening( material.mCoatTint.w, material.mLobeShading.w, coatWeight, baseAlbedo, baseRoughness, saturate( dot( coatNormal, v ) ) );
+        inputs.mCoatF0 = GetCoatF0( lobes.mCoatTint.w );
+        inputs.mCoatSubstrate = lerp( float3( 1.0 ), lobes.mCoatTint.rgb, coatWeight ) *
+            GetCoatDarkening( lobes.mCoatTint.w, lobes.mLobeShading.w, coatWeight, baseAlbedo, baseRoughness, saturate( dot( coatNormal, v ) ) );
     }
 
     // Accumulate direct illumination only from the pixel cluster light list. Each light
@@ -1313,7 +1433,7 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
         float3 ray = refract( -v, n, entering ? 1 / ior : ior );
         if ( dot( ray, ray ) > 1e-8 ) {
             float distance = material.mSurfaceShading.z / max( abs( dot( ray, n ) ), 0.1 );
-            float3 absorption = pow( max( material.mSubsurfaceColorOpacity.rgb, 0.0001 ),
+            float3 absorption = pow( max( LoadMaterialVolume( material ).mSubsurfaceColorOpacity.rgb, 0.0001 ),
                 distance / max( material.mSurfaceShading.w, 0.001 ) );
             float fresnel = customSpecular ? 1.0 - GetSpecularDiffuseScale( f0, specularStrength, dot( n, v ) ) :
                 f0.x + ( 1 - f0.x ) * pow( 1 - saturate( dot( n, v ) ), 5.0 );
@@ -1352,35 +1472,11 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
     }
 
     color += emissiveContrib + decals.mEmission;
-    if ( camera.mVisualizeCascades != 0 ) {
-        // Visualize the first shadowed directional light, using precisely the
-        // same split selection and blend interval as LightShadow.
-        const float3 palette[4] = { float3( 0.9, 0.15, 0.12 ), float3( 0.15, 0.8, 0.25 ), float3( 0.15, 0.35, 1.0 ),
-            float3( 0.9, 0.7, 0.15 ) };
-        float viewDepth = -input.mFragmentViewPos.z;
-        float3 tint = float3( 0.15 );
-        for ( uint index = 0; index < parameters.mShadowRecordCount; ++index ) {
-            ShadowMetadata record = LoadShadowMetadata( index );
-            if ( record.mLightType != LIGHT_TYPE_DIRECTIONAL || record.mFaceCount == 0 ) {
-                continue;
-            }
-            if ( viewDepth > 0.0 && viewDepth <= record.mCascadeSplits.w ) {
-                uint cascade = 0;
-                while ( cascade + 1 < record.mFaceCount && viewDepth > record.mCascadeSplits[cascade] ) {
-                    ++cascade;
-                }
-                float start = cascade == 0 ? record.mPositionRange.w : record.mCascadeSplits[cascade - 1];
-                float blend = saturate( ( viewDepth - lerp( start, record.mCascadeSplits[cascade], 0.9 ) ) /
-                                        max( ( record.mCascadeSplits[cascade] - start ) * 0.1, 0.0001 ) );
-                tint = lerp( palette[min( cascade, 3u )],
-                    cascade + 1 < record.mFaceCount ? palette[min( cascade + 1, 3u )] : float3( 0.15 ), blend );
-            }
-            break;
-        }
-
+    if ( camera.mShadowDebugView != kShadowDebugViewOff ) {
         // Tint the fully shaded scene so textures and shadows remain visible.
         // Multiplication preserves dark shadows without adding debug emission.
-        color *= lerp( float3( 1.0 ), tint, 0.75 );
+        float3 tint = ShadowDebugTint( camera, -input.mFragmentViewPos.z, input.mScreenPos.xyz );
+        color *= lerp( float3( 1.0 ), tint, kShadowDebugTintWeight );
     }
 
     // Alpha-one pixels of BLEND materials use the opaque pass and FogComposite.

@@ -965,6 +965,7 @@ namespace mikoto::renderer {
             } );
 
             material.mSheenOptions.w = sheen;
+            FinishMaterialInfo( material );
             mHasStylizedContours |= state.mHasContours;
 
             if ( std::memcmp( &material, &mMaterials[slot], sizeof( material ) ) != 0 ) {

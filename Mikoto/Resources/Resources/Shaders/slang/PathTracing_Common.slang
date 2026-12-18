@@ -413,7 +413,7 @@ float3 GetPreviousHitPosition( uint64_t history, uint instance, uint triangle, f
 }
 
 uint64_t GetMaterialRecordAddress( uint index ) {
-    return Parameters.mData + sizeof( SceneRecord ) + index * sizeof( MaterialParameters );
+    return Parameters.mData + sizeof( SceneRecord ) + index * sizeof( PackedMaterial );
 }
 
 // Resolves the shared record for path tracing. The workflow selects the BSDF inputs:
@@ -423,14 +423,24 @@ uint64_t GetMaterialRecordAddress( uint index ) {
 //
 // Conductors and unlit surfaces always take the metallic-roughness inputs. Emission is
 // factor * strength; area emitters carry their radiance there with strength 1.
-MaterialRecord GetRayMaterial( MaterialParameters source ) {
+MaterialRecord GetRayMaterial( uint64_t record ) {
+    // The path tracer reads every section of the stored record ( PackedMaterial ).
+    MaterialParameters source = LoadBufferValue<MaterialParameters>( record, 0 );
+    source.mRecordAddress = record;
+    MaterialLobes lobes = LoadMaterialLobes( source );
+    MaterialSheen sheen = LoadMaterialSheen( source );
+    MaterialSpecular specular = LoadMaterialSpecular( source );
+    MaterialIridescence film = LoadMaterialIridescence( source );
+    MaterialVolume volume = LoadMaterialVolume( source );
+    MaterialSurfaceDetail detail = LoadMaterialSurfaceDetail( source );
+
     uint model = source.mOpticalProperties.x;
     uint flags = source.mOpticalProperties.w;
     bool isSpecularWorkflow = source.mWorkflow == PBR_WORKFLOW_SPECULAR_GLOSSINESS && model != MATERIAL_CONDUCTOR && model != MATERIAL_UNLIT;
 
     float emitterSides = ( flags & MaterialAreaEmitterBit ) == 0 ? 0.0 : ( flags & MaterialTwoSidedEmissionBit ) != 0 ? 2.0 : 1.0;
-    uint tables = ( source.mColorGradient.mOptions.x != 0 ? RayMaterialGradientBit : 0u ) |
-                  ( source.mGraph.mProgram != 0 ? RayMaterialGraphBit : 0u ) |
+    uint tables = ( HasMaterialFeature( source, MaterialFeatureColorGradient ) ? RayMaterialGradientBit : 0u ) |
+                  ( HasMaterialFeature( source, MaterialFeatureGraph ) ? RayMaterialGraphBit : 0u ) |
                   ( ( ( flags >> MaterialDecalRefusedShift ) & MaterialDecalRefusedMask ) << RayMaterialDecalRefusedShift );
 
     MaterialRecord material;
@@ -454,33 +464,33 @@ MaterialRecord GetRayMaterial( MaterialParameters source ) {
     material.mSpecular = source.mSpecularFactor;
     material.mUVTransform = source.mUvTransform;
     material.mProperties = uint4( model, source.mOpticalProperties.y, source.mOpticalProperties.z, tables );
-    material.mOptical = source.mOptical;
-    material.mAbsorption = source.mAbsorption;
-    material.mScattering = source.mScattering;
+    material.mOptical = volume.mOptical;
+    material.mAbsorption = volume.mAbsorption;
+    material.mScattering = volume.mScattering;
 
-    material.mHeightMapping = source.mHeightMapping;
+    material.mHeightMapping = detail.mHeightMapping;
     material.mHeightInfo = int4( source.mHeightIndex, int( source.mHeightUVSet ), 0, 0 );
-    material.mCheckerboardColorA = source.mCheckerboardColorA;
-    material.mCheckerboardColorB = source.mCheckerboardColorB;
-    material.mCheckerboardOffset = source.mCheckerboardOffset;
+    material.mCheckerboardColorA = detail.mCheckerboardColorA;
+    material.mCheckerboardColorB = detail.mCheckerboardColorB;
+    material.mCheckerboardOffset = detail.mCheckerboardOffset;
 
-    material.mSheenColorRoughness = source.mSheenColorRoughness;
-    material.mSheenTextureInfo = source.mSheenTextureInfo;
-    material.mSheenOptions = source.mSheenOptions;
-    material.mSpecularColorStrength = source.mSpecularColorStrength;
-    material.mSpecularTextureInfo = source.mSpecularTextureInfo;
-    material.mSpecularOptions = source.mSpecularOptions;
-    material.mIridescence = source.mIridescence;
-    material.mIridescenceTextureInfo = source.mIridescenceTextureInfo;
+    material.mSheenColorRoughness = sheen.mSheenColorRoughness;
+    material.mSheenTextureInfo = sheen.mSheenTextureInfo;
+    material.mSheenOptions = sheen.mSheenOptions;
+    material.mSpecularColorStrength = specular.mSpecularColorStrength;
+    material.mSpecularTextureInfo = specular.mSpecularTextureInfo;
+    material.mSpecularOptions = specular.mSpecularOptions;
+    material.mIridescence = film.mIridescence;
+    material.mIridescenceTextureInfo = film.mIridescenceTextureInfo;
     material.mCoat = float4( source.mSurfaceShading.xy, 0.0, 0.0 );
-    material.mLobes = source.mLobeShading;
-    material.mCoatTint = source.mCoatTint;
+    material.mLobes = lobes.mLobeShading;
+    material.mCoatTint = lobes.mCoatTint;
 
     return material;
 }
 
 MaterialRecord LoadMaterialRecord( uint index ) {
-    return GetRayMaterial( LoadBufferValue<MaterialParameters>( GetMaterialRecordAddress( index ), 0 ) );
+    return GetRayMaterial( GetMaterialRecordAddress( index ) );
 }
 
 MaterialGraphBinding GetRayMaterialGraph( uint index ) {

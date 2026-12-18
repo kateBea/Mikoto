@@ -21,6 +21,8 @@
 static const uint kShadowFaceCapacity = 6;
 static const uint kDirectionalVisibilitySlot = 4;
 static const uint kDirectionalReceiverSlot = 5;
+// Texture ID of a slot the frame did not fill ( soft shadows off ).
+static const uint kMissingShadowTexture = 0xffffffffu;
 
 // The fixed 3x3 PCF kernel spans one texel on either side of the center.
 static const int kShadowPcfRadius = 1;

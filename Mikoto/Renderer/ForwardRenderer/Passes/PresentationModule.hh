@@ -55,6 +55,7 @@ namespace mikoto::renderer {
         eDecalClusterHeatmapOverlay,
         eLightContribution,       // per pixel: the cluster's lights that reach the surface
         eLightContributionOverlay,
+        eShadowPath,              // per pixel: why the directional shadow did or did not read the visibility image
         eCount,
     };
 

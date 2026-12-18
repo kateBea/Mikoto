@@ -552,6 +552,9 @@ namespace mikoto::editor {
                 }
 
                 ImGui::TextWrapped( "%s", MKT_LOC( "renderer_msaa_covers_opaque_and_transparent_meshes_post_effects_text_particles" ).c_str() );
+
+                // Kept on screen while the view is active, unlike the menu entry's tooltip.
+                DrawRenderOutputLegend( renderer );
             }
 
             if ( ImGui::CollapsingHeader( MKT_LOC( "renderer_infinite_grid" ).c_str() ) ) {

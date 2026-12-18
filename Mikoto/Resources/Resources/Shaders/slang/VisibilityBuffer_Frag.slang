@@ -25,7 +25,7 @@ MKT_DECLARE_PUSH_CONSTANT( VisibilityDrawParams, parameters );
 
 [shader( "fragment" )]
 uint2 main( VisibilityVertexOutput input, uint triangle : SV_PrimitiveID ) : SV_Target0 {
-    MaterialParameters material = ( ( BufferReference<MaterialParameters> )parameters.mMaterialsPtr )[input.mMaterialIndex];
+    MaterialParameters material = LoadMaterial( parameters.mMaterialsPtr, input.mMaterialIndex );
 
     // Include only the fully opaque coverage of BLEND materials. Fractional
     // coverage must not hide surfaces behind glass in the later blend pass.
@@ -34,8 +34,9 @@ uint2 main( VisibilityVertexOutput input, uint triangle : SV_PrimitiveID ) : SV_
         MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
             normalize( input.mGraphNormal ), input.mGraphColor,
             ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
-        SetSurfaceGraphPlacement( graphInput, material.mGraph, parameters.mScene, input.mSlot );
-        ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( material.mGraph, graphInput,
+        MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
+        SetSurfaceGraphPlacement( graphInput, graphBinding, parameters.mScene, input.mSlot );
+        ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput,
             samplers[parameters.mBasicSamplerID], GraphOpacity ) );
 
         int textureIndex = MaterialAlphaTexture( material );

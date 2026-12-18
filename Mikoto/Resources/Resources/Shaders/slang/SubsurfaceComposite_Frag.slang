@@ -44,11 +44,13 @@ float4 main( float2 unusedUV : TEXCOORD0, float4 position : SV_Position ) : SV_T
         return scene;
     }
 
-    MaterialParameters material = ( ( BufferReference<MaterialParameters> )parameters.mMaterials )[uint( original.a ) - 1];
-    float3 weight = saturate( material.mSubsurfaceColorOpacity.rgb ) *
-        saturate( material.mSubsurface.y * ( 1 - material.mSubsurfaceColorOpacity.a ) );
-
-    if ( material.mSubsurface.x <= 0 || !any( weight > 0 ) ) {
+    MaterialParameters material = LoadMaterial( parameters.mMaterials, uint( original.a ) - 1 );
+    if ( material.mSubsurface.x <= 0 ) {
+        return scene;
+    }
+    float4 scattering = LoadMaterialVolume( material ).mSubsurfaceColorOpacity;
+    float3 weight = saturate( scattering.rgb ) * saturate( material.mSubsurface.y * ( 1 - scattering.a ) );
+    if ( !any( weight > 0 ) ) {
         return scene;
     }
 

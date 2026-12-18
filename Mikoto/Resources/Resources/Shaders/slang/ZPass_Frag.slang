@@ -62,8 +62,7 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
         discard;
     }
 
-    MaterialParameters material =
-            ( ( BufferReference<MaterialParameters> )parameters.mMaterialsPtr )[input.mMaterialIndex];
+    MaterialParameters material = LoadMaterial( parameters.mMaterialsPtr, input.mMaterialIndex );
 
     // Opaque materials never reject coverage, so only masked and blended ones
     // evaluate the graph's opacity and fetch alpha. Include only the fully opaque
@@ -74,7 +73,8 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
         MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
             normalize( input.mGraphNormal ), input.mGraphColor,
             ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
-        ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( material.mGraph, graphInput,
+        MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
+        ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput,
             samplers[parameters.mBasicSamplerID], GraphOpacity ) );
 
         int textureIndex = MaterialAlphaTexture( material );

@@ -27,13 +27,14 @@ float4 main( MeshletDebugVertex input, uint primitiveId : SV_PrimitiveID,
         discard;
     }
 
-    MaterialParameters material = LoadBufferValue<MaterialParameters>( parameters.mMaterials, input.mMaterialIndex * sizeof( MaterialParameters ) );
+    MaterialParameters material = LoadMaterial( parameters.mMaterials, input.mMaterialIndex );
 
     float2 graphUV = input.mUv0 * material.mUvTransform.xy + material.mUvTransform.zw;
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
         normalize( input.mGraphNormal ), input.mGraphColor,
         ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
-    ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( material.mGraph, graphInput,
+    MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
+    ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput,
         samplers[parameters.mSampler], GraphOpacity ) );
     if ( material.mAlphaMask != PBR_ALPHA_OPAQUE ) {
         int textureIndex = MaterialAlphaTexture( material );

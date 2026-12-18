@@ -59,7 +59,7 @@ OrderIndependentOutput main( FSInput input ) {
     float3 filter = 0.0;
 
     if ( frame.mChannels > 1 ) {
-        MaterialParameters material = ( ( BufferReference<MaterialParameters> )parameters.mMaterialsPtr )[input.mMaterialIndex];
+        MaterialParameters material = LoadMaterial( parameters.mMaterialsPtr, input.mMaterialIndex );
         int textureIndex = MaterialAlphaTexture( material );
         float4 texel = textureIndex == INVALID_TEXTURE_INDEX
             ? float4( 1.0 )

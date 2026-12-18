@@ -39,13 +39,14 @@ void main( ShadowVertexOutput input, bool frontFacing : SV_IsFrontFace ) {
     // Opaque fragments never fetch material data or sample an alpha texture.
     // Match the depth prepass: only opaque coverage casts a depth-map shadow.
     if ( input.mAlphaMode != PBR_ALPHA_OPAQUE ) {
-        MaterialParameters material = ( ( BufferReference<MaterialParameters> )parameters.mMaterials )[input.mMaterialIndex];
+        MaterialParameters material = LoadMaterial( parameters.mMaterials, input.mMaterialIndex );
         float2 graphUV = input.mUv0 * material.mUvTransform.xy + material.mUvTransform.zw;
         MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mWorldPosition, normalize( input.mGraphNormal ), input.mGraphColor,
             ddx( graphUV ), ddy( graphUV ), ddx( input.mWorldPosition ), ddy( input.mWorldPosition ) );
-        SetSurfaceGraphPlacement( graphInput, material.mGraph, parameters.mScene, input.mDrawIdentity - 1 );
+        MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
+        SetSurfaceGraphPlacement( graphInput, graphBinding, parameters.mScene, input.mDrawIdentity - 1 );
 
-        ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( material.mGraph, graphInput, samplers[parameters.mSampler], GraphOpacity ) );
+        ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput, samplers[parameters.mSampler], GraphOpacity ) );
 
         int index = MaterialAlphaTexture( material );
         float alpha = ( index == INVALID_TEXTURE_INDEX ) ?

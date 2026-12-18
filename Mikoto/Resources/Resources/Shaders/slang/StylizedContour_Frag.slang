@@ -85,8 +85,7 @@ struct FSOutput {
 [shader( "fragment" )]
 FSOutput main( FSInput input ) {
     FSOutput output = (FSOutput)0;
-    BufferReference<MaterialParameters> materialsBuffer = ( BufferReference<MaterialParameters> )parameters.mMaterialsPtr;
-    MaterialParameters material = materialsBuffer[input.mMaterialIndex];
+    MaterialParameters material = LoadMaterial( parameters.mMaterialsPtr, input.mMaterialIndex );
 
     // The expanded back faces form the contour around the original silhouette.
     if ( MaterialFrontFacing( input.mFaceFlags, input.mIsFrontFace ) ) {
@@ -94,9 +93,14 @@ FSOutput main( FSInput input ) {
     }
 
     uint shadingModel = uint( material.mSubsurface.z );
-    if ( !SurfaceStylized( shadingModel ) || material.mSubsurfaceColorOpacity.a <= 0 || material.mAlphaMask != PBR_ALPHA_OPAQUE ) {
+    if ( !SurfaceStylized( shadingModel ) || material.mAlphaMask != PBR_ALPHA_OPAQUE ) {
         discard;
     }
-    output.mColor = float4( material.mSubsurfaceColorOpacity.rgb, 1 );
+    // Stylized models keep the contour colour and width in the volume section's subsurface lane.
+    float4 contour = LoadMaterialVolume( material ).mSubsurfaceColorOpacity;
+    if ( contour.a <= 0 ) {
+        discard;
+    }
+    output.mColor = float4( contour.rgb, 1 );
     return output;
 }

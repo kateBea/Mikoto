@@ -192,4 +192,38 @@ namespace mikoto::renderer {
 
         return info;
     }
+
+    // KHR_texture_transform rows of a map left untouched: u' = u, v' = v.
+    static constexpr core::float4 kIdentityTransformRow0{ 1.0f, 0.0f, 0.0f, 0.0f };
+    static constexpr core::float4 kIdentityTransformRow1{ 0.0f, 1.0f, 0.0f, 0.0f };
+
+    static auto HasTextureTransforms( const MeshMaterialInfo &info ) -> bool {
+        for ( core::usize row{}; row < info.mTextureTransforms.size(); row += 2 ) {
+            if ( info.mTextureTransforms[row] != kIdentityTransformRow0 || info.mTextureTransforms[row + 1] != kIdentityTransformRow1 ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    auto FinishMaterialInfo( MeshMaterialInfo &info ) -> void {
+        const auto output{ []( material::MaterialGraphOutput socket ) -> core::u32 { return 1u << core::as<core::u32>( socket ); } };
+        const bool graph{ info.mGraph.mProgram != 0 };
+        info.mGraphOutputs = graph ? info.mGraph.mConnectedMask : 0u;
+
+        // The graph scales sheen colour ( zero stays zero ) but sets the thin film's weight,
+        // so a connected thin film needs the iridescence section even at factor 0.
+        const bool sheen{ glm::any( glm::greaterThan( core::float3{ info.mSheenColorRoughness }, core::float3{ 0.0f } ) ) };
+        const bool iridescence{ info.mIridescence.x > 0.0f || ( info.mGraphOutputs & output( material::MaterialGraphOutput::eThinFilmWeight ) ) != 0 };
+
+        info.mFeatures = ( sheen ? kMaterialFeatureSheen : 0u ) |
+                         ( info.mSpecularOptions.x != 0 ? kMaterialFeatureSpecular : 0u ) |
+                         ( iridescence ? kMaterialFeatureIridescence : 0u ) |
+                         ( info.mLobeShading != core::float4{ 0.0f } ? kMaterialFeatureLobes : 0u ) |
+                         ( info.mCheckerboardColorA.w != 0.0f ? kMaterialFeatureCheckerboard : 0u ) |
+                         ( HasTextureTransforms( info ) ? kMaterialFeatureTextureTransforms : 0u ) |
+                         ( info.mColorGradient.mOptions.x != 0 ? kMaterialFeatureColorGradient : 0u ) |
+                         ( graph ? kMaterialFeatureGraph : 0u );
+    }
 }

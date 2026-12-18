@@ -35,13 +35,15 @@ float4 main( SubsurfaceCompositeVertex input, bool frontFacing : SV_IsFrontFace 
              discard;
          }
 
-    MaterialParameters material = ( ( BufferReference<MaterialParameters> )parameters.mMaterials )[input.mMaterialIndex];
-    float3 weight = saturate( material.mSubsurfaceColorOpacity.rgb ) *
-        saturate( material.mSubsurface.y * ( 1 - material.mSubsurfaceColorOpacity.a ) );
-    if ( material.mSubsurface.z != 5.0 || material.mSubsurface.x <= 0 || !any( weight > 0 ) ||
-         material.mAlphaMask == PBR_ALPHA_BLEND ) {
-             discard;
-         }
+    MaterialParameters material = LoadMaterial( parameters.mMaterials, input.mMaterialIndex );
+    if ( material.mSubsurface.z != 5.0 || material.mSubsurface.x <= 0 || material.mAlphaMask == PBR_ALPHA_BLEND ) {
+        discard;
+    }
+    float4 scattering = LoadMaterialVolume( material ).mSubsurfaceColorOpacity;
+    float3 weight = saturate( scattering.rgb ) * saturate( material.mSubsurface.y * ( 1 - scattering.a ) );
+    if ( !any( weight > 0 ) ) {
+        discard;
+    }
 
     // Reapply cutout coverage: depth testing alone could fill alpha holes when
     // a different surface is behind them in one of the MSAA samples.
@@ -49,10 +51,11 @@ float4 main( SubsurfaceCompositeVertex input, bool frontFacing : SV_IsFrontFace 
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
         normalize( input.mGraphNormal ), input.mGraphColor,
         ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
+    MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
     if ( input.mDrawIdentity != 0 ) {
-        SetSurfaceGraphPlacement( graphInput, material.mGraph, parameters.mScene, input.mDrawIdentity - 1 );
+        SetSurfaceGraphPlacement( graphInput, graphBinding, parameters.mScene, input.mDrawIdentity - 1 );
     }
-    ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( material.mGraph, graphInput,
+    ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput,
         samplers[parameters.mSampler], GraphOpacity ) );
     if ( material.mAlphaMask == PBR_ALPHA_MASK ) {
         int textureIndex = MaterialAlphaTexture( material );

@@ -57,6 +57,16 @@ namespace mikoto::renderer {
         return type == FinalImageType::eMeshlets || type == FinalImageType::eMeshletsIndexed;
     }
 
+    // The shadow-path output is the shaded image with the forward pass's shadow diagnosis
+    // over it; the cascade tint is a renderer setting that works under any output.
+    static auto GetShadowDebugView( const SceneRenderSettings &settings ) -> ShadowDebugView {
+        if ( settings.mView.mFinalImage == FinalImageType::eShadowPath ) {
+            return ShadowDebugView::eShadowPath;
+        }
+
+        return settings.mVisualizeCascades ? ShadowDebugView::eCascades : ShadowDebugView::eOff;
+    }
+
     // DLSS ray-reconstruction input previews need the guide images.
     static auto IsReconstructionGuideView( const FinalImageType type ) -> bool {
         return type >= FinalImageType::eDlssNoisyColor && type <= FinalImageType::eDlssRoughness;
@@ -693,8 +703,6 @@ namespace mikoto::renderer {
 
         state.mGeometryManagement.SetCullingDebugCamera( mSettings.mVisualizeFrustum ? mInputs.mCullingDebugCamera : nullptr );
         state.mGeometryManagement.SetFrustumCullingEnabled( mSettings.mFrustumCullingEnabled );
-        state.mCameraPass.SetVisualizeCascades( mSettings.mVisualizeCascades );
-
         ApplyViewOptions();
     }
 
@@ -706,6 +714,7 @@ namespace mikoto::renderer {
 
         // Output selection and the debug views it needs.
         state.mPresentationModule.SetFinalImageTarget( finalImage );
+        state.mCameraPass.SetShadowDebugView( GetShadowDebugView( mSettings ) );
         state.mDebugPasses.SetMeshletDebugViewEnabled( IsMeshletView( finalImage ), finalImage == FinalImageType::eMeshlets );
         state.mDebugPasses.SetOverdrawDebugViewEnabled( finalImage == FinalImageType::eOverdraw );
         state.mDebugOverlayModule.SetPostProcessVolumeDebugEnabled( finalImage == FinalImageType::ePostProcessVolumes );

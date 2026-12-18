@@ -17,6 +17,11 @@
 
 #pragma once
 
+// CameraInfo.mShadowDebugView values, mirroring renderer::ShadowDebugView.
+static const uint kShadowDebugViewOff = 0;
+static const uint kShadowDebugViewCascades = 1;
+static const uint kShadowDebugViewShadowPath = 2;
+
 struct CameraInfo {
     float4x4 mViewMatrix;
     float4x4 mProjection;
@@ -30,7 +35,7 @@ struct CameraInfo {
 
     float mGamma;
     float mExposure;
-    uint mVisualizeCascades;
+    uint mShadowDebugView;// kShadowDebugView*
     uint64_t mVolumes;
     uint64_t mFogFrame;
 

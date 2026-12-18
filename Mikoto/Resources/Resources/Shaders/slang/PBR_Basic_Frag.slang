@@ -48,7 +48,7 @@ Sampler2D g_BindlessTextures[];
 [[vk::binding( Slot_3, UAV_SET_INDEX )]] StructuredBuffer<Cluster, ScalarDataLayout> Clusters;
 [[vk::binding( Slot_4, UAV_SET_INDEX )]] StructuredBuffer<LightInfo, ScalarDataLayout> Lights;
 
-[[vk::binding( Slot_1, UAV_SET_INDEX )]] StructuredBuffer<MaterialParameters, ScalarDataLayout> Materials;
+[[vk::binding( Slot_1, UAV_SET_INDEX )]] StructuredBuffer<PackedMaterial, ScalarDataLayout> Materials;
 
 [[vk::binding( Slot_0, STATIC_SAMPLERS_SET_INDEX )]] Sampler2D u_SamplerBRDFLUT;
 [[vk::binding( Slot_1, STATIC_SAMPLERS_SET_INDEX )]] SamplerCube u_PrefilteredMap;
@@ -80,7 +80,7 @@ struct FSOutput {
 FSOutput main( FSInput input ) {
     FSOutput o;
 
-    MaterialParameters material = Materials[input.mMaterialIndex];
+    MaterialParameters material = Materials[input.mMaterialIndex].mParameters;
 
     float4 albedo = ( material.mAlbedoIndex != INVALID_TEXTURE_INDEX )
                             ? pow( g_BindlessTextures[material.mAlbedoIndex].Sample( input.mTexCoord ), float4( 2.2 ) )

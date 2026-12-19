@@ -41,7 +41,6 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryScene.hh>
-#include <Renderer/MediaPlayer/Video.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/Components/DecalComponent.hh>
@@ -226,6 +225,7 @@ namespace mikoto::renderer {
         mMaterialDeforms.clear();
         mSubsurfaceKernels.clear();
         mMaterialSlots.clear();
+        mVideoMaterialSlots.clear();
         mFreeMaterials.clear();
         mPalettes.clear();
         mPaletteData.clear();
@@ -569,16 +569,14 @@ namespace mikoto::renderer {
                               glm::abs( float3{ derived.mTransform[2] } ) * extent.z;
         }
 
-        // Presentations override the authored material: a capture, then a video.
+        // Presentations override the authored material: a capture replaces it, a video goes on top.
         const auto *video{ registry.try_get<scene::VideoComponent>( entity ) };
-        const auto videoData{ video ? video->GetRenderData() : VideoRenderDataHandle{} };
-        const auto videoMaterial{ videoData ? videoData->GetMaterial() : material::MaterialHandle{} };
         const auto *capture{ registry.try_get<scene::TextureRenderComponent>( entity ) };
         const auto capturedMaterial{ capture ? capture->GetMaterial() : material::MaterialHandle{} };
-        const auto &renderMaterial{ capturedMaterial ? capturedMaterial : videoMaterial ? videoMaterial
-                                                                                       : materialComponent.GetMaterialReference() };
+        const bool videoShown{ !capturedMaterial && video && video->GetPlayer() };
 
-        const auto materialSlot{ ResolveMaterial( renderMaterial ) };
+        const auto materialSlot{ videoShown ? ResolveVideoMaterial( materialComponent.GetMaterialReference(), *video )
+                                            : ResolveMaterial( capturedMaterial ? capturedMaterial : materialComponent.GetMaterialReference() ) };
 
         if ( instance.mMaterial != materialSlot ) {
             const bool classChanged{ instance.mMaterial == kGeometryInvalidIndex ||
@@ -731,6 +729,20 @@ namespace mikoto::renderer {
             }
         }
 
+        for ( auto it{ mVideoMaterialSlots.begin() }; it != mVideoMaterialSlots.end(); ) {
+            auto &material{ mMaterials[it->second] };
+
+            if ( material.mLastSeen != mPreparationRevision ) {
+                mFreeMaterials.push_back( it->second );
+                material = {};
+                it = mVideoMaterialSlots.erase( it );
+                ++mMaterialRevision;
+            }
+            else {
+                ++it;
+            }
+        }
+
         for ( auto it{ mPaletteSlots.begin() }; it != mPaletteSlots.end(); ) {
             if ( mPalettes[it->second].mLastSeen != mPreparationRevision ) {
                 mPalettes[it->second] = {};
@@ -747,27 +759,67 @@ namespace mikoto::renderer {
     // Materials
     // ------------------------------------------------------------------------------------
 
+    auto GeometryWorld::AllocateMaterialSlot() -> u32 {
+        if ( !mFreeMaterials.empty() ) {
+            const auto slot{ mFreeMaterials.back() };
+            mFreeMaterials.pop_back();
+            return slot;
+        }
+
+        const auto slot{ as<u32>( mMaterials.size() ) };
+
+        if ( slot >= kGeometryMaxMaterials ) {
+            MKT_THROW_RUNTIME_ERROR( "Scene geometry exceeds the material capacity." );
+        }
+
+        mMaterials.emplace_back();
+        mMaterialDeforms.emplace_back();
+        mSubsurfaceKernels.emplace_back();
+        return slot;
+    }
+
+    auto GeometryWorld::ResolveVideoMaterial( const material::MaterialHandle &source, const scene::VideoComponent &video ) -> u32 {
+        const auto player{ video.GetPlayer() };
+        auto [found, inserted]{ mVideoMaterialSlots.try_emplace( VideoMaterialKey{ source.GetPtr(), player.GetPtr() }, kGeometryInvalidIndex ) };
+
+        if ( inserted ) {
+            u32 slot{};
+
+            try {
+                slot = AllocateMaterialSlot();
+            } catch ( ... ) {
+                mVideoMaterialSlots.erase( found );
+                throw;
+            }
+
+            mMaterials[slot] = MaterialSlot{
+                .mSource = source,
+                .mSurface = core::checked_cast<const material::SurfaceMaterial *>( source.GetPtr() ),
+            };
+            found->second = slot;
+            RefreshMaterial( slot );
+        }
+
+        // Views pack the frame, brightness and fade every frame ( GeometryModule::ResolveMaterials ).
+        auto &state{ mMaterials[found->second] };
+        state.mVideoPlayer = player;
+        state.mVideoMaterial = video.GetMaterial();
+        state.mVideoFade = video.GetFade();
+        state.mLastSeen = mPreparationRevision;
+        return found->second;
+    }
+
     auto GeometryWorld::ResolveMaterial( const material::MaterialHandle &source ) -> u32 {
         auto [found, inserted]{ mMaterialSlots.try_emplace( source.GetPtr(), kGeometryInvalidIndex ) };
 
         if ( inserted ) {
             u32 slot{};
 
-            if ( !mFreeMaterials.empty() ) {
-                slot = mFreeMaterials.back();
-                mFreeMaterials.pop_back();
-            }
-            else {
-                slot = as<u32>( mMaterials.size() );
-
-                if ( slot >= kGeometryMaxMaterials ) {
-                    mMaterialSlots.erase( found );
-                    MKT_THROW_RUNTIME_ERROR( "Scene geometry exceeds the material capacity." );
-                }
-
-                mMaterials.emplace_back();
-                mMaterialDeforms.emplace_back();
-                mSubsurfaceKernels.emplace_back();
+            try {
+                slot = AllocateMaterialSlot();
+            } catch ( ... ) {
+                mMaterialSlots.erase( found );
+                throw;
             }
 
             mMaterials[slot] = MaterialSlot{

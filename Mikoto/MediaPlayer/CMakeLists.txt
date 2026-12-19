@@ -12,10 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Video uses the engine's asset workers; demuxing and H.264 parsing stay on the CPU.
-file(GLOB SOURCE_FILES CONFIGURE_DEPENDS Sources/*.cc)
+# Video uses the engine's workers; demuxing and H.264 parsing stay on the CPU. Video/ holds
+# everything about video: playback, parsing, the RHI-only decoder and converter, the world system.
+file(GLOB SOURCE_FILES CONFIGURE_DEPENDS Sources/*.cc Video/Sources/*.cc)
 target_sources(Mikoto PRIVATE ${SOURCE_FILES})
 
+# Media Foundation remains for Content Browser poster frames ( VideoPreview ).
 if(WIN32)
-    target_link_libraries(Mikoto PRIVATE mfplat mfreadwrite mfuuid wmcodecdspuuid ole32)
+    target_link_libraries(Mikoto PRIVATE mfplat mfreadwrite mfuuid ole32)
 endif()

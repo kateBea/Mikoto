@@ -60,12 +60,15 @@ namespace mikoto::mediaplayer {
         core::u32 mSampleRate{};
         core::u32 mChannels{};
         core::u32 mTimeScale{};
+        // ISO 639-2 code from the track header ( "eng", "jpn" ); "und" when the file does not say.
+        eastl::string mLanguage{};
         eastl::vector<core::ubyte> mCodecConfiguration{};
     };
 
     struct ClipInfo {
         VideoTrackInfo mVideo{};
-        AudioTrackInfo mAudio{};
+        // Every sound track, in file order; playback picks one ( PlaybackSettings::mAudioTrack ).
+        eastl::vector<AudioTrackInfo> mAudioTracks{};
         core::f64 mDurationSeconds{};
     };
 
@@ -92,6 +95,15 @@ namespace mikoto::mediaplayer {
         bool mPlayOnStart{ true };
         bool mLooping{};
         bool mAudioEnabled{ true };
+        // Which of the clip's sound tracks plays; past the last one, the first.
+        core::u32 mAudioTrack{};
+
+        // How fast the media clock runs; the sound is resampled to match ( its pitch follows ).
+        core::f32 mSpeed{ 1.0f };
+        
+        // The sound comes from the screen's nearest point to the listener rather than its centre,
+        // so a cinema screen or LED wall sounds as wide as it is.
+        bool mScreenSizedSound{};
         audio::SourceSettings mAudio{};
     };
 }

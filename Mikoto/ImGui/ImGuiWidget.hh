@@ -444,6 +444,25 @@ namespace mikoto::imgui {
          */
         auto CircleInt( eastl::string_view id, core::i32 *value, core::i32 min, core::i32 max ) -> bool;
 
+        /**
+         * @brief Formats a media position as mm:ss, or h:mm:ss when the media lasts an hour or more.
+         * @param seconds Position to format; negative values show as zero.
+         * @param duration Length of the media, which decides whether hours show.
+         * @returns The formatted time.
+         */
+        MKT_NODISCARD auto FormatMediaTime( core::f64 seconds, core::f64 duration ) -> eastl::string;
+
+        /**
+         * @brief Draws a media timeline across the available width in one row: the position, a rounded
+         * track filled up to it with a round handle to drag, and the length. The time under the mouse
+         * shows in a tooltip; clicking anywhere on the track jumps there.
+         * @param id Stable interaction identifier.
+         * @param[in,out] seconds Playback position, changed while the handle is dragged.
+         * @param duration Length of the media in seconds; zero or less draws an empty, inert track.
+         * @returns True when the user moved the position this frame.
+         */
+        auto MediaTimeline( core::cstr id, core::f64 &seconds, core::f64 duration ) -> bool;
+
         // clampInput=false keeps the drag range while allowing unrestricted numeric entry.
         /**
          * @brief Draws a circular-style scalar control.

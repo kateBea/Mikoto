@@ -27,7 +27,7 @@
 
 #include <Platform/Window.hh>
 
-#include <Renderer/MediaPlayer/Video.hh>
+#include <MediaPlayer/Video/VideoBitstream.hh>
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Core/RenderContext.hh>
@@ -111,7 +111,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetPhysicsDebugRenderer() -> PhysicsDebugRendererSimple*;
 
 
-        MKT_NODISCARD auto AcquireVideoBitstream( const core::Ref<asset::VideoClip> &clip, rhi::IVideoDecoder *decoder ) -> core::Ref<VideoBitstream>;
+        /** Shares one compressed video stream per clip between the scene's video players. */
+        MKT_NODISCARD auto GetVideoBitstreams() -> mediaplayer::VideoBitstreamCache &;
 
         ~RenderSystem() override;
     private:
@@ -128,7 +129,7 @@ namespace mikoto::renderer {
         eastl::unique_ptr<RenderContext> mContext{};
         eastl::unique_ptr<imgui::ImGuiService> mImguiService{};
         eastl::unique_ptr<ui::RmlUiService> mUiService{};
-        ankerl::unordered_dense::map<const asset::VideoClip*, core::Ref<VideoBitstream>> mVideoBitstreams{};
+        mediaplayer::VideoBitstreamCache mVideoBitstreams{};
 
         // Created before the context, whose presentation shaders compile through it.
         eastl::unique_ptr<ShaderLibrary> mShaderLibrary{};

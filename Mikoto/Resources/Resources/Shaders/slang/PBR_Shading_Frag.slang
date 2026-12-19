@@ -41,6 +41,7 @@
 #include "base/MetallicRoughnessBRDF.slang"
 #include "base/ReflectionProbe_Helpers.slang"
 #include "base/ShadowMap_Helpers.slang"
+#include "base/Video_Helpers.slang"
 #include "base/SurfaceShading_Helpers.slang"
 #include "base/Tonemap_Helpers.slang"
 #include "base/Volume_Helpers.slang"
@@ -1466,6 +1467,11 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
 
         emissiveContrib *= emissive;
     }
+
+    // A video screen's pixel grid and viewing angle ( Video_Helpers ).
+    const bool emissiveUv0 = material.mEmissiveTextureSet == 0;
+    emissiveContrib = ApplyVideoDisplay( material, emissiveUv0 ? input.mTexCoord0 : input.mTexCoord1,
+        emissiveUv0 ? derivatives.mUv0Dx : derivatives.mUv1Dx, emissiveUv0 ? derivatives.mUv0Dy : derivatives.mUv1Dy, NdotV, emissiveContrib );
 
     if ( shadingModel == SURFACE_CLEAR_COAT ) {
         emissiveContrib *= 1 - material.mSurfaceShading.x * SurfaceCoatFresnel( coatNdotV );

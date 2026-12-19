@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_MEDIAPLAYER_AUDIO_STREAM_HH
-#define MIKOTO_MEDIAPLAYER_AUDIO_STREAM_HH
+#ifndef MIKOTO_MEDIAPLAYER_VIDEO_AUDIO_STREAM_HH
+#define MIKOTO_MEDIAPLAYER_VIDEO_AUDIO_STREAM_HH
 
 #include <atomic>
 
@@ -41,14 +41,16 @@ namespace mikoto::mediaplayer {
 
     class VideoAudioStream final : public core::INonCopyable {
     public:
-        VideoAudioStream( audio::AudioDevice &device, const AudioTrackInfo &track, const audio::SourceSettings &settings );
+        /** speed is the media clock's rate; the sound's pitch follows it, so the consumed PCM keeps time. */
+        VideoAudioStream( audio::AudioDevice &device, const AudioTrackInfo &track, const audio::SourceSettings &settings, core::f64 speed );
         ~VideoAudioStream();
 
         /** Updates gain/spatial processing without replacing PCM, playback state or its clock. */
-        auto SetSettings( const audio::SourceSettings &settings ) -> void;
+        auto SetSettings( const audio::SourceSettings &settings, core::f64 speed ) -> void;
 
         auto Push( const PcmBlock &block ) -> bool;
         auto Finish() -> void;
+        /** The media time leaving the speakers now: what the device consumed, less what it still buffers. */
         MKT_NODISCARD auto GetPlaybackTime() const -> eastl::optional<core::f64>;
         MKT_NODISCARD auto GetQueuedSeconds() -> core::f64;
         MKT_NODISCARD auto GetSource() -> audio::AudioSource *;
@@ -65,6 +67,9 @@ namespace mikoto::mediaplayer {
         audio::AudioSourceHandle mSource{};
         core::u32 mSampleRate{};
         core::u32 mChannels{};
+        // Seconds between the engine reading PCM and the speakers playing it.
+        core::f64 mOutputLatency{};
+        core::f64 mSpeed{ 1.0 };
         std::atomic<core::u64> mConsumedFrames{};
         std::atomic<core::f64> mStartTime{};
         std::atomic<bool> mAnchored{};

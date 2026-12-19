@@ -23,7 +23,7 @@
 #include <Renderer/Rhi/Buffer.hh>
 #include <Renderer/Rhi/VideoDecoder.hh>
 
-#include <MediaPlayer/H264Parser.hh>
+#include <MediaPlayer/Video/H264Parser.hh>
 
 namespace mikoto::renderer::vulkan {
 

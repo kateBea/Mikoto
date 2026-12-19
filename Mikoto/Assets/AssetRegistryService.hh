@@ -91,10 +91,8 @@ namespace mikoto::asset {
         // thread for the few callers that need the result at once, and Create registers an
         // asset that was generated rather than imported. The first load of a path defines its
         // cached import settings. Backend resources come from the handle (GetResource).
-        template<typename T, typename... Args>
+        template<AssetClass T, typename... Args>
         auto Load( AssetRef<T> reference, Args&&... args ) -> AssetHandle<T> {
-            MKT_STATIC_ASSERT( eastl::is_same_v<T, typename AssetTraits<T>::Asset>, "Load an asset class, not its backend resource." );
-            
             auto description{ [&] {
                 // Arguments are either a whole description or settings that follow the path.
                 if constexpr ( requires { MakeDescription<T>( eastl::forward<Args>( args )... ); } ) {
@@ -109,14 +107,14 @@ namespace mikoto::asset {
             return Load<T>( eastl::move( description ) );
         }
 
-        template<typename T>
-        auto Load( typename AssetTraits<T>::Description description ) -> AssetHandle<T> {
+        template<AssetClass T>
+        auto Load( typename T::Description description ) -> AssetHandle<T> {
             const auto path{ DescriptionPath( description ) };
             if ( path.IsEmpty() ) {
                 return {};
             }
 
-            const auto id{ RegisterMetadata( path, AssetTraits<T>::kType ) };
+            const auto id{ RegisterMetadata( path, T::kType ) };
             const auto metadata{ FindMetadata( id ) };
             const auto reservation{ metadata ? metadata->GetMemoryUsage() : AssetMemoryUsage{} };
             const auto priority{ description.mPriority };
@@ -179,10 +177,8 @@ namespace mikoto::asset {
         MKT_NODISCARD auto GetDummyTexture() -> renderer::rhi::TextureHandle;
         MKT_NODISCARD auto GetAssetCacheBasePath() const  -> const filesystem::Path&;
 
-        template<typename T, typename... Args>
+        template<AssetClass T, typename... Args>
         MKT_NODISCARD auto LoadNow( Args&&... args ) -> AssetHandle<T> {
-            MKT_STATIC_ASSERT( eastl::is_same_v<T, typename AssetTraits<T>::Asset>, "Load an asset class, not its backend resource." );
-
             auto description{ MakeDescription<T>( eastl::forward<Args>( args )... ) };
             const auto path{ DescriptionPath( description ) };
 
@@ -190,20 +186,20 @@ namespace mikoto::asset {
                 return {};
             }
 
-            RegisterMetadata( path, AssetTraits<T>::kType );
+            RegisterMetadata( path, T::kType );
 
             return mStreamingSystem->GetRegistry<T>().LoadHandle( path, [this, &description] {
                 return Import<T>( description );
             } );
         }
 
-        template<typename T>
+        template<AssetClass T>
         MKT_NODISCARD auto Create( AssetRef<T> reference, core::Ref<T> asset ) -> AssetHandle<T> {
             if ( reference.GetPath().IsEmpty() || !asset ) {
                 return {};
             }
 
-            RegisterMetadata( reference.GetPath(), AssetTraits<T>::kType );
+            RegisterMetadata( reference.GetPath(), T::kType );
 
             return mStreamingSystem->GetRegistry<T>().LoadHandle( reference.GetPath(), [&asset] {
                 return asset;
@@ -266,38 +262,33 @@ namespace mikoto::asset {
             description.mPath = path;
         }
 
-        template<typename T>
-        MKT_NODISCARD static auto MakeDescription( 
-            const typename AssetTraits<T>::Description &description ) -> typename AssetTraits<T>::Description 
-        {
+        template<AssetClass T>
+        MKT_NODISCARD static auto MakeDescription( const typename T::Description &description ) -> typename T::Description {
             return description;
         }
 
-        template<typename T>
-        MKT_NODISCARD auto MakeDescription( const filesystem::Path &path ) -> typename AssetTraits<T>::Description {
-            typename AssetTraits<T>::Description description{};
+        // A load by path starts from the asset's kDefaultDescription when it has one.
+        template<AssetClass T>
+        MKT_NODISCARD auto MakeDescription( const filesystem::Path &path ) -> typename T::Description {
+            typename T::Description description{};
 
-            SetDescriptionPath( description, path );
-
-            if constexpr ( eastl::is_same_v<T, Font> ) {
-                description.mSize = 24.0f;
+            if constexpr ( requires { T::kDefaultDescription; } ) {
+                description = T::kDefaultDescription;
             }
 
+            SetDescriptionPath( description, path );
             return description;
         }
 
-        template<typename T>
-        MKT_NODISCARD auto MakeDescription( 
-            const filesystem::Path &path, 
-            renderer::rhi::TextureDimension dimension ) -> typename AssetTraits<T>::Description 
-        {
+        template<AssetClass T>
+        MKT_NODISCARD auto MakeDescription( const filesystem::Path &path, renderer::rhi::TextureDimension dimension ) -> typename T::Description {
             auto description{ MakeDescription<T>( path ) };
             description.mDimension = dimension;
             return description;
         }
 
-        template<typename T>
-        MKT_NODISCARD auto Import( const typename AssetTraits<T>::Description &source ) -> core::Ref<T> {
+        template<AssetClass T>
+        MKT_NODISCARD auto Import( const typename T::Description &source ) -> core::Ref<T> {
             auto description{ source };
 
             if constexpr ( requires { description.mFile; } ) {
@@ -306,61 +297,22 @@ namespace mikoto::asset {
                 }
             }
 
-            if constexpr ( eastl::is_same_v<T, Model> ) {
-                return LoadModel( description );
-            } 
-            else if constexpr ( eastl::is_same_v<T, ScriptSource> ) {
-                return LoadScript( description );
-            } 
-            else if constexpr ( eastl::is_same_v<T, Texture> ) {
-                auto resource{ LoadTexture( description ) };
-                return resource ? core::Ref<T>::New( eastl::move( resource ), 
-                    AssetRef<T>{ DescriptionPath( description ) } ) : core::Ref<T>{};
-            } 
-            else if constexpr ( eastl::is_same_v<T, AudioClip> ) {
-                auto resource{ LoadAudio( description ) };
-                return resource ? core::Ref<T>::New( eastl::move( resource ) ) : core::Ref<T>{};
-            } 
-            else if constexpr ( eastl::is_same_v<T, VideoClip> ) {
-                return core::Ref<T>::New( description );
-            } 
-            else if constexpr ( eastl::is_same_v<T, Font> ) {
-                auto resource{ LoadFont( description ) };
-                return resource ? core::Ref<T>::New( eastl::move( resource ) ) : core::Ref<T>{};
-            } 
-            else if constexpr ( eastl::is_same_v<T, Material> ) {
-                auto resource{ LoadMaterial( description.mPath ) };
-                return resource ? core::Ref<T>::New( eastl::move( resource ) ) : core::Ref<T>{};
-            } 
-            else if constexpr ( eastl::is_same_v<T, Animation> || eastl::is_same_v<T, Skeleton> ) {
-                if constexpr ( eastl::is_same_v<T, Animation> ) {
-                    if ( description.mPath.GetNormalizedExtension() == "mktanim" ) {
-                        return core::Ref<T>::New( description );
-                    }
-                }
-                auto model{ LoadNow<Model>( description.mPath ).Get() };
-                return core::Ref<T>::New( eastl::move( model ), description );
-            } 
-            else if constexpr ( eastl::is_same_v<T, ParticleEffect> ) {
-                return LoadParticleEffect( description );
-            } 
-            else if constexpr ( eastl::is_same_v<T, Skybox> ) {
-                auto material{ LoadMaterial( description.mPath ) };
-                if ( !material || !dynamic_cast<const material::SkyboxMaterial*>( material.GetPtr() ) ) {
-                    MKT_THROW_RUNTIME_ERROR( "Skybox assets require a skybox material." );
-                }
-
-                return core::Ref<T>::New( material.template As<material::SkyboxMaterial>() );
-            } 
-            else if constexpr ( eastl::is_same_v<T, Sprite> ) {
-                return core::Ref<T>::New( LoadNow<Texture>( description.mPath ).Get() );
-            } 
-            else {
-                MKT_STATIC_ASSERT( sizeof( T ) == 0, "Unsupported asset type" );
-            }
-
-            return core::Ref<T>::CreateEmpty();
+            return ImportAsset( description );
         }
+
+        // One importer per asset class, chosen by its description's type.
+        MKT_NODISCARD auto ImportAsset( const ModelLoadDescription &description ) -> core::Ref<Model>;
+        MKT_NODISCARD auto ImportAsset( const ScriptLoadDescription &description ) -> core::Ref<ScriptSource>;
+        MKT_NODISCARD auto ImportAsset( const TextureLoadDescription &description ) -> core::Ref<Texture>;
+        MKT_NODISCARD auto ImportAsset( const AudioLoadDescription &description ) -> core::Ref<AudioClip>;
+        MKT_NODISCARD auto ImportAsset( const VideoLoadDescription &description ) -> core::Ref<VideoClip>;
+        MKT_NODISCARD auto ImportAsset( const FontLoadDescription &description ) -> core::Ref<Font>;
+        MKT_NODISCARD auto ImportAsset( const MaterialLoadDescription &description ) -> core::Ref<Material>;
+        MKT_NODISCARD auto ImportAsset( const AnimationLoadDescription &description ) -> core::Ref<Animation>;
+        MKT_NODISCARD auto ImportAsset( const SkeletonLoadDescription &description ) -> core::Ref<Skeleton>;
+        MKT_NODISCARD auto ImportAsset( const ParticleEffectLoadDescription &description ) -> core::Ref<ParticleEffect>;
+        MKT_NODISCARD auto ImportAsset( const SkyboxLoadDescription &description ) -> core::Ref<Skybox>;
+        MKT_NODISCARD auto ImportAsset( const SpriteLoadDescription &description ) -> core::Ref<Sprite>;
 
         MKT_NODISCARD auto LoadModel( const filesystem::Path &uri ) -> ModelHandle;
         MKT_NODISCARD auto LoadModel( const ModelLoadDescription &description ) -> ModelHandle;

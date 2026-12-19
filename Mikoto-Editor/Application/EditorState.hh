@@ -125,6 +125,7 @@ namespace mikoto::editor {
         EditorRequest<filesystem::Path> mScriptGraph{};
         EditorRequest<asset::AssetRef<asset::AudioClip>> mAudio{};
         EditorRequest<filesystem::Path> mAnimation{};
+        EditorRequest<filesystem::Path> mVideo{};
     };
 
     /** What panels may ask the editor to do; the EditorLayer fills these at startup. */

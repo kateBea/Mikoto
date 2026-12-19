@@ -129,6 +129,7 @@ struct PBRInfo {
 
 #include "base/Specular_Helpers.slang"
 #include "base/ReflectionProbe_Helpers.slang"
+#include "base/Video_Helpers.slang"
 
 struct BaseInputs {
     bool mCustomSpecular;
@@ -1033,6 +1034,10 @@ FSOutput main( FSInput input ) {
 
         emissiveContrib *= emissive;
     }
+
+    // A video screen's pixel grid and viewing angle ( Video_Helpers ).
+    const float2 emissiveUv = material.mEmissiveTextureSet == 0 ? input.mTexCoord0 : input.mTexCoord1;
+    emissiveContrib = ApplyVideoDisplay( material, emissiveUv, ddx( emissiveUv ), ddy( emissiveUv ), NdotV, emissiveContrib );
 
     if ( shadingModel == SURFACE_CLEAR_COAT ) {
         emissiveContrib *= 1 - material.mSurfaceShading.x * SurfaceCoatFresnel( coatNdotV );

@@ -42,6 +42,13 @@ namespace mikoto::asset {
     /** Owns the runtime resource; scenes keep AssetRef/AssetHandle instead of backend objects. */
     class Font final : public core::ReferenceCounted<Font> {
     public:
+        using Description = FontLoadDescription;
+        static constexpr AssetType kType{ AssetType::eFont };
+
+    public:
+        // Fonts loaded by path alone are rasterized at this size.
+        static inline const Description kDefaultDescription{ .mSize = 24.0f };
+
         explicit Font( core::Ref<renderer::Font> resource );
 
         MKT_NODISCARD auto GetResource() const -> core::Ref<renderer::Font>;
@@ -52,19 +59,6 @@ namespace mikoto::asset {
         ~Font() override;
     private:
         core::Ref<renderer::Font> mResource{};
-    };
-
-    template<>
-    struct AssetTraits<Font> {
-        using Asset = Font;
-        using Description = FontLoadDescription;
-
-        static constexpr AssetType kType{ AssetType::eFont };
-    };
-
-    template<>
-    struct AssetTraits<renderer::Font> : public AssetTraits<Font> {
-
     };
 }// namespace mikoto::asset
 #endif// MIKOTO_ASSETS_ASSET_FONT_HH

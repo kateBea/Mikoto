@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_MEDIAPLAYER_H264_PARSER_HH
-#define MIKOTO_MEDIAPLAYER_H264_PARSER_HH
+#ifndef MIKOTO_MEDIAPLAYER_VIDEO_H264_PARSER_HH
+#define MIKOTO_MEDIAPLAYER_VIDEO_H264_PARSER_HH
 
 #include <EASTL/span.h>
 #include <EASTL/array.h>
@@ -28,6 +28,18 @@
 
 namespace mikoto::mediaplayer {
 
+    /** Where one coded slice's NAL unit sits inside an MP4 sample, without its length prefix. */
+    struct H264SliceNal {
+        core::u32 mOffset{};
+        core::u32 mSize{};
+    };
+
+    /** Lists a sample's coded-slice NAL units from their length prefixes and one-byte headers only.
+     * @details No slice header is read, so packing a whole clip for the GPU costs a byte scan.
+     * @throws core::RuntimeException If a length prefix runs past the sample.
+     */
+    auto FindH264SliceNals( eastl::span<const core::ubyte> sample, core::u32 nalLengthBytes, eastl::vector<H264SliceNal>& slices ) -> void;
+
     // Own every parameter referenced by a recorded decode, including multi-slice pictures.
     class H264Picture final : public core::ReferenceCounted<H264Picture> {
     public:
@@ -35,9 +47,9 @@ namespace mikoto::mediaplayer {
         MKT_NODISCARD auto GetPps() const -> const h264::PPS&;
 
         MKT_NODISCARD auto GetSlices() const -> eastl::span<const h264::SliceHeader>;
+        /** Each slice's start in the picture's packed bytes, with 4-byte start codes before every slice. */
         MKT_NODISCARD auto GetSliceOffsets() const -> eastl::span<const core::u32>;
 
-        MKT_NODISCARD auto GetBitstream() const -> eastl::span<const core::ubyte>;
         MKT_NODISCARD auto GetSampleIndex() const -> core::u64;
 
         MKT_NODISCARD auto GetPresentationTime() const -> Timestamp;
@@ -55,7 +67,6 @@ namespace mikoto::mediaplayer {
         h264::PPS mPps{};
         eastl::vector<h264::SliceHeader> mSlices{};
         eastl::vector<core::u32> mSliceOffsets{};
-        eastl::vector<core::ubyte> mBitstream{};
         core::u64 mSampleIndex{};
         Timestamp mPresentationTime{};
         Timestamp mDuration{};

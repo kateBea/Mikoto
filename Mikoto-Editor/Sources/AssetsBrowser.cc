@@ -416,25 +416,24 @@ namespace mikoto::editor {
             ImGui::EndCombo();
         }
 
-        // The filter fills the row up to the scene toggle and the refresh button.
-        const auto sceneLabel{ imgui::widget::LocalizedLabel( "materials_browser_scene_only", "In this scene" ) };
-        const auto refreshLabel{ string::Format( "{}###Refresh", ICON_MD_REFRESH ) };
-        const auto &style{ ImGui::GetStyle() };
-        const f32 toggleWidth{ ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize( sceneLabel.c_str() ).x };
-        const f32 buttonWidth{ ImGui::CalcTextSize( ICON_MD_REFRESH ).x + 2.0f * style.FramePadding.x };
-
-        ImGui::SetNextItemWidth( eastl::max( 1.0f, ImGui::GetContentRegionAvail().x - toggleWidth - buttonWidth - 2.0f * style.ItemSpacing.x ) );
+        // The filter takes its own row; under it, the scene toggle on the left and Refresh pinned right.
         const auto filterHint{ string::Format( "{}{}", ICON_MD_SEARCH, MKT_LOC( "materials_browser_filter" ).c_str() ) };
+        ImGui::SetNextItemWidth( -FLT_MIN );
 
         if ( ImGui::InputTextWithHint( "##Filter", filterHint.c_str(), mFilter.InputBuf, IM_ARRAYSIZE( mFilter.InputBuf ) ) ) {
             mFilter.Build();
         }
 
-        ImGui::SameLine();
+        const auto sceneLabel{ imgui::widget::LocalizedLabel( "materials_browser_scene_only", "In this scene" ) };
+        const auto refreshLabel{ string::Format( "{} {}###Refresh", ICON_MD_REFRESH, MKT_LOC( "materials_browser_refresh_button" ).c_str() ) };
+        const f32 buttonWidth{ ImGui::CalcTextSize( refreshLabel.c_str(), nullptr, true ).x + 2.0f * ImGui::GetStyle().FramePadding.x };
+        // The row's right edge in window coordinates, which SameLine's offset counts from.
+        const f32 rowRight{ ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x };
+
         imgui::CheckBox( sceneLabel.c_str(), mSceneOnly );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "materials_browser_scene_only_help" ).c_str() );
 
-        ImGui::SameLine();
+        ImGui::SameLine( eastl::max( rowRight - buttonWidth, ImGui::GetCursorPosX() ) );
         ImGui::BeginDisabled( mScan != nullptr );
 
         if ( ImGui::Button( refreshLabel.c_str() ) ) {

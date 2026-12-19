@@ -28,6 +28,10 @@ namespace mikoto::asset {
     /** Owns the runtime resource; scenes keep AssetRef/AssetHandle instead of backend objects. */
     class Sprite final : public core::ReferenceCounted<Sprite> {
     public:
+        using Description = SpriteLoadDescription;
+        static constexpr AssetType kType{ AssetType::eSprite };
+
+    public:
         explicit Sprite( core::Ref<Texture> resource );
 
         MKT_NODISCARD auto GetResource() const -> core::Ref<renderer::rhi::ITexture>;
@@ -36,14 +40,6 @@ namespace mikoto::asset {
         ~Sprite() override;
     private:
         core::Ref<Texture> mResource{};
-    };
-
-    template<>
-    struct AssetTraits<Sprite> {
-        using Asset = Sprite;
-        using Description = SpriteLoadDescription;
-
-        static constexpr AssetType kType{ AssetType::eSprite };
     };
 }// namespace mikoto::asset
 #endif// MIKOTO_ASSETS_ASSET_SPRITE_HH

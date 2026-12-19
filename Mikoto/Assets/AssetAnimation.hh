@@ -43,10 +43,13 @@ namespace mikoto::asset {
      */
     class Animation final : public core::ReferenceCounted<Animation> {
     public:
+        using Description = AnimationLoadDescription;
+        static constexpr AssetType kType{ AssetType::eAnimation };
+
+    public:
         explicit Animation( const AnimationLoadDescription &description );
         Animation( ModelHandle model, const AnimationLoadDescription &description );
-        Animation( ozz::unique_ptr<ozz::animation::Animation> data,
-            const AnimationImportDescription &description, core::u64 skeletonSignature, core::u32 channels );
+        Animation( ozz::unique_ptr<ozz::animation::Animation> data, const AnimationImportDescription &description, core::u64 skeletonSignature, core::u32 channels );
 
         /** Saves source settings and the baked runtime clip in one asset file.
          * @param path Destination .mktanim file; source files are never modified.
@@ -67,18 +70,13 @@ namespace mikoto::asset {
         ~Animation() override;
     private:
         ModelHandle mModel{};
-        eastl::unique_ptr<animation::SkinnedAnimation> mOwnedResource{};
-        const animation::SkinnedAnimation *mResource{};
-        AnimationImportDescription mImport{};
-        core::u64 mSkeletonSignature{};
         core::u32 mChannelCount{};
-    };
+        core::u64 mSkeletonSignature{};
 
-    template<>
-    struct AssetTraits<Animation> {
-        using Asset = Animation;
-        using Description = AnimationLoadDescription;
-        static constexpr AssetType kType{ AssetType::eAnimation };
+        AnimationImportDescription mImport{};
+        const animation::SkinnedAnimation *mResource{};
+        
+        eastl::unique_ptr<animation::SkinnedAnimation> mOwnedResource{};
     };
 }// namespace mikoto::asset
 

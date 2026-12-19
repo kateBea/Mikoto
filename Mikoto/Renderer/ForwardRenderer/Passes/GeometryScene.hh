@@ -35,6 +35,8 @@
 #include <Renderer/Core/GeometryTypes.hh>
 #include <Renderer/Core/MeshMaterialInfo.hh>
 #include <Renderer/Core/MeshRenderData.hh>
+
+#include <MediaPlayer/Video/VideoPlayer.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryArena.hh>
 
 namespace mikoto::animation {
@@ -43,6 +45,7 @@ namespace mikoto::animation {
 
 namespace mikoto::scene {
     class World;
+    class VideoComponent;
     struct DeformedMeshComponent;
 }
 
@@ -164,6 +167,31 @@ namespace mikoto::renderer {
             bool mWind{};
             bool mDisplacement{};
             bool mSubsurface{};
+
+            // A screen's video on top of the surface material ( ResolveVideoMaterial ); each
+            // screen has its own slot, keyed by the material and the player.
+            mediaplayer::VideoPlayerHandle mVideoPlayer{};
+            mediaplayer::VideoMaterialDescription mVideoMaterial{};
+            core::f32 mVideoFade{};
+        };
+
+        struct VideoMaterialKey {
+            const material::IMaterial *mMaterial{};
+            const mediaplayer::VideoPlayer *mPlayer{};
+
+            auto operator==( const VideoMaterialKey &other ) const -> bool = default;
+        };
+
+        struct VideoMaterialKeyHash {
+            using is_avalanching = void;
+
+            auto operator()( const VideoMaterialKey &key ) const noexcept -> core::u64 {
+                // Mix the two pointers with the 64-bit golden ratio before the avalanching hash.
+                constexpr core::u64 kGoldenRatio{ 0x9E3779B97F4A7C15ull };
+                const auto material{ reinterpret_cast<core::usize>( key.mMaterial ) };
+                const auto player{ reinterpret_cast<core::usize>( key.mPlayer ) };
+                return ankerl::unordered_dense::hash<core::u64>{}( static_cast<core::u64>( material ) * kGoldenRatio ^ static_cast<core::u64>( player ) );
+            }
         };
 
         struct InstanceSlot {
@@ -203,6 +231,7 @@ namespace mikoto::renderer {
         eastl::vector<GeometryMaterialDeform> mMaterialDeforms{};
         eastl::vector<material::SubsurfaceKernel> mSubsurfaceKernels{};
         ankerl::unordered_dense::map<const material::IMaterial *, core::u32> mMaterialSlots{};
+        ankerl::unordered_dense::map<VideoMaterialKey, core::u32, VideoMaterialKeyHash> mVideoMaterialSlots{};
         eastl::vector<core::u32> mFreeMaterials{};
         core::u64 mMaterialRevision{};// bumps when any live material's packed data changes
 
@@ -336,6 +365,9 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto ResolveInstance( entt::entity entity ) -> core::u32;
         MKT_NODISCARD auto ResolveMaterial( const material::MaterialHandle &source ) -> core::u32;
+        /** The slot of a surface material with a screen's video on it; refreshed every frame. */
+        MKT_NODISCARD auto ResolveVideoMaterial( const material::MaterialHandle &source, const scene::VideoComponent &video ) -> core::u32;
+        MKT_NODISCARD auto AllocateMaterialSlot() -> core::u32;
         MKT_NODISCARD auto ResolvePalette( const animation::AnimationWorld &animations, core::u64 animator, const asset::MeshNode &node, core::RefConst<asset::Model> model ) -> core::u32;
         MKT_NODISCARD auto ResolveJob( core::u32 mesh, core::u32 palette, core::u32 material, core::u32 simulation ) -> core::u32;
         MKT_NODISCARD auto ResolveSimulation( core::u32 instance, const scene::DeformedMeshComponent &surface ) -> core::u32;

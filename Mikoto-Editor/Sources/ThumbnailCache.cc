@@ -53,7 +53,7 @@
 
 #include <Renderer/Particle/ParticleEmitter.hh>
 
-#include <MediaPlayer/VideoPreview.hh>
+#include <MediaPlayer/Video/VideoPreview.hh>
 
 #include <Application/AnimationPreview.hh>
 #include <Application/ThumbnailCache.hh>

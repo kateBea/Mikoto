@@ -24,6 +24,8 @@
 
 #include <Material/SurfaceMaterial.hh>
 
+#include <MediaPlayer/Video/VideoMaterial.hh>
+
 #include <Renderer/Rhi/Descriptor.hh>
 
 namespace mikoto::renderer {
@@ -50,6 +52,13 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kMaterialFeatureTextureTransforms{ 1u << 5 };
     inline constexpr core::u32 kMaterialFeatureColorGradient{ 1u << 6 };
     inline constexpr core::u32 kMaterialFeatureGraph{ 1u << 7 };
+    inline constexpr core::u32 kMaterialFeatureVideo{ 1u << 8 };
+
+    // MeshMaterialInfo::mVideoDisplay[0] ( Video_Helpers.slang ): enabled, then the grid's look.
+    inline constexpr core::u32 kVideoDisplayEnabledBit{ 1u << 0 };
+    inline constexpr core::u32 kVideoDisplayLookShift{ 1 };
+    inline constexpr core::u32 kVideoDisplayLookLcd{ 1 };
+    inline constexpr core::u32 kVideoDisplayLookLed{ 2 };
 
     // One material record for every renderer. Raster passes and the path tracer read
     // the same layout (PackedMaterial in MaterialParameters.slang); each fills the
@@ -106,7 +115,9 @@ namespace mikoto::renderer {
 
         core::u32 mFeatures{};    // kMaterialFeature* bits
         core::u32 mGraphOutputs{};// mGraph.mConnectedMask, readable without the graph section
-        core::u32 mPadding[3]{};
+        // A video screen's display structure ( ApplyVideoMaterial ): flags and look, the frame's
+        // size in texels ( half2 ), the grid's strength and the viewing-angle falloff ( half2 ).
+        core::u32 mVideoDisplay[3]{};
 
         // Lobes ( MaterialLobes ). OpenPBR lobes ( material::LobeSettings ): EON diffuse roughness,
         // specular anisotropy and its rotation in turns, coat darkening; then the clear coat's
@@ -171,6 +182,24 @@ namespace mikoto::renderer {
      * adjustments ), right before it is uploaded.
      */
     auto FinishMaterialInfo( MeshMaterialInfo &info ) -> void;
+
+    /** What a screen's video puts on its packed surface material ( mediaplayer::VideoMaterialDescription ). */
+    struct VideoMaterialPacking {
+        mediaplayer::VideoMaterialDescription mMaterial{};
+        /** The composed frame, or kInvalidTextureID before the first frame. */
+        core::i32 mTexture{ kInvalidTextureID };
+        /** The frame's size in texels; they span the screen's UV 0..1. */
+        core::uint2 mSize{};
+        /** 0 shows the off state, 1 the picture ( VideoComponent::GetFade ). */
+        core::f32 mFade{ 1.0f };
+    };
+
+    /**
+     * @brief Puts a video on a packed surface material: the frame into the emissive and/or base
+     * colour map, brightness from nits, the off state, and the display structure the shaders add
+     * ( Video_Helpers.slang ). Call after PackMaterialTextures, before FinishMaterialInfo.
+     */
+    auto ApplyVideoMaterial( MeshMaterialInfo &info, const VideoMaterialPacking &video ) -> void;
 
     /**
      * @brief Calls visit( MapType, i32 &index ) for every texture index of a material,

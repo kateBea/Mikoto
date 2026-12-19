@@ -22,7 +22,7 @@
 
 #include <Assets/AssetVideo.hh>
 
-#include <MediaPlayer/H264Parser.hh>
+#include <MediaPlayer/Video/H264Parser.hh>
 
 #define MINIMP4_IMPLEMENTATION
 // minimp4 reads 64-bit box sizes ( an mdat over 4 GB ) and co64 chunk offsets only with this
@@ -35,6 +35,10 @@ namespace mikoto::asset {
 
     using namespace mikoto::core;
     using namespace mikoto::mediaplayer;
+
+    // An MP4 track language is a 3-letter ISO 639-2 code; "und" says the file names none.
+    static constexpr usize kLanguageCodeLength{ 3 };
+    static constexpr cstr kUndefinedLanguage{ "und" };
 
     // Index once through minimp4; playback reads only our immutable sample table.
     // https://github.com/turanszkij/WickedEngine/blob/master/WickedEngine/wiVideo.cpp
@@ -207,8 +211,9 @@ namespace mikoto::asset {
                 foundVideo = true;
             }
 
-            if ( track.handler_type == MP4D_HANDLER_TYPE_SOUN && mInfo.mAudio.mCodec == AudioCodec::eNone ) {
-                auto& audio{ mInfo.mAudio };
+            if ( track.handler_type == MP4D_HANDLER_TYPE_SOUN ) {
+                auto& audio{ mInfo.mAudioTracks.emplace_back() };
+                audio.mLanguage = track.language[0] ? eastl::string{ reinterpret_cast<const char*>( track.language ), kLanguageCodeLength } : eastl::string{ kUndefinedLanguage };
                 audio.mCodec = track.object_type_indication == MP4_OBJECT_TYPE_AUDIO_ISO_IEC_14496_3 ? AudioCodec::eAac : AudioCodec::eUnsupported;
                 audio.mTrackIndex = index;
                 audio.mSampleRate = track.SampleDescription.audio.samplerate_hz;
@@ -219,7 +224,7 @@ namespace mikoto::asset {
                     audio.mCodecConfiguration.assign( track.dsi, track.dsi + track.dsi_bytes );
                 }
 
-                mAudioSamples = IndexSamples( *demuxer, index, mSourceBytes, 0 );
+                mAudioSamples.push_back( IndexSamples( *demuxer, index, mSourceBytes, 0 ) );
             }
         }
 
@@ -235,7 +240,10 @@ namespace mikoto::asset {
         // Validate parser configuration during import, before publishing a ready asset.
         H264Parser parser{ mInfo.mVideo };
         EncodedPacket packet{};
-        ReadSample( TrackKind::eVideo, 0, packet );
+        if ( !ReadSample( TrackKind::eVideo, 0, packet ) ) {
+            MKT_THROW_RUNTIME_ERROR( "MP4 video track has no readable first sample." );
+        }
+
         const auto picture{ parser.ParsePicture( packet ) };
         const auto& sps{ picture->GetSps() };
         mInfo.mVideo.mCodedWidth = static_cast<u32>( sps.pic_width_in_mbs_minus1 + 1 ) * 16;
@@ -267,13 +275,16 @@ namespace mikoto::asset {
         return mPath;
     }
 
-    auto VideoClip::GetSamples( TrackKind track ) const -> eastl::span<const SampleInfo> {
-        const auto& samples{ track == TrackKind::eVideo ? mVideoSamples : mAudioSamples };
-        return { samples.data(), samples.size() };
+    auto VideoClip::GetSamples( TrackKind track, u32 audioTrack ) const -> eastl::span<const SampleInfo> {
+        if ( track == TrackKind::eVideo ) {
+            return { mVideoSamples.data(), mVideoSamples.size() };
+        }
+
+        return audioTrack < mAudioSamples.size() ? eastl::span<const SampleInfo>{ mAudioSamples[audioTrack].data(), mAudioSamples[audioTrack].size() } : eastl::span<const SampleInfo>{};
     }
 
-    auto VideoClip::ReadSample( TrackKind track, u64 index, EncodedPacket& packet ) const -> bool {
-        const auto samples{ GetSamples( track ) };
+    auto VideoClip::ReadSample( TrackKind track, u64 index, EncodedPacket& packet, u32 audioTrack ) const -> bool {
+        const auto samples{ GetSamples( track, audioTrack ) };
 
         if ( index >= samples.size() ) {
             return false;
@@ -311,8 +322,11 @@ namespace mikoto::asset {
     }
 
     auto VideoClip::GetResidentMemoryUsage() const -> AssetMemoryUsage {
-        usize bytes{ sizeof( *this ) + mSourceBytes.capacity() + mVideoSamples.capacity() * sizeof( SampleInfo ) +
-                     mAudioSamples.capacity() * sizeof( SampleInfo ) + mInfo.mAudio.mCodecConfiguration.capacity() };
+        usize bytes{ sizeof( *this ) + mSourceBytes.capacity() + mVideoSamples.capacity() * sizeof( SampleInfo ) };
+
+        for ( usize index{}; index < mAudioSamples.size(); ++index ) {
+            bytes += mAudioSamples[index].capacity() * sizeof( SampleInfo ) + mInfo.mAudioTracks[index].mCodecConfiguration.capacity();
+        }
 
         for ( const auto* sets: { &mInfo.mVideo.mSequenceParameterSets, &mInfo.mVideo.mPictureParameterSets } ) {
             bytes += sets->capacity() * sizeof( eastl::vector<ubyte> );

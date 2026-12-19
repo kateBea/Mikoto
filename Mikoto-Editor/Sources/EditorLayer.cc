@@ -79,6 +79,7 @@
 #include <Panels/AssetsBrowser.hh>
 #include <Panels/AudioMixerPanel.hh>
 #include <Panels/AudioPanel.hh>
+#include <Panels/VideoViewerPanel.hh>
 #include <Panels/GamePreviewPanel.hh>
 #include <Panels/GPUStatsPanel.hh>
 #include <Panels/HierarchyPanel.hh>
@@ -854,6 +855,12 @@ namespace mikoto::editor {
             .mIsToggleable = true } );
 
         mContext.mPanelRegistry.Register<AudioPanel>( AudioPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mDevice = mContext.mDevice,
+            .mGroup = "Audio",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<VideoViewerPanel>( VideoViewerPanelCreateInfo{
             .mState = mContext.mEditorState.get(),
             .mDevice = mContext.mDevice,
             .mGroup = "Audio",

@@ -32,26 +32,20 @@ namespace mikoto::asset {
     /** Owns the runtime resource; scenes keep AssetRef/AssetHandle instead of backend objects. */
     class Skybox final : public core::ReferenceCounted<Skybox> {
     public:
-        explicit Skybox( core::Ref<material::SkyboxMaterial> resource );
-        ~Skybox() override;
-        MKT_NODISCARD auto GetResource() const -> core::Ref<material::SkyboxMaterial>;
+        using Description = SkyboxLoadDescription;
+        static constexpr AssetType kType{ AssetType::eSkybox };
 
+    public:
+        explicit Skybox( core::Ref<material::SkyboxMaterial> resource );
+        
         MKT_NODISCARD auto CanEvict() const -> bool;
+        
+        MKT_NODISCARD auto GetResource() const -> core::Ref<material::SkyboxMaterial>;
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
+
+        ~Skybox() override;
     private:
         core::Ref<material::SkyboxMaterial> mResource{};
-    };
-
-    template<> struct AssetTraits<Skybox> {
-        using Asset = Skybox;
-        using Description = SkyboxLoadDescription;
-
-        static constexpr AssetType kType{ AssetType::eSkybox };
-    };
-
-    template<>
-    struct AssetTraits<material::SkyboxMaterial> : public AssetTraits<Skybox> {
-
     };
 }// namespace mikoto::asset
 #endif// MIKOTO_ASSETS_ASSET_SKYBOX_HH

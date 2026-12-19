@@ -60,6 +60,7 @@ static const uint MaterialFeatureCheckerboard = 1u << 4;
 static const uint MaterialFeatureTextureTransforms = 1u << 5;
 static const uint MaterialFeatureColorGradient = 1u << 6;
 static const uint MaterialFeatureGraph = 1u << 7;
+static const uint MaterialFeatureVideo = 1u << 8;// a video screen's display structure ( Video_Helpers )
 
 // One stored material is the hot block below followed by cold sections, laid out as
 // PackedMaterial. Every pixel loads only MaterialParameters; a section is loaded where its
@@ -110,7 +111,7 @@ struct MaterialParameters {
 
     uint mFeatures;    // MaterialFeature* bits
     uint mGraphOutputs;// The graph's connected outputs ( MaterialGraphBinding::mConnectedMask ).
-    uint mPadding[3];
+    uint mVideoDisplay[3];// A video screen's pixel grid and viewing angle ( Video_Helpers ).
 };
 
 // OpenPBR lobes ( material::LobeSettings ): EON diffuse roughness, anisotropy, its rotation in

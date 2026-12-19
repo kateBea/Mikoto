@@ -26,6 +26,8 @@
 #include <Material/TextMaterial.hh>
 #include <Material/VolumeMaterial.hh>
 
+#include <MediaPlayer/Video/VideoMaterial.hh>
+
 #include <Scene/Components/DecalComponent.hh>
 
 #include <Scripting/ScriptingService.hh>
@@ -43,7 +45,7 @@ namespace mikoto::editor {
     static constexpr std::array<eastl::string_view, static_cast<core::usize>( NewAssetType::eCount )> kNames{
         "text", "lua_script", "csharp_script", "native_script",
         "surface_material", "particle_material", "text_material", "skybox_material", "post_process_material", "volume_material",
-        "material_function", "parameter_collection", "decal", "ui_document",
+        "material_function", "parameter_collection", "decal", "ui_document", "video_material",
     };
 
     auto GetNewAssetExtension( const NewAssetType type ) -> core::cstr {
@@ -56,6 +58,7 @@ namespace mikoto::editor {
             case NewAssetType::eParameterCollection: return ".mpc";
             case NewAssetType::eDecal: return scene::DecalAsset::kExtension;
             case NewAssetType::eUiDocument: return kUiDocumentExtension;
+            case NewAssetType::eVideoMaterial: return mediaplayer::VideoMaterialAsset::kExtension;
             default: return ".mktmtl";
         }
     }
@@ -108,6 +111,13 @@ namespace mikoto::editor {
             case NewAssetType::eDecal: {
                 if ( !scene::DecalAsset::Save( path, scene::DecalSettings{} ) ) {
                     MKT_THROW_RUNTIME_ERROR( "Cannot create the decal asset." );
+                }
+
+                break;
+            }
+            case NewAssetType::eVideoMaterial: {
+                if ( !mediaplayer::VideoMaterialAsset::Save( path, mediaplayer::MakeVideoMaterialPreset( mediaplayer::VideoMaterialPreset::eMonitor ) ) ) {
+                    MKT_THROW_RUNTIME_ERROR( "Cannot create the video material." );
                 }
 
                 break;

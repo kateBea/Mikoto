@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_MEDIAPLAYER_VIDEO_PREVIEW_HH
-#define MIKOTO_MEDIAPLAYER_VIDEO_PREVIEW_HH
+#ifndef MIKOTO_MEDIAPLAYER_VIDEO_VIDEO_PREVIEW_HH
+#define MIKOTO_MEDIAPLAYER_VIDEO_VIDEO_PREVIEW_HH
 
 #include <Assets/Image.hh>
 #include <Filesystem/Path.hh>
@@ -32,4 +32,4 @@ namespace mikoto::mediaplayer {
 
 }// namespace mikoto::mediaplayer
 
-#endif// MIKOTO_MEDIAPLAYER_VIDEO_PREVIEW_HH
+#endif// MIKOTO_MEDIAPLAYER_VIDEO_VIDEO_PREVIEW_HH

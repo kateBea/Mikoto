@@ -13,12 +13,14 @@
 // limitations under the License.
 
 #include <glm/glm.hpp>
+#include <glm/gtc/packing.hpp>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
 #include <Material/SurfaceMaterial.hh>
 
+#include <Renderer/Core/LightUnits.hh>
 #include <Renderer/Core/MeshMaterialInfo.hh>
 
 namespace mikoto::renderer {
@@ -224,6 +226,53 @@ namespace mikoto::renderer {
                          ( info.mCheckerboardColorA.w != 0.0f ? kMaterialFeatureCheckerboard : 0u ) |
                          ( HasTextureTransforms( info ) ? kMaterialFeatureTextureTransforms : 0u ) |
                          ( info.mColorGradient.mOptions.x != 0 ? kMaterialFeatureColorGradient : 0u ) |
-                         ( graph ? kMaterialFeatureGraph : 0u );
+                         ( graph ? kMaterialFeatureGraph : 0u ) |
+                         ( ( info.mVideoDisplay[0] & kVideoDisplayEnabledBit ) != 0 ? kMaterialFeatureVideo : 0u );
+    }
+
+    auto ApplyVideoMaterial( MeshMaterialInfo &info, const VideoMaterialPacking &video ) -> void {
+        using mediaplayer::VideoDisplayLook;
+        using mediaplayer::VideoOffState;
+        using mediaplayer::VideoOutputMode;
+
+        const auto &material{ video.mMaterial };
+        const bool emissive{ material.mMode != VideoOutputMode::eBaseColor };
+        const bool baseColor{ material.mMode != VideoOutputMode::eEmissive };
+        const bool frame{ video.mTexture != kInvalidTextureID };
+        const bool offColor{ material.mOffState == VideoOffState::eOffColor };
+        const core::float3 white{ 1.0f };
+
+        // Full white emits the material's luminance: factor x strength of 1 is 1 / kPhotometricScale nits.
+        if ( emissive ) {
+            info.mEmissiveIndex = frame ? video.mTexture : kInvalidTextureID;
+            info.mEmissiveTextureSet = 0;
+            info.mEmissiveFactor = core::float4{ frame ? white : ( offColor ? material.mOffColor : core::float3{ 0.0f } ), 1.0f };
+            info.mEmissiveStrength = glm::max( material.mLuminance, 0.0f ) * kPhotometricScale * ( frame ? video.mFade : 1.0f );
+            info.mIsBloomy = MKT_SHADER_TRUE;
+        }
+
+        // The picture replaces the base colour, so the surface's own lighting shades it.
+        if ( baseColor && ( frame || offColor ) ) {
+            const bool specular{ info.mWorkflow == core::as<core::i32>( material::Workflow::eSpecularGlossiness ) };
+            const auto color{ frame ? white : material.mOffColor };
+
+            info.mAlbedoIndex = frame ? video.mTexture : kInvalidTextureID;
+            info.mBaseColorTextureSet = 0;
+            info.mBaseColorFactor = core::float4{ color, info.mBaseColorFactor.a };
+
+            if ( specular ) {
+                info.mDiffuseIndex = info.mAlbedoIndex;
+                info.mDiffuseFactor = core::float4{ color, info.mDiffuseFactor.a };
+            }
+        }
+
+        // The pixel grid and the viewing angle are added where the screen is shaded.
+        const bool grid{ ( material.mLook == VideoDisplayLook::eLcd || material.mLook == VideoDisplayLook::eLedWall ) && material.mLookStrength > 0.0f };
+        const bool display{ frame && emissive && ( grid || material.mViewAngleFalloff > 0.0f ) };
+        const auto look{ !grid ? 0u : material.mLook == VideoDisplayLook::eLedWall ? kVideoDisplayLookLed : kVideoDisplayLookLcd };
+
+        info.mVideoDisplay[0] = display ? kVideoDisplayEnabledBit | ( look << kVideoDisplayLookShift ) : 0u;
+        info.mVideoDisplay[1] = display ? glm::packHalf2x16( core::float2{ video.mSize } ) : 0u;
+        info.mVideoDisplay[2] = display ? glm::packHalf2x16( core::float2{ glm::clamp( material.mLookStrength, 0.0f, 1.0f ), glm::clamp( material.mViewAngleFalloff, 0.0f, 1.0f ) } ) : 0u;
     }
 }

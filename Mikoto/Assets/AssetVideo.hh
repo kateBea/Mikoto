@@ -32,33 +32,33 @@ namespace mikoto::asset {
     // The source and sample index are shared; each playback owns its own cursors.
     class VideoClip final : public core::ReferenceCounted<VideoClip> {
     public:
+        using Description = VideoLoadDescription;
+        static constexpr AssetType kType{ AssetType::eVideo };
+
+    public:
         explicit VideoClip( const VideoLoadDescription& description );
 
-        MKT_NODISCARD auto GetInfo() const -> const mediaplayer::ClipInfo&;
         MKT_NODISCARD auto GetPath() const -> const filesystem::Path &;
-        MKT_NODISCARD auto GetSamples( mediaplayer::TrackKind track ) const -> eastl::span<const mediaplayer::SampleInfo>;
+        MKT_NODISCARD auto GetInfo() const -> const mediaplayer::ClipInfo&;
+
+        // A track's samples; audioTrack picks among ClipInfo::mAudioTracks for sound ( empty past the last ).
+        MKT_NODISCARD auto GetSamples( mediaplayer::TrackKind track, core::u32 audioTrack = 0 ) const -> eastl::span<const mediaplayer::SampleInfo>;
 
         MKT_NODISCARD auto FindRandomAccessSample( core::f64 seconds ) const -> core::u64;
-        MKT_NODISCARD auto ReadSample( mediaplayer::TrackKind track, core::u64 index, mediaplayer::EncodedPacket &packet ) const -> bool;
+        MKT_NODISCARD auto ReadSample( mediaplayer::TrackKind track, core::u64 index, mediaplayer::EncodedPacket &packet, core::u32 audioTrack = 0 ) const -> bool;
 
         MKT_NODISCARD auto CanEvict() const -> bool;
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
 
     private:
-        mediaplayer::ClipInfo mInfo{};
         filesystem::Path mPath{};
         eastl::string mSourceBytes{};
+        mediaplayer::ClipInfo mInfo{};
 
         eastl::vector<mediaplayer::SampleInfo> mVideoSamples{};
-        eastl::vector<mediaplayer::SampleInfo> mAudioSamples{};
-    };
 
-    template<>
-    struct AssetTraits<VideoClip> {
-        using Asset = VideoClip;
-        using Description = VideoLoadDescription;
-
-        static constexpr AssetType kType{ AssetType::eVideo };
+        // One sample table per entry of ClipInfo::mAudioTracks.
+        eastl::vector<eastl::vector<mediaplayer::SampleInfo>> mAudioSamples{};
     };
 }
 

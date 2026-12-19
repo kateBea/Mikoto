@@ -12,28 +12,76 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <limits>
+#include <cmath>
 
 #include <EASTL/algorithm.h>
+
+#include <glm/glm.hpp>
 
 #include <Core/Exception.hh>
 
 #include <Logging/Logger.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/MediaPlayer/Video.hh>
+#include <MediaPlayer/Video/VideoPlayer.hh>
 
-namespace mikoto::renderer {
+namespace mikoto::mediaplayer {
 
     using namespace mikoto::core;
-    using namespace mikoto::mediaplayer;
     using namespace mikoto::renderer::rhi;
+
+    // VideoPresent_Comp's and VideoMip_Comp's thread group is kImageGroupWidth x kImageGroupHeight ( Base.slang ).
+    static constexpr u32 kConversionGroupSize{ 8 };
+    // The composed frame's largest side, and the longest mip chain it gets.
+    static constexpr u32 kMaxOutputSize{ 8192 };
+    static constexpr u32 kMaxMipCount{ 10 };
+
+    // H.273 transfer characteristics of HDR video: PQ and HLG keep a float output.
+    static constexpr u32 kTransferPq{ 16 };
+    static constexpr u32 kTransferHlg{ 18 };
+
+    // VideoConversionParameters::mFlags ( VideoPresent_Comp ).
+    static constexpr u32 kVideoMatrixShift{ 8 };
+    static constexpr u32 kVideoFullRangeBit{ 1u << 16 };
+    static constexpr u32 kVideoRotationShift{ 17 };
+    static constexpr u32 kVideoFlipXBit{ 1u << 19 };
+    static constexpr u32 kVideoFlipYBit{ 1u << 20 };
+    static constexpr u32 kVideoCrtBit{ 1u << 21 };
+    static constexpr u32 kVideoSizeShift{ 16 };
+
+    // CRT scanlines: one dark gap per this many output rows, at most one per picture line.
+    static constexpr f32 kCrtRowsPerScanline{ 3.0f };
+
+    static auto IsQuarterTurn( VideoRotation rotation ) -> bool {
+        return rotation == VideoRotation::e90 || rotation == VideoRotation::e270;
+    }
+
+    // The picture after the material's crop and rotation, in video pixels.
+    static auto GetPictureSize( const VideoTrackInfo &track, const VideoMaterialDescription &material ) -> float2 {
+        const float2 cropped{ eastl::max( 1.0f, track.mWidth * material.mCrop.z ), eastl::max( 1.0f, track.mHeight * material.mCrop.w ) };
+        return IsQuarterTurn( material.mRotation ) ? float2{ cropped.y, cropped.x } : cropped;
+    }
+
+    // Output UV to picture UV around the centre. Fit shows the whole picture inside the screen
+    // ( a scale above 1 on the long axis leaves borders ); fill covers the screen and crops.
+    static auto GetFitScale( float2 picture, const VideoMaterialDescription &material ) -> float2 {
+        if ( material.mFit == VideoFit::eStretch || material.mScreenAspect <= 0.0f ) {
+            return float2{ 1.0f };
+        }
+
+        const auto pictureAspect{ picture.x / picture.y };
+        const auto ratio{ material.mScreenAspect / pictureAspect };
+        const float2 fit{ ratio > 1.0f ? float2{ ratio, 1.0f } : float2{ 1.0f, 1.0f / ratio } };
+        return material.mFit == VideoFit::eFit ? fit : 1.0f / fit;
+    }
+    // Decodes in flight per player, and output surfaces when the DPB is not also the output.
+    static constexpr usize kMaxDecodesInFlight{ 4 };
+    static constexpr usize kMaxOutputSurfaces{ 8 };
 
     static auto PictureNumber( i32 frame, i32 current, i32 maximum ) -> i32 {
         return frame > current ? frame - maximum : frame;
     }
 
-    auto VideoRenderData::PreparePicture( Ref<H264Picture> picture, Ref<DecodedVideoFrame> frame ) -> void {
+    auto VideoPlayer::PreparePicture( Ref<H264Picture> picture, Ref<DecodedVideoFrame> frame ) -> void {
         // Match Wicked's decode-order DPB bookkeeping; presentation still follows MP4 PTS.
         // https://github.com/turanszkij/WickedEngine/blob/master/WickedEngine/wiVideo.cpp
         const auto &sps{ picture->GetSps() };
@@ -94,6 +142,8 @@ namespace mikoto::renderer {
         operation.mReconstruction.mFrameNumber = slice.frame_num;
         operation.mReconstruction.mPictureOrderCount = poc;
         operation.mResetSession = mResetDecoder;
+        operation.mBitstream = mBitstream->mBuffer;
+        operation.mBitstreamRange = mBitstream->mPictures.at( picture->GetSampleIndex() );
 
         for ( const auto &slot: mDpb ) {
             if ( slot.mUsed ) {
@@ -199,64 +249,11 @@ namespace mikoto::renderer {
         mResetDecoder = false;
     }
 
-    auto VideoBitstream::Create( const Ref<asset::VideoClip> &clip, IVideoDecoder *decoder ) -> Ref<VideoBitstream> {
-        // Pack every access unit once, retaining per-picture offsets for seeks and reordering.
-        // https://github.com/turanszkij/mini_video/blob/master/mini_video_vulkan.cpp
-        auto stream{ Ref<VideoBitstream>::New() };
-        stream->mClip = clip;
-        const auto layout{ decoder->GetBitstreamLayout() };
-        const usize removedStartCodeBytes{ 4 - layout.mStartCodeSize };
-        const auto samples{ clip->GetSamples( TrackKind::eVideo ) };
-        stream->mPictures.reserve( samples.size() );
-        H264Parser parser{ clip->GetInfo().mVideo };
-        EncodedPacket packet{};
-        eastl::vector<ubyte> bytes{};
-
-        for ( u64 sample{}; sample < samples.size(); ++sample ) {
-            if ( !clip->ReadSample( TrackKind::eVideo, sample, packet ) ) {
-                MKT_THROW_RUNTIME_ERROR( "Cannot read the complete video bitstream." );
-            }
-
-            const auto picture{ parser.ParsePicture( packet ) };
-            const auto source{ picture->GetBitstream() };
-            const auto slices{ picture->GetSliceOffsets() };
-            const usize pictureSize{ source.size() - slices.size() * removedStartCodeBytes };
-            const usize maximumSize{ std::numeric_limits<usize>::max() };
-
-            if ( bytes.size() > maximumSize - layout.mOffsetAlignment ||
-                 pictureSize > maximumSize - layout.mSizeAlignment ) {
-                MKT_THROW_RUNTIME_ERROR( "Video bitstream exceeds the addressable upload size." );
-            }
-
-            const usize offset{ core::align( bytes.size(), layout.mOffsetAlignment ) };
-            const usize size{ core::align( pictureSize, layout.mSizeAlignment ) };
-
-            if ( size > maximumSize - offset || size > std::numeric_limits<u32>::max() ) {
-                MKT_THROW_RUNTIME_ERROR( "Video picture exceeds the supported decode range." );
-            }
-
-            // Zero the alignment gaps and final-slice padding before publishing the buffer.
-            bytes.resize( offset + size, 0 );
-
-            for ( usize index{}; index < slices.size(); ++index ) {
-                const usize start{ slices[index] };
-                const usize end{ index + 1 < slices.size() ? slices[index + 1] : source.size() };
-                std::memcpy( bytes.data() + offset + start - index * removedStartCodeBytes,
-                    source.data() + start + removedStartCodeBytes, end - start - removedStartCodeBytes );
-            }
-
-            stream->mPictures.emplace_back( offset, size );
-        }
-
-        stream->mBuffer = decoder->CreateBitstream( { bytes.data(), bytes.size() } );
-        return stream;
+    VideoPlayer::VideoPlayer( IGpuDevice &device, VideoPlaybackHandle playback, VideoBitstreamCache *bitstreams )
+        : mDevice{ &device }, mBitstreams{ bitstreams }, mPlayback{ eastl::move( playback ) } {
     }
 
-    VideoRenderData::VideoRenderData( VideoPlaybackHandle playback )
-        : mPlayback{ eastl::move( playback ) } {
-    }
-
-    auto VideoRenderData::ResetDecoder() -> void {
+    auto VideoPlayer::ResetDecoder() -> void {
         mDisplayQueue.clear();
         mDecodeWork.clear();
         mCurrentFrame.Reset();
@@ -272,8 +269,8 @@ namespace mikoto::renderer {
         ++mRevision;
     }
 
-    auto VideoRenderData::Prepare() -> void {
-        if ( !mPlayback->IsRegistered() || mPlayback->GetState() == PlaybackState::eFailed || !mPlayback->GetClip() ) {
+    auto VideoPlayer::Prepare() -> void {
+        if ( mPlayback->GetState() == PlaybackState::eFailed || !mPlayback->GetClip() ) {
             return;
         }
 
@@ -288,7 +285,7 @@ namespace mikoto::renderer {
         try {
             if ( !mDecoder && mPlayback->GetPicture() ) {
                 const VideoDecoderDescription description{ .mConfiguration = mPlayback->GetPicture() };
-                mDecoder = RenderSystem::Get()->GetGpuDevice()->CreateVideoDecoder( description );
+                mDecoder = mDevice->CreateVideoDecoder( description );
 
                 if ( !mDecoder ) {
                     MKT_THROW_RUNTIME_ERROR( "Cannot create an H.264 hardware decoder for this video." );
@@ -308,18 +305,22 @@ namespace mikoto::renderer {
                     }
                 }
 
-                if ( !mOutput ) {
-                    const auto &info{ mPlayback->GetClip()->GetInfo().mVideo };
-                    mOutput = RenderSystem::Get()->GetGpuDevice()->CreateTexture( TextureCreateDescription{}
-                        .SetName( "Video material output" )
-                        .SetWidth( info.mWidth )
-                        .SetHeight( info.mHeight )
-                        .SetFormat( Format::eRGBA16_FLOAT )
-                        .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess ) );
-                }
             }
 
-            while ( mDecoder && mPlayback->GetPicture() && mDecodeWork.size() < 4 ) {
+            EnsureOutput();
+
+            // Decode descriptions point into the clip's bitstream, so it exists before the first one.
+            AcquireBitstream();
+
+            while ( mDecoder && mPlayback->GetPicture() && mDecodeWork.size() < kMaxDecodesInFlight ) {
+                // A late picture no other picture predicts from is dropped before it costs a decode;
+                // the reference state only follows reference pictures, so skipping leaves it intact.
+                if ( IsLate( *mPlayback->GetPicture() ) ) {
+                    mPlayback->ConsumePicture();
+                    ++mSkippedPictures;
+                    continue;
+                }
+
                 auto free{ eastl::find_if( mFramePool.begin(), mFramePool.end(), [&]( const auto &frame ) {
                     // A coincident picture is reusable only after both reference and display users release it.
                     return frame->GetRefCount() == 1 &&
@@ -327,7 +328,7 @@ namespace mikoto::renderer {
                 } ) };
 
                 if ( free == mFramePool.end() ) {
-                    if ( mDecoder->UsesCoincidentOutput() || mFramePool.size() >= 8 ) {
+                    if ( mDecoder->UsesCoincidentOutput() || mFramePool.size() >= kMaxOutputSurfaces ) {
                         break;
                     }
 
@@ -384,86 +385,214 @@ namespace mikoto::renderer {
             }
         } catch ( const std::exception &error ) {
             mPlayback->SetFailure( error.what() );
+            mDecodeWork.clear();
             MKT_CORE_LOGGER_ERROR( "Prepare video: {}", error.what() );
         }
     }
 
-    auto VideoRenderData::UploadBitstream() -> void {
-        if ( mPlayback->GetState() == PlaybackState::eFailed || !mDecoder || mBitstream ) {
+    auto VideoPlayer::SetMaterial( const VideoMaterialDescription &material ) -> void {
+        if ( mMaterial == material ) {
             return;
         }
 
-        try {
-            mBitstream = RenderSystem::Get()->AcquireVideoBitstream( mPlayback->GetClip(), mDecoder.GetPtr() );
-        } catch ( const std::exception &error ) {
-            mPlayback->SetFailure( error.what() );
-            mDecodeWork.clear();
-            MKT_CORE_LOGGER_ERROR( "Upload video: {}", error.what() );
+        mMaterial = material;
+        mConvertedGeneration = 0;
+        ++mRevision;
+
+        if ( mDecoder ) {
+            EnsureOutput();
         }
     }
 
-    auto VideoRenderData::UpdateMaterial( material::SurfaceMaterialHandle source, VideoOutputMap output ) -> void {
-        if ( !source || !mCurrentFrame || !mOutput || !HasPresented( mCurrentFrame->mGeneration ) ) {
+    auto VideoPlayer::EnsureOutput() -> void {
+        if ( !mDecoder ) {
             return;
         }
 
-        // Rendering owns the dynamic clone so authored material assets keep their source bindings.
-        if ( !mPlaybackMaterial || source != mOriginalMaterial || source->GetRevision() != mMaterialRevision || output != mOutputMap ) {
-            mOriginalMaterial = source;
-            mMaterialRevision = source->GetRevision();
-            mOutputMap = output;
-            mPlaybackMaterial = material::SurfaceMaterialHandle::New( *source );
-            ++mRevision;
+        const auto &track{ mPlayback->GetClip()->GetInfo().mVideo };
+        const auto picture{ GetPictureSize( track, mMaterial ) };
+        const bool stretched{ mMaterial.mFit == VideoFit::eStretch || mMaterial.mScreenAspect <= 0.0f };
+
+        // The screen's aspect sets the height, so fit borders and fill crops are part of the frame.
+        const auto width{ glm::clamp( static_cast<u32>( picture.x + 0.5f ), 1u, kMaxOutputSize ) };
+        const auto height{ glm::clamp( static_cast<u32>( ( stretched ? picture.y : width / mMaterial.mScreenAspect ) + 0.5f ), 1u, kMaxOutputSize ) };
+        const bool hdr{ track.mTransferCharacteristics == kTransferPq || track.mTransferCharacteristics == kTransferHlg };
+        const auto format{ hdr ? Format::eRGBA16_FLOAT : Format::eRGBA8_UNORM };
+        const auto levels{ mMaterial.mMipmaps ? eastl::min( static_cast<u32>( std::floor( std::log2( static_cast<f32>( eastl::max( width, height ) ) ) ) ) + 1, kMaxMipCount ) : 1u };
+
+        if ( mOutput && mOutput->GetWidth() == width && mOutput->GetHeight() == height && mOutput->GetFormat() == format && mOutput->GetMipLevelCount() == levels ) {
+            return;
         }
 
-        const auto map{ output == VideoOutputMap::eEmissive ? material::MapType::eEmissive : material::MapType::eBaseColor };
+        mOutput = mDevice->CreateTexture( TextureCreateDescription{}
+            .SetName( "Video frame" )
+            .SetWidth( width )
+            .SetHeight( height )
+            .SetMipCount( levels )
+            .SetFormat( format )
+            .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess | TextureUsageFlagsBits::CopyDest ) );
 
-        if ( mPlaybackMaterial->GetTexture( map ) != mOutput ) {
-            mPlaybackMaterial->SetTexture( map, mOutput );
-            mPlaybackMaterial->UseTexture( map );
-            ++mRevision;
+        mMipScratch.clear();
+
+        for ( u32 level{ 1 }; level < levels; ++level ) {
+            const auto size{ GetMipSize( level ) };
+            mMipScratch.push_back( mDevice->CreateTexture( TextureCreateDescription{}
+                .SetName( "Video frame mip" )
+                .SetWidth( size.x )
+                .SetHeight( size.y )
+                .SetFormat( format )
+                .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess | TextureUsageFlagsBits::CopySource ) ) );
         }
+
+        mConvertedGeneration = 0;
+        mHasPicture = false;
+        ++mRevision;
     }
 
-    auto VideoRenderData::MarkPresented( u64 generation ) -> void {
-        mPresentedGeneration = generation;
+    auto VideoPlayer::AcquireBitstream() -> void {
+        if ( !mDecoder || mBitstream ) {
+            return;
+        }
+
+        mBitstream = mBitstreams ? mBitstreams->Acquire( mPlayback->GetClip(), mDecoder.GetPtr() ) : VideoBitstream::Create( mPlayback->GetClip(), mDecoder.GetPtr() );
     }
 
-    auto VideoRenderData::HasPresented( u64 generation ) const -> bool {
-        return mPresentedGeneration == generation;
+    auto VideoPlayer::RecordDecode( ICommandList &commands ) -> void {
+        for ( auto &work: mDecodeWork ) {
+            if ( !work.mFrame->mRecorded ) {
+                commands.DecodeVideo( work.mDescription );
+                work.mFrame->mRecorded = true;
+            }
+        }
+
+        ClearRecordedDecodeWork();
     }
 
-    auto VideoRenderData::ClearRecordedDecodeWork() -> void {
+    auto VideoPlayer::ClearRecordedDecodeWork() -> void {
         eastl::erase_if( mDecodeWork, []( const VideoDecodeWork &work ) {
             return work.mFrame->mRecorded;
         } );
     }
 
-    auto VideoRenderData::GetDecodeWork() const -> eastl::span<const VideoDecodeWork> {
+    auto VideoPlayer::NeedsConversion() const -> bool {
+        return mCurrentFrame && mOutput && mCurrentFrame->mRecorded && !HasConverted();
+    }
+
+    auto VideoPlayer::GetConversionSource() const -> VideoSurfaceHandle {
+        return mCurrentFrame ? mCurrentFrame->mSurface : VideoSurfaceHandle{};
+    }
+
+    auto VideoPlayer::MakeConversionParameters( const u32 luma, const u32 chroma, const u32 output, const u32 sampler ) const -> VideoConversionParameters {
+        const auto &track{ mPlayback->GetClip()->GetInfo().mVideo };
+        const auto decodedImage{ mCurrentFrame->mSurface->GetImage() };
+        const float2 decodedExtent{ decodedImage->GetWidth(), decodedImage->GetHeight() };
+        const bool crt{ mMaterial.mLook == VideoDisplayLook::eCrt };
+
+        u32 flags{ track.mTransferCharacteristics & 0xFFu };
+        flags |= ( track.mMatrixCoefficients & 0xFFu ) << kVideoMatrixShift;
+        flags |= track.mFullRange ? kVideoFullRangeBit : 0u;
+        flags |= static_cast<u32>( mMaterial.mRotation ) << kVideoRotationShift;
+        flags |= mMaterial.mFlipX ? kVideoFlipXBit : 0u;
+        flags |= mMaterial.mFlipY ? kVideoFlipYBit : 0u;
+        flags |= crt ? kVideoCrtBit : 0u;
+
+        const auto scanlines{ eastl::min( static_cast<f32>( track.mHeight ), mOutput->GetHeight() / kCrtRowsPerScanline ) };
+
+        // Decoder storage can exceed the coded extent to satisfy backend alignment requirements.
+        return VideoConversionParameters{
+            .mUvRect = { track.mWidth / decodedExtent.x, track.mHeight / decodedExtent.y,
+                         track.mCropLeft / decodedExtent.x, track.mCropTop / decodedExtent.y },
+            .mSourceRect = mMaterial.mCrop,
+            .mBorder = { mMaterial.mBorderColor, mMaterial.mSaturation },
+            .mTint = { mMaterial.mTint * std::exp2( mMaterial.mExposure ), mMaterial.mContrast },
+            .mCrt = { crt ? mMaterial.mCurvature : 0.0f, crt ? mMaterial.mLookStrength : 0.0f, crt ? mMaterial.mVignette : 0.0f, scanlines },
+            .mChromaOffset = track.mChromaOffset / decodedExtent,
+            .mFitScale = GetFitScale( GetPictureSize( track, mMaterial ), mMaterial ),
+            .mSize = mOutput->GetWidth() | ( mOutput->GetHeight() << kVideoSizeShift ),
+            .mLuma = luma,
+            .mChroma = chroma,
+            .mOutput = output,
+            .mSampler = sampler,
+            .mFlags = flags,
+        };
+    }
+
+    auto VideoPlayer::GetConversionGroups() const -> uint3 {
+        return { ( mOutput->GetWidth() + kConversionGroupSize - 1 ) / kConversionGroupSize,
+                 ( mOutput->GetHeight() + kConversionGroupSize - 1 ) / kConversionGroupSize, 1 };
+    }
+
+    auto VideoPlayer::MarkConverted() -> void {
+        if ( mCurrentFrame ) {
+            mConvertedGeneration = mCurrentFrame->mGeneration;
+            mHasPicture = true;
+        }
+    }
+
+    auto VideoPlayer::GetMipCount() const -> u32 {
+        return mOutput ? mOutput->GetMipLevelCount() : 1u;
+    }
+
+    auto VideoPlayer::GetMipScratch( const u32 level ) const -> TextureHandle {
+        return level >= 1 && level <= mMipScratch.size() ? mMipScratch[level - 1] : TextureHandle{};
+    }
+
+    auto VideoPlayer::GetMipSize( const u32 level ) const -> uint2 {
+        return { eastl::max( 1u, mOutput->GetWidth() >> level ), eastl::max( 1u, mOutput->GetHeight() >> level ) };
+    }
+
+    auto VideoPlayer::MakeMipParameters( const u32 level, const u32 source, const u32 target, const u32 sampler ) const -> VideoMipParameters {
+        const float2 size{ GetMipSize( level ) };
+
+        return VideoMipParameters{
+            .mInverseSize = 1.0f / size,
+            .mSource = source,
+            .mTarget = target,
+            .mSampler = sampler,
+        };
+    }
+
+    auto VideoPlayer::GetMipGroups( const u32 level ) const -> uint3 {
+        const auto size{ GetMipSize( level ) };
+        return { ( size.x + kConversionGroupSize - 1 ) / kConversionGroupSize, ( size.y + kConversionGroupSize - 1 ) / kConversionGroupSize, 1 };
+    }
+
+    auto VideoPlayer::HasPicture() const -> bool {
+        return mOutput && mHasPicture;
+    }
+
+    auto VideoPlayer::HasConverted() const -> bool {
+        return mCurrentFrame && mConvertedGeneration == mCurrentFrame->mGeneration;
+    }
+
+    auto VideoPlayer::GetDecodeWork() const -> eastl::span<const VideoDecodeWork> {
         return mDecodeWork;
     }
 
-    auto VideoRenderData::GetBitstream() const -> const Ref<VideoBitstream> & {
-        return mBitstream;
-    }
-
-    auto VideoRenderData::GetPlayback() const -> const VideoPlaybackHandle & {
+    auto VideoPlayer::GetPlayback() const -> const VideoPlaybackHandle & {
         return mPlayback;
     }
 
-    auto VideoRenderData::GetCurrentFrame() const -> Ref<DecodedVideoFrame> {
+    auto VideoPlayer::GetCurrentFrame() const -> Ref<DecodedVideoFrame> {
         return mCurrentFrame;
     }
 
-    auto VideoRenderData::GetOutputTexture() const -> TextureHandle {
+    auto VideoPlayer::GetTexture() const -> TextureHandle {
         return mOutput;
     }
 
-    auto VideoRenderData::GetMaterial() const -> material::MaterialHandle {
-        return mPlaybackMaterial;
-    }
-
-    auto VideoRenderData::GetRevision() const -> u64 {
+    auto VideoPlayer::GetRevision() const -> u64 {
         return mRevision;
     }
-}// namespace mikoto::renderer
+
+    auto VideoPlayer::IsLate( const H264Picture &picture ) const -> bool {
+        // Its display time is over once the next picture's starts, so it would never be selected.
+        const auto end{ picture.GetPresentationTime().ToSeconds() + picture.GetDuration().ToSeconds() };
+        return !picture.IsReference() && mPlayback->GetState() == PlaybackState::ePlaying &&
+               !mPlayback->IsPosterFrameOnly() && end <= mPlayback->GetTimeSeconds();
+    }
+
+    auto VideoPlayer::GetSkippedPictureCount() const -> u64 {
+        return mSkippedPictures;
+    }
+}// namespace mikoto::mediaplayer

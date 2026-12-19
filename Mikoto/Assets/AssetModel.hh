@@ -260,6 +260,10 @@ namespace mikoto::asset {
 
     class Model final : public core::INonCopyable, public core::INonMoveable, public core::ReferenceCounted<Model> {
     public:
+        using Description = ModelLoadDescription;
+        static constexpr AssetType kType{ AssetType::eModel };
+
+    public:
         explicit Model( ModelCreateDescription&& desc );
 
         /** Cached payload estimate for streaming budgets; does not include scene arenas. */
@@ -309,13 +313,6 @@ namespace mikoto::asset {
     };
 
     using ModelHandle = core::Ref<Model>;
-
-    template<> struct AssetTraits<Model> {
-        using Asset = Model;
-        using Description = ModelLoadDescription;
-
-        static constexpr AssetType kType{ AssetType::eModel };
-    };
 }
 
 #endif// MIKOTO_ASSETS_ASSET_MODEL_HH

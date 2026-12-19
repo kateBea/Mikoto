@@ -36,31 +36,24 @@ namespace mikoto::asset {
 
     class AudioClip final : public core::ReferenceCounted<AudioClip> {
     public:
+        using Description = AudioLoadDescription;
+        static constexpr AssetType kType{ AssetType::eAudio };
+
+    public:
         explicit AudioClip( core::Ref<audio::Audio> resource );
 
+        MKT_NODISCARD auto CanEvict() const -> bool;
+
         MKT_NODISCARD auto GetResource() const -> core::Ref<audio::Audio>;
+        MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
+
         MKT_NODISCARD auto GetFile() const -> filesystem::FileHandle;
         MKT_NODISCARD auto GetTrackName() const -> eastl::string_view;
         MKT_NODISCARD auto CreateSource() const -> audio::AudioSourceHandle;
-        MKT_NODISCARD auto CanEvict() const -> bool;
-        MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
 
         ~AudioClip() override;
     private:
         core::Ref<audio::Audio> mResource{};
-    };
-
-    template<>
-    struct AssetTraits<AudioClip> {
-        using Asset = AudioClip;
-        using Description = AudioLoadDescription;
-
-        static constexpr AssetType kType{ AssetType::eAudio };
-    };
-
-    template<>
-    struct AssetTraits<audio::Audio> : public AssetTraits<AudioClip> {
-
     };
 }// namespace mikoto::asset
 

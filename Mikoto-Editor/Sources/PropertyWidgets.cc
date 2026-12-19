@@ -89,6 +89,30 @@ namespace mikoto::editor {
         return FloatControl( value, bounds.x, bounds.y, format, clampInput );
     }
 
+    auto DrawComboProperty( eastl::string_view label, int *index, core::cstr items ) -> bool {
+        const PropertyRow row{ label };
+        ImGui::SetNextItemWidth( -FLT_MIN );
+        return ImGui::Combo( "##Value", index, items );
+    }
+
+    auto DrawColorProperty( eastl::string_view label, core::f32 *rgb ) -> bool {
+        const PropertyRow row{ label };
+        constexpr ImGuiColorEditFlags kFlags{ ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_Float };
+        const ImVec2 size{ std::max( ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight() ), ImGui::GetFrameHeight() };
+        bool changed{};
+
+        if ( ImGui::ColorButton( "##Swatch", ImVec4{ rgb[0], rgb[1], rgb[2], 1.0f }, kFlags, size ) ) {
+            ImGui::OpenPopup( "##Picker" );
+        }
+
+        if ( ImGui::BeginPopup( "##Picker" ) ) {
+            changed = ImGui::ColorPicker3( "##Color", rgb, kFlags | ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_InputRGB );
+            ImGui::EndPopup();
+        }
+
+        return changed;
+    }
+
     auto DrawFloatVectorProperty( eastl::string_view label, core::f32 *values, core::u32 count,
         const core::float2 &bounds, eastl::string_view format, bool clampInput ) -> bool {
         const PropertyRow row{ label };

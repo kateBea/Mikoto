@@ -922,6 +922,96 @@ namespace mikoto::imgui {
         return changed;
     }
 
+    auto widget::FormatMediaTime( core::f64 seconds, core::f64 duration ) -> eastl::string {
+        static constexpr core::i64 kSecondsPerMinute{ 60 };
+        static constexpr core::i64 kSecondsPerHour{ 3600 };
+
+        const auto whole{ static_cast<core::i64>( std::max( seconds, 0.0 ) ) };
+        const auto hours{ whole / kSecondsPerHour };
+        const auto minutes{ ( whole % kSecondsPerHour ) / kSecondsPerMinute };
+        const auto rest{ whole % kSecondsPerMinute };
+
+        return duration >= static_cast<core::f64>( kSecondsPerHour ) ? string::Format( "{}:{:02}:{:02}", hours, minutes, rest )
+                                                                      : string::Format( "{:02}:{:02}", hours * kSecondsPerMinute + minutes, rest );
+    }
+
+    auto widget::MediaTimeline( core::cstr id, core::f64 &seconds, core::f64 duration ) -> bool {
+        // The track thickens and the handle grows while the pointer is over it, as media players do.
+        static constexpr float kTrackHeight{ 4.0f };
+        static constexpr float kHoveredTrackHeight{ 6.0f };
+        static constexpr float kHandleRadius{ 6.0f };
+        static constexpr float kHoveredHandleRadius{ 8.0f };
+
+        // One row: position, track, length. Both labels take the length's width, so the track
+        // keeps its size as the position's digits change.
+        const bool playable{ duration > 0.0 };
+        const auto position{ FormatMediaTime( playable ? seconds : 0.0, duration ) };
+        const auto length{ FormatMediaTime( duration, duration ) };
+        const float labelWidth{ ImGui::CalcTextSize( length.c_str() ).x };
+        const float spacing{ ImGui::GetStyle().ItemInnerSpacing.x };
+        const float width{ std::max( ImGui::GetContentRegionAvail().x, labelWidth * 2.0f + spacing * 2.0f + kHoveredHandleRadius * 4.0f ) };
+        const float height{ ImGui::GetFrameHeight() };
+        const ImVec2 origin{ ImGui::GetCursorScreenPos() };
+        const float trackLeft{ origin.x + labelWidth + spacing };
+        const float trackRight{ origin.x + width - labelWidth - spacing };
+
+        ImGui::PushID( id );
+        ImGui::Dummy( ImVec2{ trackLeft - origin.x, height } );
+        ImGui::SameLine( 0.0f, 0.0f );
+        // Only the track takes input; the labels beside it are decoration.
+        ImGui::InvisibleButton( "##track", ImVec2{ trackRight - trackLeft, height } );
+        const bool hovered{ playable && ImGui::IsItemHovered() };
+        const bool active{ playable && ImGui::IsItemActive() };
+        ImGui::SameLine( 0.0f, 0.0f );
+        ImGui::Dummy( ImVec2{ origin.x + width - trackRight, height } );
+        ImGui::PopID();
+
+        // The handle's centre travels between the ends, so it never pokes out of the track's space.
+        const float x0{ trackLeft + kHoveredHandleRadius };
+        const float x1{ trackRight - kHoveredHandleRadius };
+        const float centerY{ origin.y + height * 0.5f };
+        const auto toTime{ [&]( float x ) {
+            return static_cast<core::f64>( std::clamp( ( x - x0 ) / ( x1 - x0 ), 0.0f, 1.0f ) ) * duration;
+        } };
+
+        bool changed{};
+
+        if ( active ) {
+            const auto next{ toTime( ImGui::GetIO().MousePos.x ) };
+            changed = next != seconds;
+            seconds = next;
+        }
+
+        const float progress{ playable ? static_cast<float>( std::clamp( seconds / duration, 0.0, 1.0 ) ) : 0.0f };
+        const float handleX{ std::lerp( x0, x1, progress ) };
+        const bool emphasized{ hovered || active };
+        const float halfTrack{ ( emphasized ? kHoveredTrackHeight : kTrackHeight ) * 0.5f };
+
+        auto *draw{ ImGui::GetWindowDrawList() };
+        draw->AddRectFilled( { x0, centerY - halfTrack }, { x1, centerY + halfTrack }, ImGui::GetColorU32( ImGuiCol_FrameBg ), halfTrack );
+
+        if ( handleX > x0 ) {
+            draw->AddRectFilled( { x0, centerY - halfTrack }, { handleX, centerY + halfTrack }, ImGui::GetColorU32( ImGuiCol_SliderGrab ), halfTrack );
+        }
+
+        if ( playable ) {
+            draw->AddCircleFilled( { handleX, centerY }, emphasized ? kHoveredHandleRadius : kHandleRadius,
+                ImGui::GetColorU32( active ? ImGuiCol_SliderGrabActive : ImGuiCol_SliderGrab ) );
+        }
+
+        // Position right-aligned against the track's start, length left-aligned after its end.
+        const float labelY{ centerY - ImGui::GetTextLineHeight() * 0.5f };
+        const auto labelColor{ ImGui::GetColorU32( ImGuiCol_TextDisabled ) };
+        draw->AddText( { trackLeft - spacing - ImGui::CalcTextSize( position.c_str() ).x, labelY }, labelColor, position.c_str() );
+        draw->AddText( { trackRight + spacing, labelY }, labelColor, length.c_str() );
+
+        if ( hovered && !active ) {
+            ImGui::SetTooltip( "%s", FormatMediaTime( toTime( ImGui::GetIO().MousePos.x ), duration ).c_str() );
+        }
+
+        return changed;
+    }
+
     auto widget::ToggleButton(
         core::cstr label,
         bool state,

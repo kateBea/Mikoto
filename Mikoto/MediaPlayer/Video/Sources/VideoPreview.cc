@@ -22,7 +22,7 @@
 #include <Core/Platform.hh>
 #include <Core/String.hh>
 
-#include <MediaPlayer/VideoPreview.hh>
+#include <MediaPlayer/Video/VideoPreview.hh>
 
 #if defined( MIKOTO_PLATFORM_WINDOWS )
 #include <Platform/Windows/Windows.hh>

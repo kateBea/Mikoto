@@ -49,6 +49,8 @@
 #include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/IconsMaterialDesignIcons.h>
 
+#include <MediaPlayer/Video/VideoMaterial.hh>
+
 #include <Panels/ContentBrowserPanel.hh>
 
 #include <Application/AnimationAssignment.hh>
@@ -1277,6 +1279,9 @@ namespace mikoto::editor {
             else if ( audio && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mEditorState->mOpen.mAudio.Request( asset::AssetRef<asset::AudioClip>{ entry.mPath } );
             }
+            else if ( entry.mType == filesystem::FileType::eMp4 && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                mEditorState->mOpen.mVideo.Request( entry.mPath );
+            }
             else if ( ( animationSource || entry.mType == filesystem::FileType::eMikoto_Animation ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 mEditorState->mOpen.mAnimation.Request( entry.mPath );
             }
@@ -1322,8 +1327,9 @@ namespace mikoto::editor {
         const bool animation{ animationSource || entry.mType == filesystem::FileType::eMikoto_Animation };
         const bool decal{ entry.mPath.IsExtension( scene::DecalAsset::kExtension ) };
         const bool uiDocument{ entry.mPath.IsExtension( kUiDocumentExtension ) };
+        const bool videoMaterial{ entry.mPath.IsExtension( mediaplayer::VideoMaterialAsset::kExtension ) };
 
-        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video || groom || audio || scriptableAsset || decal || uiDocument ) && ImGui::BeginDragDropSource() ) {
+        if ( ( scriptGraph || animation || image || model || material || prefab || scene || project || video || groom || audio || scriptableAsset || decal || uiDocument || videoMaterial ) && ImGui::BeginDragDropSource() ) {
             // ImGui copies bytes, not C++ objects. Payloads own UTF-8 text rather
             // than shallow-copying Path's strings and native filesystem storage.
             const auto path{ entry.mPath.GetPath() };
@@ -1336,6 +1342,7 @@ namespace mikoto::editor {
                 prefab ? "CONTENT_BROWSER_TEXT_PREFAB" :
                 scene ? "CONTENT_BROWSER_TEXT_SCENE" :
                 video ? "CONTENT_BROWSER_VIDEO" :
+                videoMaterial ? "CONTENT_BROWSER_VIDEO_MATERIAL" :
                 groom ? "CONTENT_BROWSER_GROOM" :
                 decal ? kDecalDragPayload :
                 uiDocument ? kUiDocumentDragPayload :
@@ -1464,6 +1471,7 @@ namespace mikoto::editor {
         }
 
         fileItem( MKT_LOC( "content_browser_decal" ).c_str(), NewAssetType::eDecal );
+        fileItem( MKT_LOC( "content_browser_video_material" ).c_str(), NewAssetType::eVideoMaterial );
         fileItem( MKT_LOC( "content_browser_ui_document" ).c_str(), NewAssetType::eUiDocument );
         fileItem( MKT_LOC( "content_browser_text_file" ).c_str(), NewAssetType::eText );
 
@@ -1528,6 +1536,9 @@ namespace mikoto::editor {
                     break;
                 case NewAssetType::eDecal:
                     baseName = "NewDecal";
+                    break;
+                case NewAssetType::eVideoMaterial:
+                    baseName = "NewVideoMaterial";
                     break;
                 case NewAssetType::eUiDocument:
                     baseName = "NewInterface";
@@ -1604,6 +1615,12 @@ namespace mikoto::editor {
                             ExportMaterialXDocument( material, surface );
                             progress.Advance();
                         } );
+                    }
+                }
+
+                if ( mSelectedItem.IsFile() && mSelectedItem.IsExtension( ".mp4" ) ) {
+                    if ( ImGui::MenuItem( MKT_LOC( "content_browser_open_video_viewer" ).c_str() ) ) {
+                        mEditorState->mOpen.mVideo.Request( mSelectedItem );
                     }
                 }
 

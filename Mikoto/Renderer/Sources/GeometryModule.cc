@@ -44,7 +44,6 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
-#include <Renderer/MediaPlayer/Video.hh>
 
 #include <Scene/Component.hh>
 
@@ -879,7 +878,7 @@ namespace mikoto::renderer {
         const bool residency{ mResidencyRevision != world.mPreparationRevision };
 
         // Self-capture: a capture's canonical material samples its own output, so this view
-        // shows the authored ( or video ) material on that object instead.
+        // shows the authored material on that object instead.
         mCaptureMaterials.clear();
 
         if ( mScene ) {
@@ -893,10 +892,7 @@ namespace mikoto::renderer {
                 }
 
                 if ( const auto found{ world.mMaterialSlots.find( canonical.GetPtr() ) }; found != world.mMaterialSlots.end() ) {
-                    const auto *video{ registry.try_get<scene::VideoComponent>( entity ) };
-                    const auto videoData{ video ? video->GetRenderData() : VideoRenderDataHandle{} };
-                    const auto videoMaterial{ videoData ? videoData->GetMaterial() : material::MaterialHandle{} };
-                    mCaptureMaterials[found->second] = videoMaterial ? videoMaterial : authored.GetMaterialReference();
+                    mCaptureMaterials[found->second] = authored.GetMaterialReference();
                 }
             }
         }
@@ -963,6 +959,18 @@ namespace mikoto::renderer {
             PackMaterialTextures( *surface, material, [&]( material::MapType type ) {
                 return PushTexture( context, surface->GetTexture( type ) );
             } );
+
+            // A screen's video goes on top of its surface material: the composed frame, brightness and fade.
+            if ( const auto &player{ state.mVideoPlayer }; player && capture == mCaptureMaterials.end() ) {
+                const auto frame{ player->HasPicture() ? player->GetTexture() : rhi::TextureHandle{} };
+
+                ApplyVideoMaterial( material, VideoMaterialPacking{
+                    .mMaterial = state.mVideoMaterial,
+                    .mTexture = PushTexture( context, frame ),
+                    .mSize = frame ? uint2{ frame->GetWidth(), frame->GetHeight() } : uint2{},
+                    .mFade = state.mVideoFade,
+                } );
+            }
 
             material.mSheenOptions.w = sheen;
             FinishMaterialInfo( material );

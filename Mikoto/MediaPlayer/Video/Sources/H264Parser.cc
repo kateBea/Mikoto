@@ -16,13 +16,52 @@
 
 #include <Core/Exception.hh>
 
-#include <MediaPlayer/H264Parser.hh>
+#include <MediaPlayer/Video/H264Parser.hh>
 
 namespace mikoto::mediaplayer {
 
     using namespace mikoto::core;
 
-    // Adapt Wicked's header parser; keep Annex B bytes separately for hardware decode.
+    // Annex B start code in front of every slice of the packed picture.
+    static constexpr u32 kStartCodeSize{ 4 };
+    // nal_unit_type: the low five bits of a NAL unit's first byte.
+    static constexpr ubyte kNalTypeMask{ 0x1F };
+
+    // Reads the length prefix at offset and returns the NAL unit after it, moving offset past it.
+    static auto NextNal( eastl::span<const ubyte> sample, usize& offset, u32 lengthBytes ) -> eastl::span<const ubyte> {
+        if ( sample.size() - offset < lengthBytes ) {
+            MKT_THROW_RUNTIME_ERROR( "Truncated MP4 H.264 NAL length." );
+        }
+
+        u32 length{};
+
+        for ( u32 index{}; index < lengthBytes; ++index ) {
+            length = ( length << 8 ) | sample[offset++];
+        }
+
+        if ( !length || length > sample.size() - offset ) {
+            MKT_THROW_RUNTIME_ERROR( "Invalid MP4 H.264 NAL extent." );
+        }
+
+        const eastl::span<const ubyte> nal{ sample.data() + offset, length };
+        offset += length;
+        return nal;
+    }
+
+    auto FindH264SliceNals( eastl::span<const ubyte> sample, u32 nalLengthBytes, eastl::vector<H264SliceNal>& slices ) -> void {
+        slices.clear();
+
+        for ( usize offset{}; offset < sample.size(); ) {
+            const auto nal{ NextNal( sample, offset, nalLengthBytes ) };
+            const auto type{ nal.front() & kNalTypeMask };
+
+            if ( type == h264::NAL_UNIT_TYPE_CODED_SLICE_IDR || type == h264::NAL_UNIT_TYPE_CODED_SLICE_NON_IDR ) {
+                slices.push_back( { .mOffset = static_cast<u32>( nal.data() - sample.data() ), .mSize = static_cast<u32>( nal.size() ) } );
+            }
+        }
+    }
+
+    // Adapt Wicked's header parser; the packed bytes for hardware decode come from VideoBitstream.
     // https://github.com/turanszkij/WickedEngine/blob/cee8135f9a00e6f74e6a18326653ef4cc9c99ba3/WickedEngine/Utility/h264.h
     static auto MakeRbsp( eastl::span<const ubyte> nal ) -> eastl::vector<ubyte> {
         eastl::vector<ubyte> bytes{};
@@ -151,25 +190,12 @@ namespace mikoto::mediaplayer {
         picture->mPresentationTime = packet.mPresentationTime;
         picture->mDuration = packet.mDuration;
 
-        usize offset{};
+        const eastl::span<const ubyte> sample{ packet.mBytes.data(), packet.mBytes.size() };
+        // Size of the packed picture so far: a start code and the NAL unit per slice.
+        u64 packedSize{};
 
-        while ( offset < packet.mBytes.size() ) {
-            if ( packet.mBytes.size() - offset < mNalLengthBytes ) {
-                MKT_THROW_RUNTIME_ERROR( "Truncated MP4 H.264 NAL length." );
-            }
-
-            u32 length{};
-
-            for ( u32 index{}; index < mNalLengthBytes; ++index ) {
-                length = ( length << 8 ) | packet.mBytes[offset++];
-            }
-
-            if ( !length || length > packet.mBytes.size() - offset ) {
-                MKT_THROW_RUNTIME_ERROR( "Invalid MP4 H.264 NAL extent." );
-            }
-
-            const eastl::span<const ubyte> nal{ packet.mBytes.data() + offset, length };
-            offset += length;
+        for ( usize offset{}; offset < sample.size(); ) {
+            const auto nal{ NextNal( sample, offset, mNalLengthBytes ) };
 
             const auto rbsp{ MakeRbsp( nal ) };
             h264::Bitstream stream{};
@@ -212,14 +238,13 @@ namespace mikoto::mediaplayer {
                 MKT_THROW_RUNTIME_ERROR( "MP4 sample contains more than one H.264 picture." );
             }
 
-            if ( picture->mBitstream.size() > std::numeric_limits<u32>::max() - 4ull - length ) {
+            if ( packedSize + kStartCodeSize + nal.size() > std::numeric_limits<u32>::max() ) {
                 MKT_THROW_RUNTIME_ERROR( "H.264 picture exceeds the supported bitstream size." );
             }
 
-            // Vulkan's slice offsets point to start codes in the normalized bitstream.
-            picture->mSliceOffsets.push_back( static_cast<u32>( picture->mBitstream.size() ) );
-            picture->mBitstream.insert( picture->mBitstream.end(), { 0, 0, 0, 1 } );
-            picture->mBitstream.insert( picture->mBitstream.end(), nal.begin(), nal.end() );
+            // Vulkan's slice offsets point to start codes in the packed picture.
+            picture->mSliceOffsets.push_back( static_cast<u32>( packedSize ) );
+            packedSize += kStartCodeSize + nal.size();
             picture->mSlices.push_back( slice );
 
             picture->mSps = sps;
@@ -253,10 +278,6 @@ namespace mikoto::mediaplayer {
 
     auto H264Picture::GetSliceOffsets() const -> eastl::span<const u32> {
         return { mSliceOffsets.data(), mSliceOffsets.size() };
-    }
-
-    auto H264Picture::GetBitstream() const -> eastl::span<const ubyte> {
-        return { mBitstream.data(), mBitstream.size() };
     }
 
     auto H264Picture::GetPresentationTime() const -> Timestamp {

@@ -20,7 +20,7 @@
 
 #include <Core/Exception.hh>
 
-#include <MediaPlayer/VideoAudioStream.hh>
+#include <MediaPlayer/Video/VideoAudioStream.hh>
 
 namespace mikoto::mediaplayer {
 
@@ -55,8 +55,8 @@ namespace mikoto::mediaplayer {
         return MA_SUCCESS;
     }
 
-    VideoAudioStream::VideoAudioStream( audio::AudioDevice &device, const AudioTrackInfo &track, const audio::SourceSettings &settings )
-        : mSampleRate{ track.mSampleRate }, mChannels{ track.mChannels } {
+    VideoAudioStream::VideoAudioStream( audio::AudioDevice &device, const AudioTrackInfo &track, const audio::SourceSettings &settings, f64 speed )
+        : mSampleRate{ track.mSampleRate }, mChannels{ track.mChannels }, mOutputLatency{ device.GetOutputLatencySeconds() } {
         if ( !mSampleRate || !mChannels || ma_pcm_rb_init( ma_format_f32, mChannels, mSampleRate * 2, nullptr, nullptr, &mBuffer ) != MA_SUCCESS ) {
             MKT_THROW_RUNTIME_ERROR( "Cannot initialize video PCM ring buffer." );
         }
@@ -81,7 +81,7 @@ namespace mikoto::mediaplayer {
                 MKT_THROW_RUNTIME_ERROR( "Cannot attach video PCM to the audio engine." );
             }
 
-            SetSettings( settings );
+            SetSettings( settings, speed );
         } catch ( ... ) {
             mSource.Reset();
             ma_data_source_uninit( &mDataSource );
@@ -103,12 +103,13 @@ namespace mikoto::mediaplayer {
         }
     }
 
-    auto VideoAudioStream::SetSettings( const audio::SourceSettings &settings ) -> void {
+    auto VideoAudioStream::SetSettings( const audio::SourceSettings &settings, f64 speed ) -> void {
         // The media clock owns speed and looping. Preserve those constraints
         // when applying Inspector edits as well as when creating the stream.
+        mSpeed = speed;
         auto playback{ settings };
         playback.mLooping = false;
-        playback.mPitch = 1;
+        playback.mPitch = static_cast<f32>( speed );
         playback.mDoppler = 0;
         mSource->SetSettings( playback );
     }
@@ -191,8 +192,10 @@ namespace mikoto::mediaplayer {
             return {};
         }
 
-        // This is consumed media time; device buffering adds a small output latency.
-        return mStartTime.load() + static_cast<f64>( mConsumedFrames.load() ) / mSampleRate;
+        // Consumed media time, less the media the device still holds: its buffer in real seconds
+        // covers speed times as much media. Never before the first sample.
+        const auto consumed{ static_cast<f64>( mConsumedFrames.load() ) / mSampleRate };
+        return mStartTime.load() + eastl::max( consumed - mOutputLatency * mSpeed, 0.0 );
     }
 
     auto VideoAudioStream::GetQueuedSeconds() -> f64 {

@@ -34,28 +34,25 @@ namespace mikoto::asset {
     // as all assets can be serialized to disk and deserialized from disk.
     class ParticleEffect final : public core::ReferenceCounted<ParticleEffect> {
     public:
-        explicit ParticleEffect( eastl::vector<renderer::ParticleEmitterHandle> emitters );
+        using Description = ParticleEffectLoadDescription;
+        static constexpr AssetType kType{ AssetType::eParticle };
 
-        auto Serialize( YAML::Emitter& out, const filesystem::Path& effectFile = {} ) const -> void;
+    public:
+        explicit ParticleEffect( eastl::vector<renderer::ParticleEmitterHandle> emitters );
 
         /** Writes the effect file; save through AssetRegistryService::Save so loaded copies refresh. */
         auto Save( const filesystem::Path& path ) const -> void;
-        MKT_NODISCARD static auto Deserialize( const YAML::Node& node, const filesystem::Path& effectFile = {} ) -> core::Ref<ParticleEffect>;
+        auto Serialize( YAML::Emitter& out, const filesystem::Path& effectFile = {} ) const -> void;
 
-        MKT_NODISCARD auto GetEmitters() const -> const eastl::vector<renderer::ParticleEmitterHandle>&;
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
+        MKT_NODISCARD auto GetEmitters() const -> const eastl::vector<renderer::ParticleEmitterHandle>&;
+
+        MKT_NODISCARD static auto Deserialize( const YAML::Node& node, const filesystem::Path& effectFile = {} ) -> core::Ref<ParticleEffect>;
 
     private:
         eastl::vector<renderer::ParticleEmitterHandle> mEmitters{};
     };
 
     using ParticleEffectHandle = core::Ref<ParticleEffect>;
-
-    template<> struct AssetTraits<ParticleEffect> {
-        using Asset = ParticleEffect;
-        using Description = ParticleEffectLoadDescription;
-        static constexpr AssetType kType{ AssetType::eParticle };
-    };
-
 }// namespace mikoto::asset
 #endif// MIKOTO_ASSETS_ASSET_PARTICLE_EFFECT_HH

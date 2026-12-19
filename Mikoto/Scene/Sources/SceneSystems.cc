@@ -32,6 +32,8 @@
 #include <Scene/Systems/SceneSystems.hh>
 #include <Scene/World.hh>
 
+#include <MediaPlayer/Video/VideoWorldSystem.hh>
+
 namespace mikoto::scene {
 
     // Registry names; the owning module's prefix keeps them unique.
@@ -448,11 +450,14 @@ namespace mikoto::scene {
         WorldSystemRegistry::Register( kCaptureSystemName, [] { return eastl::make_unique<CaptureSystem>(); } );
         WorldSystemRegistry::Register( kReflectionProbeSystemName, [] { return eastl::make_unique<ReflectionProbeSystem>(); } );
         WorldSystemRegistry::Register( kSpringArmSystemName, [] { return eastl::make_unique<SpringArmSystem>(); } );
+        mediaplayer::VideoWorldSystem::Register();
     }
 
     auto UnregisterSceneSystems() -> void {
         for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kWindSystemName, kParticleSystemName, kAudioSystemName, kWaterSystemName, kCaptureSystemName, kReflectionProbeSystemName, kSpringArmSystemName } ) {
             WorldSystemRegistry::Unregister( name );
         }
+
+        mediaplayer::VideoWorldSystem::Unregister();
     }
 }// namespace mikoto::scene

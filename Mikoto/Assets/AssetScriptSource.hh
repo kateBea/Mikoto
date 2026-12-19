@@ -33,20 +33,16 @@ namespace mikoto::asset {
     // Constructed by streaming workers; loading never executes the script.
     class ScriptSource final : public core::ReferenceCounted<ScriptSource> {
     public:
+        using Description = ScriptLoadDescription;
+        static constexpr AssetType kType{ AssetType::eScript };
+
+    public:
         explicit ScriptSource( const filesystem::Path& path );
 
         auto GetFile() const -> filesystem::FileHandle;
         auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
     private:
         filesystem::FileHandle mFile{};
-    };
-
-    template<>
-    struct AssetTraits<ScriptSource> {
-        using Asset = ScriptSource;
-        using Description = ScriptLoadDescription;
-
-        static constexpr AssetType kType{ AssetType::eScript };
     };
 }
 #endif

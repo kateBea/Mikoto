@@ -13,3 +13,19 @@
 # limitations under the License.
 
 target_include_directories(Mikoto PUBLIC "${MIKOTO_SOURCE_DIR}/Vendor/h264")
+
+# fdk-aac decodes the AAC soundtrack of a video on every platform. vcpkg's default build is
+# the AAC-LC decoder without SBR/PS ( HE-AAC ); HE-AAC tracks fail with a clear error.
+# https://github.com/mstorsjo/fdk-aac
+if(MIKOTO_USE_VCPKG)
+    find_package(fdk-aac CONFIG REQUIRED)
+    target_link_libraries(Mikoto PRIVATE FDK-AAC::fdk-aac)
+else()
+    set(BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(fdk-aac
+        GIT_REPOSITORY https://github.com/mstorsjo/fdk-aac.git
+        GIT_TAG v2.0.3
+    )
+    FetchContent_MakeAvailable(fdk-aac)
+    target_link_libraries(Mikoto PRIVATE FDK-AAC::fdk-aac)
+endif()

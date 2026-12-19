@@ -182,6 +182,22 @@ namespace mikoto::audio {
         return mInitialized ? ma_engine_get_volume( &mImpl->mAudioEngine ) : 0.0f;
     }
 
+    auto AudioDevice::GetOutputLatencySeconds() const -> f64 {
+        if ( !mInitialized ) {
+            return 0.0;
+        }
+
+        const auto *device{ ma_engine_get_device( &mImpl->mAudioEngine ) };
+
+        if ( !device || !device->playback.internalSampleRate ) {
+            return 0.0;
+        }
+
+        // The engine fills one period while the device plays the ones before it.
+        const auto frames{ static_cast<f64>( device->playback.internalPeriodSizeInFrames ) * device->playback.internalPeriods };
+        return frames / device->playback.internalSampleRate;
+    }
+
     AudioDevice::~AudioDevice() {
         // Empty. Defined for pimpl purposes
         // 'Attempting to call the destructor of an incomplete type'

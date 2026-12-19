@@ -102,6 +102,7 @@ namespace mikoto::editor {
         auto DrawTilemapComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioComponentTab( scene::Actor &entity ) -> void;
         auto DrawVideoComponentTab( scene::Actor &entity ) -> void;
+        auto DrawVideoMaterial( scene::Actor &entity, scene::VideoComponent &component ) -> void;
         auto DrawAudioMixerComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioMixerGroupComponentTab( scene::Actor &entity ) -> void;
         auto DrawParticleSimulatorComponentTab( scene::Actor &entity ) -> void;

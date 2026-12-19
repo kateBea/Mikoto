@@ -46,6 +46,7 @@ namespace mikoto::editor {
         eParameterCollection,
         eDecal,
         eUiDocument,
+        eVideoMaterial,
         eCount
     };
 

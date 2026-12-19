@@ -155,6 +155,13 @@ namespace mikoto::audio {
          */
         MKT_NODISCARD auto GetMasterVolume() -> float;
 
+        /**
+         * @brief Queries how long mixed audio waits in the device before it is heard.
+         *
+         * @return Seconds of output buffering ( every period the device keeps ), or zero without a device.
+         */
+        MKT_NODISCARD auto GetOutputLatencySeconds() const -> core::f64;
+
 
         /**
          * @brief Calls Shutdown() before destroying backend storage.

@@ -15,46 +15,64 @@
 #ifndef MIKOTO_RENDERER_FORWARD_RENDERER_MEDIA_PLAYER_HH
 #define MIKOTO_RENDERER_FORWARD_RENDERER_MEDIA_PLAYER_HH
 
+#include <EASTL/fixed_vector.h>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/MediaPlayer/Video.hh>
+#include <MediaPlayer/Video/VideoPlayer.hh>
+
 #include <Renderer/Core/FrameGraph.hh>
 
 #include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
-    // https://github.com/turanszkij/mini_video
+    /**
+     * The frame graph's side of the scene's videos: one consumer of mediaplayer::VideoPlayer, which
+     * itself needs only the RHI. Declares each player's resources and runs its decode, conversion
+     * and mip work as graph tasks.
+     * https://github.com/turanszkij/mini_video
+     */
     class MediaPlayer final {
     public:
-        auto RegisterPasses( FrameGraph& graph ) -> void;
+        auto RegisterPasses( FrameGraph &graph ) -> void;
         auto RegisterMaterialConsumers( FrameGraph &graph ) -> void;
 
-        MKT_NODISCARD auto PrepareFrame( const scene::World* scene ) -> core::u64;
+        /** Prepares every active video of @p scene; returns a hash of what the views show. */
+        MKT_NODISCARD auto PrepareFrame( const scene::World *scene ) -> core::u64;
 
     private:
+        // The longest mip chain a frame gets ( VideoPlayer ); one graph task per level.
+        static constexpr core::u32 kMaxMipLevels{ 10 };
+
         struct FrameSnapshot {
-            VideoRenderDataHandle mPlayback{};
-            core::Ref<DecodedVideoFrame> mFrame{};
+            mediaplayer::VideoPlayerHandle mPlayer{};
+            core::Ref<mediaplayer::DecodedVideoFrame> mFrame{};
             rhi::TextureHandle mOutput{};
-            eastl::vector<VideoDecodeWork> mDecodes{};
+            eastl::vector<mediaplayer::VideoDecodeWork> mDecodes{};
             FGTextureHandle mLuma{};
             FGTextureHandle mChroma{};
             FGTextureHandle mOutputImage{};
+            eastl::fixed_vector<FGTextureHandle, kMaxMipLevels> mMips{};// scratch of levels 1.. ( index level - 1 )
             bool mNeedsConversion{};
         };
 
     private:
         auto Present( ComputeContext &context ) -> void;
+        auto BuildMip( ComputeContext &context, core::u32 level ) -> void;
+        auto CopyMips( TransferContext &context ) -> void;
         auto RecordDecodeWork( VideoContext &context ) -> void;
         auto PrepareDecodeResources( FGNodeBuilder &builder ) -> void;
         auto PreparePresentationResources( FGNodeBuilder &builder ) -> void;
+        auto PrepareMipResources( FGNodeBuilder &builder, core::u32 level ) -> void;
+        auto PrepareMipCopyResources( FGNodeBuilder &builder ) -> void;
 
     private:
         FGSamplerHandle mSampler{};
         FGPipelineHandle mPipeline{};
-        
+        FGPipelineHandle mMipPipeline{};
+
         eastl::vector<FrameSnapshot> mFrames{};
     };
 }

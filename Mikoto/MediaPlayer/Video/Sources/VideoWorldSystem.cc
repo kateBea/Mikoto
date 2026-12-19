@@ -18,15 +18,47 @@
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
 
+#include <glm/glm.hpp>
+
+#include <Renderer/Core/MeshRenderData.hh>
+
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
 
-#include <MediaPlayer/VideoService.hh>
-#include <MediaPlayer/VideoWorldSystem.hh>
+#include <MediaPlayer/Video/VideoWorldSystem.hh>
 
 namespace mikoto::mediaplayer {
 
     static constexpr eastl::string_view kVideoSystemName{ "Video.Players" };
+
+    // Where the active listener stands, when a scene has one.
+    static auto FindListener( entt::registry &registry ) -> eastl::optional<core::float3> {
+        for ( auto [entity, listener, transform]: registry.view<scene::AudioListenerComponent, scene::TransformComponent>().each() ) {
+            if ( listener.IsEnabled() ) {
+                return core::float3{ transform.GetWorldTransform()[3] };
+            }
+        }
+
+        return {};
+    }
+
+    // The point of the screen's mesh bounds nearest the listener: the listener's position taken into
+    // the mesh's space, clamped to its box and taken back out. Outside the mesh, the centre.
+    static auto GetSoundPosition( entt::registry &registry, entt::entity entity, const core::float4x4 &world, const eastl::optional<core::float3> &listener ) -> core::float3 {
+        const auto *mesh{ registry.try_get<scene::MeshComponent>( entity ) };
+        const auto *node{ mesh ? mesh->GetMesh() : nullptr };
+        const auto data{ node ? node->GetRenderData() : core::RefConst<renderer::MeshRenderData>{} };
+
+        if ( !listener || !data ) {
+            return core::float3{ world[3] };
+        }
+
+        const auto center{ data->GetSortCenter() };
+        const auto extent{ data->GetBoundsExtent() };
+        const auto local{ core::float3{ glm::inverse( world ) * core::float4{ *listener, 1.0f } } };
+        const core::float3 nearest{ glm::clamp( local, center - extent, center + extent ) };
+        return core::float3{ world * core::float4{ nearest, 1.0f } };
+    }
 
     auto VideoWorldSystem::GetPhase() const -> scene::WorldPhase {
         return scene::WorldPhase::eSimulation;
@@ -43,20 +75,16 @@ namespace mikoto::mediaplayer {
     auto VideoWorldSystem::Update( scene::WorldFrame &frame ) -> void {
         MKT_BEGIN_PROFILER();
 
-        auto *videos{ VideoService::GetPtr() };
-
-        if ( !videos || !videos->IsInitialized() ) {
-            return;
-        }
-
-        videos->Update();
-
         auto &registry{ frame.mWorld.GetRegistry() };
         const bool paused{ frame.mState != scene::WorldState::ePlaying };
+        const auto listener{ FindListener( registry ) };
 
         for ( auto [entity, player, tag]: registry.view<scene::VideoComponent, scene::TagComponent>().each() ) {
             const auto *transform{ registry.try_get<scene::TransformComponent>( entity ) };
-            const core::float3 position{ transform ? core::float3{ transform->GetWorldTransform()[3] } : core::float3{} };
+            const bool wide{ player.GetPlaybackSettings().mScreenSizedSound };
+            const core::float3 position{ !transform ? core::float3{} :
+                                         wide       ? GetSoundPosition( registry, entity, transform->GetWorldTransform(), listener )
+                                                    : core::float3{ transform->GetWorldTransform()[3] } };
 
             player.UpdatePlayback( frame.mTime.mDelta, paused, tag.IsActive(), position );
         }

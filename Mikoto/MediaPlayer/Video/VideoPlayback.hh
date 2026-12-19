@@ -12,33 +12,51 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_MEDIAPLAYER_SERVICE_HH
-#define MIKOTO_MEDIAPLAYER_SERVICE_HH
-
-#include <condition_variable>
-#include <mutex>
-
-#include <ankerl/unordered_dense.h>
+#ifndef MIKOTO_MEDIAPLAYER_VIDEO_PLAYBACK_HH
+#define MIKOTO_MEDIAPLAYER_VIDEO_PLAYBACK_HH
 
 #include <EASTL/deque.h>
+#include <EASTL/optional.h>
 #include <EASTL/shared_ptr.h>
+#include <EASTL/unique_ptr.h>
 
 #include <Assets/AssetVideo.hh>
 
-#include <Core/Service.hh>
-#include <Core/Singleton.hh>
+#include <MediaPlayer/Video/AacDecoder.hh>
+#include <MediaPlayer/Video/H264Parser.hh>
+#include <MediaPlayer/Video/VideoAudioStream.hh>
 
-#include <MediaPlayer/AacDecoder.hh>
-#include <MediaPlayer/H264Parser.hh>
-#include <MediaPlayer/VideoAudioStream.hh>
+namespace mikoto::audio {
+    class AudioDevice;
+}
 
 namespace mikoto::mediaplayer {
 
-    // A playback owns media cursors and audio. Consumers take parsed pictures in decode order.
+    struct VideoPlaybackDescription {
+        /** A clip opened directly, for example with VideoClip::Open, with no asset registry. */
+        core::Ref<asset::VideoClip> mClip{};
+        /** Or a clip loading through the asset registry; used when mClip is empty. */
+        asset::AssetHandle<asset::VideoClip> mAsset{};
+        PlaybackSettings mSettings{};
+        /** Device the soundtrack plays on; none plays the video silently. */
+        audio::AudioDevice *mAudioDevice{};
+        /** Editor previews hold a silent poster frame until they are explicitly played. */
+        bool mPreview{};
+    };
+
+    /** One media cursor over a clip: the clock, the parsed pictures waiting to be decoded and the
+     * soundtrack. It owns its single background job ( parsing and AAC decoding on a worker ),
+     * so it needs no central service; its owner calls Update once per frame.
+     * @details The soundtrack, while it plays, is the master clock: the video follows the audio
+     * frames consumed by the device. Without audio, or once it ends, frame time drives the clock.
+     */
     class VideoPlayback final : public core::ReferenceCounted<VideoPlayback> {
     public:
-        VideoPlayback( asset::AssetHandle<asset::VideoClip> clip, const PlaybackSettings &settings, bool preview );
+        explicit VideoPlayback( VideoPlaybackDescription description );
         ~VideoPlayback() override;
+
+        /** Advances the clock, collects the finished job and schedules the next one. */
+        auto Update( core::f64 timeStep ) -> void;
 
         auto SetSettings( const PlaybackSettings &settings ) -> void;
         auto SetPosition( core::float3 position ) -> void;
@@ -54,21 +72,28 @@ namespace mikoto::mediaplayer {
         MKT_NODISCARD auto GetTimeSeconds() const -> core::f64;
         MKT_NODISCARD auto GetError() const -> const eastl::string &;
         MKT_NODISCARD auto GetClip() const -> core::Ref<asset::VideoClip>;
+        MKT_NODISCARD auto GetSettings() const -> const PlaybackSettings &;
         MKT_NODISCARD auto GetPicture() const -> core::Ref<H264Picture>;
         MKT_NODISCARD auto GetEpoch() const -> core::u64;
         MKT_NODISCARD auto GetPreviewSample() const -> core::u64;
         /** Editor ownership stays stable while Inspector controls play or seek the clip. */
         MKT_NODISCARD auto IsPreview() const -> bool;
-        /** Whether decoding/presentation should stop after the initial displayable frame. */
+        /** Whether decoding and presentation stop after the first displayable frame. */
         MKT_NODISCARD auto IsPosterFrameOnly() const -> bool;
-        MKT_NODISCARD auto IsRegistered() const -> bool;
 
     private:
-        friend class VideoService;
+        struct Job;
+
+        auto Reset( core::f64 seconds ) -> void;
+        /** The speed setting, kept within what the sound can be resampled to. */
+        MKT_NODISCARD auto GetSpeed() const -> core::f64;
+        auto CollectJob() -> void;
+        auto ScheduleJob() -> void;
 
         core::Ref<asset::VideoClip> mClip{};
         asset::AssetHandle<asset::VideoClip> mAsset{};
         PlaybackSettings mSettings{};
+        audio::AudioDevice *mAudioDevice{};
         PlaybackState mState{ PlaybackState::eLoading };
         eastl::string mError{};
         eastl::shared_ptr<H264Parser> mParser{};
@@ -76,65 +101,26 @@ namespace mikoto::mediaplayer {
         eastl::shared_ptr<AacDecoder> mAudioDecoder{};
         eastl::deque<core::Ref<H264Picture>> mPictures{};
         eastl::deque<PcmBlock> mPendingPcm{};
+        // The job in flight, shared with its worker. Dropping it ( a seek, or destruction )
+        // abandons the job: the worker finishes into its own copy and nobody waits.
+        eastl::shared_ptr<Job> mJob{};
         core::float3 mPosition{};
         core::u64 mEpoch{};
         core::f64 mTimeSeconds{};
         core::u64 mPreviewSample{};
         core::u64 mNextVideoSample{};
         core::u64 mNextAudioSample{};
+        // The sound track in use, resolved from the settings when the cursors were last built.
+        core::u32 mAudioTrack{};
         eastl::optional<core::f64> mSeekTime{};
         bool mPreview{};
         bool mPosterFrameOnly{};
-        bool mRegistered{};
-        bool mJobPending{};
         bool mVideoEnded{};
         bool mAudioEnded{};
         bool mStartedAudio{};
     };
 
     using VideoPlaybackHandle = core::Ref<VideoPlayback>;
-
-    class VideoService final : public core::IService, public core::Singleton<VideoService> {
-    public:
-        VideoService() = default;
-        ~VideoService() override;
-
-        auto Initialize() -> void override;
-        auto Shutdown() -> void override;
-
-        /** Registers an independent media cursor; the caller owns the returned playback. */
-        MKT_NODISCARD auto RegisterPlayback( const asset::AssetRef<asset::VideoClip> &clip,
-            const PlaybackSettings &settings, bool preview ) -> VideoPlaybackHandle;
-        auto UnregisterPlayback( VideoPlayback *playback ) -> void;
-        auto Update() -> void;
-        auto Update( VideoPlaybackHandle playback, core::f64 timeStep ) -> void;
-
-    private:
-        struct CompletedJob {
-            core::u64 mEpoch{};
-            core::u64 mNextVideoSample{};
-            core::u64 mNextAudioSample{};
-            VideoPlaybackHandle mPlayback{};
-            eastl::vector<PcmBlock> mPcm{};
-            eastl::vector<core::Ref<H264Picture>> mPictures{};
-            eastl::string mError{};
-            eastl::shared_ptr<AacDecoder> mAudioDecoder{};
-            bool mAudioEnded{};
-        };
-
-        auto CollectJobs() -> void;
-        auto ScheduleDecode( VideoPlaybackHandle playback ) -> void;
-        auto ResetPlayback( VideoPlayback &playback, core::f64 seconds ) -> void;
-
-        audio::AudioDevice *mAudioDevice{};
-        std::mutex mJobsMutex{};
-        core::u32 mActiveJobs{};
-        std::condition_variable mJobsFinished{};
-        eastl::vector<CompletedJob> mCompletedJobs{};
-        ankerl::unordered_dense::set<VideoPlayback *> mPlaybacks{};
-        bool mAcceptingJobs{};
-        bool mMediaFoundationStarted{};
-    };
 }// namespace mikoto::mediaplayer
 
 #endif

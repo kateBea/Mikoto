@@ -88,7 +88,7 @@
 
 #include <Text/Utility.hh>
 
-#include <MediaPlayer/VideoService.hh>
+#include <MediaPlayer/Video/VideoMaterial.hh>
 
 namespace YAML {
     using namespace mikoto::core;
@@ -1514,7 +1514,10 @@ namespace mikoto::scene {
         node["PlayOnStart"] = playback.mPlayOnStart;
         node["Looping"] = playback.mLooping;
         node["AudioEnabled"] = playback.mAudioEnabled;
-        node["OutputMap"] = static_cast<core::u32>( component.GetOutputMap() );
+        node["AudioTrack"] = playback.mAudioTrack;
+        node["Speed"] = playback.mSpeed;
+        node["ScreenSizedSound"] = playback.mScreenSizedSound;
+        node["VideoMaterialPath"] = component.GetMaterialAsset().GetC_Str();
         node["Audio"] = SerializeAudioSettings( playback.mAudio );
         emitter << node;
     }
@@ -3455,7 +3458,7 @@ namespace mikoto::scene {
                          name == "FontPath" || name == "ClipPath" || name == "ScriptPath" ||
                          name == "TexturePath" || name == "SkeletonPath" || name == "HeightmapPath" || name == "PrefabPath" || name == "GroomPath" ||
                          name == "DecalPath" || name == "BaseColorPath" || name == "NormalPath" || name == "OrmPath" || name == "EmissionPath" ||
-                         name == "SheetPath" || name == "DecalMaterialPath" ) {
+                         name == "SheetPath" || name == "DecalMaterialPath" || name == "VideoMaterialPath" ) {
                         const auto text{ entry.second.as<std::string>( "" ) };
 
                         if ( text.empty() || text.starts_with( "@material:" ) ) {
@@ -4272,19 +4275,16 @@ namespace mikoto::scene {
                     settings.mPlayOnStart = video["PlayOnStart"].as<bool>( true );
                     settings.mLooping = video["Looping"].as<bool>( false );
                     settings.mAudioEnabled = video["AudioEnabled"].as<bool>( true );
+                    settings.mAudioTrack = video["AudioTrack"].as<core::u32>( 0 );
+                    settings.mSpeed = video["Speed"].as<core::f32>( 1.0f );
+                    settings.mScreenSizedSound = video["ScreenSizedSound"].as<bool>( false );
 
                     if ( video["Audio"] ) {
                         settings.mAudio = DeserializeAudioSettings( video["Audio"] );
                     }
 
-                    const auto output{ video["OutputMap"].as<core::u32>( 0 ) };
-
-                    if ( output > static_cast<core::u32>( renderer::VideoOutputMap::eEmissive ) ) {
-                        MKT_THROW_RUNTIME_ERROR( "Invalid video material map." );
-                    }
-
                     component.SetPlaybackSettings( settings );
-                    component.SetOutputMap( static_cast<renderer::VideoOutputMap>( output ) );
+                    component.SetMaterialAsset( filesystem::Path{ video["VideoMaterialPath"].as<std::string>( "" ).c_str() } );
                 }
 
                 if ( const auto capture{ object["TextureRenderComponent"] } ) {

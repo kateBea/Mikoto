@@ -26,6 +26,12 @@ namespace mikoto::editor {
     auto DrawFloatProperty( eastl::string_view label, core::f32 *value, const core::float2 &bounds = { 0, 0 },
         eastl::string_view format = "%.3f", bool clampInput = false ) -> bool;
 
+    /** Label and a combo across the value column; items are "\0"-separated as for ImGui::Combo. */
+    auto DrawComboProperty( eastl::string_view label, int *index, core::cstr items ) -> bool;
+
+    /** Label and a swatch across the value column; clicking it opens a colour picker. */
+    auto DrawColorProperty( eastl::string_view label, core::f32 *rgb ) -> bool;
+
     /** Per-axis property rows keep vectors editable without squeezing their numeric fields. */
     auto DrawFloatVectorProperty( eastl::string_view label, core::f32 *values, core::u32 count,
         const core::float2 &bounds = { 0, 0 }, eastl::string_view format = "%.3f", bool clampInput = false ) -> bool;

@@ -510,21 +510,21 @@ namespace mikoto::renderer {
                         auto sourceMaterial{ source ? material::SurfaceMaterialHandle{ dynamic_cast<material::SurfaceMaterial *>( source->GetMaterial().GetPtr() ) } : material::SurfaceMaterialHandle{} };
                         auto map{ material::MapType::eEmissive };
 
-                        bool videoSource{};
-                        // Match visible geometry's dynamic material rather than
-                        // sampling the authored asset's old poster/static map.
-                        if ( const auto *video{ registry.try_get<scene::VideoComponent>( sourceEntity ) } ) {
-                            const auto data{ video->GetRenderData() };
-                            auto presented{ data ? material::SurfaceMaterialHandle{ dynamic_cast<material::SurfaceMaterial *>( data->GetMaterial().GetPtr() ) } : material::SurfaceMaterialHandle{} };
-                            if ( presented ) {
-                                sourceMaterial = eastl::move( presented );
-                                map = video->GetOutputMap() == VideoOutputMap::eEmissive ? material::MapType::eEmissive : material::MapType::eBaseColor;
-                                videoSource = true;
-                            }
-                        }
+                        // A screen's video lights the scene with its composed frame, whose mips
+                        // give the prefiltered lookup ( a textured rectangle light, as in Frostbite ).
+                        const auto *video{ registry.try_get<scene::VideoComponent>( sourceEntity ) };
+                        const auto player{ video ? video->GetPlayer() : mediaplayer::VideoPlayerHandle{} };
 
-                        if ( sourceMaterial ) {
-                            if ( !videoSource && !( sourceMaterial->IsTextureUsed( map ) && sourceMaterial->HasTexture( map ) ) ) {
+                        if ( player && player->HasPicture() ) {
+                            const auto texture{ player->GetTexture() };
+
+                            // The frame holds gamma-encoded colour like any material map, also in float.
+                            common.mEmissionTextures[lightsCount] = texture;
+                            uboLight.mAreaEmission = { 0xffffffffu, 0xffffffffu, 1u, texture->GetMipLevelCount() };
+                            uboLight.mAreaEmissionUv = float4{ 1.0f, 1.0f, 0.0f, 0.0f };
+                        }
+                        else if ( sourceMaterial ) {
+                            if ( !( sourceMaterial->IsTextureUsed( map ) && sourceMaterial->HasTexture( map ) ) ) {
                                 map = material::MapType::eBaseColor;
                             }
 

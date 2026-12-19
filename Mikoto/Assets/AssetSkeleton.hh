@@ -26,6 +26,10 @@ namespace mikoto::asset {
     /** Retains the imported model that owns this immutable subasset. */
     class Skeleton final : public core::ReferenceCounted<Skeleton> {
     public:
+        using Description = SkeletonLoadDescription;
+        static constexpr AssetType kType{ AssetType::eSkeleton };
+
+    public:
         Skeleton( ModelHandle model, const SkeletonLoadDescription& description );
 
         MKT_NODISCARD auto GetResource() const -> const animation::Skeleton*;
@@ -35,14 +39,6 @@ namespace mikoto::asset {
     private:
         ModelHandle mModel{};
         const animation::Skeleton* mResource{};
-    };
-
-    template<>
-    struct AssetTraits<Skeleton> {
-        using Asset = Skeleton;
-        using Description = SkeletonLoadDescription;
-
-        static constexpr AssetType kType{ AssetType::eSkeleton };
     };
 }// namespace mikoto::asset
 #endif// MIKOTO_ASSETS_ASSET_SKELETON_HH

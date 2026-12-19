@@ -960,4 +960,69 @@ namespace mikoto::asset {
 
         return snapshot ? MKT_ADDRESSOF( *snapshot ) : nullptr;
     }
+
+    auto AssetRegistryService::ImportAsset( const ModelLoadDescription &description ) -> core::Ref<Model> {
+        return LoadModel( description );
+    }
+
+    auto AssetRegistryService::ImportAsset( const ScriptLoadDescription &description ) -> core::Ref<ScriptSource> {
+        return LoadScript( description );
+    }
+
+    auto AssetRegistryService::ImportAsset( const TextureLoadDescription &description ) -> core::Ref<Texture> {
+        auto resource{ LoadTexture( description ) };
+        return resource ? core::Ref<Texture>::New( eastl::move( resource ), AssetRef<Texture>{ DescriptionPath( description ) } ) : core::Ref<Texture>{};
+    }
+
+    auto AssetRegistryService::ImportAsset( const AudioLoadDescription &description ) -> core::Ref<AudioClip> {
+        auto resource{ LoadAudio( description ) };
+        return resource ? core::Ref<AudioClip>::New( eastl::move( resource ) ) : core::Ref<AudioClip>{};
+    }
+
+    auto AssetRegistryService::ImportAsset( const VideoLoadDescription &description ) -> core::Ref<VideoClip> {
+        return core::Ref<VideoClip>::New( description );
+    }
+
+    auto AssetRegistryService::ImportAsset( const FontLoadDescription &description ) -> core::Ref<Font> {
+        auto resource{ LoadFont( description ) };
+        return resource ? core::Ref<Font>::New( eastl::move( resource ) ) : core::Ref<Font>{};
+    }
+
+    auto AssetRegistryService::ImportAsset( const MaterialLoadDescription &description ) -> core::Ref<Material> {
+        auto resource{ LoadMaterial( description.mPath ) };
+        return resource ? core::Ref<Material>::New( eastl::move( resource ) ) : core::Ref<Material>{};
+    }
+
+    // Animations come from their own .mktanim file, or from a clip inside a model.
+    auto AssetRegistryService::ImportAsset( const AnimationLoadDescription &description ) -> core::Ref<Animation> {
+        if ( description.mPath.GetNormalizedExtension() == "mktanim" ) {
+            return core::Ref<Animation>::New( description );
+        }
+
+        auto model{ LoadNow<Model>( description.mPath ).Get() };
+        return core::Ref<Animation>::New( eastl::move( model ), description );
+    }
+
+    auto AssetRegistryService::ImportAsset( const SkeletonLoadDescription &description ) -> core::Ref<Skeleton> {
+        auto model{ LoadNow<Model>( description.mPath ).Get() };
+        return core::Ref<Skeleton>::New( eastl::move( model ), description );
+    }
+
+    auto AssetRegistryService::ImportAsset( const ParticleEffectLoadDescription &description ) -> core::Ref<ParticleEffect> {
+        return LoadParticleEffect( description );
+    }
+
+    auto AssetRegistryService::ImportAsset( const SkyboxLoadDescription &description ) -> core::Ref<Skybox> {
+        auto material{ LoadMaterial( description.mPath ) };
+
+        if ( !material || !dynamic_cast<const material::SkyboxMaterial *>( material.GetPtr() ) ) {
+            MKT_THROW_RUNTIME_ERROR( "Skybox assets require a skybox material." );
+        }
+
+        return core::Ref<Skybox>::New( material.template As<material::SkyboxMaterial>() );
+    }
+
+    auto AssetRegistryService::ImportAsset( const SpriteLoadDescription &description ) -> core::Ref<Sprite> {
+        return core::Ref<Sprite>::New( LoadNow<Texture>( description.mPath ).Get() );
+    }
 }// namespace mikoto::asset

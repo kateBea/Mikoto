@@ -19,6 +19,7 @@
 #include <string>
 
 #include <EASTL/array.h>
+#include <EASTL/optional.h>
 #include <EASTL/shared_ptr.h>
 #include <EASTL/span.h>
 #include <EASTL/string.h>
@@ -42,7 +43,8 @@
 
 #include <Renderer/Gui/Canvas.hh>
 #include <Renderer/Text/Font.hh>
-#include <Renderer/MediaPlayer/Video.hh>
+#include <MediaPlayer/Video/VideoMaterial.hh>
+#include <MediaPlayer/Video/VideoPlayer.hh>
 
 #include <Scene/Components/DecalComponent.hh>
 #include <Scene/GeometryChanges.hh>
@@ -236,7 +238,11 @@ namespace mikoto::scene {
         renderer::LightType mType{ renderer::LightType::ePoint };
     };
 
-    // Copies carry authoring settings; each scene instance registers its own playback.
+    /**
+     * Plays a video on the actor's mesh. Copies carry authoring settings; each scene instance owns
+     * its own playback and player. The surface material stays the screen's own ( glass, bezel );
+     * the video material says how the picture shows on it.
+     */
     class VideoComponent : public core::RevisionTracked {
     public:
         VideoComponent() = default;
@@ -246,24 +252,44 @@ namespace mikoto::scene {
         auto operator=( VideoComponent &&other ) noexcept -> VideoComponent &;
         ~VideoComponent();
 
-        auto SetOutputMap( renderer::VideoOutputMap map ) -> void;
         auto SetClip( const asset::AssetRef<asset::VideoClip> &clip ) -> void;
         auto SetPlaybackSettings( const mediaplayer::PlaybackSettings &settings ) -> void;
+        /** A video material asset ( .mktvmat ); empty uses the built-in default. */
+        auto SetMaterialAsset( const filesystem::Path &path ) -> void;
+        /** This screen's own copy of the video material, made on first use ( scripts change it at runtime ).
+         * @details Not saved; setting the asset again or ClearMaterialOverride returns to the asset. */
+        MKT_NODISCARD auto EditMaterial() -> mediaplayer::VideoMaterialDescription &;
+        auto ClearMaterialOverride() -> void;
         auto UpdatePlayback( core::f64 timeStep, bool preview, bool active, core::float3 position ) -> void;
         auto ReleasePlayback() -> void;
 
-        MKT_NODISCARD auto GetOutputMap() const -> renderer::VideoOutputMap;
         MKT_NODISCARD auto GetClip() const -> const asset::AssetRef<asset::VideoClip> &;
         MKT_NODISCARD auto GetPlaybackSettings() const -> const mediaplayer::PlaybackSettings &;
+        MKT_NODISCARD auto GetMaterialAsset() const -> const filesystem::Path &;
+        /** The video material in use: this screen's override, else the asset's when it reads, else the default. */
+        MKT_NODISCARD auto GetMaterial() const -> const mediaplayer::VideoMaterialDescription &;
+        /** Changes whenever the video material in use changes. */
+        MKT_NODISCARD auto GetMaterialRevision() const -> core::u64;
         MKT_NODISCARD auto GetPlayback() const -> mediaplayer::VideoPlaybackHandle;
-        MKT_NODISCARD auto GetRenderData() const -> renderer::VideoRenderDataHandle;
+        MKT_NODISCARD auto GetPlayer() const -> mediaplayer::VideoPlayerHandle;
+        /** 0 shows the off state, 1 the picture; eases over the material's fade time. */
+        MKT_NODISCARD auto GetFade() const -> core::f32;
 
     private:
+        auto RefreshMaterial() const -> void;
+
         mediaplayer::PlaybackSettings mPlaybackSettings{};
-        renderer::VideoOutputMap mOutputMap{ renderer::VideoOutputMap::eBaseColor };
         asset::AssetRef<asset::VideoClip> mClip{};
+        filesystem::Path mMaterialAsset{};
         mediaplayer::VideoPlaybackHandle mPlayback{};
-        renderer::VideoRenderDataHandle mRenderData{};
+        mediaplayer::VideoPlayerHandle mPlayer{};
+        core::f32 mFade{};
+        eastl::optional<mediaplayer::VideoMaterialDescription> mMaterialOverride{};
+
+        mutable eastl::shared_ptr<const mediaplayer::VideoMaterialAsset> mMaterialData{};
+        mutable filesystem::Path mLoadedMaterial{};
+        mutable core::u64 mLoadedMaterialRevision{};
+        mutable core::u64 mMaterialRevision{ 1 };
     };
 
     enum class TextureRenderOutput {

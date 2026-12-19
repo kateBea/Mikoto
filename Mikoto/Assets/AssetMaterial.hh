@@ -28,6 +28,10 @@ namespace mikoto::asset {
 
     class Material final : public core::ReferenceCounted<Material> {
     public:
+        using Description = MaterialLoadDescription;
+        static constexpr AssetType kType{ AssetType::eMaterial };
+
+    public:
         explicit Material( core::Ref<material::IMaterial> resource );
 
         MKT_NODISCARD auto CanEvict() const -> bool; 
@@ -36,20 +40,9 @@ namespace mikoto::asset {
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
         
         ~Material() override;
+
     private:
         core::Ref<material::IMaterial> mResource{};
-    };
-
-    template<> struct AssetTraits<Material> {
-        using Asset = Material;
-        using Description = MaterialLoadDescription;
-
-        static constexpr AssetType kType{ AssetType::eMaterial };
-    };
-
-    template<>
-    struct AssetTraits<material::IMaterial> : public AssetTraits<Material> {
-
     };
 }// namespace mikoto::asset
 #endif// MIKOTO_ASSETS_ASSET_MATERIAL_HH

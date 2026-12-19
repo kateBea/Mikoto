@@ -21,7 +21,7 @@
 #include <Core/Types.hh>
 #include <Core/Resource.hh>
 
-#include <MediaPlayer/H264Parser.hh>
+#include <MediaPlayer/Video/H264Parser.hh>
 
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/Buffer.hh>

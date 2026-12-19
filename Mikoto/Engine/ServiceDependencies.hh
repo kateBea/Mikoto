@@ -73,10 +73,6 @@ namespace mikoto::threading {
     class TaskService;
 }
 
-namespace mikoto::mediaplayer {
-    class VideoService;
-}
-
 namespace mikoto::engine {
 
     template<typename Type>
@@ -172,12 +168,13 @@ namespace mikoto::engine {
 
 #if MIKOTO_MODULE_SCENE
     // Worlds release asset, physics, audio and script handles before their owners shut down. Animators belong to the worlds.
+    // Video playbacks parse and decode audio on the task service's workers.
     template<>
     struct ServiceDependencies<scene::SceneManager>
         : ServiceDependencySet<ServiceList<asset::AssetRegistryService, audio::AudioService, physics::PhysicSystem,
                     scripting::ScriptingService
 #if MIKOTO_MODULE_MEDIAPLAYER
-                    , mediaplayer::VideoService
+                    , threading::TaskService
 #endif
                     >
         > {
@@ -194,14 +191,6 @@ namespace mikoto::engine {
 #else
         ServiceList<>
 #endif
-        > {
-    };
-#endif
-
-#if MIKOTO_MODULE_MEDIAPLAYER
-    template<>
-    struct ServiceDependencies<mediaplayer::VideoService>
-        : ServiceDependencySet<ServiceList<asset::AssetRegistryService, audio::AudioService, threading::TaskService>
         > {
     };
 #endif

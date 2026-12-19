@@ -151,6 +151,11 @@ types:
     doc: How AddForce applies ( Unity's ForceMode ). Force and Acceleration act over a physics step, Impulse and VelocityChange at once; Acceleration and VelocityChange ignore mass.
     values: [ Force, Acceleration, Impulse, VelocityChange ]
 
+  - name: VideoDisplayLook
+    kind: enum
+    doc: The screen technology a VideoPlayer's picture imitates up close ( a clean picture, an LCD or OLED pixel grid, LED wall diodes, or a CRT's curvature and scanlines ).
+    values: [ None, Lcd, LedWall, Crt ]
+
   - name: ReflectionProbeMode
     kind: enum
     doc: How a ReflectionProbe gets its cubemap ( Unity's ReflectionProbeMode ). Baked captures once when the scene loads; Realtime captures as its RefreshMode says.
@@ -1040,6 +1045,80 @@ types:
       - property: Frame
         type: i32
         doc: The atlas frame to show ( or to start its flipbook from ) when the decal's textures are a grid or sheet of frames; -1 uses the asset's.
+
+  - name: VideoPlayer
+    kind: object
+    component: true
+    doc: Plays a video on the actor's mesh ( Unity's VideoPlayer ). The video material says how the picture shows; the material properties here change this screen alone, at runtime, and are not saved.
+    members:
+      - property: Clip
+        type: string
+        doc: The video file ( .mp4, H.264 with AAC sound ) it plays.
+      - property: Material
+        type: string
+        doc: The video material asset ( .mktvmat ) it uses; empty uses the built-in screen. Setting it drops this screen's runtime changes.
+      - property: IsPlaying
+        type: bool
+        readonly: true
+        doc: Whether the video is playing ( not paused, stopped or still loading ).
+      - property: IsPrepared
+        type: bool
+        readonly: true
+        doc: Whether the clip has loaded, so Length and Time mean something.
+      - property: Time
+        type: f64
+        doc: The playback position in seconds; setting it seeks.
+      - property: Length
+        type: f64
+        readonly: true
+        doc: The clip's duration in seconds; 0 until it has loaded.
+      - property: IsLooping
+        type: bool
+        doc: Whether it starts again at the end.
+      - property: PlayOnAwake
+        type: bool
+        doc: Whether it starts by itself when Play begins.
+      - property: PlaybackSpeed
+        type: f32
+        doc: How fast it plays, 0.25 to 4; the sound's pitch follows.
+      - property: AudioTrack
+        type: i32
+        doc: Which of the clip's sound tracks plays, from 0 ( languages, commentary ); past the last one, the first.
+      - property: Volume
+        type: f32
+        doc: The sound's volume, 1 as authored.
+      - property: Mute
+        type: bool
+        doc: Silences the sound without stopping the picture.
+      - property: Brightness
+        type: f32
+        doc: How bright white is on the screen, in nits ( candelas per square metre ); about 250 for a monitor, 5000 for an outdoor LED billboard.
+      - property: Tint
+        type: Color
+        doc: Multiplies the picture's colour ( alpha is ignored ).
+      - property: Exposure
+        type: f32
+        doc: Brightens ( positive ) or darkens ( negative ) the picture in stops.
+      - property: Contrast
+        type: f32
+        doc: 1 leaves the picture as it is; higher spreads its tones, lower flattens them.
+      - property: Saturation
+        type: f32
+        doc: 1 leaves the colours as they are; 0 makes the picture grey.
+      - property: Look
+        type: VideoDisplayLook
+        doc: The screen technology the picture imitates up close.
+      - property: LookStrength
+        type: f32
+        doc: How strongly the look shows, 0 to 1.
+      - method: Play
+        doc: Starts or resumes playback.
+      - method: Pause
+        doc: Pauses on the current picture.
+      - method: Stop
+        doc: Stops and returns to the first picture; the screen shows its material's off state.
+      - method: ResetMaterial
+        doc: Drops this screen's runtime material changes and goes back to its video material asset.
 
   - name: ReflectionProbe
     kind: object

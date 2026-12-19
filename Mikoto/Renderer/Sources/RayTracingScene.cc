@@ -51,7 +51,6 @@
 #include <Renderer/Hair/HairWorld.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
-#include <Renderer/MediaPlayer/Video.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/Components/DecalComponent.hh>
@@ -515,14 +514,12 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            // A camera capture takes precedence over video and the authored material.
+            // A camera capture replaces the authored material; a video goes on top of it.
             const auto *videoComponent{ registry.try_get<scene::VideoComponent>( entity ) };
-            const auto videoData{ videoComponent ? videoComponent->GetRenderData() : VideoRenderDataHandle{} };
-            const auto videoMaterial{ videoData ? videoData->GetMaterial() : material::MaterialHandle{} };
             const auto *capture{ registry.try_get<scene::TextureRenderComponent>( entity ) };
             const auto capturedMaterial{ capture ? capture->GetViewMaterial() : material::MaterialHandle{} };
-            auto renderMaterial{ capturedMaterial ? capturedMaterial : videoMaterial ? videoMaterial
-                                                                                     : material.GetMaterialReference() };
+            const auto videoPlayer{ !capturedMaterial && videoComponent ? videoComponent->GetPlayer() : mediaplayer::VideoPlayerHandle{} };
+            auto renderMaterial{ capturedMaterial ? capturedMaterial : material.GetMaterialReference() };
             auto *physical{ dynamic_cast<material::SurfaceMaterial *>( renderMaterial.GetPtr() ) };
 
             if ( !physical ) {
@@ -587,6 +584,18 @@ namespace mikoto::renderer {
             item.mMaterialSource = physical;
             item.mMaterial = PackMaterial( *physical, inputs );
             auto &materialRecord{ item.mMaterial };
+
+            if ( videoPlayer ) {
+                const auto frame{ videoPlayer->HasPicture() ? videoPlayer->GetTexture() : rhi::TextureHandle{} };
+
+                ApplyVideoMaterial( materialRecord, VideoMaterialPacking{
+                    .mMaterial = videoComponent->GetMaterial(),
+                    .mTexture = inputs.AddTexture( frame ),
+                    .mSize = frame ? uint2{ frame->GetWidth(), frame->GetHeight() } : uint2{},
+                    .mFade = videoComponent->GetFade(),
+                } );
+                FinishMaterialInfo( materialRecord );
+            }
 
             if ( const auto *area{ mConfiguration.mPathTracingEnabled ? FindMeshAreaLight( scene, entity ) : nullptr } ) {
                 // Reuse the mesh's actual posed triangles and texture UVs. The light supplies

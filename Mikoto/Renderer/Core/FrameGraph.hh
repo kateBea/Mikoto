@@ -244,6 +244,11 @@ namespace mikoto::renderer {
 
     using FGResourcePreparationCallback = eastl::function<void( FGResourcePreparationContext &, core::Blackboard & )>;
 
+    
+    // TODO: Explore multilayered textures, this could be interesting for bloom which
+    // due to resource usage limitations it implies multiple passes on same resources but different usages.
+    // For instance within the same pass a resource can be used as render target but another mip maybe as shader read.
+    // https://godotengine.org/article/rendering-acyclic-graph/
     class FrameGraph final {
     public:
         explicit FrameGraph( rhi::IGpuDevice *device, ShaderLibrary *shaderLibrary );
@@ -268,15 +273,6 @@ namespace mikoto::renderer {
         auto DisablePass( eastl::string_view passName ) -> void;
         auto EnablePass( eastl::string_view passName ) -> void;
 
-        /** Enables dead-pass culling: passes whose writes can never reach a graph
-         * output are skipped. Roots are passes that write a marked output, an
-         * imported or host-visible resource, or nothing at all (unknown effects),
-         * plus video/generic and kept-alive passes. Every resource a live pass
-         * declares or binds keeps its writers alive, in any frame order, so
-         * history read before it is written still counts. Culling is inactive
-         * until at least one output is marked.
-         * @param enabled False restores the previous behaviour (execute every alive pass).
-         */
         auto SetPassCullingEnabled( bool enabled ) -> void;
 
         /** Marks a resource consumed outside the graph (displayed, read by the CPU or another system). */
@@ -286,79 +282,36 @@ namespace mikoto::renderer {
         /** Never culls this pass, e.g. a debug view whose target is only inspected in captures. */
         auto SetPassKeepAlive( eastl::string_view passName, bool keepAlive ) -> void;
 
-        /** Tags the queue a pass prefers (Daxa's uses_queue). Compute-tagged compute
-         * passes move to the compute queue only while async compute is enabled. Video
-         * passes always run on the video decode queue.
-         */
-        auto SetPassQueue( eastl::string_view passName, rhi::QueueType queue ) -> void;
 
-        /** Runs compute-tagged passes on a separate compute queue, overlapping the
-         * graphics passes that neither feed nor consume them. Needs a compute queue
-         * distinct from the graphics queue; otherwise every pass stays on graphics.
-         * Off by default; takes effect from the next Execute().
-         */
         auto SetAsyncComputeEnabled( bool enabled ) -> void;
-
-        /** Issues one barrier in front of a run of reads of a resource, covering every reader
-         * in it, instead of one barrier per reader that adds a stage or an access.
-         * On by default; takes effect from the next Execute().
-         */
         auto SetReadBarrierMergingEnabled( bool enabled ) -> void;
-
-        /** Records the barriers of consecutive passes that leave each other's resources alone
-         * in one call in front of the first of them, instead of one call per pass.
-         * On by default; takes effect from the next Execute().
-         */
         auto SetBarrierGroupingEnabled( bool enabled ) -> void;
-
-        /** Moves every pass to the earliest place its dependencies allow, so independent passes
-         * sit next to each other and share barrier groups. Declared resource uses and explicit
-         * dependencies are the only order the graph keeps: a pass relying on the recording order
-         * in any other way has to declare it first. While async compute runs, the passes that may
-         * leave for the compute queue keep their place, so their compute windows stay whole.
-         * On by default; takes effect from the next Execute().
-         */
         auto SetPassReorderingEnabled( bool enabled ) -> void;
-
-        /** With reordering, groups each level's passes by workload ( draws, dispatches, copies ) and
-         * moves lone passes of another kind to a level that holds their kind, so the graphics queue
-         * switches between kinds less often. On by default; rebuilds the frame order.
-         */
         auto SetWorkloadBatchingEnabled( bool enabled ) -> void;
-
-        /** For testing: every pass records its own barrier for every use it declares. Nothing is
-         * merged, grouped or skipped as already covered, whatever the switches above say.
-         * Off by default; takes effect from the next Execute().
-         */
         auto SetFineGrainedBarriersEnabled( bool enabled ) -> void;
 
-        /** Registers a declarative task (Daxa's add_task); the only way to add a pass.
-         * Declarations are static; use SetFrameResourceSetup / AddFrameResourceSetup
-         * for per-frame refinement.
-         * @param task Named task with at least an Executes callback.
-         */
-        auto AddTask( const FGTask &task, std::source_location source = std::source_location::current() ) -> void;
-
-        /** Refreshes only concrete resource declarations before each Execute().
-         * The callback must not allocate graph pipelines or record GPU commands.
-         * Imports are retained through the graph submission and retired by fence.
-         * A frame declaration overrides the static access for the same handle;
-         * static dependency edges remain, including CPU preparation ordering.
-         * This registers the initial setup; use AddFrameResourceSetup to extend it.
-         *
-         * @param passName Existing pass with no frame-resource setup registered yet.
-         * @param setup Nonempty callback declaring this pass's per-frame resource uses.
-         */
+        auto SetPassQueue( eastl::string_view passName, rhi::QueueType queue ) -> void;
         auto SetFrameResourceSetup( eastl::string_view passName, FGFrameResourceSetup setup ) -> void;
-
-        /** Appends per-frame declarations while preserving existing setup callbacks.
-         * Callbacks run in registration order with one builder, so their resource
-         * uses are combined before dependency ordering and barrier generation.
-         * The same declaration-only restrictions as SetFrameResourceSetup apply.
-         *
-         * @param passName Existing pass whose per-frame declarations are extended.
-         * @param setup Nonempty callback; it may be the first setup for the pass.
+        
+        /** Binds @p variant ( built by BuildPipelineVariant ) wherever @p pipeline is bound, from the
+         * next recorded frame, and rebuilds the pipeline's shader tables for it. An empty handle
+         * binds the graph's own pipeline again. What it replaces retires once the GPU is done with
+         * it. Between frames, on the render thread.
          */
+        auto BindPipelineVariant( FGPipelineHandle pipeline, const rhi::PipelineHandle &variant ) -> void;
+
+        /** Swaps the storage of two persistent textures after every frame in which
+         * @p passName executed: a history ping-pong without a copy. The pass writes
+         * @p first and reads @p second; next frame @p second holds what it wrote.
+         */
+        auto SwapTexturesAfterPass( eastl::string_view passName, FGTextureHandle first, FGTextureHandle second ) -> void;
+
+        auto RegisterReadback( FGReadbackTask::Callback &&execute, bool runEveryFrame = false ) -> void;
+
+        /** False gives every transient a dedicated allocation, to rule out aliasing bugs. */
+        auto SetTransientAliasingEnabled( bool enabled ) -> void;
+        
+        auto AddTask( const FGTask &task, std::source_location source = std::source_location::current() ) -> void;
         auto AddFrameResourceSetup( eastl::string_view passName, FGFrameResourceSetup setup ) -> void;
 
         auto DumpHierarchy() -> void;
@@ -426,13 +379,8 @@ namespace mikoto::renderer {
          * @param source Returns current traversal storage; its build pass publishes the TLAS.
          * @return Graph-local handle refreshed before execution, without creating an AS.
          */
-        MKT_NODISCARD auto ImportAccelerationStructure( eastl::string_view name,
-            FGAccelerationImportSource source ) -> FGAccelerationStructureHandle;
+        MKT_NODISCARD auto ImportAccelerationStructure( eastl::string_view name, FGAccelerationImportSource source ) -> FGAccelerationStructureHandle;
 
-        // TODO: Explore multilayered textures, this could be interesting for bloom which
-        // due to resource usage limitations it implies multiple passes on same resources but different usages.
-        // For instance within the same pass a resource can be used as render target but another mip maybe as shader read.
-        // https://godotengine.org/article/rendering-acyclic-graph/
         /** Registers descriptions only; GPU objects are available after Compile(). */
         MKT_NODISCARD auto Create( const FGTextureDescription &desc ) -> FGTextureHandle;
         MKT_NODISCARD auto Create( const FGBufferDescription &desc ) -> FGBufferHandle;
@@ -449,14 +397,6 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD auto CreateTransient( const FGTextureDescription &desc ) -> FGTextureHandle;
 
-        /** Swaps the storage of two persistent textures after every frame in which
-         * @p passName executed: a history ping-pong without a copy. The pass writes
-         * @p first and reads @p second; next frame @p second holds what it wrote.
-         */
-        auto SwapTexturesAfterPass( eastl::string_view passName, FGTextureHandle first, FGTextureHandle second ) -> void;
-
-        /** False gives every transient a dedicated allocation, to rule out aliasing bugs. */
-        auto SetTransientAliasingEnabled( bool enabled ) -> void;
         MKT_NODISCARD auto GetTransientStatistics() const -> const FGTransientStatistics &;
 
         MKT_NODISCARD auto CreateShaderTable( FGPipelineHandle pipeline ) -> FGShaderTableHandle;
@@ -467,15 +407,7 @@ namespace mikoto::renderer {
          * worker when it is destroyed. A failed build's future holds the exception.
          * https://github.com/nvpro-samples/vk_gltf_renderer/blob/main/docs/user-guide.md
          */
-        MKT_NODISCARD auto BuildPipelineVariant( FGPipelineHandle pipeline, eastl::span<const shaders::ShaderMacro> macros )
-            -> std::shared_future<rhi::PipelineHandle>;
-
-        /** Binds @p variant ( built by BuildPipelineVariant ) wherever @p pipeline is bound, from the
-         * next recorded frame, and rebuilds the pipeline's shader tables for it. An empty handle
-         * binds the graph's own pipeline again. What it replaces retires once the GPU is done with
-         * it. Between frames, on the render thread.
-         */
-        auto BindPipelineVariant( FGPipelineHandle pipeline, const rhi::PipelineHandle &variant ) -> void;
+        MKT_NODISCARD auto BuildPipelineVariant( FGPipelineHandle pipeline, eastl::span<const shaders::ShaderMacro> macros ) -> std::shared_future<rhi::PipelineHandle>;
 
         template<typename T, typename... Args>
         MKT_NODISCARD auto GetOrCreate( Args &&...args ) -> T & {
@@ -511,27 +443,18 @@ namespace mikoto::renderer {
             return mBlackboard.TryGet<T>();
         }
 
-        auto RegisterReadback( FGReadbackTask::Callback &&execute, bool runEveryFrame = false ) -> void;
-
         MKT_NODISCARD static auto Create( renderer::rhi::IGpuDevice *device, ShaderLibrary *shaderLibrary ) -> eastl::unique_ptr<FrameGraph>;
 
     private:
         friend class FGCompiler;
 
+    private:
         /** Creates (or replaces) the graph node behind a task. */
         auto AddDeclaredTextureUsage( const FGTaskUse &use ) -> void;
-        auto CreatePassNode( eastl::string_view name, FGPassType type, FGTask::ExecuteCallback execute,
-            std::source_location source ) -> FrameGraphPass &;
-
-        // The compiler schedules these factories; creation stays with the graph.
-        MKT_NODISCARD auto CreateResource( FGResourceType type, const FGNodeResource &node,
-            rhi::PipelineHandle pipeline = {} ) -> core::Ref<core::Resource>;
-        MKT_NODISCARD auto CreatePipeline( const FGPipelineDescription &description ) -> rhi::PipelineHandle;
-        // Pipeline layout and vertex input of a fixed-slot pipeline (graphs without bindless tables).
-        MKT_NODISCARD auto CreateExplicitLayout( const FGPipelineDescription &description ) -> rhi::PipelineLayoutHandle;
-        MKT_NODISCARD auto CreateInputLayout( const FGPipelineDescription &description, const rhi::ShaderModuleHandle &vertex ) -> rhi::InputLayoutHandle;
+        auto CreatePassNode( eastl::string_view name, FGPassType type, FGTask::ExecuteCallback execute, std::source_location source ) -> FrameGraphPass&;
+        
         auto CreateBindlessTable() -> void;
-
+        
         // Frame declarations (FrameGraphImports.cc): per-frame uses, frame order, culling.
         auto PrepareFrameResources() -> void;
         auto BuildFramePassOrder() -> void;
@@ -539,22 +462,11 @@ namespace mikoto::renderer {
         auto RefreshFramePasses() -> void;
         auto CullUnusedPasses() -> void;
         auto RetireFrameImports() -> void;
-        MKT_NODISCARD auto GetUndeclaredUseCount() const -> core::usize;
-
-        // Planning: what the batch planner sees of each frame-order pass.
-        MKT_NODISCARD auto GetPlanPasses() const -> eastl::vector<FGPlanPass>;
-        MKT_NODISCARD auto IsPassExecutable( const FrameGraphPass &pass ) const -> bool;
-
-        // Async compute is enabled and the device has a compute queue apart from graphics.
-        MKT_NODISCARD auto IsAsyncComputeActive() const -> bool;
 
         // Barriers: groups the passes whose barriers are recorded together, and gives each
         // read the scope of the run of reads it starts or continues.
         auto PlanBarrierGroups() -> void;
         auto PlanReadGroups() -> void;
-
-        // The access history every use of a resource goes through; views resolve to their storage.
-        MKT_NODISCARD auto GetAccessHistory( FGResourceHandle handle ) const -> const FGBarrierHistory *;
 
         // Transients: placed for the current frame order and schedule; their access
         // history restarts every frame.
@@ -564,19 +476,42 @@ namespace mikoto::renderer {
         // Recording (FrameGraphExecution.cc): graphics records the frame order; other
         // batches take their resources at their start and return them at their end.
         auto RecordBatches() -> void;
+
         /** Records one pass; returns the kind of work it recorded ( FGWorkload ). */
         auto RecordPass( core::u32 index, const FGBatch &batch, bool profile ) -> FGWorkload;
+
         auto EnterBatch( FGBatch &batch, rhi::ICommandList &graphics ) -> void;
         auto LeaveBatch( FGBatch &batch, rhi::ICommandList &graphics ) -> void;
         auto BindResources( rhi::ICommandList &commands ) -> void;
         auto SubmitResourceBarriers( core::u32 index, rhi::ICommandList &commands ) -> void;
-        MKT_NODISCARD auto GetFirstBatchUse( const FGBatch &batch, FGResourceHandle handle ) const -> FGBarrierHistory;
 
         // After recording: submission, history swaps and fence-based retirement.
         auto SubmitBatches() -> void;
         auto ApplyTextureSwaps() -> void;
         auto CollectRetiredResources() -> void;
         auto ProcessReadbackTasks( core::u64 submissionFenceValue ) -> void;
+
+        // The compiler schedules these factories; creation stays with the graph.
+        MKT_NODISCARD auto CreateResource( FGResourceType type, const FGNodeResource &node, rhi::PipelineHandle pipeline = {} ) -> core::Ref<core::Resource>;
+        MKT_NODISCARD auto CreatePipeline( const FGPipelineDescription &description ) -> rhi::PipelineHandle;
+
+        // Pipeline layout and vertex input of a fixed-slot pipeline (graphs without bindless tables).
+        MKT_NODISCARD auto CreateExplicitLayout( const FGPipelineDescription &description ) -> rhi::PipelineLayoutHandle;
+        MKT_NODISCARD auto CreateInputLayout( const FGPipelineDescription &description, const rhi::ShaderModuleHandle &vertex ) -> rhi::InputLayoutHandle;
+
+        // The access history every use of a resource goes through; views resolve to their storage.
+        MKT_NODISCARD auto GetAccessHistory( FGResourceHandle handle ) const -> const FGBarrierHistory *;
+
+        MKT_NODISCARD auto GetUndeclaredUseCount() const -> core::usize;
+
+        // Planning: what the batch planner sees of each frame-order pass.
+        MKT_NODISCARD auto GetPlanPasses() const -> eastl::vector<FGPlanPass>;
+        MKT_NODISCARD auto IsPassExecutable( const FrameGraphPass &pass ) const -> bool;
+
+        // Async compute is enabled and the device has a compute queue apart from graphics.
+        MKT_NODISCARD auto IsAsyncComputeActive() const -> bool;
+
+        MKT_NODISCARD auto GetFirstBatchUse( const FGBatch &batch, FGResourceHandle handle ) const -> FGBarrierHistory;
 
     private:
         struct ReadbackTask {

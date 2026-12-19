@@ -78,7 +78,6 @@
 #include <Threading/TaskService.hh>
 #include <Threading/ProfilerObserver.hh>
 #if MIKOTO_MODULE_MEDIAPLAYER
-#include <MediaPlayer/VideoService.hh>
 #endif
 
 namespace mikoto::engine {
@@ -235,9 +234,6 @@ namespace mikoto::engine {
                 PushService<scripting::ScriptingService>( true );
 #endif
 
-#if MIKOTO_MODULE_MEDIAPLAYER
-                PushService<mediaplayer::VideoService>( true );
-#endif
             }
 
             // Validate BOTH graphs before starting anything. Initialization and

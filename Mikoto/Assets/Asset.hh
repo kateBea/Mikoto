@@ -15,6 +15,7 @@
 #ifndef MIKOTO_ASSETS_ASSET_HH
 #define MIKOTO_ASSETS_ASSET_HH
 
+#include <concepts>
 #include <mutex>
 #include <chrono>
 #include <condition_variable>
@@ -135,7 +136,15 @@ namespace mikoto::asset {
         filesystem::Path mPath{};
     };
 
-    template<typename T> struct AssetTraits;
+    /**
+     * What the registry needs from an asset class: the Description it loads from, naming its
+     * source in mPath, and its AssetType. The registry picks the importer by the description's type.
+     */
+    template<typename T>
+    concept AssetClass = requires( typename T::Description &description ) {
+        { T::kType } -> std::convertible_to<AssetType>;
+        { description.mPath } -> std::convertible_to<filesystem::Path>;
+    };
 
     // Handles/tickets share this token; the cache only observes it through a weak pointer.
     // Its lifetime expresses consumer interest independently of loader/cache ownership.

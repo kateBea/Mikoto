@@ -22,6 +22,8 @@
 #include <Assets/AssetRegistryService.hh>
 #include <Assets/Utility.hh>
 
+#include <Audio/AudioService.hh>
+
 #include <Core/Core.hh>
 #include <Core/Exception.hh>
 #include <Core/Profiler.hh>
@@ -1087,7 +1089,7 @@ namespace mikoto::scene {
     }
 
     VideoComponent::VideoComponent( const VideoComponent &other )
-        : core::RevisionTracked{ other }, mPlaybackSettings{ other.mPlaybackSettings }, mOutputMap{ other.mOutputMap }, mClip{ other.mClip } {
+        : core::RevisionTracked{ other }, mPlaybackSettings{ other.mPlaybackSettings }, mClip{ other.mClip }, mMaterialAsset{ other.mMaterialAsset } {
     }
 
     auto VideoComponent::operator=( const VideoComponent &other ) -> VideoComponent & {
@@ -1095,8 +1097,9 @@ namespace mikoto::scene {
             ReleasePlayback();
             core::RevisionTracked::operator=( other );
             mPlaybackSettings = other.mPlaybackSettings;
-            mOutputMap = other.mOutputMap;
             mClip = other.mClip;
+            mMaterialAsset = other.mMaterialAsset;
+            ++mMaterialRevision;
         }
 
         return *this;
@@ -1107,10 +1110,12 @@ namespace mikoto::scene {
             ReleasePlayback();
             core::RevisionTracked::operator=( other );
             mPlaybackSettings = eastl::move( other.mPlaybackSettings );
-            mOutputMap = other.mOutputMap;
             mClip = eastl::move( other.mClip );
+            mMaterialAsset = eastl::move( other.mMaterialAsset );
             mPlayback = eastl::move( other.mPlayback );
-            mRenderData = eastl::move( other.mRenderData );
+            mPlayer = eastl::move( other.mPlayer );
+            mFade = other.mFade;
+            ++mMaterialRevision;
         }
 
         return *this;
@@ -1138,10 +1143,29 @@ namespace mikoto::scene {
         BumpRevision();
     }
 
-    auto VideoComponent::SetOutputMap( renderer::VideoOutputMap map ) -> void {
-        if ( mOutputMap != map ) {
-            mOutputMap = map;
+    auto VideoComponent::SetMaterialAsset( const filesystem::Path &path ) -> void {
+        if ( mMaterialAsset != path ) {
+            mMaterialAsset = path;
+            mMaterialOverride.reset();
+            ++mMaterialRevision;
             BumpRevision();
+        }
+    }
+
+    auto VideoComponent::EditMaterial() -> mediaplayer::VideoMaterialDescription & {
+        if ( !mMaterialOverride ) {
+            mMaterialOverride = GetMaterial();
+        }
+
+        // The caller changes it next; the renderer reads the material every frame.
+        ++mMaterialRevision;
+        return *mMaterialOverride;
+    }
+
+    auto VideoComponent::ClearMaterialOverride() -> void {
+        if ( mMaterialOverride ) {
+            mMaterialOverride.reset();
+            ++mMaterialRevision;
         }
     }
 
@@ -1151,29 +1175,41 @@ namespace mikoto::scene {
             return;
         }
 
-        auto *service{ mediaplayer::VideoService::GetPtr() };
+        auto *renderer{ renderer::RenderSystem::GetPtr() };
 
-        if ( !service || !service->IsInitialized() ) {
+        if ( !renderer || !renderer->GetGpuDevice() ) {
             return;
         }
 
-        if ( !mPlayback || !mPlayback->IsRegistered() || mPlayback->IsPreview() != preview ) {
+        if ( !mPlayback || mPlayback->IsPreview() != preview ) {
             ReleasePlayback();
-            mPlayback = service->RegisterPlayback( mClip, mPlaybackSettings, preview );
-            mRenderData = VideoRenderDataHandle::New( mPlayback );
+
+            auto *audio{ audio::AudioService::GetPtr() };
+            mPlayback = mediaplayer::VideoPlaybackHandle::New( mediaplayer::VideoPlaybackDescription{
+                .mAsset = asset::AssetRegistryService::Get()->Load<asset::VideoClip>( mClip ),
+                .mSettings = mPlaybackSettings,
+                .mAudioDevice = audio ? audio->GetDevice() : nullptr,
+                .mPreview = preview,
+            } );
+            mPlayer = mediaplayer::VideoPlayerHandle::New( *renderer->GetGpuDevice(), mPlayback, &renderer->GetVideoBitstreams() );
         }
 
         mPlayback->SetPosition( position );
-        service->Update( mPlayback, timeStep );
+        mPlayback->Update( timeStep );
+
+        // The picture fades in once a frame is shown and out when the video stops.
+        const auto state{ mPlayback->GetState() };
+        const bool showing{ mPlayer->GetCurrentFrame() && ( state == mediaplayer::PlaybackState::ePlaying || state == mediaplayer::PlaybackState::ePaused ||
+                                                            GetMaterial().mOffState != mediaplayer::VideoOffState::eOffColor ) };
+        const auto fadeSeconds{ GetMaterial().mFadeSeconds };
+        const auto step{ fadeSeconds > 0.0f ? static_cast<f32>( timeStep ) / fadeSeconds : 1.0f };
+        mFade = glm::clamp( mFade + ( showing ? step : -step ), 0.0f, 1.0f );
     }
 
     auto VideoComponent::ReleasePlayback() -> void {
-        if ( auto *service{ mediaplayer::VideoService::GetPtr() }; service && mPlayback ) {
-            service->UnregisterPlayback( mPlayback.GetPtr() );
-        }
-
-        mRenderData.Reset();
+        mPlayer.Reset();
         mPlayback.Reset();
+        mFade = 0.0f;
     }
 
     auto VideoComponent::GetClip() const -> const asset::AssetRef<asset::VideoClip> & {
@@ -1184,15 +1220,55 @@ namespace mikoto::scene {
         return mPlaybackSettings;
     }
 
-    auto VideoComponent::GetOutputMap() const -> renderer::VideoOutputMap {
-        return mOutputMap;
+    auto VideoComponent::GetMaterialAsset() const -> const filesystem::Path & {
+        return mMaterialAsset;
+    }
+
+    auto VideoComponent::RefreshMaterial() const -> void {
+        if ( mMaterialAsset.IsEmpty() ) {
+            if ( mMaterialData ) {
+                mMaterialData.reset();
+                mLoadedMaterial = {};
+                ++mMaterialRevision;
+            }
+
+            return;
+        }
+
+        // Read again when the path changes or any video material was saved since.
+        if ( mMaterialAsset != mLoadedMaterial || mLoadedMaterialRevision != mediaplayer::VideoMaterialAsset::GetRevision() ) {
+            mMaterialData = mediaplayer::VideoMaterialAsset::Load( mMaterialAsset );
+            mLoadedMaterial = mMaterialAsset;
+            mLoadedMaterialRevision = mediaplayer::VideoMaterialAsset::GetRevision();
+            ++mMaterialRevision;
+        }
+    }
+
+    auto VideoComponent::GetMaterial() const -> const mediaplayer::VideoMaterialDescription & {
+        static const mediaplayer::VideoMaterialDescription kDefault{};
+
+        if ( mMaterialOverride ) {
+            return *mMaterialOverride;
+        }
+
+        RefreshMaterial();
+        return mMaterialData ? mMaterialData->GetDescription() : kDefault;
+    }
+
+    auto VideoComponent::GetMaterialRevision() const -> u64 {
+        RefreshMaterial();
+        return mMaterialRevision;
     }
 
     auto VideoComponent::GetPlayback() const -> mediaplayer::VideoPlaybackHandle {
         return mPlayback;
     }
 
-    auto VideoComponent::GetRenderData() const -> VideoRenderDataHandle {
-        return mRenderData;
+    auto VideoComponent::GetPlayer() const -> mediaplayer::VideoPlayerHandle {
+        return mPlayer;
+    }
+
+    auto VideoComponent::GetFade() const -> f32 {
+        return mFade;
     }
 }// namespace mikoto::scene

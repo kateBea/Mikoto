@@ -24,8 +24,8 @@
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/Rhi/VideoDecoder.hh>
 
+#include <MediaPlayer/Types.hh>
 #include <MediaPlayer/Video/VideoBitstream.hh>
-#include <MediaPlayer/Video/VideoMaterial.hh>
 #include <MediaPlayer/Video/VideoPlayback.hh>
 
 namespace mikoto::mediaplayer {
@@ -46,7 +46,7 @@ namespace mikoto::mediaplayer {
     /** Push constants of VideoPresent_Comp.slang, which composes a decoded NV12 frame into RGB. */
     struct alignas( 16 ) VideoConversionParameters {
         core::float4 mUvRect{};      // xy scale, zw offset from video UV to decoded-surface UV ( coded crop )
-        core::float4 mSourceRect{};  // the material's crop in video UV: xy corner, zw size
+        core::float4 mSourceRect{};  // the picture's crop in video UV: xy corner, zw size
         core::float4 mBorder{};      // rgb border colour ( linear ), w saturation
         core::float4 mTint{};        // rgb tint times 2^exposure, w contrast
         core::float4 mCrt{};         // x curvature, y scanline strength, z vignette, w scanline count
@@ -94,7 +94,7 @@ namespace mikoto::mediaplayer {
         /** Creates the decoder from the first picture, schedules decodes and picks the frame to show. */
         auto Prepare() -> void;
         /** The mapping, colour and look the next conversions use; the frame converts again on change. */
-        auto SetMaterial( const VideoMaterialDescription &material ) -> void;
+        auto SetPicture( const VideoPictureSettings &settings ) -> void;
 
         /** Records the pending decodes into a video-decode command list and marks them recorded. */
         auto RecordDecode( renderer::rhi::ICommandList &commands ) -> void;
@@ -151,7 +151,7 @@ namespace mikoto::mediaplayer {
         core::Ref<VideoBitstream> mBitstream{};
         renderer::rhi::TextureHandle mOutput{};
         eastl::vector<renderer::rhi::TextureHandle> mMipScratch{};
-        VideoMaterialDescription mMaterial{};
+        VideoPictureSettings mPicture{};
         eastl::vector<core::Ref<DecodedVideoFrame>> mFramePool{};
         eastl::deque<core::Ref<DecodedVideoFrame>> mDisplayQueue{};
         eastl::vector<ReferenceSlot> mDpb{};

@@ -60,6 +60,7 @@ namespace mikoto::mediaplayer {
         core::u32 mSampleRate{};
         core::u32 mChannels{};
         core::u32 mTimeScale{};
+
         // ISO 639-2 code from the track header ( "eng", "jpn" ); "und" when the file does not say.
         eastl::string mLanguage{};
         eastl::vector<core::ubyte> mCodecConfiguration{};
@@ -105,6 +106,50 @@ namespace mikoto::mediaplayer {
         // so a cinema screen or LED wall sounds as wide as it is.
         bool mScreenSizedSound{};
         audio::SourceSettings mAudio{};
+    };
+
+    /** How the picture fills a screen whose aspect differs from the video's. */
+    enum class VideoFit : core::u32 {
+        eStretch,// fills the screen, distorting the picture
+        eFit,    // the whole picture, with borders ( letterbox, pillarbox )
+        eFill,   // fills the screen, cropping the picture
+        eCount,
+    };
+
+    /** Quarter turns, clockwise. */
+    enum class VideoRotation : core::u32 { e0, e90, e180, e270, eCount };
+
+    /**
+     * How a decoded frame becomes the RGB picture ( VideoPresent_Comp ): the part of the video
+     * shown, turned and fitted to the screen, its colour, and the CRT look that bends and lines
+     * it. A video material makes one ( material::VideoMaterialDescription::GetPicture ); a
+     * standalone player can fill it directly.
+     */
+    struct VideoPictureSettings {
+        /** Part of the video shown, in video UV: xy the top-left corner, zw the size. */
+        core::float4 mCrop{ 0.0f, 0.0f, 1.0f, 1.0f };
+        core::float3 mTint{ 1.0f };
+        /** Fills the borders the fit mode leaves. */
+        core::float3 mBorderColor{ 0.0f };
+        VideoRotation mRotation{ VideoRotation::e0 };
+        VideoFit mFit{ VideoFit::eStretch };
+        /** Width over height of the screen; the fit modes compare it with the video's. */
+        core::f32 mScreenAspect{ 16.0f / 9.0f };
+        /** Exposure in stops, applied to the linear picture. */
+        core::f32 mExposure{};
+        core::f32 mContrast{ 1.0f };
+        core::f32 mSaturation{ 1.0f };
+        /** CRT only: scanline strength, barrel curvature and edge darkening. */
+        core::f32 mScanlines{};
+        core::f32 mCurvature{};
+        core::f32 mVignette{};
+        bool mFlipX{};
+        bool mFlipY{};
+        bool mCrt{};
+        /** A mip chain per frame avoids shimmer at a distance. */
+        bool mMipmaps{ true };
+
+        auto operator==( const VideoPictureSettings &other ) const -> bool = default;
     };
 }
 

@@ -456,7 +456,7 @@ namespace mikoto::asset {
     }
 
     // The domain each material file type renders as.
-    static constexpr eastl::array<eastl::pair<eastl::string_view, material::graph::MaterialDomain>, 8> kMaterialFileDomains{ {
+    static constexpr eastl::array<eastl::pair<eastl::string_view, material::graph::MaterialDomain>, 9> kMaterialFileDomains{ {
         { "SurfaceMaterial", material::graph::MaterialDomain::eSurface },
         { "PhysicalMaterial", material::graph::MaterialDomain::eSurface },
         { "VolumeMaterial", material::graph::MaterialDomain::eVolume },
@@ -465,6 +465,7 @@ namespace mikoto::asset {
         { "PostProcessMaterial", material::graph::MaterialDomain::ePostProcess },
         { "ParticleMaterial", material::graph::MaterialDomain::eParticle },
         { "TextMaterial", material::graph::MaterialDomain::eText },
+        { "VideoMaterial", material::graph::MaterialDomain::eVideo },
     } };
 
     auto AssetRegistryService::LoadMaterialParent( eastl::string_view path ) -> eastl::optional<material::graph::MaterialDocument> {

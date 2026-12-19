@@ -23,8 +23,7 @@
 #include <Core/Types.hh>
 
 #include <Material/SurfaceMaterial.hh>
-
-#include <MediaPlayer/Video/VideoMaterial.hh>
+#include <Material/VideoMaterial.hh>
 
 #include <Renderer/Rhi/Descriptor.hh>
 
@@ -183,9 +182,9 @@ namespace mikoto::renderer {
      */
     auto FinishMaterialInfo( MeshMaterialInfo &info ) -> void;
 
-    /** What a screen's video puts on its packed surface material ( mediaplayer::VideoMaterialDescription ). */
+    /** What a screen's video puts on its packed surface material ( material::VideoMaterialDescription ). */
     struct VideoMaterialPacking {
-        mediaplayer::VideoMaterialDescription mMaterial{};
+        material::VideoMaterialDescription mMaterial{};
         /** The composed frame, or kInvalidTextureID before the first frame. */
         core::i32 mTexture{ kInvalidTextureID };
         /** The frame's size in texels; they span the screen's UV 0..1. */

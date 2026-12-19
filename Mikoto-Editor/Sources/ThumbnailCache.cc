@@ -334,7 +334,7 @@ namespace mikoto::editor {
             }
 
             // These domains have no sphere preview. Keep the browser's file icon.
-            if ( type == "VolumeMaterial" || type == "ParticleMaterial" ) {
+            if ( type == "VolumeMaterial" || type == "ParticleMaterial" || type == "VideoMaterial" ) {
                 return {};
             }
 

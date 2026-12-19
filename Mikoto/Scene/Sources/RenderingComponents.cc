@@ -1152,7 +1152,7 @@ namespace mikoto::scene {
         }
     }
 
-    auto VideoComponent::EditMaterial() -> mediaplayer::VideoMaterialDescription & {
+    auto VideoComponent::EditMaterial() -> material::VideoMaterialDescription & {
         if ( !mMaterialOverride ) {
             mMaterialOverride = GetMaterial();
         }
@@ -1200,7 +1200,7 @@ namespace mikoto::scene {
         // The picture fades in once a frame is shown and out when the video stops.
         const auto state{ mPlayback->GetState() };
         const bool showing{ mPlayer->GetCurrentFrame() && ( state == mediaplayer::PlaybackState::ePlaying || state == mediaplayer::PlaybackState::ePaused ||
-                                                            GetMaterial().mOffState != mediaplayer::VideoOffState::eOffColor ) };
+                                                            GetMaterial().mOffState != material::VideoOffState::eOffColor ) };
         const auto fadeSeconds{ GetMaterial().mFadeSeconds };
         const auto step{ fadeSeconds > 0.0f ? static_cast<f32>( timeStep ) / fadeSeconds : 1.0f };
         mFade = glm::clamp( mFade + ( showing ? step : -step ), 0.0f, 1.0f );
@@ -1225,34 +1225,46 @@ namespace mikoto::scene {
     }
 
     auto VideoComponent::RefreshMaterial() const -> void {
-        if ( mMaterialAsset.IsEmpty() ) {
-            if ( mMaterialData ) {
-                mMaterialData.reset();
-                mLoadedMaterial = {};
-                ++mMaterialRevision;
-            }
+        if ( mMaterialAsset != mLoadedMaterial ) {
+            mLoadedMaterial = mMaterialAsset;
+            mMaterialRequest = {};
+            mMaterialData = {};
+            ++mMaterialRevision;
 
-            return;
+            if ( !mMaterialAsset.IsEmpty() ) {
+                mMaterialRequest = asset::AssetRegistryService::Get()->LoadNow<asset::Material>( mMaterialAsset );
+                const auto resource{ mMaterialRequest.GetResource() };
+
+                if ( dynamic_cast<const material::VideoMaterial *>( resource.GetPtr() ) ) {
+                    mMaterialData = resource.As<material::VideoMaterial>();
+                }
+                else {
+                    MKT_CORE_LOGGER_WARN( "'{}' is not a video material; the screen uses the default.", mMaterialAsset.GetC_Str() );
+                }
+            }
         }
 
-        // Read again when the path changes or any video material was saved since.
-        if ( mMaterialAsset != mLoadedMaterial || mLoadedMaterialRevision != mediaplayer::VideoMaterialAsset::GetRevision() ) {
-            mMaterialData = mediaplayer::VideoMaterialAsset::Load( mMaterialAsset );
-            mLoadedMaterial = mMaterialAsset;
-            mLoadedMaterialRevision = mediaplayer::VideoMaterialAsset::GetRevision();
+        // Screens share the loaded material, so edits and graph changes show on all of them.
+        if ( mMaterialData && mMaterialData->GetSettingsRevision() != mLoadedSettingsRevision ) {
+            mLoadedSettingsRevision = mMaterialData->GetSettingsRevision();
             ++mMaterialRevision;
         }
     }
 
-    auto VideoComponent::GetMaterial() const -> const mediaplayer::VideoMaterialDescription & {
-        static const mediaplayer::VideoMaterialDescription kDefault{};
+    auto VideoComponent::GetMaterialResource() const -> material::VideoMaterialHandle {
+        RefreshMaterial();
+        return mMaterialData;
+    }
+
+    auto VideoComponent::GetMaterial() const -> const material::VideoMaterialDescription & {
+        static const material::VideoMaterialDescription kDefault{};
 
         if ( mMaterialOverride ) {
             return *mMaterialOverride;
         }
 
         RefreshMaterial();
-        return mMaterialData ? mMaterialData->GetDescription() : kDefault;
+        return mMaterialData ? mMaterialData->GetSettings() : kDefault;
     }
 
     auto VideoComponent::GetMaterialRevision() const -> u64 {

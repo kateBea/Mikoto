@@ -216,6 +216,7 @@ namespace mikoto::editor {
         { "PostProcessMaterial", "materials_browser_type_post_process", "Post process" },
         { "ParticleMaterial", "materials_browser_type_particle", "Particle" },
         { "TextMaterial", "materials_browser_type_text", "Text" },
+        { "VideoMaterial", "materials_browser_type_video", "Video" },
     };
 
     static constexpr auto kMaterialExtension{ ".mktmtl" };

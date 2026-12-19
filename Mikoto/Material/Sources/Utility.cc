@@ -22,6 +22,7 @@
 #include <Material/Utility.hh>
 #include <Material/TerrainMaterial.hh>
 #include <Material/TextMaterial.hh>
+#include <Material/VideoMaterial.hh>
 #include <Material/VolumeMaterial.hh>
 #include <Material/SkyboxMaterial.hh>
 #include <Material/ParticleMaterial.hh>
@@ -65,6 +66,9 @@ namespace mikoto::material {
         else if ( type == "PostProcessMaterial" ) {
             material = core::Ref<PostProcessMaterial>::New();
         }
+        else if ( type == VideoMaterial::kType ) {
+            material = core::Ref<VideoMaterial>::New();
+        }
         else {
             MKT_THROW_RUNTIME_ERROR( "Unsupported material type." );
         }
@@ -97,6 +101,10 @@ namespace mikoto::material {
         }
 
         if ( const auto* value{ dynamic_cast<const PostProcessMaterial*>( &material ) } ) {
+            return value->GetSourcePath();
+        }
+
+        if ( const auto* value{ dynamic_cast<const VideoMaterial*>( &material ) } ) {
             return value->GetSourcePath();
         }
 
@@ -189,6 +197,10 @@ namespace mikoto::material {
 
         if ( const auto* value{ dynamic_cast<const PostProcessMaterial*>( &material ) } ) {
             return core::Ref<PostProcessMaterial>::New( *value );
+        }
+
+        if ( const auto* value{ dynamic_cast<const VideoMaterial*>( &material ) } ) {
+            return core::Ref<VideoMaterial>::New( *value );
         }
 
         MKT_THROW_RUNTIME_ERROR( "Unsupported material type." );

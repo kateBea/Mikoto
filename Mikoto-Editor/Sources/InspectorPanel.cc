@@ -39,6 +39,7 @@
 #include <Application/MaterialProperties.hh>
 #include <Application/ParticleProperties.hh>
 #include <Application/PropertyWidgets.hh>
+#include <Application/VideoMaterialProperties.hh>
 #include <Application/TerrainProperties.hh>
 
 #include <Assets/AssetModel.hh>
@@ -104,7 +105,7 @@
 
 #include <Threading/TaskService.hh>
 
-#include <MediaPlayer/Video/VideoMaterial.hh>
+#include <Material/VideoMaterial.hh>
 
 namespace mikoto::editor {
 
@@ -4836,36 +4837,8 @@ namespace mikoto::editor {
     static constexpr core::f32 kMinVideoSpeed{ 0.25f };
     static constexpr core::f32 kMaxVideoSpeed{ 4.0f };
 
-    // Localized names of a video material enum's values, "\0"-separated for ImGui::Combo.
-    static auto MakeComboItems( std::initializer_list<core::cstr> keys ) -> eastl::string {
-        eastl::string items{};
-
-        for ( const auto key: keys ) {
-            items += MKT_LOC( key );
-            items.push_back( '\0' );
-        }
-
-        return items;
-    }
-
-    template<typename Enum>
-    static auto DrawVideoEnum( core::cstr label, Enum &value, const eastl::string &items ) -> bool {
-        auto index{ static_cast<int>( value ) };
-
-        if ( DrawComboProperty( MKT_LOC( label ), &index, items.c_str() ) ) {
-            value = static_cast<Enum>( index );
-            return true;
-        }
-
-        return false;
-    }
-
-    static auto DrawVideoColor( core::cstr label, core::float3 &value ) -> bool {
-        return DrawColorProperty( MKT_LOC( label ), glm::value_ptr( value ) );
-    }
-
     // The screen's light: a rectangle area light on the screen whose emission is the video.
-    static auto AddVideoScreenLight( scene::World &world, scene::Actor &screen, const mediaplayer::VideoMaterialDescription &material ) -> scene::Actor * {
+    static auto AddVideoScreenLight( scene::World &world, scene::Actor &screen, const material::VideoMaterialDescription &material ) -> scene::Actor * {
         auto *light{ world.CreateActor( &screen, "Screen light" ) };
 
         if ( !light ) {
@@ -4888,16 +4861,19 @@ namespace mikoto::editor {
     }
 
     auto InspectorPanel::DrawVideoMaterial( scene::Actor &entity, scene::VideoComponent &component ) -> void {
-        using namespace mediaplayer;
+        using namespace material;
+
+        // The material's actions sit beside its file as icons.
+        static constexpr f32 kMaterialIconCount{ 4.0f };
 
         if ( !ImGui::CollapsingHeader( string::Format( "{}###VideoMaterial", MKT_LOC( "video_material" ) ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
             return;
         }
 
-        // The asset: dropped from the Content Browser, created from a preset, or the default;
-        // its actions sit beside it as icons.
+        // The material file: dropped from the Content Browser, created from a preset, or the default.
+        auto resource{ component.GetMaterialResource() };
         const ImVec2 iconSize{ ImGui::GetFrameHeight(), ImGui::GetFrameHeight() };
-        const float icons{ ( iconSize.x + ImGui::GetStyle().ItemSpacing.x ) * 3.0f };
+        const float icons{ ( iconSize.x + ImGui::GetStyle().ItemSpacing.x ) * kMaterialIconCount };
         const bool hasAsset{ !component.GetMaterialAsset().IsEmpty() };
         eastl::string name{ hasAsset ? eastl::string{ component.GetMaterialAsset().GetFilename() } : eastl::string{} };
         ImGui::SetNextItemWidth( eastl::max( ImGui::GetContentRegionAvail().x - icons, 1.0f ) );
@@ -4908,17 +4884,19 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::BeginDragDropTarget() ) {
-            if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_VIDEO_MATERIAL" ) } ) {
-                component.SetMaterialAsset( filesystem::Path{ static_cast<const char *>( payload->Data ) } );
+            if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_MATERIAL" ) } ) {
+                const filesystem::Path path{ static_cast<const char *>( payload->Data ) };
+
+                if ( IsVideoMaterialFile( path ) ) {
+                    component.SetMaterialAsset( path );
+                }
             }
 
             ImGui::EndDragDropTarget();
         }
 
-        const auto createAsset{ [&]( const VideoMaterialDescription &description ) {
-            const auto file{ filesystem::SaveFileDialog( "Video.mktvmat", { { MKT_LOC( "video_material" ).c_str(), "mktvmat" } } ) };
-
-            if ( !file.IsEmpty() && VideoMaterialAsset::Save( file, description ) ) {
+        const auto saveAs{ [&]( VideoMaterial &material ) {
+            if ( const auto file{ editor::SaveVideoMaterialAs( material ) }; !file.IsEmpty() ) {
                 component.SetMaterialAsset( file );
             }
         } };
@@ -4936,7 +4914,8 @@ namespace mikoto::editor {
                 const auto presetName{ GetVideoMaterialPresetName( static_cast<VideoMaterialPreset>( preset ) ) };
 
                 if ( ImGui::MenuItem( eastl::string{ presetName }.c_str() ) ) {
-                    createAsset( MakeVideoMaterialPreset( static_cast<VideoMaterialPreset>( preset ) ) );
+                    VideoMaterial created{ presetName, MakeVideoMaterialPreset( static_cast<VideoMaterialPreset>( preset ) ) };
+                    saveAs( created );
                 }
             }
 
@@ -4944,15 +4923,27 @@ namespace mikoto::editor {
         }
 
         ImGui::SameLine();
-        ImGui::BeginDisabled( !hasAsset );
+        ImGui::BeginDisabled( !resource );
 
-        // Make unique: a copy for this screen alone, so edits leave other screens as they are.
-        if ( imgui::widget::IconButton( "##VideoMaterialUnique", ICON_MD_CONTENT_COPY, iconSize ) ) {
-            createAsset( component.GetMaterial() );
+        // Make unique: a copy, graph included, for this screen alone.
+        if ( imgui::widget::IconButton( "##VideoMaterialUnique", ICON_MD_CONTENT_COPY, iconSize ) && resource ) {
+            VideoMaterial copy{ *resource };
+            saveAs( copy );
         }
 
         imgui::widget::TooltipText( MKT_LOC( "video_material_make_unique" ).c_str() );
         ImGui::SameLine();
+
+        // The graph and the settings in the Material Editor.
+        if ( imgui::widget::IconButton( "##VideoMaterialEdit", ICON_FA_DIAGRAM_PROJECT, iconSize ) && resource ) {
+            mState->mEditMaterial = core::Ref<asset::Material>::New( resource.As<IMaterial>() );
+            mState->mOpen.mMaterial.Request( mState->mEditMaterial );
+        }
+
+        imgui::widget::TooltipText( MKT_LOC( "video_material_edit_graph" ).c_str() );
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled( !hasAsset );
 
         if ( imgui::widget::IconButton( "##VideoMaterialClear", ICON_MD_CLOSE, iconSize ) ) {
             component.SetMaterialAsset( {} );
@@ -4967,68 +4958,21 @@ namespace mikoto::editor {
             }
         }
 
-        if ( !hasAsset ) {
+        if ( !resource ) {
             ImGui::PushTextWrapPos( 0.0f );
             ImGui::TextDisabled( "%s", MKT_LOC( "video_material_default_help" ).c_str() );
             ImGui::PopTextWrapPos();
             return;
         }
 
-        // Edits save the asset, so every screen using it changes. Each group lists its sliders
-        // first and its colours last.
-        auto value{ component.GetMaterial() };
-        bool changed{};
-
-        if ( ImGui::CollapsingHeader( string::Format( "{}###VideoMaterialOutput", MKT_LOC( "video_material_output" ) ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-            changed |= DrawVideoEnum( "video_material_mode", value.mMode,
-                MakeComboItems( { "video_material_mode_emissive", "video_material_mode_base_color", "video_material_mode_both" } ) );
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_luminance" ), &value.mLuminance, { 0.0f, 10000.0f }, "%.0f nits" );
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_exposure" ), &value.mExposure, { -6.0f, 6.0f }, "%.2f EV" );
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_contrast" ), &value.mContrast, { 0.0f, 3.0f }, "%.2f" );
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_saturation" ), &value.mSaturation, { 0.0f, 3.0f }, "%.2f" );
-            changed |= DrawVideoColor( "video_material_tint", value.mTint );
-        }
-
-        if ( ImGui::CollapsingHeader( string::Format( "{}###VideoMaterialMapping", MKT_LOC( "video_material_mapping" ) ).c_str() ) ) {
-            changed |= DrawVideoEnum( "video_material_fit", value.mFit,
-                MakeComboItems( { "video_material_fit_stretch", "video_material_fit_fit", "video_material_fit_fill" } ) );
-            changed |= DrawVideoEnum( "video_material_rotation", value.mRotation, MakeComboItems( { "video_material_rotation_0", "video_material_rotation_90",
-                                                                                                    "video_material_rotation_180", "video_material_rotation_270" } ) );
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_screen_aspect" ), &value.mScreenAspect, { 0.25f, 4.0f }, "%.3f" );
-            changed |= DrawFloatVectorProperty( MKT_LOC( "video_material_crop" ), &value.mCrop.x, 4, { 0.0f, 1.0f } );
-            changed |= imgui::CheckBox( MKT_LOC( "video_material_flip_x" ).c_str(), value.mFlipX );
-            changed |= imgui::CheckBox( MKT_LOC( "video_material_flip_y" ).c_str(), value.mFlipY );
-            changed |= imgui::CheckBox( MKT_LOC( "video_material_mipmaps" ).c_str(), value.mMipmaps );
-            changed |= DrawVideoColor( "video_material_border", value.mBorderColor );
-        }
-
-        if ( ImGui::CollapsingHeader( string::Format( "{}###VideoMaterialOffState", MKT_LOC( "video_material_off_state" ) ).c_str() ) ) {
-            changed |= DrawVideoEnum( "video_material_when_stopped", value.mOffState,
-                MakeComboItems( { "video_material_off_color", "video_material_poster_frame", "video_material_last_frame" } ) );
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_fade" ), &value.mFadeSeconds, { 0.0f, 5.0f }, "%.2f s" );
-            changed |= DrawVideoColor( "video_material_off_color", value.mOffColor );
-        }
-
-        if ( ImGui::CollapsingHeader( string::Format( "{}###VideoMaterialDisplay", MKT_LOC( "video_material_display" ) ).c_str() ) ) {
-            changed |= DrawVideoEnum( "video_material_look", value.mLook,
-                MakeComboItems( { "video_material_look_none", "video_material_look_lcd", "video_material_look_led", "video_material_look_crt" } ) );
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_look_strength" ), &value.mLookStrength, { 0.0f, 1.0f }, "%.2f" );
-
-            if ( value.mLook == VideoDisplayLook::eCrt ) {
-                changed |= DrawFloatProperty( MKT_LOC( "video_material_curvature" ), &value.mCurvature, { 0.0f, 0.5f }, "%.2f" );
-                changed |= DrawFloatProperty( MKT_LOC( "video_material_vignette" ), &value.mVignette, { 0.0f, 1.0f }, "%.2f" );
-            }
-
-            changed |= DrawFloatProperty( MKT_LOC( "video_material_view_angle" ), &value.mViewAngleFalloff, { 0.0f, 1.0f }, "%.2f" );
-        }
-
-        if ( changed ) {
-            ( void )VideoMaterialAsset::Save( component.GetMaterialAsset(), value );
+        // Edits go to the shared material and its file, so every screen using it changes.
+        if ( DrawVideoMaterialProperties( *resource ) ) {
+            ( void )SaveVideoMaterial( *resource );
         }
     }
 
-    // A row of icon buttons: the clip's transport, as a media player lays it out.
-    static constexpr ImVec2 kTransportButtonSize{ 28.0f, 28.0f };
+    // Height of the labelled transport buttons (play/pause, stop, loop) under the timeline.
+    static constexpr float kTransportButtonHeight{ 28.0f };
 
     auto InspectorPanel::DrawVideoComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
@@ -5094,38 +5038,19 @@ namespace mikoto::editor {
         }
 
         // Transport: play or pause, stop, loop, then the timeline across the rest of the row.
-        auto settings{ component.GetPlaybackSettings() };
         bool changed{};
+        auto settings{ component.GetPlaybackSettings() };
         const bool playing{ state == PlaybackState::ePlaying };
 
-        ImGui::BeginDisabled( !ready );
+        imgui::DebugShowMaterialIcons();
 
-        if ( imgui::widget::IconButton( "##VideoPlay", playing ? ICON_MD_PAUSE : ICON_MD_PLAY_ARROW, kTransportButtonSize ) ) {
-            playing ? playback->Pause() : playback->Play();
-        }
+        // TODO: Find better video play icons
+        const eastl::string iconPlay{ imgui::GetStringFromUnicode( 1 ) };
+        const eastl::string iconPause{ imgui::GetStringFromUnicode( 1 ) };
+        const eastl::string iconStop{ imgui::GetStringFromUnicode( 1 ) };
+        const eastl::string iconLoop{ imgui::GetStringFromUnicode( 1 ) };
 
-        imgui::widget::TooltipText( MKT_LOC( playing ? "inspector_pause" : state == PlaybackState::ePaused ? "inspector_resume" : "inspector_play" ).c_str() );
-        ImGui::SameLine();
-
-        if ( imgui::widget::IconButton( "##VideoStop", ICON_MD_STOP, kTransportButtonSize ) ) {
-            playback->Stop();
-        }
-
-        imgui::widget::TooltipText( MKT_LOC( "inspector_stop" ).c_str() );
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-
-        if ( imgui::widget::ToggleIconButton( "##VideoLoop", ICON_FA_ARROWS_ROTATE, settings.mLooping, kTransportButtonSize ) ) {
-            settings.mLooping = !settings.mLooping;
-            changed = true;
-        }
-
-        imgui::widget::TooltipText( MKT_LOC( "inspector_loop" ).c_str() );
-        ImGui::SameLine();
-
-        // The timeline is one frame tall; centre it on the taller transport buttons.
-        ImGui::SetCursorPosY( ImGui::GetCursorPosY() + ( kTransportButtonSize.y - ImGui::GetFrameHeight() ) * 0.5f );
-        ImGui::BeginGroup();
+        // Timeline on its own row so it keeps the full width; the labelled transport sits below it.
         ImGui::BeginDisabled( !ready );
         auto position{ ready ? playback->GetTimeSeconds() : 0.0 };
 
@@ -5133,8 +5058,34 @@ namespace mikoto::editor {
             playback->Seek( position );
         }
 
+        const auto playLabel{ MKT_LOC( "inspector_play" ) };
+        const auto pauseLabel{ MKT_LOC( "inspector_pause" ) };
+        const auto resumeLabel{ MKT_LOC( "inspector_resume" ) };
+        const auto &toggleLabel{ playing ? pauseLabel : state == PlaybackState::ePaused ? resumeLabel : playLabel };
+
+        // The play/pause button takes its widest label so the buttons after it don't shift.
+        const float toggleWidth{ eastl::max( {
+            imgui::widget::IconLabelButtonWidth( ICON_MD_PLAY_ARROW, playLabel ),
+            imgui::widget::IconLabelButtonWidth( ICON_MD_PAUSE, pauseLabel ),
+            imgui::widget::IconLabelButtonWidth( ICON_MD_PLAY_ARROW, resumeLabel ) } ) };
+
+        if ( imgui::widget::IconLabelButton( "##VideoPlay", playing ? ICON_MD_PAUSE : ICON_MD_PLAY_ARROW, toggleLabel, false, ImVec2{ toggleWidth, kTransportButtonHeight } ) ) {
+            playing ? playback->Pause() : playback->Play();
+        }
+
+        ImGui::SameLine();
+
+        if ( imgui::widget::IconLabelButton( "##VideoStop", ICON_MD_STOP, MKT_LOC( "inspector_stop" ), false, ImVec2{ 0.0f, kTransportButtonHeight } ) ) {
+            playback->Stop();
+        }
+
         ImGui::EndDisabled();
-        ImGui::EndGroup();
+        ImGui::SameLine();
+
+        if ( imgui::widget::IconLabelButton( "##VideoLoop", ICON_FA_ARROWS_ROTATE, MKT_LOC( "inspector_loop" ), settings.mLooping, ImVec2{ 0.0f, kTransportButtonHeight } ) ) {
+            settings.mLooping = !settings.mLooping;
+            changed = true;
+        }
 
         if ( failed ) {
             ImGui::PushTextWrapPos( 0.0f );
@@ -6613,8 +6564,7 @@ namespace mikoto::editor {
         RegisterComponent<scene::SpriteRendererComponent>( string::Format( "{} {}", ICON_MD_IMAGE, MKT_LOC( "inspector_sprite_renderer" ) ), &InspectorPanel::DrawSpriteRendererComponentTab, "Rendering" );
         RegisterComponent<scene::TilemapComponent>( string::Format( "{} {}", ICON_MD_GRID_ON, MKT_LOC( "inspector_tilemap" ) ), &InspectorPanel::DrawTilemapComponentTab, "Rendering" );
         RegisterComponent<scene::DecalComponent>( string::Format( "{} {}", ICON_MD_STICKY_NOTE_2, MKT_LOC( "inspector_decal" ) ), &InspectorPanel::DrawDecalComponentTab, "Rendering" );
-        RegisterComponent<scene::ReflectionProbeComponent>( string::Format( "{} {}", ICON_MD_PANORAMA_PHOTOSPHERE, MKT_LOC( "inspector_reflection_probe" ) ),
-            &InspectorPanel::DrawReflectionProbeComponentTab, "Rendering" );
+        RegisterComponent<scene::ReflectionProbeComponent>( string::Format( "{} {}", ICON_MD_PANORAMA_PHOTOSPHERE, MKT_LOC( "inspector_reflection_probe" ) ), &InspectorPanel::DrawReflectionProbeComponentTab, "Rendering" );
 
         RegisterComponent<scene::AudioSourceComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_audio" ).c_str() ), ICON_MD_AUDIOTRACK ), &InspectorPanel::DrawAudioComponentTab, "Audio" );
         RegisterComponent<scene::VideoComponent>( string::Format( "{} {}", ICON_MD_MOVIE, MKT_LOC( "inspector_video" ) ), &InspectorPanel::DrawVideoComponentTab, "Rendering" );
@@ -6629,8 +6579,7 @@ namespace mikoto::editor {
         RegisterComponent<scene::TextComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_text" ).c_str() ), ICON_MD_MESSAGE ), &InspectorPanel::DrawTextComponentTab, "UI" );
 
         RegisterComponent<scene::CameraComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_camera" ).c_str() ), ICON_MD_CAMERA_ALT ), &InspectorPanel::DrawCameraComponentTab, "Rendering" );
-        RegisterComponent<scene::SpringArmComponent>( string::Format( "{} {}", ICON_MD_VIDEOCAM, MKT_LOC( "inspector_spring_arm" ) ),
-            &InspectorPanel::DrawSpringArmComponentTab, "Rendering" );
+        RegisterComponent<scene::SpringArmComponent>( string::Format( "{} {}", ICON_MD_VIDEOCAM, MKT_LOC( "inspector_spring_arm" ) ), &InspectorPanel::DrawSpringArmComponentTab, "Rendering" );
 
         RegisterComponent<scene::BehaviourComponent>( string::Format( "{} {}", ICON_MD_CODE, MKT_LOC( "inspector_behaviours" ) ), &InspectorPanel::DrawBehavioursComponentTab, "Scripting" );
 
@@ -6653,9 +6602,7 @@ namespace mikoto::editor {
         RegisterComponent<WaterRenderComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_water_rendering" ).c_str() ), ICON_FA_WATER ), &InspectorPanel::DrawWaterComponentTab, "Rendering" );
         RegisterComponent<WaterInteractorComponent>( string::Format( "{} Water interactor", ICON_FA_WATER ), &InspectorPanel::DrawWaterInteractorComponentTab, "Physics" );
         RegisterComponent<WaterSimulationComponent>( string::Format( "{} {}", ICON_FA_WATER, MKT_LOC( "water_simulation" ) ), &InspectorPanel::DrawWaterSimulationComponentTab, "Rendering" );
-        RegisterComponent<scene::LandscapeComponent>( string::Format( "{} {}", imgui::GetStringFromUnicode( 58359 ),
-                                                          MKT_LOC( "hierarchy_terrain" ) ),
-            &InspectorPanel::DrawLandscapeComponentTab, "Rendering" );
+        RegisterComponent<scene::LandscapeComponent>( string::Format( "{} {}", imgui::GetStringFromUnicode( 58359 ), MKT_LOC( "hierarchy_terrain" ) ), &InspectorPanel::DrawLandscapeComponentTab, "Rendering" );
 
         // Prepare editor
         mTextEditor.SetReadOnly( true );

@@ -101,6 +101,11 @@ namespace mikoto::material::graph {
             return ( linked( output->mID, "Color" ) ? Bit( Output::eColor ) : 0u ) | ( linked( output->mID, "Opacity" ) ? Bit( Output::eOpacity ) : 0u );
         }
 
+        if ( output->mType == NodeLibrary::GetOutputNode( MaterialDomain::eVideo ) ) {
+            return ( linked( output->mID, kVideoTintOutput ) ? Bit( Output::eColor ) : 0u ) |
+                   ( linked( output->mID, kVideoLuminanceOutput ) ? Bit( Output::eEmissionStrength ) : 0u );
+        }
+
         // Surface and volume: the shader node feeding the output, through reroutes.
         const auto *link{ mDocument.FindLinkTo( output->mID, output->mType == "Output.Volume" ? "Volume" : "Surface" ) };
         const auto *shader{ link ? mDocument.FindNode( link->mFromNode ) : nullptr };

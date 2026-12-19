@@ -23,7 +23,7 @@ set(MIKOTO_MODULES "" CACHE STRING "Additional Mikoto feature modules (semicolon
 set(MIKOTO_ANIMATION_REQUIRES Assets)
 set(MIKOTO_ASSETS_REQUIRES Animation Audio Material Renderer Text)
 set(MIKOTO_IMGUI_REQUIRES Animation Assets Renderer)
-set(MIKOTO_MATERIAL_REQUIRES Renderer Scene)
+set(MIKOTO_MATERIAL_REQUIRES Renderer Scene MediaPlayer)
 set(MIKOTO_PHYSICS_REQUIRES Renderer Scene)
 set(MIKOTO_PROJECT_REQUIRES Scene)
 set(MIKOTO_RENDERER_REQUIRES Animation Assets ImGui Physics Scene Shaders Text Ui)

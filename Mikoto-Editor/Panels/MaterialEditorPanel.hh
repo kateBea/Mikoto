@@ -106,7 +106,7 @@ namespace mikoto::editor {
         UndoGestureTracker<UndoState> mUndoGesture{};
 
         // Retain domain-specific edits while switching within the open document.
-        eastl::array<material::MaterialHandle, 7> mDomainMaterials{};
+        eastl::array<material::MaterialHandle, 8> mDomainMaterials{};
 
         renderer::ThumbnailPreviewSettings mPreview{};
 

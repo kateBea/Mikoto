@@ -190,6 +190,13 @@ namespace mikoto::material::graph {
                 fields[Field( Output::eDensity )] = ( *volume )[Field( Output::eDensity )];
             }
         }
+        else if ( domain == MaterialDomain::eVideo ) {
+            // A video material's graph sets its tint and luminance ( VideoMaterial ).
+            const auto tint{ ir.FindOutput( kVideoTintOutput ) };
+            const auto luminance{ ir.FindOutput( kVideoLuminanceOutput ) };
+            fields[Field( Output::eColor )] = tint < count ? remap[tint] : kInvalidIRValue;
+            fields[Field( Output::eEmissionStrength )] = luminance < count ? remap[luminance] : kInvalidIRValue;
+        }
         else if ( IsColorDomain( domain ) ) {
             const auto color{ ir.FindOutput( "Color" ) };
             const auto opacity{ ir.FindOutput( "Opacity" ) };

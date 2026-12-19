@@ -344,8 +344,7 @@ namespace mikoto::renderer::vulkan {
     // Requests a device may lack: they are enabled where supported and skipped otherwise.
     static constexpr GpuFeatureSupportFlags kOptionalFeatures{ GpuFeatureSupportFlagsBits::MeshShaderQueries };
 
-    /** The names of the features in @p requested that @p supported lacks, comma separated. */
-    static auto DescribeMissingFeatures( GpuFeatureSupportFlags requested, GpuFeatureSupportFlags supported ) -> eastl::string {
+    static auto GetMissingFeaturesDescription( GpuFeatureSupportFlags requested, GpuFeatureSupportFlags supported ) -> eastl::string {
         eastl::string missing{};
 
         for ( const auto &[feature, name]: kFeatureNames ) {
@@ -1740,18 +1739,13 @@ namespace mikoto::renderer::vulkan {
             return false;
         }
 
-        // Device supports all features requested; name the ones it lacks, since a skipped
-        // device otherwise only surfaces as "No suitable physical device". Optional requests
-        // are enabled only where supported and never rule a device out.
         const auto supported{ device.GetSupportedFeatures() };
         const auto required{ mRequestedFeatures & ~kOptionalFeatures };
         if ( ( supported & required ) != required ) {
-            MKT_CORE_LOGGER_INFO( "Vulkan: '{}' does not support these requested device features, so it is skipped: {}.",
-                device.mProperties.deviceName, DescribeMissingFeatures( required, supported ).c_str() );
+            MKT_CORE_LOGGER_INFO( "Vulkan: '{}' does not support these requested device features, so it is skipped: {}.", device.mProperties.deviceName, GetMissingFeaturesDescription( required, supported ).c_str() );
 
-            // For renderdoc tests
-            MKT_FILE_LOGGER_ERROR( "Vulkan: '{}' does not support these requested device features, so it is skipped: {}.",
-                device.mProperties.deviceName, DescribeMissingFeatures( required, supported ).c_str() );
+            // For renderdoc tests when console shuts-down instantly
+            MKT_FILE_LOGGER_ERROR( "Vulkan: '{}' does not support these requested device features, so it is skipped: {}.", device.mProperties.deviceName, GetMissingFeaturesDescription( required, supported ).c_str() );
 
             return false;
         }

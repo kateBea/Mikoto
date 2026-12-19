@@ -47,17 +47,16 @@ namespace mikoto::mediaplayer {
         MKT_NODISCARD auto GetPps() const -> const h264::PPS&;
 
         MKT_NODISCARD auto GetSlices() const -> eastl::span<const h264::SliceHeader>;
+
         /** Each slice's start in the picture's packed bytes, with 4-byte start codes before every slice. */
         MKT_NODISCARD auto GetSliceOffsets() const -> eastl::span<const core::u32>;
 
         MKT_NODISCARD auto GetSampleIndex() const -> core::u64;
-
         MKT_NODISCARD auto GetPresentationTime() const -> Timestamp;
-
         MKT_NODISCARD auto GetDuration() const -> Timestamp;
 
-        MKT_NODISCARD auto IsReference() const -> bool;
         MKT_NODISCARD auto IsIdr() const -> bool;
+        MKT_NODISCARD auto IsReference() const -> bool;
 
     private:
         friend class H264Parser;
@@ -65,13 +64,17 @@ namespace mikoto::mediaplayer {
     private:
         h264::SPS mSps{};
         h264::PPS mPps{};
+
         eastl::vector<h264::SliceHeader> mSlices{};
         eastl::vector<core::u32> mSliceOffsets{};
+        
         core::u64 mSampleIndex{};
+        
         Timestamp mPresentationTime{};
         Timestamp mDuration{};
-        bool mReference{};
+        
         bool mIdr{};
+        bool mReference{};
     };
 
     class H264Parser final : public core::INonCopyable {
@@ -88,8 +91,10 @@ namespace mikoto::mediaplayer {
     private:
         eastl::vector<h264::SPS> mSequenceParameterSets{};
         eastl::vector<h264::PPS> mPictureParameterSets{};
+
         eastl::array<bool, h264::MAX_SPS_ID + 1> mHasSps{};
         eastl::array<bool, h264::MAX_PPS_ID + 1> mHasPps{};
+        
         core::u32 mNalLengthBytes{};
     };
 }

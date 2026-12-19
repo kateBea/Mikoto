@@ -69,7 +69,8 @@ namespace mikoto::mediaplayer {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot queue an AAC packet (fdk-aac error 0x{:x}).", static_cast<u32>( result ) ) );
         }
 
-        // A raw access unit normally yields one frame; later frames continue from the first's end.
+        // A raw access unit normally yields one frame;
+        // later frames continue from the first's end.
         i64 frameOffset{};
 
         for ( ;; ) {

@@ -45,7 +45,7 @@ namespace mikoto::renderer {
                 continue;
             }
 
-            player->SetMaterial( component.GetMaterial() );
+            player->SetPicture( component.GetMaterial().GetPicture() );
             player->Prepare();
             revision = revision * 1099511628211ull ^ ( as<u64>( tag.GetGuid() ) ^ player->GetRevision() ^ rc_cast<u64>( player.GetPtr() ) );
 

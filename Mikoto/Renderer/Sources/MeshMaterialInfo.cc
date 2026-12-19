@@ -231,9 +231,9 @@ namespace mikoto::renderer {
     }
 
     auto ApplyVideoMaterial( MeshMaterialInfo &info, const VideoMaterialPacking &video ) -> void {
-        using mediaplayer::VideoDisplayLook;
-        using mediaplayer::VideoOffState;
-        using mediaplayer::VideoOutputMode;
+        using material::VideoDisplayLook;
+        using material::VideoOffState;
+        using material::VideoOutputMode;
 
         const auto &material{ video.mMaterial };
         const bool emissive{ material.mMode != VideoOutputMode::eBaseColor };

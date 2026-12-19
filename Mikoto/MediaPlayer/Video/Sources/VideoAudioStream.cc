@@ -133,11 +133,12 @@ namespace mikoto::mediaplayer {
         u32 written{};
 
         while ( written < count ) {
-            auto frames{ count - written };
             void *destination{};
+            auto frames{ count - written };
             ma_pcm_rb_acquire_write( &mBuffer, &frames, &destination );
-            std::memcpy( destination, block.mSamples.data() + static_cast<usize>( written ) * mChannels,
-                static_cast<usize>( frames ) * mChannels * sizeof( float ) );
+            
+            std::memcpy( destination, block.mSamples.data() + static_cast<usize>( written ) * mChannels, static_cast<usize>( frames ) * mChannels * sizeof( float ) );
+            
             ma_pcm_rb_commit_write( &mBuffer, frames );
             written += frames;
         }
@@ -174,8 +175,7 @@ namespace mikoto::mediaplayer {
         }
 
         if ( output && read < count ) {
-            std::memset( static_cast<float *>( output ) + read * mChannels, 0,
-                static_cast<usize>( count - read ) * mChannels * sizeof( float ) );
+            std::memset( static_cast<float *>( output ) + read * mChannels, 0, static_cast<usize>( count - read ) * mChannels * sizeof( float ) );
         }
 
         // Starvation emits silence while the media clock waits for more PCM.

@@ -44,10 +44,10 @@ namespace mikoto::mediaplayer {
      */
     class VideoBitstreamCache final {
     public:
-        MKT_NODISCARD auto Acquire( const core::Ref<asset::VideoClip> &clip, renderer::rhi::IVideoDecoder *decoder ) -> core::Ref<VideoBitstream>;
-        /** Releases bitstreams no player holds. Submitted command lists keep their buffers alive. */
         auto Purge() -> void;
         auto Clear() -> void;
+
+        MKT_NODISCARD auto Acquire( const core::Ref<asset::VideoClip> &clip, renderer::rhi::IVideoDecoder *decoder ) -> core::Ref<VideoBitstream>;
 
     private:
         ankerl::unordered_dense::map<const asset::VideoClip *, core::Ref<VideoBitstream>> mBitstreams{};

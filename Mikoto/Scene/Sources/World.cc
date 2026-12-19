@@ -88,8 +88,6 @@
 
 #include <Text/Utility.hh>
 
-#include <MediaPlayer/Video/VideoMaterial.hh>
-
 namespace YAML {
     using namespace mikoto::core;
 

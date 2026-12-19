@@ -37,9 +37,14 @@ namespace mikoto::material::graph {
         ePostProcess,
         eParticle,
         eText,
+        eVideo,
 
         eCount,
     };
+
+    // The Video Output node's pins: settings a video material's graph replaces ( VideoMaterial ).
+    inline constexpr eastl::string_view kVideoTintOutput{ "Tint" };
+    inline constexpr eastl::string_view kVideoLuminanceOutput{ "Luminance" };
 
     using DomainMask = core::u32;
 

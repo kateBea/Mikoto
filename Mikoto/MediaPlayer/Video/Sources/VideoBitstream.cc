@@ -36,12 +36,15 @@ namespace mikoto::mediaplayer {
         // https://github.com/turanszkij/mini_video/blob/master/mini_video_vulkan.cpp
         auto stream{ Ref<VideoBitstream>::New() };
         stream->mClip = clip;
+
         const auto layout{ decoder->GetBitstreamLayout() };
         const auto startCodeSize{ eastl::min<usize>( layout.mStartCodeSize, kStartCode.size() ) };
         const auto startCode{ eastl::span<const ubyte>{ kStartCode }.last( startCodeSize ) };
         const auto samples{ clip->GetSamples( TrackKind::eVideo ) };
         const auto nalLengthBytes{ clip->GetInfo().mVideo.mNalLengthBytes };
+        
         stream->mPictures.reserve( samples.size() );
+        
         EncodedPacket packet{};
         eastl::vector<H264SliceNal> slices{};
         eastl::vector<ubyte> bytes{};
@@ -65,8 +68,7 @@ namespace mikoto::mediaplayer {
 
             const usize maximumSize{ std::numeric_limits<usize>::max() };
 
-            if ( bytes.size() > maximumSize - layout.mOffsetAlignment ||
-                 pictureSize > maximumSize - layout.mSizeAlignment ) {
+            if ( bytes.size() > maximumSize - layout.mOffsetAlignment || pictureSize > maximumSize - layout.mSizeAlignment ) {
                 MKT_THROW_RUNTIME_ERROR( "Video bitstream exceeds the addressable upload size." );
             }
 
@@ -77,7 +79,8 @@ namespace mikoto::mediaplayer {
                 MKT_THROW_RUNTIME_ERROR( "Video picture exceeds the supported decode range." );
             }
 
-            // Zero the alignment gaps and final-slice padding before publishing the buffer.
+            // Zero the alignment gaps and final-slice
+            // padding before publishing the buffer.
             bytes.resize( offset + size, 0 );
 
             auto *cursor{ bytes.data() + offset };

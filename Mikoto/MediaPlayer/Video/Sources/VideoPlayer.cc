@@ -55,23 +55,23 @@ namespace mikoto::mediaplayer {
         return rotation == VideoRotation::e90 || rotation == VideoRotation::e270;
     }
 
-    // The picture after the material's crop and rotation, in video pixels.
-    static auto GetPictureSize( const VideoTrackInfo &track, const VideoMaterialDescription &material ) -> float2 {
-        const float2 cropped{ eastl::max( 1.0f, track.mWidth * material.mCrop.z ), eastl::max( 1.0f, track.mHeight * material.mCrop.w ) };
-        return IsQuarterTurn( material.mRotation ) ? float2{ cropped.y, cropped.x } : cropped;
+    // The picture after the crop and rotation, in video pixels.
+    static auto GetPictureSize( const VideoTrackInfo &track, const VideoPictureSettings &settings ) -> float2 {
+        const float2 cropped{ eastl::max( 1.0f, track.mWidth * settings.mCrop.z ), eastl::max( 1.0f, track.mHeight * settings.mCrop.w ) };
+        return IsQuarterTurn( settings.mRotation ) ? float2{ cropped.y, cropped.x } : cropped;
     }
 
     // Output UV to picture UV around the centre. Fit shows the whole picture inside the screen
     // ( a scale above 1 on the long axis leaves borders ); fill covers the screen and crops.
-    static auto GetFitScale( float2 picture, const VideoMaterialDescription &material ) -> float2 {
-        if ( material.mFit == VideoFit::eStretch || material.mScreenAspect <= 0.0f ) {
+    static auto GetFitScale( float2 picture, const VideoPictureSettings &settings ) -> float2 {
+        if ( settings.mFit == VideoFit::eStretch || settings.mScreenAspect <= 0.0f ) {
             return float2{ 1.0f };
         }
 
         const auto pictureAspect{ picture.x / picture.y };
-        const auto ratio{ material.mScreenAspect / pictureAspect };
+        const auto ratio{ settings.mScreenAspect / pictureAspect };
         const float2 fit{ ratio > 1.0f ? float2{ ratio, 1.0f } : float2{ 1.0f, 1.0f / ratio } };
-        return material.mFit == VideoFit::eFit ? fit : 1.0f / fit;
+        return settings.mFit == VideoFit::eFit ? fit : 1.0f / fit;
     }
     // Decodes in flight per player, and output surfaces when the DPB is not also the output.
     static constexpr usize kMaxDecodesInFlight{ 4 };
@@ -390,12 +390,12 @@ namespace mikoto::mediaplayer {
         }
     }
 
-    auto VideoPlayer::SetMaterial( const VideoMaterialDescription &material ) -> void {
-        if ( mMaterial == material ) {
+    auto VideoPlayer::SetPicture( const VideoPictureSettings &settings ) -> void {
+        if ( mPicture == settings ) {
             return;
         }
 
-        mMaterial = material;
+        mPicture = settings;
         mConvertedGeneration = 0;
         ++mRevision;
 
@@ -410,15 +410,15 @@ namespace mikoto::mediaplayer {
         }
 
         const auto &track{ mPlayback->GetClip()->GetInfo().mVideo };
-        const auto picture{ GetPictureSize( track, mMaterial ) };
-        const bool stretched{ mMaterial.mFit == VideoFit::eStretch || mMaterial.mScreenAspect <= 0.0f };
+        const auto picture{ GetPictureSize( track, mPicture ) };
+        const bool stretched{ mPicture.mFit == VideoFit::eStretch || mPicture.mScreenAspect <= 0.0f };
 
         // The screen's aspect sets the height, so fit borders and fill crops are part of the frame.
         const auto width{ glm::clamp( static_cast<u32>( picture.x + 0.5f ), 1u, kMaxOutputSize ) };
-        const auto height{ glm::clamp( static_cast<u32>( ( stretched ? picture.y : width / mMaterial.mScreenAspect ) + 0.5f ), 1u, kMaxOutputSize ) };
+        const auto height{ glm::clamp( static_cast<u32>( ( stretched ? picture.y : width / mPicture.mScreenAspect ) + 0.5f ), 1u, kMaxOutputSize ) };
         const bool hdr{ track.mTransferCharacteristics == kTransferPq || track.mTransferCharacteristics == kTransferHlg };
         const auto format{ hdr ? Format::eRGBA16_FLOAT : Format::eRGBA8_UNORM };
-        const auto levels{ mMaterial.mMipmaps ? eastl::min( static_cast<u32>( std::floor( std::log2( static_cast<f32>( eastl::max( width, height ) ) ) ) ) + 1, kMaxMipCount ) : 1u };
+        const auto levels{ mPicture.mMipmaps ? eastl::min( static_cast<u32>( std::floor( std::log2( static_cast<f32>( eastl::max( width, height ) ) ) ) ) + 1, kMaxMipCount ) : 1u };
 
         if ( mOutput && mOutput->GetWidth() == width && mOutput->GetHeight() == height && mOutput->GetFormat() == format && mOutput->GetMipLevelCount() == levels ) {
             return;
@@ -486,15 +486,14 @@ namespace mikoto::mediaplayer {
         const auto &track{ mPlayback->GetClip()->GetInfo().mVideo };
         const auto decodedImage{ mCurrentFrame->mSurface->GetImage() };
         const float2 decodedExtent{ decodedImage->GetWidth(), decodedImage->GetHeight() };
-        const bool crt{ mMaterial.mLook == VideoDisplayLook::eCrt };
 
         u32 flags{ track.mTransferCharacteristics & 0xFFu };
         flags |= ( track.mMatrixCoefficients & 0xFFu ) << kVideoMatrixShift;
         flags |= track.mFullRange ? kVideoFullRangeBit : 0u;
-        flags |= static_cast<u32>( mMaterial.mRotation ) << kVideoRotationShift;
-        flags |= mMaterial.mFlipX ? kVideoFlipXBit : 0u;
-        flags |= mMaterial.mFlipY ? kVideoFlipYBit : 0u;
-        flags |= crt ? kVideoCrtBit : 0u;
+        flags |= static_cast<u32>( mPicture.mRotation ) << kVideoRotationShift;
+        flags |= mPicture.mFlipX ? kVideoFlipXBit : 0u;
+        flags |= mPicture.mFlipY ? kVideoFlipYBit : 0u;
+        flags |= mPicture.mCrt ? kVideoCrtBit : 0u;
 
         const auto scanlines{ eastl::min( static_cast<f32>( track.mHeight ), mOutput->GetHeight() / kCrtRowsPerScanline ) };
 
@@ -502,12 +501,12 @@ namespace mikoto::mediaplayer {
         return VideoConversionParameters{
             .mUvRect = { track.mWidth / decodedExtent.x, track.mHeight / decodedExtent.y,
                          track.mCropLeft / decodedExtent.x, track.mCropTop / decodedExtent.y },
-            .mSourceRect = mMaterial.mCrop,
-            .mBorder = { mMaterial.mBorderColor, mMaterial.mSaturation },
-            .mTint = { mMaterial.mTint * std::exp2( mMaterial.mExposure ), mMaterial.mContrast },
-            .mCrt = { crt ? mMaterial.mCurvature : 0.0f, crt ? mMaterial.mLookStrength : 0.0f, crt ? mMaterial.mVignette : 0.0f, scanlines },
+            .mSourceRect = mPicture.mCrop,
+            .mBorder = { mPicture.mBorderColor, mPicture.mSaturation },
+            .mTint = { mPicture.mTint * std::exp2( mPicture.mExposure ), mPicture.mContrast },
+            .mCrt = { mPicture.mCurvature, mPicture.mScanlines, mPicture.mVignette, scanlines },
             .mChromaOffset = track.mChromaOffset / decodedExtent,
-            .mFitScale = GetFitScale( GetPictureSize( track, mMaterial ), mMaterial ),
+            .mFitScale = GetFitScale( GetPictureSize( track, mPicture ), mPicture ),
             .mSize = mOutput->GetWidth() | ( mOutput->GetHeight() << kVideoSizeShift ),
             .mLuma = luma,
             .mChroma = chroma,

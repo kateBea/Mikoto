@@ -17,6 +17,7 @@
 
 #include <filesystem>
 #include <mutex>
+#include <type_traits>
 
 #include <ankerl/unordered_dense.h>
 
@@ -157,11 +158,20 @@ namespace mikoto::asset {
         auto ReloadModel( const AssetRef<Model>& reference ) -> void;
         auto ReloadScriptSource( const filesystem::Path& path ) -> void;
 
-        /** Writes an asset to its file and drops cached copies, so later loads read the new file. */
+        /** Writes an asset to its file and drops cached copies, so later loads read the new file.
+         * Holders see their handle unload and load again.
+         * @return What the asset's own Save returns ( a success flag, or nothing ).
+         */
         template<typename T>
-        auto Save( const T &asset, const filesystem::Path &path ) -> void {
-            asset.Save( path );
-            mStreamingSystem->GetRegistry<T>().Invalidate( path );
+        auto Save( const T &asset, const filesystem::Path &path ) -> decltype( asset.Save( path ) ) {
+            if constexpr ( std::is_void_v<decltype( asset.Save( path ) )> ) {
+                asset.Save( path );
+                mStreamingSystem->GetRegistry<T>().Invalidate( path );
+            } else {
+                const auto result{ asset.Save( path ) };
+                mStreamingSystem->GetRegistry<T>().Invalidate( path );
+                return result;
+            }
         }
  
         MKT_NODISCARD auto GetMetadata( AssetID id ) const -> const AssetMetadata *;

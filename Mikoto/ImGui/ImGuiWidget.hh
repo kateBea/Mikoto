@@ -381,6 +381,25 @@ namespace mikoto::imgui {
         auto ToggleIconButton( core::cstr id, core::cstr icon, bool selected, ImVec2 size ) -> bool;
 
         /**
+         * @brief Width an IconLabelButton needs for an icon and its label at the current font.
+         * @param icon A single UTF-8 icon glyph from the current font.
+         * @param label Text drawn after the icon.
+         * @return Button width in pixels, frame padding included.
+         */
+        MKT_NODISCARD auto IconLabelButtonWidth( core::cstr icon, eastl::string_view label ) -> float;
+
+        /**
+         * @brief Draws a button with an icon followed by a label, both vertically centered.
+         * @param id Stable widget identifier within the current ID scope.
+         * @param icon A single UTF-8 icon glyph from the current font.
+         * @param label Text drawn after the icon.
+         * @param selected Whether the button displays its selected (toggled on) state.
+         * @param size Button dimensions in pixels; a width of zero fits the icon and label.
+         * @return True when the button is activated.
+         */
+        auto IconLabelButton( core::cstr id, core::cstr icon, eastl::string_view label, bool selected, ImVec2 size ) -> bool;
+
+        /**
          * @brief Image button with a transparent resting frame and fading hover feedback.
          * @param id Stable widget identifier within the current ID scope.
          * @param texture Image to display; descriptor changes do not reset the animation.

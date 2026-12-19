@@ -23,7 +23,7 @@ namespace mikoto::material::graph {
     using I = MaterialInput;
 
     static constexpr eastl::array<eastl::string_view, static_cast<core::usize>( MaterialDomain::eCount )> kDomainNames{
-        "Surface", "Volume", "Terrain", "Skybox", "PostProcess", "Particle", "Text",
+        "Surface", "Volume", "Terrain", "Skybox", "PostProcess", "Particle", "Text", "Video",
     };
 
     static constexpr eastl::array<eastl::string_view, static_cast<core::usize>( C::eOutput ) + 1> kCategoryNames{
@@ -37,6 +37,7 @@ namespace mikoto::material::graph {
     static constexpr DomainMask kParticle{ DomainBit( MaterialDomain::eParticle ) };
     static constexpr DomainMask kVolume{ DomainBit( MaterialDomain::eVolume ) };
     static constexpr DomainMask kTerrain{ DomainBit( MaterialDomain::eTerrain ) };
+    static constexpr DomainMask kVideo{ DomainBit( MaterialDomain::eVideo ) };
     static constexpr DomainMask kGeometry{ kShaded | kParticle | kVolume };
 
     // Principled surface defaults, as Blender's Principled BSDF.
@@ -253,6 +254,14 @@ namespace mikoto::material::graph {
         context.mBuilder.AddOutput( kOpacityOutput, context.mInputs[1] );
     }
 
+    static auto EmitVideoOutput( NodeEmitContext &context ) -> void {
+        context.mBuilder.AddOutput( kVideoTintOutput, context.mInputs[0] );
+        context.mBuilder.AddOutput( kVideoLuminanceOutput, context.mInputs[1] );
+    }
+
+    // Shown on an unlinked Video Output; unlinked pins keep the material's own settings.
+    static constexpr core::f32 kDefaultVideoLuminance{ 200.0f };
+
     MKT_NODISCARD static auto Binary( eastl::string_view type, eastl::string_view label, NodeEmitter emit, core::f32 b = 0.0f ) -> NodeDescriptor {
         return { type, label, C::eMath, kAllDomains, { Number( "A" ), Number( "B", b ) }, { Out( "Result" ) }, emit };
     }
@@ -425,6 +434,8 @@ namespace mikoto::material::graph {
             { "Output.Volume", "Volume Output", C::eOutput, kVolume, { Pin( kVolumeOutput, T::eClosure ) }, {}, &EmitOutput<kVolumeOutput> },
             { "Output.Color", "Color Output", C::eOutput, kColored,
                 { Pin( kColorOutput, T::eColor, Value::Color( { 0.0f, 0.0f, 0.0f, 1.0f } ) ), Pin( kOpacityOutput, T::eFloat, Value::Float( 1.0f ) ) }, {}, &EmitColorOutput },
+            { "Output.Video", "Video Output", C::eOutput, kVideo,
+                { Pin( kVideoTintOutput, T::eColor, Value::Color( { 1.0f, 1.0f, 1.0f, 1.0f } ) ), Pin( kVideoLuminanceOutput, T::eFloat, Value::Float( kDefaultVideoLuminance ) ) }, {}, &EmitVideoOutput },
         };
     }
 
@@ -448,6 +459,8 @@ namespace mikoto::material::graph {
                 return "Output.Surface";
             case MaterialDomain::eVolume:
                 return "Output.Volume";
+            case MaterialDomain::eVideo:
+                return "Output.Video";
             default:
                 return "Output.Color";
         }

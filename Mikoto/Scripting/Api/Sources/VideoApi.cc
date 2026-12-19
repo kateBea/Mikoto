@@ -14,7 +14,8 @@
 
 #include <glm/glm.hpp>
 
-#include <MediaPlayer/Video/VideoMaterial.hh>
+#include <Material/VideoMaterial.hh>
+
 #include <MediaPlayer/Video/VideoPlayback.hh>
 
 #include <Scene/Actor.hh>
@@ -199,7 +200,7 @@ namespace mikoto::scripting::api {
     }
 
     auto VideoPlayer::SetLook( scene::Actor &self, VideoDisplayLook value ) -> void {
-        RequireVideo( self ).EditMaterial().mLook = static_cast<mediaplayer::VideoDisplayLook>( value );
+        RequireVideo( self ).EditMaterial().mLook = static_cast<material::VideoDisplayLook>( value );
     }
 
     auto VideoPlayer::GetLookStrength( scene::Actor &self ) -> core::f32 {

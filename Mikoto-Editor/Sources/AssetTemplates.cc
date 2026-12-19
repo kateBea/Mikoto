@@ -24,9 +24,8 @@
 #include <Material/SkyboxMaterial.hh>
 #include <Material/SurfaceMaterial.hh>
 #include <Material/TextMaterial.hh>
+#include <Material/VideoMaterial.hh>
 #include <Material/VolumeMaterial.hh>
-
-#include <MediaPlayer/Video/VideoMaterial.hh>
 
 #include <Scene/Components/DecalComponent.hh>
 
@@ -58,7 +57,6 @@ namespace mikoto::editor {
             case NewAssetType::eParameterCollection: return ".mpc";
             case NewAssetType::eDecal: return scene::DecalAsset::kExtension;
             case NewAssetType::eUiDocument: return kUiDocumentExtension;
-            case NewAssetType::eVideoMaterial: return mediaplayer::VideoMaterialAsset::kExtension;
             default: return ".mktmtl";
         }
     }
@@ -115,13 +113,9 @@ namespace mikoto::editor {
 
                 break;
             }
-            case NewAssetType::eVideoMaterial: {
-                if ( !mediaplayer::VideoMaterialAsset::Save( path, mediaplayer::MakeVideoMaterialPreset( mediaplayer::VideoMaterialPreset::eMonitor ) ) ) {
-                    MKT_THROW_RUNTIME_ERROR( "Cannot create the video material." );
-                }
-
+            case NewAssetType::eVideoMaterial:
+                material::VideoMaterial{ path.GetStem(), material::MakeVideoMaterialPreset( material::VideoMaterialPreset::eMonitor ) }.Serialize( path );
                 break;
-            }
             case NewAssetType::eUiDocument: {
                 if ( !UiDocumentInspector::CreateDocument( path.GetPathTyped<std::filesystem::path>() ) ) {
                     MKT_THROW_RUNTIME_ERROR( "Cannot create the UI document." );

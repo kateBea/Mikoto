@@ -15,13 +15,12 @@
 #ifndef MIKOTO_MEDIAPLAYER_VIDEO_AAC_DECODER_HH
 #define MIKOTO_MEDIAPLAYER_VIDEO_AAC_DECODER_HH
 
+#include <fdk-aac/aacdecoder_lib.h>
+
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
 #include <MediaPlayer/Video/VideoAudioStream.hh>
-
-// fdk-aac's decoder instance; its header stays inside AacDecoder.cc.
-struct AAC_DECODER_INSTANCE;
 
 namespace mikoto::mediaplayer {
 
@@ -32,13 +31,14 @@ namespace mikoto::mediaplayer {
     public:
         /** @throws core::RuntimeException If fdk-aac rejects the track's AudioSpecificConfig. */
         explicit AacDecoder( const AudioTrackInfo &track );
-        ~AacDecoder();
-
-        /** @return The PCM blocks this packet completes, stamped from the packet's presentation time. */
-        auto Decode( const EncodedPacket &packet ) -> eastl::vector<PcmBlock>;
+        
         /** @return Nothing: raw AAC holds no frames back, so the end of the track needs no flush. */
         auto Drain() -> eastl::vector<PcmBlock>;
 
+        /** @return The PCM blocks this packet completes, stamped from the packet's presentation time. */
+        auto Decode( const EncodedPacket &packet ) -> eastl::vector<PcmBlock>;
+
+        ~AacDecoder();
     private:
         AudioTrackInfo mTrack{};
         ::AAC_DECODER_INSTANCE *mDecoder{};

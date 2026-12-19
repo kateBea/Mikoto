@@ -31,7 +31,7 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
-#include <MediaPlayer/Video/VideoMaterial.hh>
+#include <Material/VideoMaterial.hh>
 
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
@@ -41,6 +41,7 @@
 #include <Application/EditorState.hh>
 #include <Application/RendererTools.hh>
 #include <Application/SceneUndo.hh>
+#include <Application/VideoMaterialProperties.hh>
 
 #include <Panels/VideoViewerPanel.hh>
 
@@ -411,29 +412,33 @@ namespace mikoto::editor {
         ImGui::InputTextWithHint( "##ViewerMaterial", MKT_LOC( "video_material_default" ).c_str(), path.data(), path.size() + 1, ImGuiInputTextFlags_ReadOnly );
 
         if ( ImGui::BeginDragDropTarget() ) {
-            if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_VIDEO_MATERIAL" ) } ) {
-                video->SetMaterialAsset( filesystem::Path{ static_cast<const char *>( payload->Data ) } );
+            if ( const auto *payload{ ImGui::AcceptDragDropPayload( "CONTENT_BROWSER_TEXT_MATERIAL" ) } ) {
+                const filesystem::Path file{ static_cast<const char *>( payload->Data ) };
+
+                if ( IsVideoMaterialFile( file ) ) {
+                    video->SetMaterialAsset( file );
+                }
             }
 
             ImGui::EndDragDropTarget();
         }
 
         if ( ImGui::Button( MKT_LOC( "video_viewer_create_material" ).c_str() ) ) {
-            const auto file{ filesystem::SaveFileDialog( "Video.mktvmat", { { MKT_LOC( "video_material" ).c_str(), "mktvmat" } } ) };
+            // Start from the material in use, shaped like the clip so it fills a matching screen.
+            const auto current{ video->GetMaterialResource() };
+            material::VideoMaterial created{ current ? material::VideoMaterial{ *current } : material::VideoMaterial{ "Video", video->GetMaterial() } };
+            auto settings{ created.GetAuthored() };
+            const auto playback{ video->GetPlayback() };
 
-            if ( !file.IsEmpty() ) {
-                // Start from the default, shaped like the clip so it fills a matching screen.
-                auto description{ video->GetMaterial() };
-                const auto playback{ video->GetPlayback() };
+            if ( const auto clip{ playback ? playback->GetClip() : core::Ref<asset::VideoClip>{} } ) {
+                const auto &info{ clip->GetInfo().mVideo };
+                settings.mScreenAspect = info.mHeight ? static_cast<f32>( info.mWidth ) / static_cast<f32>( info.mHeight ) : settings.mScreenAspect;
+            }
 
-                if ( const auto clip{ playback ? playback->GetClip() : core::Ref<asset::VideoClip>{} } ) {
-                    const auto &info{ clip->GetInfo().mVideo };
-                    description.mScreenAspect = info.mHeight ? static_cast<f32>( info.mWidth ) / static_cast<f32>( info.mHeight ) : description.mScreenAspect;
-                }
+            created.SetAuthored( settings );
 
-                if ( mediaplayer::VideoMaterialAsset::Save( file, description ) ) {
-                    video->SetMaterialAsset( file );
-                }
+            if ( const auto file{ SaveVideoMaterialAs( created ) }; !file.IsEmpty() ) {
+                video->SetMaterialAsset( file );
             }
         }
 

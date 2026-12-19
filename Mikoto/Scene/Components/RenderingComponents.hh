@@ -40,10 +40,10 @@
 
 #include <Material/Material.hh>
 #include <Material/TextMaterial.hh>
+#include <Material/VideoMaterial.hh>
 
 #include <Renderer/Gui/Canvas.hh>
 #include <Renderer/Text/Font.hh>
-#include <MediaPlayer/Video/VideoMaterial.hh>
 #include <MediaPlayer/Video/VideoPlayer.hh>
 
 #include <Scene/Components/DecalComponent.hh>
@@ -254,11 +254,11 @@ namespace mikoto::scene {
 
         auto SetClip( const asset::AssetRef<asset::VideoClip> &clip ) -> void;
         auto SetPlaybackSettings( const mediaplayer::PlaybackSettings &settings ) -> void;
-        /** A video material asset ( .mktvmat ); empty uses the built-in default. */
+        /** A video material file ( .mktmtl, Type VideoMaterial ); empty uses the built-in default. */
         auto SetMaterialAsset( const filesystem::Path &path ) -> void;
         /** This screen's own copy of the video material, made on first use ( scripts change it at runtime ).
          * @details Not saved; setting the asset again or ClearMaterialOverride returns to the asset. */
-        MKT_NODISCARD auto EditMaterial() -> mediaplayer::VideoMaterialDescription &;
+        MKT_NODISCARD auto EditMaterial() -> material::VideoMaterialDescription &;
         auto ClearMaterialOverride() -> void;
         auto UpdatePlayback( core::f64 timeStep, bool preview, bool active, core::float3 position ) -> void;
         auto ReleasePlayback() -> void;
@@ -266,8 +266,11 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetClip() const -> const asset::AssetRef<asset::VideoClip> &;
         MKT_NODISCARD auto GetPlaybackSettings() const -> const mediaplayer::PlaybackSettings &;
         MKT_NODISCARD auto GetMaterialAsset() const -> const filesystem::Path &;
-        /** The video material in use: this screen's override, else the asset's when it reads, else the default. */
-        MKT_NODISCARD auto GetMaterial() const -> const mediaplayer::VideoMaterialDescription &;
+        /** The video material in use: this screen's override, else the material file's settings ( with its
+         * graph applied ) when it loads, else the default. */
+        MKT_NODISCARD auto GetMaterial() const -> const material::VideoMaterialDescription &;
+        /** The loaded video material, shared by every screen using the file; editing it changes them all. */
+        MKT_NODISCARD auto GetMaterialResource() const -> material::VideoMaterialHandle;
         /** Changes whenever the video material in use changes. */
         MKT_NODISCARD auto GetMaterialRevision() const -> core::u64;
         MKT_NODISCARD auto GetPlayback() const -> mediaplayer::VideoPlaybackHandle;
@@ -284,11 +287,13 @@ namespace mikoto::scene {
         mediaplayer::VideoPlaybackHandle mPlayback{};
         mediaplayer::VideoPlayerHandle mPlayer{};
         core::f32 mFade{};
-        eastl::optional<mediaplayer::VideoMaterialDescription> mMaterialOverride{};
+        eastl::optional<material::VideoMaterialDescription> mMaterialOverride{};
 
-        mutable eastl::shared_ptr<const mediaplayer::VideoMaterialAsset> mMaterialData{};
+        // The material file in use, loaded through the registry and shared like any material.
+        mutable asset::AssetHandle<asset::Material> mMaterialRequest{};
+        mutable material::VideoMaterialHandle mMaterialData{};
         mutable filesystem::Path mLoadedMaterial{};
-        mutable core::u64 mLoadedMaterialRevision{};
+        mutable core::u64 mLoadedSettingsRevision{};
         mutable core::u64 mMaterialRevision{ 1 };
     };
 

@@ -171,7 +171,7 @@ namespace mikoto::renderer {
             // A screen's video on top of the surface material ( ResolveVideoMaterial ); each
             // screen has its own slot, keyed by the material and the player.
             mediaplayer::VideoPlayerHandle mVideoPlayer{};
-            mediaplayer::VideoMaterialDescription mVideoMaterial{};
+            material::VideoMaterialDescription mVideoMaterial{};
             core::f32 mVideoFade{};
         };
 

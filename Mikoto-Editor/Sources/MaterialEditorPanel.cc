@@ -27,6 +27,7 @@
 #include <Application/MaterialProperties.hh>
 #include <Application/ParticleProperties.hh>
 #include <Application/ThumbnailCache.hh>
+#include <Application/VideoMaterialProperties.hh>
 
 #include <Assets/AssetRegistryService.hh>
 #include <Assets/MeshFactory.hh>
@@ -50,6 +51,7 @@
 #include <Material/TextMaterial.hh>
 #include <Material/Utility.hh>
 #include <Material/TerrainMaterial.hh>
+#include <Material/VideoMaterial.hh>
 #include <Material/VolumeMaterial.hh>
 
 #include <Panels/MaterialEditorPanel.hh>
@@ -231,6 +233,7 @@ namespace mikoto::editor {
         const bool particlePreview{ dynamic_cast<const material::ParticleMaterial *>( mMaterialResource.GetPtr() ) != nullptr };
         const bool flatPreview{ dynamic_cast<const material::TextMaterial *>( mMaterialResource.GetPtr() ) ||
                                 dynamic_cast<const material::PostProcessMaterial *>( mMaterialResource.GetPtr() ) ||
+                                dynamic_cast<const material::VideoMaterial *>( mMaterialResource.GetPtr() ) ||
                                 dynamic_cast<const material::TerrainMaterial*>( mMaterialResource.GetPtr() ) ||
                                 dynamic_cast<const material::VolumeMaterial*>( mMaterialResource.GetPtr() ) };
 
@@ -630,6 +633,10 @@ namespace mikoto::editor {
                 return core::Ref<material::TextMaterial>::New().As<material::IMaterial>();
             } );
 
+            create( MKT_LOC( "video_material" ).c_str(), [] {
+                return core::Ref<material::VideoMaterial>::New().As<material::IMaterial>();
+            } );
+
             create( MKT_LOC( "material_editor_skybox_material" ).c_str(), [] {
                 return core::Ref<material::SkyboxMaterial>::New().As<material::IMaterial>();
             } );
@@ -765,6 +772,12 @@ namespace mikoto::editor {
         const bool meshPreview{ !text && !post };
         const bool worldPreview{ text || dynamic_cast<material::TerrainMaterial*>( mMaterialResource.GetPtr() ) ||
             dynamic_cast<material::VolumeMaterial*>( mMaterialResource.GetPtr() ) };
+
+        // A video material shows on screens playing a video; the Video Viewer previews it.
+        if ( dynamic_cast<const material::VideoMaterial *>( mMaterialResource.GetPtr() ) ) {
+            ImGui::TextWrapped( "%s", MKT_LOC( "material_editor_video_material_preview" ).c_str() );
+            return;
+        }
 
         if ( text ) {
             ImGui::TextWrapped( MKT_LOC( "material_editor_text_material_sample_font_with_color_and_opacity_the_font" ).c_str() );
@@ -1019,9 +1032,12 @@ namespace mikoto::editor {
         if ( dynamic_cast<material::TerrainMaterial*>( mMaterialResource.GetPtr() ) ) {
             domain = 6;
         }
+        else if ( dynamic_cast<material::VideoMaterial *>( mMaterialResource.GetPtr() ) ) {
+            domain = 7;
+        }
         const core::i32 previous{ domain };
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "material_editor_material_domain", "Material domain" ).c_str(), &domain, "Surface\0Post-process\0Text\0Particle\0Skybox\0Volume\0Terrain\0" ) && domain != previous ) {
+        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "material_editor_material_domain", "Material domain" ).c_str(), &domain, "Surface\0Post-process\0Text\0Particle\0Skybox\0Volume\0Terrain\0Video\0" ) && domain != previous ) {
             auto variants{ eastl::move( mDomainMaterials ) };
 
             if ( previous >= 0 ) {
@@ -1052,6 +1068,9 @@ namespace mikoto::editor {
                         break;
                     case 6:
                         selected = core::Ref<material::TerrainMaterial>::New().As<material::IMaterial>();
+                        break;
+                    case 7:
+                        selected = core::Ref<material::VideoMaterial>::New().As<material::IMaterial>();
                         break;
                     default:;
                 }
@@ -1317,7 +1336,8 @@ namespace mikoto::editor {
 
     auto MaterialEditorPanel::DrawLighting() -> void {
         if ( dynamic_cast<const material::TextMaterial *>( mMaterialResource.GetPtr() ) ||
-             dynamic_cast<const material::PostProcessMaterial *>( mMaterialResource.GetPtr() ) ) {
+             dynamic_cast<const material::PostProcessMaterial *>( mMaterialResource.GetPtr() ) ||
+             dynamic_cast<const material::VideoMaterial *>( mMaterialResource.GetPtr() ) ) {
             return;
         }
 
@@ -1492,6 +1512,9 @@ namespace mikoto::editor {
 
         if ( auto *volume{ dynamic_cast<material::VolumeMaterial *>( mMaterialResource.GetPtr() ) } ) {
             changed = DrawVolumeMaterial( *volume );
+        }
+        else if ( auto *video{ dynamic_cast<material::VideoMaterial *>( mMaterialResource.GetPtr() ) } ) {
+            changed = DrawVideoMaterialProperties( *video );
         }
         else if ( auto *text{ dynamic_cast<material::TextMaterial *>( mMaterialResource.GetPtr() ) } ) {
             auto color{ text->GetColor() };

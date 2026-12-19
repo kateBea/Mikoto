@@ -451,6 +451,48 @@ namespace mikoto::imgui {
         return true;
     }
 
+    // Draws one icon glyph with its visible bounds centered in [min, max]. Glyph bounds include
+    // the merged icon font's baseline offset, so centering them looks right where the text
+    // line box would not.
+    static auto DrawCenteredIcon( core::cstr icon, const ImVec2 min, const ImVec2 max ) -> void {
+        unsigned int codepoint{};
+        ImTextCharFromUtf8( &codepoint, icon, nullptr );
+        auto* baked{ ImGui::GetFontBaked() };
+        const auto* glyph{ baked->FindGlyph( static_cast<ImWchar>( codepoint ) ) };
+
+        if ( !glyph || !glyph->Visible ) {
+            return;
+        }
+
+        const float scale{ ImGui::GetFontSize() / baked->Size };
+        const ImVec2 origin{
+            ( min.x + max.x - ( glyph->X0 + glyph->X1 ) * scale ) * 0.5f,
+            ( min.y + max.y - ( glyph->Y0 + glyph->Y1 ) * scale ) * 0.5f
+        };
+
+        ImGui::GetWindowDrawList()->AddText( origin, ImGui::GetColorU32( ImGuiCol_Text ), icon );
+    }
+
+    // Gives the button the theme's active color while a toggle is on.
+    static auto PushSelectedButtonColors( const bool selected ) -> void {
+        if ( !selected ) {
+            return;
+        }
+
+        const auto color{ ImGui::GetStyleColorVec4( ImGuiCol_ButtonActive ) };
+        ImGui::PushStyleColor( ImGuiCol_Button, color );
+        ImGui::PushStyleColor( ImGuiCol_ButtonHovered, color );
+        ImGui::PushStyleColor( ImGuiCol_ButtonActive, color );
+    }
+
+    static auto PopSelectedButtonColors( const bool selected ) -> void {
+        static constexpr int kSelectedButtonColorCount{ 3 };
+
+        if ( selected ) {
+            ImGui::PopStyleColor( kSelectedButtonColorCount );
+        }
+    }
+
     auto widget::IconButton( core::cstr id, core::cstr icon, ImVec2 size ) -> bool {
         ImGui::PushID( id );
         ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2{ 0.0f, 0.0f } );
@@ -458,22 +500,7 @@ namespace mikoto::imgui {
         ImGui::PopStyleVar();
 
         if ( ImGui::IsItemVisible() ) {
-            unsigned int codepoint{};
-            ImTextCharFromUtf8( &codepoint, icon, nullptr );
-            auto* baked{ ImGui::GetFontBaked() };
-            const auto* glyph{ baked->FindGlyph( static_cast<ImWchar>( codepoint ) ) };
-
-            if ( glyph && glyph->Visible ) {
-                const auto min{ ImGui::GetItemRectMin() };
-                const auto max{ ImGui::GetItemRectMax() };
-                const float scale{ ImGui::GetFontSize() / baked->Size };
-                const ImVec2 origin{
-                    ( min.x + max.x - ( glyph->X0 + glyph->X1 ) * scale ) * 0.5f,
-                    ( min.y + max.y - ( glyph->Y0 + glyph->Y1 ) * scale ) * 0.5f
-                };
-                // Glyph bounds include the merged icon font's baseline offset.
-                ImGui::GetWindowDrawList()->AddText( origin, ImGui::GetColorU32( ImGuiCol_Text ), icon );
-            }
+            DrawCenteredIcon( icon, ImGui::GetItemRectMin(), ImGui::GetItemRectMax() );
         }
 
         ImGui::PopID();
@@ -481,17 +508,42 @@ namespace mikoto::imgui {
     }
 
     auto widget::ToggleIconButton( core::cstr id, core::cstr icon, bool selected, ImVec2 size ) -> bool {
-        if ( selected ) {
-            const auto color{ ImGui::GetStyleColorVec4( ImGuiCol_ButtonActive ) };
-            ImGui::PushStyleColor( ImGuiCol_Button, color );
-            ImGui::PushStyleColor( ImGuiCol_ButtonHovered, color );
-            ImGui::PushStyleColor( ImGuiCol_ButtonActive, color );
-        }
-
+        PushSelectedButtonColors( selected );
         const bool clicked{ IconButton( id, icon, size ) };
+        PopSelectedButtonColors( selected );
 
-        if ( selected ) {
-            ImGui::PopStyleColor( 3 );
+        SetCursorHandOnLastItemHovered();
+        return clicked;
+    }
+
+    // Layout: frame padding | icon | inner spacing | label | frame padding.
+    auto widget::IconLabelButtonWidth( core::cstr icon, eastl::string_view label ) -> float {
+        const auto &style{ ImGui::GetStyle() };
+        const float iconWidth{ ImGui::CalcTextSize( icon ).x };
+        const float labelWidth{ ImGui::CalcTextSize( label.data(), label.data() + label.size() ).x };
+
+        return style.FramePadding.x + iconWidth + style.ItemInnerSpacing.x + labelWidth + style.FramePadding.x;
+    }
+
+    auto widget::IconLabelButton( core::cstr id, core::cstr icon, eastl::string_view label, bool selected, ImVec2 size ) -> bool {
+        const auto &style{ ImGui::GetStyle() };
+        const ImVec2 frame{ size.x > 0.0f ? size.x : IconLabelButtonWidth( icon, label ), size.y };
+
+        PushSelectedButtonColors( selected );
+        ImGui::PushID( id );
+        const bool clicked{ ImGui::Button( "##IconLabel", frame ) };
+        ImGui::PopID();
+        PopSelectedButtonColors( selected );
+
+        if ( ImGui::IsItemVisible() ) {
+            const auto min{ ImGui::GetItemRectMin() };
+            const auto max{ ImGui::GetItemRectMax() };
+            const float iconLeft{ min.x + style.FramePadding.x };
+            const float iconRight{ iconLeft + ImGui::CalcTextSize( icon ).x };
+            DrawCenteredIcon( icon, ImVec2{ iconLeft, min.y }, ImVec2{ iconRight, max.y } );
+
+            const ImVec2 labelOrigin{ iconRight + style.ItemInnerSpacing.x, ( min.y + max.y - ImGui::GetFontSize() ) * 0.5f };
+            ImGui::GetWindowDrawList()->AddText( labelOrigin, ImGui::GetColorU32( ImGuiCol_Text ), label.data(), label.data() + label.size() );
         }
 
         SetCursorHandOnLastItemHovered();

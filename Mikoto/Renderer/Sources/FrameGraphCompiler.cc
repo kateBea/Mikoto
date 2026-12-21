@@ -53,9 +53,11 @@ namespace mikoto::renderer {
         mResources = graph.mResourceManager.get();
         mExecutionPlan = core::Ref<FGExecutionPlan>::New();
 
-        // Resolve pass dependencies and discard work that cannot contribute to an output.
+        // Resolve pass dependencies and discard 
+        // work that cannot contribute to an output.
         BuildNodeEdges();
         BuildExecutionContext();
+
         CullGraphNodes();
 
         // Allocate only after the execution plan is known.

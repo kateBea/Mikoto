@@ -1,165 +1,139 @@
-{
-  "Version": 2,
-  "Type": "SurfaceMaterial",
-  "Name": "Worley_Solid",
-  "Material": {
-    "BaseColorFactor": [
-      1,
-      1,
-      1,
-      1
-    ],
-    "RoughnessFactor": 0.35,
-    "MetallicFactor": 0.0,
-    "Graph": {
-      "Version": 2,
-      "Domain": "Surface",
-      "Function": false,
-      "Nodes": [
-        {
-          "ID": 1,
-          "Type": "Input.WorldPosition",
-          "Position": [
-            -1100,
-            0
-          ]
-        },
-        {
-          "ID": 2,
-          "Type": "Math.Multiply",
-          "Position": [
-            -900,
-            0
-          ],
-          "Defaults": {
-            "B": {
-              "Type": "Float",
-              "Data": [
-                4.0
-              ]
-            }
-          }
-        },
-        {
-          "ID": 3,
-          "Type": "Procedural.WorleyNoise",
-          "Position": [
-            -650,
-            0
-          ],
-          "Settings": {
-            "Option": 2
-          }
-        },
-        {
-          "ID": 4,
-          "Type": "Procedural.ColorRamp",
-          "Position": [
-            -150,
-            0
-          ],
-          "Settings": {
-            "Ramp": [
-              [
-                0.0,
-                0.2,
-                0.25,
-                0.3,
-                1.0
-              ],
-              [
-                1.0,
-                0.85,
-                0.9,
-                0.95,
-                1.0
-              ]
-            ]
-          }
-        },
-        {
-          "ID": 5,
-          "Type": "Shader.Principled",
-          "Position": [
-            150,
-            0
-          ],
-          "Defaults": {
-            "Metallic": {
-              "Type": "Float",
-              "Data": [
-                0.0
-              ]
-            },
-            "Roughness": {
-              "Type": "Float",
-              "Data": [
-                0.35
-              ]
-            }
-          }
-        },
-        {
-          "ID": 6,
-          "Type": "Output.Surface",
-          "Position": [
-            450,
-            0
-          ]
-        }
-      ],
-      "Links": [
-        {
-          "From": [
-            1,
-            "World Position"
-          ],
-          "To": [
-            2,
-            "A"
-          ]
-        },
-        {
-          "From": [
-            2,
-            "Result"
-          ],
-          "To": [
-            3,
-            "Position"
-          ]
-        },
-        {
-          "From": [
-            3,
-            "Distance"
-          ],
-          "To": [
-            4,
-            "Factor"
-          ]
-        },
-        {
-          "From": [
-            4,
-            "Color"
-          ],
-          "To": [
-            5,
-            "Base Color"
-          ]
-        },
-        {
-          "From": [
-            5,
-            "BSDF"
-          ],
-          "To": [
-            6,
-            "Surface"
-          ]
-        }
-      ]
-    }
-  }
-}
+Version: 3
+Type: SurfaceMaterial
+Name: Worley_Solid
+Material:
+  Name: Worley_Solid
+  Model: OpenPBR
+  OpenPBR:
+    Base:
+      Weight: 1.0
+      Color: [1.0, 1.0, 1.0]
+      DiffuseRoughness: 0.0
+      Metalness: 0.0
+    Specular:
+      Weight: 1.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.35
+      RoughnessAnisotropy: 0.0
+      AnisotropyRotation: 0.0
+      IOR: 1.5
+    Transmission:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Depth: 0.0
+      Scatter: [0.0, 0.0, 0.0]
+      ScatterAnisotropy: 0.0
+      DispersionScale: 0.0
+      DispersionAbbeNumber: 20.0
+    Subsurface:
+      Weight: 0.0
+      Color: [0.8, 0.8, 0.8]
+      Radius: 1.0
+      RadiusScale: [1.0, 0.5, 0.25]
+      ScatterAnisotropy: 0.0
+    Coat:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.0
+      RoughnessAnisotropy: 0.0
+      AnisotropyRotation: 0.0
+      IOR: 1.6
+      Darkening: 1.0
+    Fuzz:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.5
+    ThinFilm:
+      Weight: 0.0
+      Thickness: 0.5
+      IOR: 1.4
+    Emission:
+      Luminance: 0.0
+      Color: [1.0, 1.0, 1.0]
+    Geometry:
+      Opacity: 1.0
+      ThinWalled: false
+  Conductor:
+    Measured: false
+    Eta: [0.15, 0.15, 0.15]
+    K: [3.5, 3.5, 3.5]
+  Surface:
+    AlphaMode: Opaque
+    AlphaCutoff: 0.5
+    DoubleSided: false
+    NormalScale: 1.0
+    CoatNormalScale: 1.0
+    OcclusionStrength: 1.0
+    DecalChannels: 63
+    Bloom: false
+  Graph:
+    Version: 3
+    Domain: Surface
+    Function: false
+    Nodes:
+    - ID: 1
+      Type: Input.WorldPosition
+      Position: [-1100, 0]
+    - ID: 2
+      Type: Math.Multiply
+      Position: [-900, 0]
+      Defaults:
+        B:
+          Type: Float
+          Data: [4.0]
+    - ID: 3
+      Type: Procedural.WorleyNoise
+      Position: [-650, 0]
+      Settings:
+        Option: 2
+    - ID: 4
+      Type: Procedural.ColorRamp
+      Position: [-150, 0]
+      Settings:
+        Ramp:
+        - [0.0, 0.2, 0.25, 0.3, 1.0]
+        - [1.0, 0.85, 0.9, 0.95, 1.0]
+    - ID: 5
+      Type: Shader.OpenPbr
+      Position: [150, 0]
+      Defaults:
+        Base Metalness:
+          Type: Float
+          Data: [0.0]
+        Specular Roughness:
+          Type: Float
+          Data: [0.35]
+    - ID: 6
+      Type: Output.Surface
+      Position: [450, 0]
+    Links:
+    - From:
+      - 1
+      - World Position
+      To:
+      - 2
+      - A
+    - From:
+      - 2
+      - Result
+      To:
+      - 3
+      - Position
+    - From:
+      - 3
+      - Distance
+      To:
+      - 4
+      - Factor
+    - From:
+      - 4
+      - Color
+      To:
+      - 5
+      - Base Color
+    - From:
+      - 5
+      - BSDF
+      To:
+      - 6
+      - Surface

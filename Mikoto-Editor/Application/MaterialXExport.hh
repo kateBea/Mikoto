@@ -16,7 +16,7 @@
 // MaterialX export and validation.
 //
 // Export writes a Mikoto surface material as a .mtlx document for Blender, Houdini and USD
-// tools: the Principled node becomes a Standard Surface shader, the graph feeding it a node
+// tools: the OpenPBR Surface node becomes an OpenPBR or Standard Surface shader, the graph feeding it a node
 // graph of MaterialX standard nodes ( the inverse of MaterialXImport's table ), parameters
 // become node-graph inputs, and the material's own lobes ( coat, sheen, transmission,
 // subsurface, thin film, specular ) become Standard Surface inputs.

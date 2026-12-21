@@ -51,7 +51,9 @@ float4 main( float2 unusedUV : TEXCOORD0, float4 position : SV_Position ) : SV_T
     uint index = uint( original.a ) - 1;
     MaterialParameters material = LoadMaterial( parameters.mMaterials, index );
     float3 center = images[parameters.mInput].Load( int3( pixel, 0 ) ).rgb;
-    if ( material.mSubsurface.x <= 0 || material.mSubsurface.y <= 0 ) {
+    // The kernel's settings: scatter scale, strength, opacity, depth rejection; its tap count.
+    MaterialRaster raster = LoadMaterialRaster( material );
+    if ( raster.mScreenSubsurface.x <= 0 || raster.mScreenSubsurface.y <= 0 ) {
         return float4( center, 0 );
     }
     // Load one tap at a time rather than materializing a 65-float4 local array.
@@ -61,7 +63,7 @@ float4 main( float2 unusedUV : TEXCOORD0, float4 position : SV_Position ) : SV_T
     float4 metadata = images[parameters.mMetadata].Load( int3( pixel, 0 ) );
     int2 axis = parameters.mAxis == 0 ? int2( 1, 0 ) : int2( 0, 1 );
     float3 filtered = float3( 0 );
-    uint count = clamp( uint( material.mSurfaceShading.z ), kSubsurfaceMinTaps, kSubsurfaceKernelCapacity );
+    uint count = clamp( uint( raster.mScreenTransmission.w ), kSubsurfaceMinTaps, kSubsurfaceKernelCapacity );
     for ( uint tap = 0; tap < count; ++tap ) {
         float4 k = kernels[index * kSubsurfaceKernelCapacity + tap];
         int2 location = clamp( pixel + axis * int( k.w ), int2( 0 ), int2( parameters.mWidth, parameters.mHeight ) - 1 );
@@ -71,7 +73,7 @@ float4 main( float2 unusedUV : TEXCOORD0, float4 position : SV_Position ) : SV_T
         // energy and avoids the reference's background bleed and brightness mask.
         if ( sampleMetadata.a == metadata.a ) {
             value = images[parameters.mInput].Load( int3( location, 0 ) ).rgb;
-            float threshold = material.mSurfaceShading.y;
+            float threshold = raster.mScreenSubsurface.w;
             if ( threshold > 0 ) {
                 float relativeDepth = abs( sampleMetadata.x - metadata.x ) / max( abs( metadata.x ), 1e-4 );
                 value = lerp( value, center, smoothstep( threshold, threshold * 2, relativeDepth ) );

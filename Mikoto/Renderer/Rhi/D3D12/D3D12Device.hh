@@ -65,6 +65,7 @@ namespace tracy {
 
 
 namespace mikoto::renderer::d3d12 {
+    class OpacityMicromap;
 
     enum class DeviceFeatureSupport {
         eShaderModel6_6,
@@ -602,6 +603,7 @@ namespace mikoto::renderer::d3d12 {
         friend class RayTracingPipeline;
 
         auto PrepareRayTracing( rhi::DeviceObject& resource ) -> ID3D12GraphicsCommandList7*;
+        auto BuildOpacityMicromap( OpacityMicromap& micromap ) -> void;
 
     public:
         MKT_NODISCARD auto GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> override;
@@ -841,6 +843,9 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto CreateShaderTable( const rhi::ShaderTableDescription& description ) -> rhi::ShaderTableHandle override;
         MKT_NODISCARD auto CreateAccelStructure( const rhi::AccelStructureCreateDescription& description ) -> rhi::AccelStructureHandle override;
+        MKT_NODISCARD auto CreateOpacityMicromap( const rhi::OpacityMicromapCreateDescription& description ) -> rhi::OpacityMicromapHandle override;
+        // Requested and supported ( raytracing tier 1.2 ): bottom levels may carry micromaps.
+        MKT_NODISCARD auto AreOpacityMicromapsEnabled() const -> bool;
 
         MKT_NODISCARD auto CreateCommandList( rhi::QueueType queueType ) -> rhi::CommandListHandle override;
         MKT_NODISCARD auto CreateCommandList( const rhi::CommandListCreateDescription& desc ) -> rhi::CommandListHandle override;

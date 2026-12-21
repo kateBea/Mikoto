@@ -96,7 +96,7 @@ namespace mikoto::imgui {
         ImGuiScopedColor selected{ ImGuiCol_CheckboxSelectedBg, ImVec4{ 0.045f, 0.045f, 0.045f, 1.0f } };
         ImGuiScopedColor hovered{ ImGuiCol_FrameBgHovered, ImVec4{ 0.10f, 0.10f, 0.10f, 1.0f } };
         ImGuiScopedColor pressed{ ImGuiCol_FrameBgActive, ImVec4{ 0.08f, 0.08f, 0.08f, 1.0f } };
-        const ImU32 checkColor{ ImGui::GetColorU32( ImVec4{ 232.0f / 255.0f, 191.0f / 255.0f, 124.0f / 255.0f, 1.0f } ) };
+        const ImU32 checkColor{ ImGui::GetColorU32( kSelectionAccent ) };
         const float squareSize{ ImGui::GetFrameHeight() };
 
         // Keep native behavior and replace only the mark's rendering, including mixed values.
@@ -123,6 +123,101 @@ namespace mikoto::imgui {
         }
 
         return active;
+    }
+
+    /**
+     * The switch, h = kToggleHeight × the frame height, centred in it:
+     *
+     *   track    a pill h tall and kToggleAspect × h wide, its colour blended from grey ( off ) to
+     *            kSelectionAccent ( on ) by the slide s
+     *   knob     a circle of radius h/2 − kToggleKnobInset at x = left + h/2 + s · ( width − h )
+     *   slide    t moves linearly towards the value over kToggleSlideSeconds, kept per switch in the
+     *            window's state storage; s = t² ( 3 − 2t ) eases both ends
+     *
+     * Hovering lifts the off track and moves the on track kToggleHoverLift of the way to white.
+     */
+    static constexpr float kToggleHeight{ .8f };
+    static constexpr float kToggleAspect{ 1.8f };
+
+    auto GetToggleSwitchWidth() -> float {
+        return ImFloor( ImFloor( ImGui::GetFrameHeight() * kToggleHeight ) * kToggleAspect );
+    }
+
+    auto ToggleSwitch( eastl::string_view label, bool& value ) -> bool {
+        MKT_BEGIN_PROFILER();
+
+        static constexpr float kToggleKnobInset{ 2.0f };
+        static constexpr float kToggleSlideSeconds{ .12f };
+        static constexpr float kToggleHoverLift{ .12f };
+        static constexpr ImVec4 kToggleOffTrack{ .30f, .30f, .30f, 1.0f };
+        static constexpr ImVec4 kToggleOffTrackHovered{ .37f, .37f, .37f, 1.0f };
+        static constexpr ImVec4 kToggleOffKnob{ .78f, .78f, .78f, 1.0f };
+        static constexpr ImVec4 kToggleOnKnob{ .98f, .98f, .98f, 1.0f };
+        static constexpr ImVec4 kWhite{ 1.0f, 1.0f, 1.0f, 1.0f };
+
+        auto* window{ ImGui::GetCurrentWindow() };
+
+        if ( window->SkipItems ) {
+            return false;
+        }
+
+        const auto& style{ ImGui::GetStyle() };
+        const char* begin{ label.data() };
+        const char* end{ label.data() + label.size() };
+        const ImGuiID id{ window->GetID( begin, end ) };
+
+        const float frameHeight{ ImGui::GetFrameHeight() };
+        const float height{ ImFloor( frameHeight * kToggleHeight ) };
+        const float width{ GetToggleSwitchWidth() };
+        const ImVec2 labelSize{ ImGui::CalcTextSize( begin, end, true ) };
+        const ImVec2 position{ window->DC.CursorPos };
+        const float labelWidth{ labelSize.x > 0.0f ? style.ItemInnerSpacing.x + labelSize.x : 0.0f };
+        const ImRect bounds{ position, { position.x + width + labelWidth, position.y + frameHeight } };
+
+        ImGui::ItemSize( bounds, style.FramePadding.y );
+
+        if ( !ImGui::ItemAdd( bounds, id ) ) {
+            return false;
+        }
+
+        bool hovered{};
+        bool held{};
+        const bool pressed{ ImGui::ButtonBehavior( bounds, id, &hovered, &held ) };
+
+        if ( pressed ) {
+            value = !value;
+            ImGui::MarkItemEdited( id );
+        }
+
+        auto* storage{ ImGui::GetStateStorage() };
+        const float target{ value ? 1.0f : 0.0f };
+        const float step{ ImGui::GetIO().DeltaTime / kToggleSlideSeconds };
+        float slide{ storage->GetFloat( id, target ) };
+        slide = slide < target ? ImMin( slide + step, target ) : ImMax( slide - step, target );
+        storage->SetFloat( id, slide );
+        const float eased{ slide * slide * ( 3.0f - 2.0f * slide ) };
+
+        const ImVec4 offTrack{ hovered ? kToggleOffTrackHovered : kToggleOffTrack };
+        const ImVec4 onTrack{ hovered ? ImLerp( kSelectionAccent, kWhite, kToggleHoverLift ) : kSelectionAccent };
+        const ImVec2 trackMin{ position.x, position.y + ImFloor( ( frameHeight - height ) * .5f ) };
+        const ImVec2 trackMax{ trackMin.x + width, trackMin.y + height };
+        const float radius{ height * .5f };
+
+        auto* draw{ window->DrawList };
+        draw->AddRectFilled( trackMin, trackMax, ImGui::GetColorU32( ImLerp( offTrack, onTrack, eased ) ), radius );
+        draw->AddCircleFilled( { trackMin.x + radius + eased * ( width - height ), trackMin.y + radius }, radius - kToggleKnobInset,
+            ImGui::GetColorU32( ImLerp( kToggleOffKnob, kToggleOnKnob, eased ) ) );
+        ImGui::RenderNavCursor( { trackMin, trackMax }, id );
+
+        if ( labelSize.x > 0.0f ) {
+            ImGui::RenderText( { trackMax.x + style.ItemInnerSpacing.x, position.y + style.FramePadding.y }, begin, end );
+        }
+
+        if ( hovered ) {
+            ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
+        }
+
+        return pressed;
     }
 
     auto DragFloat4( eastl::string_view label, eastl::string_view format, glm::vec4& vect, float speed, float minVal, float maxVal ) -> bool {
@@ -686,6 +781,10 @@ namespace mikoto::imgui {
             1 + static_cast<int>( showLabel ) + static_cast<int>( showInput )
         };
 
+        // Nested in property tables, the slider adds no vertical padding of its own: the row's
+        // height is the frame plus the outer table's padding.
+        const ImGuiScopedStyleVar cellPadding{ ImGuiStyleVar_CellPadding, ImVec2{ ImGui::GetStyle().CellPadding.x, 0.0f } };
+
         ImGui::PushID( id.data(), id.data() + id.size() );
 
         bool changed{ false };
@@ -846,6 +945,10 @@ namespace mikoto::imgui {
         const int columns{
             1 + static_cast<int>( showLabel ) + static_cast<int>( showInput )
         };
+
+        // Nested in property tables, the slider adds no vertical padding of its own: the row's
+        // height is the frame plus the outer table's padding.
+        const ImGuiScopedStyleVar cellPadding{ ImGuiStyleVar_CellPadding, ImVec2{ ImGui::GetStyle().CellPadding.x, 0.0f } };
 
         ImGui::PushID( id.data(), id.data() + id.size() );
 

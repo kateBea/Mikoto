@@ -32,8 +32,8 @@ namespace mikoto::renderer {
 
     struct alignas( 16 ) CompatibilityAberrationParameters {
         core::float2 mTexelSize{};
-        core::f32 mIntensity{};
-        core::f32 mDirection{};// Radians.
+        core::f32 mWidth{};
+        core::f32 mStartOffset{};
     };
 
     static constexpr auto kDisplayUsage{ rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::ShaderResource |
@@ -96,8 +96,8 @@ namespace mikoto::renderer {
                 context.Bind( mAberrationPipeline );
                 context.BindConstants( kFullscreenParameterSlot, CompatibilityAberrationParameters{
                     .mTexelSize = { 1.0f / core::as<core::f32>( size.mWidth ), 1.0f / core::as<core::f32>( size.mHeight ) },
-                    .mIntensity = mSettings.mAberrationIntensity,
-                    .mDirection = glm::radians( mSettings.mAberrationDirection ),
+                    .mWidth = mSettings.mAberrationIntensity,
+                    .mStartOffset = mSettings.mAberrationStartOffset,
                 } );
                 context.BindTexture( kFullscreenSourceSlot, targets.mToneMapped );
                 context.BindSampler( kFullscreenSamplerSlot, targets.mClampSampler );

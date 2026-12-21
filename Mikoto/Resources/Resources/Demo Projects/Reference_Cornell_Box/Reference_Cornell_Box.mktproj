@@ -1,0 +1,44 @@
+# Reference_Cornell_Box demo project: a reference scene for the path tracer.
+
+{
+  "Version": 1,
+  "Project": "Reference_Cornell_Box",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Reference_Cornell_Box.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 0,
+    "Samples": 1,
+    "PathTracing": true,
+    "PathSamplesPerFrame": 4,
+    "PathMaxBounces": 16,
+    "PathMaxSamples": 4096,
+    "BloomEnabled": false,
+    "SsaoEnabled": false
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0,
+      1.0,
+      3.9
+    ],
+    "Direction": [
+      0,
+      0,
+      -1
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 39.3,
+    "NearPlane": 0.01,
+    "FarPlane": 100,
+    "MovementSpeed": 1.0,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

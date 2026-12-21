@@ -52,6 +52,89 @@ float4 ResolveHybridDirectHistory( uint2 pixel, float3 direct, bool hasShadowRec
     return float4( ( history.rgb * previousSamples + direct * float( samples ) ) / totalSamples, totalSamples );
 }
 
+// Salt of the AOVs' own sample stream, so their jitter does not take the beauty's dimensions.
+static const uint kAovSeedSalt = 0x41564f53u;
+
+// Weights a frame's value into a running mean of previousSamples, as the beauty accumulates.
+float4 AccumulateAov( uint image, uint2 pixel, float4 value, uint previousSamples, uint samples ) {
+    float4 history = previousSamples > 0 ? RayImages[image][pixel] : float4( 0.0 );
+    return ( history * float( previousSamples ) + value * float( samples ) ) / float( previousSamples + samples );
+}
+
+/** A reference render's first-hit AOVs ( Parameters.mAovImages.w != 0 ), written beside the beauty:
+ *
+ *    x  diffuse albedo, rgb, and the hit distance along the camera ray times coverage, a
+ *    y  shading normal ( world ), xyz, and coverage, a: the share of samples that hit a surface
+ *    z  specular albedo, rgb
+ *
+ *  Albedos are the denoisers' guides ( GetSurfaceGuideAlbedos ). Each frame adds one jittered pinhole
+ *  hit with the weight of the beauty's samples, so the layers are antialiased like the beauty; the
+ *  mean depth over the hits is x.a / y.a. Coverage and alpha follow deterministic coverage, as the
+ *  other guides do. */
+void RenderPathAovs( uint2 pixel, uint previousSamples, uint samples ) {
+    if ( Parameters.mAovImages.w == 0 || samples == 0 ) {
+        return;
+    }
+
+    PathSampler guide = StartPathSampler( pixel, previousSamples, kAovSeedSalt );
+    float3 origin;
+    float3 direction;
+    GenerateCameraRay( pixel, guide.Get2D(), origin, direction );
+
+    Surface surface;
+    Hit hit;
+    float3 diffuse = float3( 0.0 );
+    float3 specular = float3( 0.0 );
+    float4 normal = float4( 0.0 );
+    float depth = 0.0;
+
+    if ( IntersectSurface( origin, direction, RAY_MAX_DISTANCE, guide, surface, hit, false, false, true ) ) {
+        GetSurfaceGuideAlbedos( surface, dot( surface.mNormal, -direction ), diffuse, specular );
+        normal = float4( surface.mNormal, 1.0 );
+        depth = hit.mDistance;
+    }
+
+    uint4 images = Parameters.mAovImages;
+    RayImages[images.x][pixel] = AccumulateAov( images.x, pixel, float4( diffuse, depth ), previousSamples, samples );
+    RayImages[images.y][pixel] = AccumulateAov( images.y, pixel, normal, previousSamples, samples );
+    RayImages[images.z][pixel] = AccumulateAov( images.z, pixel, float4( specular, 1.0 ), previousSamples, samples );
+}
+
+// Firefly clamp: a camera sample brighter than the cap is scaled down to it, by luminance so its
+// colour stays. The cap is the user's ( Parameters.mSampling.x ) or, in auto mode, a multiple of the
+// pixel's running mean ( mSampling.y ), which leaves converged highlights alone and only trims the
+// rare paths far above their pixel. Both bias the estimate towards darker.
+static const float3 kRec709Luminance = float3( 0.2126, 0.7152, 0.0722 );
+static const float kMinFireflyCap = 1.0e-4;
+
+float GetFireflyCap( float3 runningMean, bool hasHistory ) {
+    if ( Parameters.mSampling.y > 0.0 ) {
+        return hasHistory ? max( dot( runningMean, kRec709Luminance ) * Parameters.mSampling.y, kMinFireflyCap ) : 0.0;
+    }
+    return Parameters.mSampling.x;
+}
+
+float3 ClampFirefly( float3 value, float cap ) {
+    float luminance = dot( value, kRec709Luminance );
+    return cap > 0.0 && luminance > cap ? value * ( cap / luminance ) : value;
+}
+
+// Adaptive sampling keeps per pixel ( Parameters.mSamplingImages.x ): x its sample count, y the mean
+// of its samples' squared luminance, z their mean luminance. A pixel stops once the relative standard
+// error of its mean, sqrt( ( E[ L² ] - E[ L ]² ) / n ) / E[ L ], falls under the threshold
+// ( mSampling.z ), after a minimum count so a lucky start is not taken for convergence.
+static const uint kAdaptiveMinSamples = 16;
+static const float kAdaptiveMinLuminance = 1.0e-4;
+
+bool IsPixelConverged( float4 stats ) {
+    float count = stats.x;
+    if ( count < float( kAdaptiveMinSamples ) ) {
+        return false;
+    }
+    float variance = max( stats.y - stats.z * stats.z, 0.0 );
+    return sqrt( variance / count ) / max( stats.z, kAdaptiveMinLuminance ) < Parameters.mSampling.z;
+}
+
 // Camera paths and both hybrid lobes enter transport at ONE call site.
 // Inlining separate path/GI/reflection entry functions cloned the complete
 // material/volume/subsurface integrator three times. With sheen and per-map UV
@@ -62,6 +145,11 @@ float4 ResolveHybridDirectHistory( uint2 pixel, float3 direct, bool hasShadowRec
 void RenderRawLighting( uint2 pixel ) {
     bool isFullPathTracingEnabled = Parameters.mFrame.w != 0;
 
+#if defined( MKT_PATH_GUIDING )
+    // Reference paths learn the guide and draw from it ( PathGuiding.slang ).
+    gPathGuiding = isFullPathTracingEnabled;
+#endif
+
     bool isGlobalIlluminationEnabled = ( Parameters.mOptions.z & kHybridGiOption ) != 0;
     bool areReflectionsEnabled = ( Parameters.mOptions.z & kHybridReflectionsOption ) != 0;
 
@@ -69,6 +157,21 @@ void RenderRawLighting( uint2 pixel ) {
 
     uint sampleCap = Parameters.mOptions.w;
     uint samples = isFullPathTracingEnabled ? min( Parameters.mFrame.y, sampleCap - min( previousSamples, sampleCap ) ) : Parameters.mFrame.y;
+
+    // Adaptive sampling counts per pixel: a converged pixel takes no more samples and keeps its mean.
+    uint statsImage = Parameters.mSamplingImages.x;
+    bool isAdaptive = isFullPathTracingEnabled && Parameters.mSampling.z > 0.0 && statsImage != 0;
+    float4 stats = float4( 0.0 );
+    if ( isAdaptive && previousSamples > 0 ) {
+        stats = RayImages[statsImage][pixel];
+        previousSamples = uint( stats.x );
+        samples = IsPixelConverged( stats ) ? 0u : samples;
+    }
+
+    bool hasHistory = previousSamples > 0;
+    float3 runningMean = hasHistory ? RayTextures[Parameters.mHistory].Load( int3( pixel, 0 ) ).rgb : float3( 0 );
+    float fireflyCap = isFullPathTracingEnabled ? GetFireflyCap( runningMean, hasHistory ) : 0.0;
+    float squaredLuminanceSum = 0.0;
 
     PathSampler random = StartPathSampler( pixel, GetFrameSampleBase() );
 
@@ -108,7 +211,9 @@ void RenderRawLighting( uint2 pixel ) {
                 random = StartPathSampler( pixel, previousSamples + sample );
                 lambda = StartWavelengths( random );
 
-                GenerateCameraRay( pixel, random.Get2D(), origin, direction );
+                float2 jitter = random.Get2D();
+                float shutterTime = Parameters.mShutter.w != 0.0 ? random.Get1D() : 1.0;
+                GenerateShutterCameraRay( pixel, jitter, shutterTime, origin, direction );
 
                 float4 lensRight = GetViewEffects().mLensRight;
                 if ( lensRight.w > 0.0 ) {
@@ -121,7 +226,7 @@ void RenderRawLighting( uint2 pixel ) {
                     continue;
                 }
 
-                if ( isDiffuseLobe && ( surface.mMetallic >= 1.0 || !any( surface.mBase > 0.0 ) ) ) {
+                if ( isDiffuseLobe && ( surface.mOpenPbr.mMetalness >= 1.0 || !any( surface.mOpenPbr.mBaseColor * surface.mOpenPbr.mBaseWeight > 0.0 ) ) ) {
                     continue;
                 }
 
@@ -147,14 +252,23 @@ void RenderRawLighting( uint2 pixel ) {
             }
 
             float unusedHitDistance;
-            sum += lambda.ToRgb( throughput * TracePathWithHitDistance( origin, direction, random, maxDepth, isFullPathTracingEnabled, previous, lambda, unusedHitDistance ) );
+            float3 value = lambda.ToRgb( throughput * TracePathWithHitDistance( origin, direction, random, maxDepth, isFullPathTracingEnabled, previous, lambda, unusedHitDistance ) );
+            value = ClampFirefly( value, fireflyCap );
+            float luminance = dot( value, kRec709Luminance );
+            squaredLuminanceSum += luminance * luminance;
+            sum += value;
         }
     }
 
     float3 lighting = sum / float( max( samples, 1u ) );
     if ( isFullPathTracingEnabled || isGlobalIlluminationEnabled || areReflectionsEnabled ) {
-        float3 history = previousSamples > 0 ? RayTextures[Parameters.mHistory].Load( int3( pixel, 0 ) ).rgb : float3( 0 );
-        lighting = ( history * float( previousSamples ) + sum ) / float( max( previousSamples + samples, 1u ) );
+        lighting = ( runningMean * float( previousSamples ) + sum ) / float( max( previousSamples + samples, 1u ) );
+    }
+
+    if ( isAdaptive ) {
+        float count = float( previousSamples + samples );
+        float squared = ( stats.y * float( previousSamples ) + squaredLuminanceSum ) / max( count, 1.0 );
+        RayImages[statsImage][pixel] = float4( count, squared, dot( lighting, kRec709Luminance ), 0.0 );
     }
 
     // Full paths expose accumulated scene-linear radiance in both outputs;
@@ -162,6 +276,7 @@ void RenderRawLighting( uint2 pixel ) {
     RayImages[Parameters.mAuxiliary][pixel] = float4( lighting, 1 );
     if ( isFullPathTracingEnabled ) {
         RayImages[Parameters.mOutput][pixel] = float4( lighting, 1 );
+        RenderPathAovs( pixel, previousSamples, samples );
     }
     else {
         RayImages[Parameters.mOutput][pixel] = ResolveHybridDirectHistory( pixel, direct, hasPrimarySurface );

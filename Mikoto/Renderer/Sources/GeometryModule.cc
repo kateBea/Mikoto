@@ -679,9 +679,6 @@ namespace mikoto::renderer {
     auto GeometryModule::RegisterScene( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
-        mSheenModule.RegisterPasses( graph );
-        mSheenAlbedo = graph.GetData<SheenModuleInfo>().mAlbedo;
-
         auto &info{ graph.GetOrCreate<GeometrySceneInfo>() };
         const auto *device{ RenderSystem::Get()->GetGpuDevice() };
         const auto *registry{ CVarRegistry::GetPtr() };
@@ -924,14 +921,12 @@ namespace mikoto::renderer {
 
             // Force the comparison below to rewrite every row.
             for ( auto &row: mMaterials ) {
-                row.mAlbedoIndex = std::numeric_limits<i32>::min();
+                GetMaterialTexture( row, material::MapType::eBaseColor ) = std::numeric_limits<i32>::min();
             }
         }
 
         mFrameTextures.clear();
         mHasStylizedContours = false;
-
-        const auto sheen{ as<u32>( context.GetSRV( mSheenAlbedo ) ) };
 
         for ( u32 slot{}; slot < count; ++slot ) {
             const auto &state{ world.mMaterials[slot] };
@@ -972,7 +967,6 @@ namespace mikoto::renderer {
                 } );
             }
 
-            material.mSheenOptions.w = sheen;
             FinishMaterialInfo( material );
             mHasStylizedContours |= state.mHasContours;
 

@@ -22,6 +22,7 @@
 #include "base/TextureTransform_Helpers.slang"
 #include "base/BufferReference.slang"
 #include "base/PushConstants.slang"
+#include "openpbr/OpenPbr_Tables.slang"
 
 // CPU layout: RayTracingModule::FrameConstants. Shapes live in two buffer pairs: the
 // ray-traced shapes packed on the CPU (mAttributes, mIndices) and the raster arena
@@ -31,6 +32,8 @@
 struct FrameParameters {
     float4x4 mInverseViewProjection;
     float4 mCamera;
+    float4x4 mShutterInverseViewProjection;// the camera where the shutter opens ( motion blur )
+    float4 mShutter;// xyz its position; w nonzero: camera samples spread over the shutter ( PathTracing_Camera )
     uint4 mFrame;// frame number, samples per frame, scattering depth, path mode
     float2 mDisplay;
     uint mOutput;
@@ -51,7 +54,7 @@ struct FrameParameters {
     uint mOcclusionHistory;
     uint4 mOcclusion;// Enabled, samples, accumulated samples, cosine sampling.
     float mOcclusionMaxDistance;
-    uint mSheenAlbedoLut;
+    OpenPbrTableBindings mOpenPbrTables;// OpenPBR's precomputed tables ( OpenPbrTablesModule )
     uint64_t mVolumes;
     uint64_t mDenoiser;
     uint64_t mReconstruction;
@@ -63,6 +66,15 @@ struct FrameParameters {
     uint mSpectral;// nonzero: path tracing carries sampled wavelengths instead of RGB
     uint mFramePadding;
     uint64_t mDecals;// the view's DecalFrame ( base/Decal_Helpers ), or zero
+    uint2 mDispatchSize;// the traced image, in pixels: the compute dispatch rounds up to whole groups
+    uint4 mAovImages;// reference AOVs ( RenderPathAovs ): albedo + depth, normal + coverage, specular albedo; w nonzero when written
+    float4 mSampling;// x firefly cap ( shader units ) or zero, y auto cap ratio or zero, z adaptive threshold or zero, w regularization roughness or zero
+    uint4 mSamplingImages;// x the per-pixel statistics adaptive sampling keeps ( RGBA32F ), or zero
+    float4 mShadowCatcher;// x nonzero: an infinite shadow-catcher ground plane at height y ( PathTracing_ShadowCatcher )
+    uint64_t mClouds;// the clouds' CloudsFrameData, traced as a medium ( PathTracing_Clouds ), or zero
+    uint64_t mRestir;// the ReSTIR frame ( Restir_Surface ), or zero when the real-time mode does not resample
+    uint64_t mRadianceCache;// the radiance cache's frame ( RadianceCache ), or zero when the real-time mode has none
+    uint64_t mPathGuiding;// path guiding's frame ( PathGuiding ), or zero when reference paths are not guided
 };
 
 struct PushParameters {
@@ -76,6 +88,29 @@ MKT_DECLARE_PUSH_CONSTANT_BUFFER( PushParameters, Push );
 #define Parameters LoadBufferValue<FrameParameters>( Push.mFrame, 0 )
 #else
 #define Parameters ( ( ( FrameParameters * )Push.mFrame )[0] )
+#endif
+
+// The pixel a path belongs to and the traced image's size. Ray generation reads its launch; the
+// compute variant ( MKT_PATH_COMPUTE, inline ray queries ) sets the pixel from its thread before
+// tracing, and reads the size from the frame record, as its groups may run past the image.
+#if defined( MKT_PATH_COMPUTE )
+static uint2 gPathPixel;
+
+uint2 GetPathPixel() {
+    return gPathPixel;
+}
+
+uint2 GetPathDimensions() {
+    return Parameters.mDispatchSize;
+}
+#else
+uint2 GetPathPixel() {
+    return DispatchRaysIndex().xy;
+}
+
+uint2 GetPathDimensions() {
+    return DispatchRaysDimensions().xy;
+}
 #endif
 
 // Note on shader size: Slang's direct SPIR-V output inlines every call, and so does the driver
@@ -168,64 +203,14 @@ struct VertexRecord {
 #include "base/ColorGradient_Helpers.slang"
 #include "base/MaterialParameters.slang"
 
-// The path tracer's view of a MaterialParameters record, resolved once per hit for
-// the BSDF it evaluates (see GetRayMaterial). The texture-transform table, colour
-// gradient and graph binding stay in GPU storage and are fetched on demand, so the
-// per-hit state never carries the large UV table.
-struct MaterialRecord {
-    float4 mBase;
-    float4 mEmission;
-    float4 mValues;// Emission.w: material=0, front area=1, two-sided area=2
-    int4 mMaps;
-    float4 mExtra;// normal scale, two sided, pure area emitter, specular workflow
-    int4 mUVSets;
-    float4 mSpecular;
-    float4 mUVTransform;
-    uint4 mProperties;
-    float4 mOptical;
-    float4 mAbsorption;
-    float4 mScattering;
-    float4 mHeightMapping;
-    int4 mHeightInfo;
-    float4 mCheckerboardColorA;
-    float4 mCheckerboardColorB;
-    float4 mCheckerboardOffset;
-
-    // KHR_materials_sheen
-    float4 mSheenColorRoughness;
-    int4 mSheenTextureInfo;
-    uint4 mSheenOptions;
-
-    // KHR_materials_specular: linear RGB/strength; texture indices/UVs; enabled.
-    float4 mSpecularColorStrength;
-    int4 mSpecularTextureInfo;
-    uint4 mSpecularOptions;
-
-    // KHR_materials_iridescence
-    float4 mIridescence;
-    int4 mIridescenceTextureInfo;
-
-    // Clear coat weight and roughness ( MaterialParameters::mSurfaceShading.xy ).
-    float4 mCoat;
-
-    // OpenPBR lobes: EON diffuse roughness, anisotropy, rotation ( turns ), coat darkening; the
-    // coat's transmittance tint and IOR ( MaterialParameters::mLobeShading, mCoatTint ).
-    float4 mLobes;
-    float4 mCoatTint;
-};
-
-// MaterialRecord::mProperties.w: tables the hit must fetch from the stored record.
-static const uint RayMaterialGradientBit = 1u << 0;
-static const uint RayMaterialGraphBit = 1u << 1;
-// The decal channels the material refuses, as in MaterialParameters ( MaterialDecalRefusedShift ).
-static const uint RayMaterialDecalRefusedShift = 8;
-
 struct LightRecord {
     // Spot.xy: spot cone cosines; Spot.z: emitting sphere radius or solar half-angle (radians).
     float4 mPositionType;
     float4 mDirectionRadius;
     float4 mColorIntensity;// Color, and intensity in shader units as LightInfo.mIntensity ( LightUnits.hh ).
     float4 mSpot;
+    float4 mProfileNadir;  // an IES profile's photometric axis ( xyz ), for point and spot lights
+    float4 mProfileTangent;// its zero horizontal angle ( xyz ); w the profile's byte offset in the scene data ( bits ), zero without
 };
 
 // Emissive triangle, sorted by global triangle id. mArea is in world space; mBitTrail is its
@@ -412,100 +397,10 @@ float3 GetPreviousHitPosition( uint64_t history, uint instance, uint triangle, f
     return mul( objectToWorld, float4( local, 1.0 ) );
 }
 
-uint64_t GetMaterialRecordAddress( uint index ) {
-    return Parameters.mData + sizeof( SceneRecord ) + index * sizeof( PackedMaterial );
-}
-
-// Resolves the shared record for path tracing. The workflow selects the BSDF inputs:
-//
-//   metallic-roughness:   base = baseColor,  (metallic, roughness)  = factors,      map = MR
-//   specular-glossiness:  base = diffuse,    (0, 1 - glossiness),    F0 = specular, map = SG
-//
-// Conductors and unlit surfaces always take the metallic-roughness inputs. Emission is
-// factor * strength; area emitters carry their radiance there with strength 1.
-MaterialRecord GetRayMaterial( uint64_t record ) {
-    // The path tracer reads every section of the stored record ( PackedMaterial ).
-    MaterialParameters source = LoadBufferValue<MaterialParameters>( record, 0 );
-    source.mRecordAddress = record;
-    MaterialLobes lobes = LoadMaterialLobes( source );
-    MaterialSheen sheen = LoadMaterialSheen( source );
-    MaterialSpecular specular = LoadMaterialSpecular( source );
-    MaterialIridescence film = LoadMaterialIridescence( source );
-    MaterialVolume volume = LoadMaterialVolume( source );
-    MaterialSurfaceDetail detail = LoadMaterialSurfaceDetail( source );
-
-    uint model = source.mOpticalProperties.x;
-    uint flags = source.mOpticalProperties.w;
-    bool isSpecularWorkflow = source.mWorkflow == PBR_WORKFLOW_SPECULAR_GLOSSINESS && model != MATERIAL_CONDUCTOR && model != MATERIAL_UNLIT;
-
-    float emitterSides = ( flags & MaterialAreaEmitterBit ) == 0 ? 0.0 : ( flags & MaterialTwoSidedEmissionBit ) != 0 ? 2.0 : 1.0;
-    uint tables = ( HasMaterialFeature( source, MaterialFeatureColorGradient ) ? RayMaterialGradientBit : 0u ) |
-                  ( HasMaterialFeature( source, MaterialFeatureGraph ) ? RayMaterialGraphBit : 0u ) |
-                  ( ( ( flags >> MaterialDecalRefusedShift ) & MaterialDecalRefusedMask ) << RayMaterialDecalRefusedShift );
-
-    MaterialRecord material;
-    material.mBase = isSpecularWorkflow ? source.mDiffuseFactor : source.mBaseColorFactor;
-    material.mEmission = float4( source.mEmissiveFactor.rgb * source.mEmissiveStrength, emitterSides );
-    material.mValues = float4( isSpecularWorkflow ? 0.0 : source.mMetallicFactor,
-        isSpecularWorkflow ? 1.0 - source.mSpecularFactor.w : source.mRoughnessFactor,
-        source.mAlphaMask, source.mAlphaMaskCutoff );
-
-    material.mMaps = int4( isSpecularWorkflow ? source.mDiffuseIndex : source.mAlbedoIndex,
-        isSpecularWorkflow ? source.mSpecularGlossinessIndex : source.mMetallicRoughnessIndex,
-        source.mEmissiveIndex, source.mNormalIndex );
-    material.mUVSets = int4( source.mBaseColorTextureSet,
-        isSpecularWorkflow ? source.mSpecularGlossinessSet : source.mMetallicRoughnessTextureSet,
-        source.mEmissiveTextureSet, source.mNormalTextureSet );
-    material.mExtra = float4( source.mNormalScale,
-        ( flags & MaterialDoubleSidedBit ) != 0 ? 1.0 : 0.0,
-        ( flags & MaterialPureEmitterBit ) != 0 ? 1.0 : 0.0,
-        isSpecularWorkflow ? 1.0 : 0.0 );
-
-    material.mSpecular = source.mSpecularFactor;
-    material.mUVTransform = source.mUvTransform;
-    material.mProperties = uint4( model, source.mOpticalProperties.y, source.mOpticalProperties.z, tables );
-    material.mOptical = volume.mOptical;
-    material.mAbsorption = volume.mAbsorption;
-    material.mScattering = volume.mScattering;
-
-    material.mHeightMapping = detail.mHeightMapping;
-    material.mHeightInfo = int4( source.mHeightIndex, int( source.mHeightUVSet ), 0, 0 );
-    material.mCheckerboardColorA = detail.mCheckerboardColorA;
-    material.mCheckerboardColorB = detail.mCheckerboardColorB;
-    material.mCheckerboardOffset = detail.mCheckerboardOffset;
-
-    material.mSheenColorRoughness = sheen.mSheenColorRoughness;
-    material.mSheenTextureInfo = sheen.mSheenTextureInfo;
-    material.mSheenOptions = sheen.mSheenOptions;
-    material.mSpecularColorStrength = specular.mSpecularColorStrength;
-    material.mSpecularTextureInfo = specular.mSpecularTextureInfo;
-    material.mSpecularOptions = specular.mSpecularOptions;
-    material.mIridescence = film.mIridescence;
-    material.mIridescenceTextureInfo = film.mIridescenceTextureInfo;
-    material.mCoat = float4( source.mSurfaceShading.xy, 0.0, 0.0 );
-    material.mLobes = lobes.mLobeShading;
-    material.mCoatTint = lobes.mCoatTint;
-
-    return material;
-}
-
-MaterialRecord LoadMaterialRecord( uint index ) {
-    return GetRayMaterial( GetMaterialRecordAddress( index ) );
-}
-
-MaterialGraphBinding GetRayMaterialGraph( uint index ) {
-    return LoadBufferValue<MaterialGraphBinding>( GetMaterialRecordAddress( index ), GetMaterialGraphOffset() );
-}
-
-ColorGradientSettings GetRayColorGradient( uint index ) {
-    return LoadBufferValue<ColorGradientSettings>( GetMaterialRecordAddress( index ), GetMaterialGradientOffset() );
-}
-
-// Fetch two rows directly from the stored record. Dynamic map selection then changes
-// a buffer address, not an index into a large per-invocation array.
-TextureTransformRows GetMaterialTextureTransform( uint index, uint map ) {
-    uint offset = GetMaterialTransformOffset() + map * sizeof( TextureTransformRows );
-    return LoadBufferValue<TextureTransformRows>( GetMaterialRecordAddress( index ), offset );
+// A material's hot block; its sections ( layers, volume, transforms, gradient, graph ) are read
+// from the stored record on demand ( MaterialParameters.slang's loaders ).
+MaterialParameters LoadRayMaterial( uint index ) {
+    return LoadMaterial( Parameters.mData + sizeof( SceneRecord ), index );
 }
 
 // PBRT offsets outside the position's uncertainty interval, then rounds outward.

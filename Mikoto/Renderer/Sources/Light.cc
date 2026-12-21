@@ -12,9 +12,49 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Logging/Logger.hh>
+
 #include <Renderer/Core/Light.hh>
+#include <Renderer/Core/RenderSystem.hh>
 
 namespace mikoto::renderer {
+    auto LightObject::SetIesProfile( const filesystem::Path &path ) -> void {
+        if ( path == mIesPath ) {
+            return;
+        }
+
+        mIesPath = path;
+        mIesProfile.reset();
+        mIesTexture = rhi::TextureHandle{};
+
+        if ( !path.IsEmpty() ) {
+            try {
+                mIesProfile = eastl::make_shared<const IesProfile>( LoadIesProfile( path ) );
+            } catch ( const std::exception &error ) {
+                MKT_CORE_LOGGER_ERROR( "IES profile {}: {}", path.GetC_Str(), error.what() );
+            }
+        }
+
+        BumpRevision();
+    }
+
+    auto LightObject::GetIesProfilePath() const -> const filesystem::Path & {
+        return mIesPath;
+    }
+
+    auto LightObject::GetIesProfile() const -> const IesProfile * {
+        return mIesProfile.get();
+    }
+
+    auto LightObject::GetIesTexture() const -> rhi::TextureHandle {
+        if ( !mIesTexture && mIesProfile ) {
+            if ( auto *rendering{ RenderSystem::GetPtr() }; rendering && rendering->GetGpuDevice() ) {
+                mIesTexture = CreateIesProfileTexture( *rendering->GetGpuDevice(), *mIesProfile );
+            }
+        }
+        return mIesTexture;
+    }
+
     auto LightObject::SetColor( const core::float3 &color ) -> void {
         MKT_BEGIN_PROFILER();
         const auto previousColor{ mColor };

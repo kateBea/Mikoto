@@ -82,7 +82,7 @@ namespace mikoto::editor {
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "reflection_probe_volumes_help" ).c_str() );
         changed |= ImGui::DragFloat( MKT_LOC( "reflection_probe_blend_distance" ).c_str(), &probe.mBlendDistance, kSizeSpeed, 0.0f, kMaxDistance );
-        changed |= imgui::CheckBox( MKT_LOC( "reflection_probe_box_projection" ), probe.mBoxProjection );
+        changed |= imgui::ToggleSwitch( MKT_LOC( "reflection_probe_box_projection" ), probe.mBoxProjection );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "reflection_probe_box_projection_help" ).c_str() );
 
         changed |= ImGui::SliderFloat( MKT_LOC( "reflection_probe_intensity" ).c_str(), &probe.mIntensity, 0.0f, kMaxIntensity );

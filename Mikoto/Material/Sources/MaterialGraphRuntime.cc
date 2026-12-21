@@ -63,8 +63,11 @@ namespace mikoto::material {
                 GetValue( Output::eDensity, core::float4{ 1.0f } ).x },
             .mEmission = GetValue( Output::eEmissionColor, {} ),
             .mNormal = GetValue( Output::eNormal, {} ),
-            .mLayers = core::float4{ GetValue( Output::eCoatWeight, {} ).x, GetValue( Output::eSheenWeight, core::float4{ 1.0f } ).x,
-                GetValue( Output::eTransmission, {} ).x, GetValue( Output::eThinFilmWeight, {} ).x },
+            .mLayers = core::float4{ GetValue( Output::eCoatWeight, {} ).x, GetValue( Output::eFuzzWeight, {} ).x,
+                GetValue( Output::eTransmissionWeight, {} ).x, GetValue( Output::eThinFilmWeight, {} ).x },
+            .mLobes = core::float4{ GetValue( Output::eSpecularWeight, core::float4{ 1.0f } ).x, GetValue( Output::eCoatRoughness, {} ).x,
+                GetValue( Output::eSubsurfaceWeight, {} ).x, 0.0f },
+            .mFuzzColor = GetValue( Output::eFuzzColor, core::float4{ 1.0f } ),
         };
     }
 

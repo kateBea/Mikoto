@@ -146,7 +146,7 @@ namespace mikoto::editor {
     static auto EditValue( core::cstr label, Value &value, bool &openColor ) -> bool {
         switch ( value.mType ) {
             case ValueType::eBool:
-                return imgui::CheckBox( label, value.mBoolean );
+                return imgui::ToggleSwitch( label, value.mBoolean );
             case ValueType::eInt:
                 return ImGui::DragInt( label, &value.mInteger );
             case ValueType::eFloat:
@@ -540,7 +540,7 @@ namespace mikoto::editor {
             const auto stored{ graph.GetStaticSwitch( name ) };
             bool enabled{ stored.value_or( fallback ) };
 
-            if ( imgui::CheckBox( name.c_str(), enabled ) ) {
+            if ( imgui::ToggleSwitch( name.c_str(), enabled ) ) {
                 graph.SetStaticSwitch( name, enabled );
                 changed = true;
             }
@@ -690,7 +690,7 @@ namespace mikoto::editor {
         ImGui::SameLine();
 
         // Compiled materials also run as generated shader code once the renderer rebuilds.
-        if ( bool compiled{ graph.GetDocument().IsCompiled() }; imgui::CheckBox( "Compiled", compiled ) ) {
+        if ( bool compiled{ graph.GetDocument().IsCompiled() }; imgui::ToggleSwitch( "Compiled", compiled ) ) {
             graph.EditDocument().SetCompiled( compiled );
             ( void )graph.Apply();
             changed = true;
@@ -718,7 +718,7 @@ namespace mikoto::editor {
         ImGui::SameLine();
 
         // What a compiled material would run ( its generated code ), beside the canvas.
-        imgui::CheckBox( "Code", mShowCode );
+        imgui::ToggleSwitch( "Code", mShowCode );
         ImGui::SetItemTooltip( "Show the code a compiled version of this material runs" );
 
         if ( mShadingLanguage != ShadingLanguage::eSlang ) {
@@ -1017,7 +1017,7 @@ namespace mikoto::editor {
             // Data textures ( roughness, masks, linear colour ) skip the sRGB decode.
             bool linear{ ( settings.mOption & kSampleLinearBit ) != 0 };
 
-            if ( imgui::CheckBox( "Linear data", linear ) ) {
+            if ( imgui::ToggleSwitch( "Linear data", linear ) ) {
                 settings.mOption = linear ? settings.mOption | kSampleLinearBit : settings.mOption & ~kSampleLinearBit;
                 changed = true;
             }
@@ -1037,7 +1037,7 @@ namespace mikoto::editor {
 
             bool closest{ ( settings.mOption & kSampleClosest ) != 0 };
 
-            if ( imgui::CheckBox( "Closest texel", closest ) ) {
+            if ( imgui::ToggleSwitch( "Closest texel", closest ) ) {
                 settings.mOption = closest ? settings.mOption | kSampleClosest : settings.mOption & ~kSampleClosest;
                 changed = true;
             }
@@ -1046,7 +1046,7 @@ namespace mikoto::editor {
             // MaterialX's 2D nodes read texture coordinates: Position.xy here.
             bool planar{ ( settings.mOption & kNoisePlanarBit ) != 0 };
 
-            if ( imgui::CheckBox( "2D ( Position.xy )", planar ) ) {
+            if ( imgui::ToggleSwitch( "2D ( Position.xy )", planar ) ) {
                 settings.mOption = planar ? settings.mOption | kNoisePlanarBit : settings.mOption & ~kNoisePlanarBit;
                 changed = true;
             }
@@ -1063,7 +1063,7 @@ namespace mikoto::editor {
             if ( type == "Procedural.WorleyNoise" ) {
                 bool solid{ ( settings.mOption & kNoiseSolidCellsBit ) != 0 };
 
-                if ( imgui::CheckBox( "Solid cells", solid ) ) {
+                if ( imgui::ToggleSwitch( "Solid cells", solid ) ) {
                     settings.mOption = solid ? settings.mOption | kNoiseSolidCellsBit : settings.mOption & ~kNoiseSolidCellsBit;
                     changed = true;
                 }
@@ -1072,7 +1072,7 @@ namespace mikoto::editor {
         else if ( type == kStaticSwitchNode ) {
             changed |= EditString( "Name", settings.mName );
             settings.mValue.mType = ValueType::eBool;
-            changed |= imgui::CheckBox( "Enabled", settings.mValue.mBoolean );
+            changed |= imgui::ToggleSwitch( "Enabled", settings.mValue.mBoolean );
         }
         else if ( type == kCollectionScalarNode || type == kCollectionVectorNode ) {
             changed |= EditCollectionEntry( node, type == kCollectionScalarNode ? ValueType::eFloat : ValueType::eFloat4 );
@@ -1166,7 +1166,7 @@ namespace mikoto::editor {
         // Title: the node's own label, else the shading model for the surface, else the type.
         const eastl::string typeLabel{ descriptor ? descriptor->mLabel : eastl::string_view{ node.mType } };
         const eastl::string title{ !node.mLabel.empty() ? node.mLabel :
-                                   node.mType == "Shader.Principled" && surfaceLabel ? eastl::string{ surfaceLabel } : typeLabel };
+                                   node.mType == material::graph::kOpenPbrSurfaceNode && surfaceLabel ? eastl::string{ surfaceLabel } : typeLabel };
 
         if ( mRenamingNode == node.mID ) {
             changed |= EditString( "##Node name", node.mLabel );

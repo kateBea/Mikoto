@@ -87,6 +87,10 @@ namespace mikoto::renderer {
         DlssInputResolution mDlssInputResolution{ DlssInputResolution::eNative };
         rhi::RayReconstructionPreset mDlssPreset{ rhi::RayReconstructionPreset::eDefault };
         bool mDlssClearGlass{ true };
+        // DLSS RR hands a still view off to OIDN once it has gathered this many samples per pixel
+        // ( vk_gltf_renderer's default is 64 ); zero keeps DLSS RR. Path tracing only.
+        core::u32 mHandOffSamples{};
+        static constexpr core::u32 kMaxHandOffSamples{ 65536 };
         core::u32 mHistoryFrames{ 30 };
         core::u32 mFastHistoryFrames{ 6 };
         core::u32 mAtrousIterations{ 5 };

@@ -429,8 +429,13 @@ namespace mikoto::renderer::d3d12 {
         objects[4] = { D3D12_STATE_SUBOBJECT_TYPE_RAYTRACING_SHADER_CONFIG, &shaderConfig };
         ID3D12RootSignature* rootPointer{ *core::checked_cast<PipelineLayout*>( mDescription.mPipelineLayout.GetPtr() ) };
         objects[5] = { D3D12_STATE_SUBOBJECT_TYPE_GLOBAL_ROOT_SIGNATURE, &rootPointer };
+        // Bottom levels may carry opacity micromaps ( RayTracingModule ): the pipeline must allow
+        // them, or traversal ignores them.
         D3D12_RAYTRACING_PIPELINE_CONFIG pipelineConfig{ mDescription.mRecursionDepth };
-        objects[6] = { D3D12_STATE_SUBOBJECT_TYPE_RAYTRACING_PIPELINE_CONFIG, &pipelineConfig };
+        D3D12_RAYTRACING_PIPELINE_CONFIG1 micromapPipelineConfig{ mDescription.mRecursionDepth, D3D12_RAYTRACING_PIPELINE_FLAG_ALLOW_OPACITY_MICROMAPS };
+        objects[6] = static_cast<Device*>( mDevice )->AreOpacityMicromapsEnabled()
+            ? D3D12_STATE_SUBOBJECT{ D3D12_STATE_SUBOBJECT_TYPE_RAYTRACING_PIPELINE_CONFIG1, &micromapPipelineConfig }
+            : D3D12_STATE_SUBOBJECT{ D3D12_STATE_SUBOBJECT_TYPE_RAYTRACING_PIPELINE_CONFIG, &pipelineConfig };
         D3D12_STATE_OBJECT_DESC pipeline{ D3D12_STATE_OBJECT_TYPE_RAYTRACING_PIPELINE, 7, objects };
         CheckRT( device->CreateStateObject( &pipeline, IID_PPV_ARGS( &mPipeline ) ) );
 

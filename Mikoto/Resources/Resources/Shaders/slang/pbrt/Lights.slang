@@ -225,6 +225,39 @@ struct LightSample {
     bool mIsDelta;// reached only by light sampling, so it takes no MIS weight against the BSDF
 };
 
+// IES profile ( renderer::IesProfile, packed after the BSSRDF profiles ): intensity relative to the
+// light's mean over the sphere, on a kIesHorizontalSamples × kIesVerticalSamples grid of texel centres
+// ( u = φ / 2π, v = θ / π ), read bilinearly as raster's texture lookup is, wrapping in φ.
+static const uint kIesHorizontalSamples = 64;
+static const uint kIesVerticalSamples = 64;
+
+float LoadLightProfile( uint offset, uint2 texel ) {
+    return LoadBufferValue<float>( Parameters.mData, offset + ( texel.y * kIesHorizontalSamples + texel.x ) * sizeof( float ) );
+}
+
+float GetLightProfileFactor( LightRecord light, float3 fromLight ) {
+    uint offset = asuint( light.mProfileTangent.w );
+    if ( offset == 0 ) {
+        return 1.0;
+    }
+
+    float3 nadir = light.mProfileNadir.xyz;
+    float3 tangent = light.mProfileTangent.xyz;
+    float theta = acos( clamp( dot( fromLight, nadir ), -1.0, 1.0 ) );
+    float phi = atan2( dot( fromLight, cross( nadir, tangent ) ), dot( fromLight, tangent ) );
+    float2 position = float2( frac( phi / kTwoPi ) * kIesHorizontalSamples, theta / PI * kIesVerticalSamples ) - 0.5;
+
+    int2 lower = int2( floor( position ) );
+    float2 t = position - float2( lower );
+    uint x0 = uint( ( lower.x + int( kIesHorizontalSamples ) ) % int( kIesHorizontalSamples ) );
+    uint x1 = ( x0 + 1 ) % kIesHorizontalSamples;
+    uint y0 = uint( clamp( lower.y, 0, int( kIesVerticalSamples ) - 1 ) );
+    uint y1 = uint( clamp( lower.y + 1, 0, int( kIesVerticalSamples ) - 1 ) );
+    float top = lerp( LoadLightProfile( offset, uint2( x0, y0 ) ), LoadLightProfile( offset, uint2( x1, y0 ) ), t.x );
+    float bottom = lerp( LoadLightProfile( offset, uint2( x0, y1 ) ), LoadLightProfile( offset, uint2( x1, y1 ) ), t.x );
+    return lerp( top, bottom, t.y );
+}
+
 // A point, spot or directional light. `sample` places the point on a finite source ( sun disk,
 // light sphere ). These are reached only by light sampling, with density one.
 LightSample SampleAnalyticalLight( Surface surface, uint index, float2 sample, SampledWavelengths lambda ) {
@@ -290,6 +323,9 @@ LightSample SampleAnalyticalLight( Surface surface, uint index, float2 sample, S
     if ( light.mPositionType.w == 2.0 ) {
         attenuation *= GetSpotConeAttenuation( dot( -direction, normalize( light.mDirectionRadius.xyz ) ), light.mSpot.x, light.mSpot.y );
     }
+    if ( light.mPositionType.w != 0.0 ) {
+        attenuation *= GetLightProfileFactor( light, -direction );
+    }
 
     SampledSpectrum illumination = lambda.Illuminant( light.mColorIntensity.rgb * light.mColorIntensity.w );
     if ( light.mPositionType.w == 0 && HasAtmosphere() ) {
@@ -321,8 +357,14 @@ LightSample SampleAnalyticalLight( Surface surface, uint index, float2 sample, S
  *  pdf ( one for lights only light sampling reaches ). The BSDF evaluation and the shadow ray are
  *  the two heaviest routines of next-event estimation, so every light kind goes through this one
  *  place ( see the note on shader size in PathTracing_Common.slang ). */
+// The last connection's light before its shadow ray: the shadow catcher divides by it to find how much
+// of that light the scene blocked. A side channel rather than an output, so next-event estimation keeps
+// its one call site.
+static SampledSpectrum gUnshadowedLight;
+
 SampledSpectrum ConnectLightSample( Surface surface, float3 view, LightSample light, uint lobes, bool areShadowsEnabled,
     MediumStack media, inout PathSampler random, SampledWavelengths lambda ) {
+    gUnshadowedLight = SampledSpectrum( 0.0 );
     if ( light.mPDF <= 0.0 || !any( light.mRadiance > 0.0 ) ) {
         return SampledSpectrum( 0.0 );
     }
@@ -335,6 +377,8 @@ SampledSpectrum ConnectLightSample( Surface surface, float3 view, LightSample li
         return SampledSpectrum( 0.0 );
     }
 
+    SampledSpectrum unshadowed = contribution;
+
     if ( areShadowsEnabled ) {
         float3 direction = light.mDirection;
         float maximum = RAY_MAX_DISTANCE;
@@ -346,7 +390,13 @@ SampledSpectrum ConnectLightSample( Surface surface, float3 view, LightSample li
         contribution *= ShadowTransmittance( surface, direction, maximum, media, random, lambda );
     }
 
+#if defined( MKT_PATH_GUIDING )
+    // A guided vertex's bounce draws from the guide and BSDF mixture: weigh against that density.
+    bsdfPDF = GetGuidedScatteringPdf( bsdfPDF, light.mDirection );
+#endif
+
     float weight = light.mIsDelta ? 1.0 : PowerHeuristic( light.mPDF, bsdfPDF );
+    gUnshadowedLight = unshadowed * weight / light.mPDF;
 
     return contribution * weight / light.mPDF;
 }
@@ -432,7 +482,7 @@ SampledSpectrum SampleDirectLighting( Surface surface, float3 view, inout PathSa
             directionPDF = emitter.mArea > 0.0 ? distance2 / ( emitter.mArea * abs( cosine ) ) : 0.0;
         }
 
-        light.mRadiance = lambda.Illuminant( source.mEmission * ( source.mAlphaMode == 2 ? source.mAlpha : 1.0 ) );
+        light.mRadiance = lambda.Illuminant( GetSurfaceEmission( source, -light.mDirection ) * ( source.mAlphaMode == 2 ? source.mAlpha : 1.0 ) );
         light.mTarget = GetOffsetRayOrigin( source, surface.mPosition - source.mPosition );
         light.mPDF = directionPDF;
     }

@@ -17,6 +17,8 @@
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <EASTL/array.h>
+#include <Material/OpenPbrTables.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
 
@@ -77,6 +79,10 @@ namespace mikoto::renderer {
 
         // The reflection probes' frame record ( ReflectionProbeModule ); 0 without.
         core::u64 mReflectionProbes{};
+
+        // OpenPBR's tables and their sampler ( OpenPbrTablesModule; the shaders' OpenPbrTableBindings ).
+        eastl::array<core::u32, material::kOpenPbrTableCount> mOpenPbrTables{};
+        core::u32 mOpenPbrSampler{};
     };
 
     struct CameraModuleInfo {

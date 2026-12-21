@@ -1,0 +1,44 @@
+# Reference_Veach_MIS demo project: a reference scene for the path tracer.
+
+{
+  "Version": 1,
+  "Project": "Reference_Veach_MIS",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Reference_Veach_MIS.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 0,
+    "Samples": 1,
+    "PathTracing": true,
+    "PathSamplesPerFrame": 4,
+    "PathMaxBounces": 8,
+    "PathMaxSamples": 4096,
+    "BloomEnabled": false,
+    "SsaoEnabled": false
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0,
+      2.0,
+      15.0
+    ],
+    "Direction": [
+      0.0,
+      -0.3047757271037837,
+      -0.9524241471993241
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 28,
+    "NearPlane": 0.01,
+    "FarPlane": 100,
+    "MovementSpeed": 3.0,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

@@ -252,11 +252,6 @@ namespace mikoto::renderer {
             case FinalImageType::eTonemap_Output:
                 return b.Get<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
 
-            case FinalImageType::eChromaticAberration: {
-                const auto& effects{ b.Get<DisplayEffectsModuleInfo>() };
-                return effects.mChromaticAberrationEnabled ? effects.mChromaAbRenderTarget : b.Get<GeomShadingModuleInfo>().mTonemapColor;
-            }
-
             case FinalImageType::eClusterHeatmap:
             case FinalImageType::eClusterHeatmapOverlay:
             case FinalImageType::eClusterGrid:
@@ -385,7 +380,6 @@ namespace mikoto::renderer {
                     prePassData.mGBufferColorTarget,
                     prePassData.mGBufferEmissiveTarget,
 
-                    displayEffectsData.mChromaAbRenderTarget,
                     displayEffectsData.mVignetteCompositeTarget,
                     postProcessData.mScreenSpaceAoTarget,
 

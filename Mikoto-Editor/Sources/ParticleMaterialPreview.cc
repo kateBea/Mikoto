@@ -63,8 +63,10 @@ namespace mikoto::editor {
                 glm::translate( core::float4x4{ 1 }, -( minimum + maximum ) * .5f ) );
 
             auto surface{ material::SurfaceMaterialHandle::New( "Particle preview ground" ) };
-            surface->SetBaseColorFactor( { 0.16f, 0.18f, 0.22f, 1 } );
-            surface->SetRoughnessFactor( 0.85f );
+            auto parameters{ surface->GetOpenPbr() };
+            parameters.mBase.mColor = { 0.16f, 0.18f, 0.22f };
+            parameters.mSpecular.mRoughness = 0.85f;
+            surface->SetOpenPbr( parameters );
             entity->GetComponent<scene::MaterialComponent>().SetMaterial( surface );
         }
 

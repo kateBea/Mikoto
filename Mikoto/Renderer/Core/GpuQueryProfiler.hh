@@ -55,6 +55,11 @@ namespace mikoto::renderer {
         auto SetEnabled( bool enabled ) -> void;
         auto SetFrameTimingEnabled( bool enabled ) -> void;
 
+        /** Per-pass timestamps alone, without pipeline statistics, on one frame in @p interval ( zero:
+         * none ). Frames between keep the last sampled pass list in the snapshot. SetEnabled's full
+         * capture still times every frame. */
+        auto SetPassSampling( core::u32 interval ) -> void;
+
         auto EndPass( rhi::ICommandList& commands ) -> void;
         auto EndFrame( rhi::ICommandList& commands ) -> void;
         auto BeginFrame( rhi::ICommandList& commands, rhi::FenceHandle completion ) -> void;
@@ -99,6 +104,8 @@ namespace mikoto::renderer {
         // Graphics command lists a frame may span and still report statistics.
         static constexpr core::u32 kMaxStatisticsRanges{ 8 };
 
+        MKT_NODISCARD auto CapturesPasses() const -> bool;
+
         Slot* mRecording{};
         rhi::IGpuDevice* mDevice{};
 
@@ -111,6 +118,8 @@ namespace mikoto::renderer {
 
         bool mEnabled{};
         bool mFrameTimingEnabled{ true };
+        core::u32 mPassSamplingInterval{};
+        core::u64 mFrameCount{};
     };
 }// namespace mikoto::renderer
 

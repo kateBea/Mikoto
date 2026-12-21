@@ -16,6 +16,7 @@
 #include <EASTL/sort.h>
 
 #include <Material/Graph/MaterialNodeLibrary.hh>
+#include <Renderer/Core/LightUnits.hh>
 
 namespace mikoto::material::graph {
     using T = ValueType;
@@ -40,9 +41,9 @@ namespace mikoto::material::graph {
     static constexpr DomainMask kVideo{ DomainBit( MaterialDomain::eVideo ) };
     static constexpr DomainMask kGeometry{ kShaded | kParticle | kVolume };
 
-    // Principled surface defaults, as Blender's Principled BSDF.
+    // OpenPBR's defaults for the surface node's pins.
     static constexpr core::float4 kDefaultBaseColor{ 0.8f, 0.8f, 0.8f, 1.0f };
-    static constexpr core::f32 kDefaultRoughness{ 0.5f };
+    static constexpr core::f32 kDefaultRoughness{ 0.3f };
     static constexpr core::f32 kHalf{ 0.5f };
     static constexpr core::float4 kFlatNormal{ 0.5f, 0.5f, 1.0f, 0.0f };
 
@@ -228,12 +229,20 @@ namespace mikoto::material::graph {
         context.mOutputs.push_back( context.mBuilder.Swizzle( context.mOutputs.front(), "a" ) );
     }
 
-    static auto EmitPrincipled( NodeEmitContext &context ) -> void {
+    // The emission luminance pin is in nits; the closure carries shader units, as the material
+    // record's radiance does ( kPhotometricScale: 10,000 nits read as 1 ).
+    static auto EmitOpenPbr( NodeEmitContext &context ) -> void {
         auto &builder{ context.mBuilder };
         const auto &in{ context.mInputs };
-        const eastl::array surface{ in[0], in[1], in[2], in[3] };
-        const auto closure{ builder.Emit( IROp::ePrincipled, surface ) };
-        const eastl::array extra{ in[4], in[5], in[6], in[7], in[8], in[9], in[10] };
+        const auto closure{ builder.Emit( IROp::eOpenPbr, in.first( kOpenPbrSurfaceFixedPins ) ) };
+        eastl::fixed_vector<IRValue, kMaxIRExtra, false> extra{ in.begin() + kOpenPbrSurfaceFixedPins, in.end() };
+
+        for ( core::usize pin{ kOpenPbrSurfaceFixedPins }; pin < kOpenPbrSurfacePins.size(); ++pin ) {
+            if ( kOpenPbrSurfacePins[pin].mName == kOpenPbrEmissionLuminancePin ) {
+                auto &luminance{ extra[pin - kOpenPbrSurfaceFixedPins] };
+                luminance = builder.Emit( IROp::eMultiply, eastl::array{ luminance, builder.Constant( Value::Float( renderer::kPhotometricScale ) ) } );
+            }
+        }
 
         builder.AttachExtra( closure, extra );
         context.mOutputs.push_back( closure );
@@ -393,22 +402,27 @@ namespace mikoto::material::graph {
                 { Pin( "Factor", T::eFloat, Value::Float( kHalf ) ) }, { Out( "Color", T::eColor ), Out( "Alpha", T::eFloat ) }, &EmitColorRampAlpha },
 
             // Shaders ( closures )
-            { "Shader.Principled", "Principled Surface", C::eShader, kShaded,
+            // Pins in kOpenPbrSurfacePins' order. Linked, a pin overrides the material's own value;
+            // unlinked, the material decides.
+            { kOpenPbrSurfaceNode, "OpenPBR Surface", C::eShader, kShaded,
                 {
-                    Pin( "Base Color", T::eColor, Value::Color( kDefaultBaseColor ) ),
-                    Pin( "Metallic", T::eFloat ),
-                    Pin( "Roughness", T::eFloat, Value::Float( kDefaultRoughness ) ),
-                    FromInput( "Normal", T::eFloat3, I::eWorldNormal ),
-                    Pin( "Emission", T::eColor, Value::Color( { 0.0f, 0.0f, 0.0f, 1.0f } ) ),
-                    Pin( "Emission Strength", T::eFloat, Value::Float( 1.0f ) ),
-                    Pin( "Opacity", T::eFloat, Value::Float( 1.0f ) ),
-                    // Layer weights: linked, they override the material's own; unlinked, the material decides.
-                    Pin( "Coat Weight", T::eFloat ),
-                    Pin( "Sheen Weight", T::eFloat, Value::Float( 1.0f ) ),
-                    Pin( "Transmission", T::eFloat ),
-                    Pin( "Thin Film Weight", T::eFloat ),
+                    Pin( kOpenPbrBaseColorPin, T::eColor, Value::Color( kDefaultBaseColor ) ),
+                    Pin( kOpenPbrBaseMetalnessPin, T::eFloat ),
+                    Pin( kOpenPbrSpecularRoughnessPin, T::eFloat, Value::Float( kDefaultRoughness ) ),
+                    FromInput( kOpenPbrGeometryNormalPin, T::eFloat3, I::eWorldNormal ),
+                    Pin( kOpenPbrEmissionColorPin, T::eColor, Value::Color( core::float4{ 1.0f } ) ),
+                    Pin( kOpenPbrEmissionLuminancePin, T::eFloat ),
+                    Pin( kOpenPbrGeometryOpacityPin, T::eFloat, Value::Float( 1.0f ) ),
+                    Pin( kOpenPbrSpecularWeightPin, T::eFloat, Value::Float( 1.0f ) ),
+                    Pin( kOpenPbrCoatWeightPin, T::eFloat ),
+                    Pin( kOpenPbrCoatRoughnessPin, T::eFloat ),
+                    Pin( kOpenPbrFuzzWeightPin, T::eFloat ),
+                    Pin( kOpenPbrFuzzColorPin, T::eColor, Value::Color( core::float4{ 1.0f } ) ),
+                    Pin( kOpenPbrTransmissionWeightPin, T::eFloat ),
+                    Pin( kOpenPbrSubsurfaceWeightPin, T::eFloat ),
+                    Pin( kOpenPbrThinFilmWeightPin, T::eFloat ),
                 },
-                { Out( "BSDF", T::eClosure ) }, &EmitPrincipled },
+                { Out( kOpenPbrSurfaceOutput, T::eClosure ) }, &EmitOpenPbr },
             { "Shader.Emission", "Emission", C::eShader, kShaded,
                 { Pin( "Color", T::eColor, Value::Color( core::float4{ 1.0f } ) ), Pin( "Strength", T::eFloat, Value::Float( 1.0f ) ) },
                 { Out( "Emission", T::eClosure ) }, &EmitOp<IROp::eEmission> },

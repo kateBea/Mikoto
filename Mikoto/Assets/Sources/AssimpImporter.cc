@@ -57,6 +57,10 @@
 #include <Animation/SkinningBuilder.hh>
 #include <Animation/SkinningPalette.hh>
 
+#include <Material/OpenPbr.hh>
+
+#include <Renderer/Core/LightUnits.hh>
+
 namespace mikoto::asset {
 
     class ProjectLocalModelIO final : public Assimp::IOSystem {
@@ -281,11 +285,19 @@ namespace mikoto::asset {
         return filesystem::Path{ path.GetAbsolute() };
     }
 
+    // An emissive colour of one at intensity one is radiance one in the shaders: 10,000 nits.
+    static constexpr core::f32 kAssimpEmissionNitsPerUnit{ renderer::ShaderToLuminance( 1.0f ) };
+
+    // Assimp's materials are glTF-like ( or legacy Phong ), so they map onto OpenPBR through the
+    // same Khronos table as glTF's ( MapGltfToOpenPbr ).
     static auto ImportMaterial( const aiMaterial& source ) -> material::SurfaceMaterialDescription {
         material::SurfaceMaterialDescription result{};
+        material::GltfPbrInputs inputs{};
+
         // Legacy materials are usually dielectric and non-emissive.
-        result.MetallicFactor = 0.0f;
-        result.EmissiveFactor = core::float3{};
+        inputs.mMetallic = 0.0f;
+        inputs.mEmissive = core::float3{};
+
         aiString name{};
         source.Get( AI_MATKEY_NAME, name );
         result.mName = name.C_Str();
@@ -295,23 +307,24 @@ namespace mikoto::asset {
             source.Get( AI_MATKEY_COLOR_DIFFUSE, color );
         }
 
-        result.BaseColorFactor = { color.r, color.g, color.b, color.a };
-        result.DiffuseFactor = result.BaseColorFactor;
-        source.Get( AI_MATKEY_METALLIC_FACTOR, result.MetallicFactor );
+        inputs.mBaseColor = { color.r, color.g, color.b, color.a };
+        source.Get( AI_MATKEY_METALLIC_FACTOR, inputs.mMetallic );
 
-        if ( source.GetTextureCount( aiTextureType_METALNESS ) && result.MetallicFactor == 0.0f ) {
+        // A metalness map without a factor means the map decides alone.
+        if ( source.GetTextureCount( aiTextureType_METALNESS ) && inputs.mMetallic == 0.0f ) {
             core::f32 authored{};
 
             if ( source.Get( AI_MATKEY_METALLIC_FACTOR, authored ) != AI_SUCCESS ) {
-                result.MetallicFactor = 1.0f;
+                inputs.mMetallic = 1.0f;
             }
         }
 
-        if ( source.Get( AI_MATKEY_ROUGHNESS_FACTOR, result.RoughnessFactor ) != AI_SUCCESS ) {
+        // Phong shininess n to roughness: Blinn-Phong n matches Beckmann α² = 2 / ( n + 2 ), roughness = √α.
+        if ( source.Get( AI_MATKEY_ROUGHNESS_FACTOR, inputs.mRoughness ) != AI_SUCCESS ) {
             core::f32 shininess{};
 
             if ( source.Get( AI_MATKEY_SHININESS, shininess ) == AI_SUCCESS ) {
-                result.RoughnessFactor = glm::sqrt( 2.0f / ( eastl::max( shininess, 0.0f ) + 2.0f ) );
+                inputs.mRoughness = glm::sqrt( 2.0f / ( eastl::max( shininess, 0.0f ) + 2.0f ) );
             }
         }
 
@@ -322,51 +335,52 @@ namespace mikoto::asset {
             emission = aiColor3D{ 1, 1, 1 };
         }
 
-        result.EmissiveFactor = { emission.r, emission.g, emission.b };
-        source.Get( AI_MATKEY_EMISSIVE_INTENSITY, result.EmissiveStrength );
+        inputs.mEmissive = { emission.r, emission.g, emission.b };
+        source.Get( AI_MATKEY_EMISSIVE_INTENSITY, inputs.mEmissiveStrength );
+
         core::i32 twoSided{};
         source.Get( AI_MATKEY_TWOSIDED, twoSided );
-        result.mIsDoubleSided = twoSided != 0;
+        result.mDoubleSided = twoSided != 0;
+
         core::f32 opacity{ color.a };
         source.Get( AI_MATKEY_OPACITY, opacity );
-        result.BaseColorFactor.a = glm::clamp( opacity, 0.0f, 1.0f );
+        inputs.mBaseColor.a = glm::clamp( opacity, 0.0f, 1.0f );
         aiString mode{};
 
         if ( source.Get( AI_MATKEY_GLTF_ALPHAMODE, mode ) == AI_SUCCESS ) {
             const eastl::string_view alpha{ mode.C_Str() };
-            result.mAlphaMask = alpha == "MASK" ? material::AlphaMode::eMask : alpha == "BLEND" ? material::AlphaMode::eBlend
+            result.mAlphaMode = alpha == "MASK" ? material::AlphaMode::eMask : alpha == "BLEND" ? material::AlphaMode::eBlend
                                                                                                 : material::AlphaMode::eOpaque;
         }
         else if ( opacity < 1.0f ) {
-            result.mAlphaMask = material::AlphaMode::eBlend;
+            result.mAlphaMode = material::AlphaMode::eBlend;
         }
 
-        result.AlphaMaskCutoff = 0.5f;
-        source.Get( AI_MATKEY_GLTF_ALPHACUTOFF, result.AlphaMaskCutoff );
+        source.Get( AI_MATKEY_GLTF_ALPHACUTOFF, result.mAlphaCutoff );
+        result.mOpenPbr = material::MapGltfToOpenPbr( inputs, kAssimpEmissionNitsPerUnit );
         return result;
     }
 
     struct TextureSlot {
         aiTextureType mType{};
         material::MapType mMap{};
-        core::i32 material::SurfaceMaterialDescription::* mUv{};
     };
 
     static auto Textures( const aiScene& scene, const aiMaterial& source, const filesystem::Path& path,
         const AssetDependencyResolver &resolver, material::SurfaceMaterialDescription& target, ankerl::unordered_dense::map<const aiTexture*, filesystem::Path>& embedded ) -> void {
         // Prefer PBR names, then legacy aliases. UV index is returned by
         // GetTexture; texture-stack index and UV-channel index are unrelated.
-        const eastl::array slots{
-            TextureSlot{ aiTextureType_BASE_COLOR, material::MapType::eBaseColor, &material::SurfaceMaterialDescription::BaseColorTextureSet },
-            TextureSlot{ aiTextureType_DIFFUSE, material::MapType::eBaseColor, &material::SurfaceMaterialDescription::BaseColorTextureSet },
-            TextureSlot{ aiTextureType_NORMALS, material::MapType::eNormal, &material::SurfaceMaterialDescription::NormalTextureSet },
-            TextureSlot{ aiTextureType_NORMAL_CAMERA, material::MapType::eNormal, &material::SurfaceMaterialDescription::NormalTextureSet },
-            TextureSlot{ aiTextureType_EMISSION_COLOR, material::MapType::eEmissive, &material::SurfaceMaterialDescription::EmissiveTextureSet },
-            TextureSlot{ aiTextureType_EMISSIVE, material::MapType::eEmissive, &material::SurfaceMaterialDescription::EmissiveTextureSet },
-            TextureSlot{ aiTextureType_AMBIENT_OCCLUSION, material::MapType::eAmbientOcclusion, &material::SurfaceMaterialDescription::OcclusionTextureSet },
-            TextureSlot{ aiTextureType_LIGHTMAP, material::MapType::eAmbientOcclusion, &material::SurfaceMaterialDescription::OcclusionTextureSet },
-            TextureSlot{ aiTextureType_METALNESS, material::MapType::eMetallic, &material::SurfaceMaterialDescription::MetallicRoughnessTextureSet },
-            TextureSlot{ aiTextureType_DIFFUSE_ROUGHNESS, material::MapType::eRoughness, &material::SurfaceMaterialDescription::MetallicRoughnessTextureSet }
+        static constexpr eastl::array slots{
+            TextureSlot{ aiTextureType_BASE_COLOR, material::MapType::eBaseColor },
+            TextureSlot{ aiTextureType_DIFFUSE, material::MapType::eBaseColor },
+            TextureSlot{ aiTextureType_NORMALS, material::MapType::eNormal },
+            TextureSlot{ aiTextureType_NORMAL_CAMERA, material::MapType::eNormal },
+            TextureSlot{ aiTextureType_EMISSION_COLOR, material::MapType::eEmission },
+            TextureSlot{ aiTextureType_EMISSIVE, material::MapType::eEmission },
+            TextureSlot{ aiTextureType_AMBIENT_OCCLUSION, material::MapType::eOcclusion },
+            TextureSlot{ aiTextureType_LIGHTMAP, material::MapType::eOcclusion },
+            TextureSlot{ aiTextureType_METALNESS, material::MapType::eMetalness },
+            TextureSlot{ aiTextureType_DIFFUSE_ROUGHNESS, material::MapType::eRoughness }
         };
         ankerl::unordered_dense::set<material::MapType> loaded{};
 
@@ -407,20 +421,21 @@ namespace mikoto::asset {
                 }
             }
 
-            target.*( slot.mUv ) = static_cast<core::i32>( uv );
-            // MeshFactory owns the single texture upload. Embedded images
-            // are exported first so it can consume ordinary file paths.
+            // One image named as both the metalness and the roughness map is glTF's packed
+            // texture ( blue metalness, green roughness ), as Assimp reports glTF files.
+            // MeshFactory owns the single texture upload. Embedded images are exported first
+            // so it can consume ordinary file paths.
             const auto existing{ eastl::find_if( target.mTextureBindings.begin(), target.mTextureBindings.end(), [&]( const auto& entry ) {
                 return entry.first == texturePath &&
-                       ( ( entry.second.mMapType == material::MapType::eMetallic && slot.mMap == material::MapType::eRoughness ) ||
-                           ( entry.second.mMapType == material::MapType::eRoughness && slot.mMap == material::MapType::eMetallic ) );
+                       ( ( entry.second.mMapType == material::MapType::eMetalness && slot.mMap == material::MapType::eRoughness ) ||
+                           ( entry.second.mMapType == material::MapType::eRoughness && slot.mMap == material::MapType::eMetalness ) );
             } ) };
 
             if ( existing != target.mTextureBindings.end() ) {
-                existing->second.mMapType = material::MapType::eMetallicRoughness;
+                existing->second.mMapType = material::MapType::eMetalnessRoughness;
             }
             else {
-                target.mTextureBindings.emplace_back( texturePath, PBRMap{ .mMapType = slot.mMap } );
+                target.mTextureBindings.emplace_back( texturePath, PBRMap{ .mMapType = slot.mMap, .mUvSet = static_cast<core::i32>( uv ) } );
             }
 
             loaded.insert( slot.mMap );
@@ -843,9 +858,8 @@ namespace mikoto::asset {
         }
 
         const core::u32 defaultMaterial{ static_cast<core::u32>( result.mMaterials.size() ) };
+        // OpenPBR's defaults: a grey, non-emissive dielectric.
         result.mMaterials.push_back( material::SurfaceMaterialDescription{} );
-        result.mMaterials.back().MetallicFactor = 0;
-        result.mMaterials.back().EmissiveFactor = core::float3{};
         const auto jointIndex{ [&]( const aiNode* node ) -> core::u32 {
             const auto* joint{ result.mSkeleton->FindJoint( animationImporter.GetNodeName( node ) ) };
 

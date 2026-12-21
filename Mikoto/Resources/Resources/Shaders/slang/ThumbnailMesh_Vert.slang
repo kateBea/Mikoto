@@ -22,7 +22,7 @@ PreviewVertex main( uint vertexID : SV_VertexID ) {
     PreviewDraw draw = ( ( BufferReference<PreviewDraw> )preview.mDraws )[preview.mDrawIndex];
     PreviewVertex output;
     VertexDescription vertex;
-    if ( draw.mFlags.w > 0.5 ) {
+    if ( draw.mPreview == kPreviewGround ) {
         float2 corners[6] = { float2( -4, -4 ), float2( -4, 4 ), float2( 4, 4 ),
                               float2( -4, -4 ), float2( 4, 4 ),  float2( 4, -4 ) };
         vertex.mPosition = float3( corners[vertexID].x, -0.01, corners[vertexID].y );

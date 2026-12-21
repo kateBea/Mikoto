@@ -472,7 +472,7 @@ namespace mikoto::editor {
 
         if ( ImGui::BeginChild( "Inputs", { 0, 145 }, ImGuiChildFlags_Borders ) ) {
             for ( auto& file: mState->mFiles ) {
-                imgui::CheckBox( file.mLabel.c_str(), file.mSelected );
+                imgui::ToggleSwitch( file.mLabel.c_str(), file.mSelected );
             }
         }
 

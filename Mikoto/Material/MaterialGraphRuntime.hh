@@ -29,7 +29,7 @@ namespace mikoto::material {
     // are kept splatted across all four components.
     inline constexpr core::u32 kMaterialGraphRegisterCount{ 12 };
     inline constexpr core::u32 kMaterialGraphNoRegister{ 0xFF };
-    inline constexpr core::u32 kMaterialGraphOutputCount{ 12 };
+    inline constexpr core::u32 kMaterialGraphOutputCount{ 16 };
     inline constexpr core::u32 kMaterialGraphMaxInstructions{ 4096 };
     inline constexpr core::u32 kMaterialGraphColorTextureBit{ 1u << 0 };
 
@@ -54,6 +54,9 @@ namespace mikoto::material {
     inline constexpr core::u32 kMaterialGraphMaxCompiledShapes{ 256 };
     inline constexpr core::u32 kMaterialGraphObjectSpaceBit{ 1u << 31 };
 
+    // The OpenPBR parameters a graph can drive ( graph::kOpenPbrSurfacePins ), each replacing the
+    // material's own value where the graph decides it. At most 16: mConnectedMask keeps them below
+    // kMaterialGraphCompiledShapeShift.
     enum class MaterialGraphOutput : core::u32 {
         eColor,
         eMetallic,
@@ -63,13 +66,14 @@ namespace mikoto::material {
         eOpacity,
         eNormal,
         eDensity,
-
-        // Layer weights over the material's own lobe settings: each scales or
-        // replaces its lobe, whose colour, roughness and IOR stay material properties.
         eCoatWeight,
-        eSheenWeight,
-        eTransmission,
+        eFuzzWeight,
+        eTransmissionWeight,
         eThinFilmWeight,
+        eSpecularWeight,
+        eCoatRoughness,
+        eSubsurfaceWeight,
+        eFuzzColor,
     };
 
     enum class MaterialGraphOperation : core::u32 {
@@ -150,7 +154,9 @@ namespace mikoto::material {
         core::float4 mSurface{};// Metallic, roughness, emission strength, density.
         core::float4 mEmission{};
         core::float4 mNormal{};
-        core::float4 mLayers{};// Coat, sheen, transmission and thin-film weights.
+        core::float4 mLayers{};// Coat, fuzz, transmission and thin-film weights.
+        core::float4 mLobes{};// Specular weight, coat roughness, subsurface weight.
+        core::float4 mFuzzColor{};
     };
 
     /** Immutable CPU program; renderer bindings and GPU addresses remain per view. */

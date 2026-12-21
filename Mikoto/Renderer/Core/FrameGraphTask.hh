@@ -12,26 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// =================================================
-// Declarative task API modelled on Daxa's TaskGraph inline tasks:
-// https://github.com/Ipotrick/Daxa/blob/master/include/daxa/utils/task_graph.hpp
-//
-//  graph.AddTask( FGTask::Compute( "Blur" )
-//      .Reads( source )
-//      .Writes( target )
-//      .Executes( []( ComputeContext &ctx ) { ... } ) );
-//
-// The callback's first parameter picks its context (CommandContext.hh) and must match
-// the task kind: RasterContext, ComputeContext, RayTracingContext, TransferContext,
-// VideoContext or GeneralContext. A second core::Blackboard & parameter is optional.
-// Each kind accepts only the stages its commands reach ( IsStageAllowed ), and stage-less
-// accesses default to the kind's main stage.
-//
-// Declarations are static: they are recorded when the task is added. Per-frame
-// refinement (imports, resources that change every frame) goes through
-// FrameGraph::SetFrameResourceSetup / AddFrameResourceSetup.
-// =================================================
-
 #ifndef MIKOTO_RENDERER_CORE_FRAME_GRAPH_TASK_HH
 #define MIKOTO_RENDERER_CORE_FRAME_GRAPH_TASK_HH
 
@@ -86,21 +66,11 @@ namespace mikoto::renderer {
 
         static constexpr core::u32 kMaxUses{ 32 };
 
-        /** Draw work; stage-less accesses default to the pixel shader. */
         MKT_NODISCARD static auto Raster( eastl::string_view name ) -> FGTask;
-
         MKT_NODISCARD static auto Compute( eastl::string_view name ) -> FGTask;
-
-        /** Ray dispatches and acceleration-structure builds; stage-less accesses default to
-         * the ray-tracing shader stages. */
         MKT_NODISCARD static auto RayTracing( eastl::string_view name ) -> FGTask;
-
         MKT_NODISCARD static auto Transfer( eastl::string_view name ) -> FGTask;
-
         MKT_NODISCARD static auto Video( eastl::string_view name ) -> FGTask;
-
-        /** Records nothing and may declare any stage, e.g. a layout transition for consumers
-         * outside the graph. Every use names its stage. */
         MKT_NODISCARD static auto General( eastl::string_view name ) -> FGTask;
 
         /** Shader-read (sampled) access. */
@@ -177,7 +147,8 @@ namespace mikoto::renderer {
 
             RequirePassType( Context::kPassType );
 
-            mCallback = [callback = eastl::move( callback )]( FGPassRecording &recording, core::Blackboard &blackboard ) mutable {
+            mCallback = [callback = eastl::move( callback )]
+            ( FGPassRecording &recording, core::Blackboard &blackboard ) mutable {
                 Context context{ recording };
 
                 if constexpr ( std::is_invocable_v<Callback &, Context &, core::Blackboard &> ) {
@@ -201,19 +172,18 @@ namespace mikoto::renderer {
     private:
         FGTask( eastl::string_view name, FGPassType type, FGPipelineStage defaultStage );
 
-        auto Use( FGResourceHandle handle, FGResourceType type, FGPipelineStage stage, FGResourceAccess access ) -> FGTask &;
-
         // Throws when a callback's context does not belong to this task's kind.
         auto RequirePassType( FGPassType contextType ) const -> void;
+        auto Use( FGResourceHandle handle, FGResourceType type, FGPipelineStage stage, FGResourceAccess access ) -> FGTask &;
 
     private:
         eastl::string mName{};
         FGPassType mPassType{ FGPassType::eGraphics };
-        FGPipelineStage mDefaultStage{ FGPipelineStage::ePixelShader };
         rhi::QueueType mQueue{ rhi::QueueType::eGraphics };
+        FGPipelineStage mDefaultStage{ FGPipelineStage::ePixelShader };
 
-        eastl::fixed_vector<FGTaskUse, kMaxUses> mUses{};
         ExecuteCallback mCallback{};
+        eastl::fixed_vector<FGTaskUse, kMaxUses> mUses{};
 
         bool mKeepAlive{};
     };

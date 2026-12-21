@@ -40,7 +40,8 @@ namespace mikoto::renderer {
     // 0.1 mm fibre's 1 cm segment ( 1e-6 m^2 ) at 16 units.
     inline constexpr core::f32 kHairDensityScale{ 16777216.0f };
 
-    // The path tracer's shading model of traced strands ( MATERIAL_HAIR in base/PathTracing_Constants.slang ).
+    // The model of traced strands' material records ( MeshMaterialInfo::mFlags.x ), past every
+    // material::SurfaceModel ( SurfaceModelHair in base/PathTracing_Constants.slang ).
     inline constexpr core::u32 kHairMaterialModel{ 9 };
 
     // Strides that spread a subset of a groom's strands over all of it ( raster LOD, traced

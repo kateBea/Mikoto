@@ -36,11 +36,10 @@ float4 main( SubsurfaceCompositeVertex input, bool frontFacing : SV_IsFrontFace 
          }
 
     MaterialParameters material = LoadMaterial( parameters.mMaterials, input.mMaterialIndex );
-    if ( material.mSubsurface.z != 5.0 || material.mSubsurface.x <= 0 || material.mAlphaMask == PBR_ALPHA_BLEND ) {
+    if ( !UsesScreenSubsurface( material ) || LoadMaterialRaster( material ).mScreenSubsurface.x <= 0 ) {
         discard;
     }
-    float4 scattering = LoadMaterialVolume( material ).mSubsurfaceColorOpacity;
-    float3 weight = saturate( scattering.rgb ) * saturate( material.mSubsurface.y * ( 1 - scattering.a ) );
+    float3 weight = GetScreenSubsurfaceWeight( material );
     if ( !any( weight > 0 ) ) {
         discard;
     }
@@ -57,7 +56,7 @@ float4 main( SubsurfaceCompositeVertex input, bool frontFacing : SV_IsFrontFace 
     }
     ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput,
         samplers[parameters.mSampler], GraphOpacity ) );
-    if ( material.mAlphaMask == PBR_ALPHA_MASK ) {
+    if ( material.mAlphaMode == AlphaModeMask ) {
         int textureIndex = MaterialAlphaTexture( material );
         float alpha = textureIndex == INVALID_TEXTURE_INDEX ? 1.0 :
             images[NonUniformResourceIndex( textureIndex )].Sample( samplers[parameters.mSampler],

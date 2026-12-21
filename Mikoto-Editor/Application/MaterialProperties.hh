@@ -26,8 +26,9 @@ namespace mikoto::scene {
 namespace mikoto::material { class SurfaceMaterial; class VolumeMaterial; }
 
 namespace mikoto::editor {
-    /** Shared optical controls for the material editor and entity inspector. */
-    auto DrawMaterialOptics( material::SurfaceMaterial& material ) -> bool;
+    /** Surface detail shared by the material editor and entity inspector: colour gradient,
+     * checkerboard, foliage wind and height mapping. OpenPBR's parameters are DrawOpenPbrProperties. */
+    auto DrawSurfaceDetail( material::SurfaceMaterial& material ) -> bool;
     auto DrawVolumeMaterial( material::VolumeMaterial& material ) -> bool;
     auto DrawPostProcessBloom( material::PostProcessMaterial& material ) -> bool;
     auto DrawPostProcessChromaticAberration( material::PostProcessMaterial& material ) -> bool;

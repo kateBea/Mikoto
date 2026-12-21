@@ -25,6 +25,7 @@
 
 #include <Logging/Logger.hh>
 
+#include <Material/PostProcessMaterial.hh>
 #include <Material/SkyboxMaterial.hh>
 #include <Material/SurfaceMaterial.hh>
 
@@ -52,6 +53,34 @@ namespace mikoto::renderer {
     static constexpr core::cstr kSelectionPass{ "ObjectSelection_Render" };
     static constexpr core::cstr kPrefilterPass{ "PrefilterPass" };
     static constexpr core::cstr kIrradiancePass{ "IrradiancePass" };
+
+    // An active post-process material with its own chromatic aberration replaces the renderer-wide one.
+    static auto HasChromaticAberrationMaterial( const scene::World *scene ) -> bool {
+        if ( !scene ) {
+            return false;
+        }
+
+        for ( const auto [entity, tag, component]: scene->GetRegistry().view<scene::TagComponent, scene::PostProcessMaterialComponent>().each() ) {
+            const auto handle{ component.GetMaterial() };
+            const auto *material{ dynamic_cast<const material::PostProcessMaterial *>( handle.GetPtr() ) };
+
+            if ( tag.IsActive() && material && material->IsChromaticAberrationEnabled() ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The statistics overlay: editor viewports and the Game preview, never captures or thumbnails.
+    static auto IsInfoOverlayShown( const SceneViewOptions &view ) -> bool {
+        return view.mInfoOverlay && ( view.mEditorOverlays || view.mOutputForPreview );
+    }
+
+    // The overlay's GPU pass list takes per-pass timestamps on one frame in this many. On some GPUs a
+    // timestamp keeps passes from overlapping, so sampling leaves that cost on one frame in 30, and
+    // the list still refreshes about twice a second at 60 fps.
+    static constexpr core::u32 kInfoOverlayPassTimingInterval{ 30 };
 
     static auto IsMeshletView( const FinalImageType type ) -> bool {
         return type == FinalImageType::eMeshlets || type == FinalImageType::eMeshletsIndexed;
@@ -103,6 +132,11 @@ namespace mikoto::renderer {
                mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayTracingPipelines );
     }
 
+    auto ForwardRenderer::HasRayQueries() const -> bool {
+        return mDevice->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::RayQueries ) &&
+               mDevice->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::RayQueries );
+    }
+
     auto ForwardRenderer::GetRequestedTraceDimensions() const -> eastl::optional<core::uint2> {
         const auto viewport{ GetRenderDimensions( mSettings.mResolution ) };
         const auto &denoiser{ mSettings.mDenoiser };
@@ -144,6 +178,9 @@ namespace mikoto::renderer {
         const bool reconstructionGuides{ denoiser.mReconstructionGuides ||
             ( denoiser.mEnabled && denoiser.mBackend == DenoiserBackend::eDlss && rayTracing.mPathTracingEnabled ) };
 
+        // ReSTIR and the radiance cache work on DLSS RR's input in compute passes that trace with ray queries.
+        const bool restir{ rayTracing.mPathTracingEnabled && reconstructionGuides && HasRayQueries() };
+
         RenderGraphKey key{
             .mResolution = settings.mResolution,
             .mTraceDimensions = traceDimensions,
@@ -152,6 +189,17 @@ namespace mikoto::renderer {
             .mCascadedShadows = settings.mCascadedShadowsEnabled,
             .mRayTracingPipelines = HasRayTracingPipelines(),
             .mPathTracing = rayTracing.mPathTracingEnabled,
+            .mRayQueryCompute = rayTracing.mRayQueryComputeEnabled && HasRayQueries(),
+            .mOpenPbrOracle = rayTracing.mOpenPbrOracleEnabled,
+            .mPathAovs = rayTracing.mPathTracingEnabled && rayTracing.mPathAovsEnabled,
+            .mAdaptiveSampling = rayTracing.mPathTracingEnabled && rayTracing.mAdaptiveSamplingEnabled,
+            .mRestirDirect = restir && rayTracing.mRestirDirectEnabled,
+            .mRestirIndirect = restir && rayTracing.mRestirIndirectMode == RestirIndirectMode::eFirstBounce,
+            .mRestirPaths = restir && rayTracing.mRestirIndirectMode == RestirIndirectMode::ePaths,
+            // ReSTIR PT ends the input's paths after their first bounce: no path would reach the cache.
+            .mRadianceCache = restir && rayTracing.mRadianceCacheEnabled && rayTracing.mRestirIndirectMode != RestirIndirectMode::ePaths,
+            .mPathGuiding = rayTracing.mPathTracingEnabled && rayTracing.mPathGuidingEnabled,
+            .mDisplayEncoding = settings.mDisplay.mEncoding,
             .mOcclusionCulling = settings.mOcclusionCullingEnabled,
             .mVisibilityBuffer = settings.mVisibilityBufferEnabled,
             .mAmbientOcclusion = settings.mAmbientOcclusion.mMethod,
@@ -166,10 +214,12 @@ namespace mikoto::renderer {
             .mReconstructionGuides = reconstructionGuides,
             .mMeshletView = IsMeshletView( settings.mView.mFinalImage ),
             .mSceneRadianceOutput = settings.mSceneRadianceOutput,
+            .mInfoOverlay = IsInfoOverlayShown( settings.mView ),
             .mEnvironment = requirements.mEnvironment,
             .mSubsurface = requirements.mSubsurface,
             .mFog = requirements.mFog,
             .mCloudVolumes = requirements.mCloudVolumes,
+            .mCloudLighting = requirements.mCloudLighting,
             .mWaterRefractionPlanes = requirements.mWaterRefractionPlanes,
             .mTerrainVirtualTexture = requirements.mTerrainVirtualTexture,
             .mTransparency = {
@@ -192,6 +242,7 @@ namespace mikoto::renderer {
         else if ( denoiser.mBackend == DenoiserBackend::eDlss ) {
             key.mDlssInputResolution = denoiser.mDlssInputResolution;
             key.mDlssPreset = denoiser.mDlssPreset;
+            key.mDlssHandOff = denoiser.mHandOffSamples > 0;
         }
 
         return key;
@@ -459,8 +510,8 @@ namespace mikoto::renderer {
 
             if ( surface && !surface->IsRevision( requirement.mRevision ) ) {
                 requirement.mRevision = surface->GetRevision();
-                requirement.mNeedsSubsurface = surface->GetShadingModel() == material::ShadingModel::eSubsurfaceScattering &&
-                                              surface->GetAlphaMask() != material::AlphaMode::eBlend;
+                requirement.mNeedsSubsurface = ( surface->GetFeatures() & material::kOpenPbrFeatureSubsurface ) != 0 &&
+                                              surface->GetModel() == material::SurfaceModel::eOpenPbr && !surface->IsTransparent();
             }
 
             needsSubsurface |= requirement.mNeedsSubsurface;
@@ -478,9 +529,9 @@ namespace mikoto::renderer {
         const auto *registry{ scene ? &scene->GetRegistry() : nullptr };
         const bool landscapes{ registry && !registry->view<scene::LandscapeComponent>().empty() };
 
-        // Path-traced clouds need the raster lighting products only for grass on terrain.
-        const bool rasterCloudLighting{ !pathTracing || landscapes };
-        const auto clouds{ registry && rasterCloudLighting && mSettings.mClouds.mEnabled
+        // The path tracer reads the clouds' density as a medium; it needs their raster lighting
+        // products only for grass on terrain.
+        const auto clouds{ registry && mSettings.mClouds.mEnabled
             ? glm::min( core::as<core::u32>( registry->view<scene::CloudComponent>().size() ), kMaxCloudVolumes ) : 0u };
 
         return SceneRequirements{
@@ -488,6 +539,7 @@ namespace mikoto::renderer {
             .mSubsurface = GetSubsurfaceRequirement( pathTracing ? nullptr : scene ),
             .mFog = registry && !pathTracing && !registry->view<scene::FogComponent>().empty(),
             .mCloudVolumes = clouds,
+            .mCloudLighting = clouds != 0 && ( !pathTracing || landscapes ),
             .mWaterRefractionPlanes = core::as<core::u32>( WaterRefractionModule::GetPlanes( scene ).size() ),
             .mTerrainVirtualTexture = TerrainVirtualTexture::IsRequired( pathTracing ? nullptr : scene ),
         };
@@ -673,7 +725,6 @@ namespace mikoto::renderer {
         state.mGeometryShading.SetGamma( look.mGamma );
         state.mCameraPass.SetGamma( look.mGamma );
         state.mPostEffectsPasses.SetGamma( look.mGamma );
-        state.mTonemapModule.SetGamma( look.mGamma );
 
         state.mGeometryShading.SetExposure( look.mExposure );
         state.mCameraPass.SetExposure( look.mExposure );
@@ -682,6 +733,7 @@ namespace mikoto::renderer {
 
         // World environment.
         state.mTonemapModule.SetToneMapping( environment.mToneMapper );
+        state.mTonemapModule.SetDisplayOutput( mSettings.mDisplay );
         state.mGeometryShading.SetAmbientScale( environment.mIntensity );
         state.mGeometryShading.SetEnvironmentLightingEnabled( environment.mLightingEnabled );
         SetSkyboxMaterial( environment.mSkybox );
@@ -690,7 +742,9 @@ namespace mikoto::renderer {
         state.mShadowMapping.SetSoftShadowsEnabled( mSettings.mSoftShadowsEnabled );
         state.mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
         state.mOutlineModule.SetStyle( mSettings.mSelectionOutlineColor, mSettings.mSelectionOutlineWidth );
-        state.mDisplayEffectsModule.SetChromaticAberration( mSettings.mChromaticAberration );
+        auto aberration{ mSettings.mChromaticAberration };
+        aberration.mEnabled = aberration.mEnabled && !HasChromaticAberrationMaterial( mInputs.mWorld );
+        state.mTonemapModule.SetChromaticAberration( aberration );
         state.mDisplayEffectsModule.SetDepthOfFieldQuality( mSettings.mDepthOfFieldQuality, mSettings.mVisualizeDepthOfField );
         state.mPostEffectsPasses.GetBloomSettings() = mSettings.mBloom;
         state.mPostEffectsPasses.SetInfiniteGridSettings( mSettings.mInfiniteGrid );
@@ -736,16 +790,10 @@ namespace mikoto::renderer {
 
         // Editor overlays.
         state.mOutlineModule.SetEnabled( view.mEditorOverlays && mInputs.mWorld != nullptr );
-        // Editor viewports and the Game preview; never captures or thumbnails.
-        const bool infoOverlay{ view.mInfoOverlay && ( view.mEditorOverlays || view.mOutputForPreview ) };
+        const bool infoOverlay{ IsInfoOverlayShown( view ) };
         state.mDebugPasses.SetInfoOverlayEnabled( infoOverlay );
         state.mDebugPasses.SetInfoOverlayCorner( view.mInfoOverlayCorner );
-
-        // The overlay's GPU pass list needs per-pass timestamps, which the profiler records only
-        // while enabled ( GPU Stats panel > Capture GPU queries ). It stays on after the overlay closes.
-        if ( infoOverlay && !graph.GetGpuProfiler().IsEnabled() ) {
-            graph.GetGpuProfiler().SetEnabled( true );
-        }
+        graph.GetGpuProfiler().SetPassSampling( infoOverlay ? kInfoOverlayPassTimingInterval : 0u );
         state.mDebugOverlayModule.GetPhysicsSettings() = view.mPhysicsDebug;
         state.mDebugOverlayModule.GetSceneVolumeSettings() = view.mSceneVolumes;
 
@@ -886,7 +934,7 @@ namespace mikoto::renderer {
         state.mPresentationModule.SetRadianceTarget( mInputs.mRadianceTarget, mInputs.mRadianceTargetInitialized );
         state.mGeometryManagement.SetStaticActorsOnly( mInputs.mStaticActorsOnly );
 
-        if ( state.mVolumeModule.Prepare( scene, mInputs.mCamera, environmentScale, state.mKey.mPathTracing ) ) {
+        if ( state.mVolumeModule.Prepare( scene, mInputs.mCamera, environmentScale ) ) {
             if ( state.mPathTracing ) {
                 state.mPathTracing->GetRayTracingModule().ResetAccumulation();
             }
@@ -894,11 +942,6 @@ namespace mikoto::renderer {
             if ( state.mRayTracingPass ) {
                 state.mRayTracingPass->ResetAccumulation();
             }
-        }
-
-        // Volumes are a feature of the specialized path tracer ( PathShaderSpecialization ).
-        if ( state.mPathTracing ) {
-            state.mPathTracing->GetRayTracingModule().SetVolumeCount( state.mVolumeModule.GetCount() );
         }
 
         if ( state.mRayTracingPass ) {
@@ -930,6 +973,14 @@ namespace mikoto::renderer {
             mCaptureFile = {};
         }
 
+        if ( mReferenceCaptureRequested ) {
+            mReferenceCaptureRequested = false;
+
+            if ( !state.mReferenceCapture.Arm( *state.mFrameGraph ) ) {
+                MKT_CORE_LOGGER_ERROR( "Reference capture is already in flight." );
+            }
+        }
+
         state.mFrameGraph->Execute();
 
         if ( !state.mKey.mPathTracing ) {
@@ -937,6 +988,14 @@ namespace mikoto::renderer {
         }
 
         state.mFrameGraph->ExecuteReadbacks();
+
+        // The path tracer's automatic sample budget fills the GPU frame time the profiler measured.
+        if ( state.mPathTracing ) {
+            if ( const auto &timing{ state.mFrameGraph->GetGpuProfiler().GetSnapshot() }; timing.mHasTiming ) {
+                state.mPathTracing->GetRayTracingModule().SetMeasuredFrameTime( timing.mFrameMilliseconds, timing.mSubmission );
+            }
+        }
+
         mHasSceneOutput = true;
     }
 
@@ -955,6 +1014,16 @@ namespace mikoto::renderer {
         const bool atmosphereChanged{ state.mAtmosModule.Prepare( scene, *state.mFrameGraph ) };
         PrepareSurfaceEnvironmentFrame( atmosphereChanged );
 
+        // Fog volumes and clouds are the specialized path tracer's volume feature
+        // ( PathShaderSpecialization ). Clouds are traced through their own density, so a change
+        // there restarts accumulation as a volume change does.
+        const auto clouds{ state.mKey.mCloudVolumes ? state.mCloudsModule.GetCloudCount() : 0u };
+        pathTracing.GetRayTracingModule().SetVolumeCount( state.mVolumeModule.GetCount() + clouds );
+
+        if ( state.mKey.mCloudVolumes && state.mCloudsModule.HasDensityChanged() ) {
+            pathTracing.GetRayTracingModule().ResetAccumulation();
+        }
+
         const auto &atmosphere{ state.mFrameGraph->GetOrCreate<AtmosphereModuleInfo>() };
         pathTracing.SetAtmosphere( state.mAtmosModule.IsEnabled() ? &state.mAtmosModule.GetData() : nullptr,
             { state.mFrameGraph->GetTexture( atmosphere.mTransmittance ),
@@ -971,6 +1040,7 @@ namespace mikoto::renderer {
         denoiser.mEnabled &= denoiser.mBackend != DenoiserBackend::eNrd ||
                              !( camera->GetDepthOfFieldSettings().mEnabled && !camera->IsOrthographic() );
         pathTracing.GetRayTracingModule().SetDenoiserSettings( denoiser );
+        pathTracing.GetRayTracingModule().SetShutterOpen( mInputs.mShutterOpen );
         pathTracing.Prepare( scene, camera, mSettings.mRayTracing, environment, environmentScale, look.mExposure, look.mGamma );
         state.mDenoiserModule.SetSettings( denoiser );
         state.mDenoiserModule.Prepare( scene, camera, pathTracing.GetRayTracingModule() );
@@ -1211,12 +1281,12 @@ namespace mikoto::renderer {
         return mState->mTraceDimensions;
     }
 
-    auto ForwardRenderer::GetStatisticsReport() const -> eastl::string {
+    auto ForwardRenderer::GetStatisticsRows() const -> eastl::vector<InfoOverlayRow> {
         if ( !mState || !mState->mFrameGraph ) {
             return {};
         }
 
-        return mState->mDebugPasses.FormatInfoOverlay( *mState->mFrameGraph );
+        return mState->mDebugPasses.BuildInfoOverlay( *mState->mFrameGraph );
     }
 
     // ISceneCapture.
@@ -1228,6 +1298,19 @@ namespace mikoto::renderer {
 
         mCaptureFile = file;
         return true;
+    }
+
+    auto ForwardRenderer::RequestReferenceCapture() -> bool {
+        if ( mReferenceCaptureRequested ) {
+            return false;
+        }
+
+        mReferenceCaptureRequested = true;
+        return true;
+    }
+
+    auto ForwardRenderer::TakeReferenceCapture() -> eastl::optional<ReferenceImage> {
+        return mState ? mState->mReferenceCapture.Take() : eastl::optional<ReferenceImage>{};
     }
 
     // IGraphInspection.

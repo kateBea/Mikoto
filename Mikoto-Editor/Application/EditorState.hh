@@ -273,6 +273,12 @@ namespace mikoto::editor {
 
         scene::SceneCamera *mActiveCamera{};
         const scene::SceneCamera *mGameCamera{};
+
+        // A sequence render ( SequenceRenderPanel ) steps the world itself: while it runs, the active
+        // scene advances by mSequenceStep once ( a frame at the sequence's rate ) and holds still
+        // otherwise, so each frame's samples see one moment.
+        bool mSequenceStepping{};
+        core::f32 mSequenceStep{};
         bool mScenePreviewRequested{};
         bool mGamePreviewRequested{};
 

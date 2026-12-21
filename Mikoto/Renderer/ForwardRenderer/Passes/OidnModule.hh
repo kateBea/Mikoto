@@ -36,6 +36,15 @@ namespace mikoto::renderer {
         auto SetSettings( DenoiserSettings settings ) -> void;
         auto RegisterPasses( FrameGraph &graph, bool pathTracing ) -> void;
 
+        /** The filter alone, over input at this module's size, into the returned texture. DLSS RR's
+         *  hand-off uses it on its still-view accumulation ( reconstruction: wait for the RR inputs
+         *  instead of the beauty trace ), and runs it only while SetFilterEnabled says so. */
+        auto RegisterFilterPasses( FrameGraph &graph, FGTextureHandle input, bool reconstruction ) -> FGTextureHandle;
+        auto SetFilterEnabled( bool enabled ) -> void;
+
+        /** Whether this frame's filter ran, read by passes recorded after it. */
+        MKT_NODISCARD auto HasFiltered() const -> bool;
+
         auto Prepare( const RayTracingModule &rays ) -> void;
 
         MKT_NODISCARD auto IsActive() const -> bool;

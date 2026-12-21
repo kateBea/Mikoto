@@ -15,6 +15,9 @@
 #ifndef MIKOTO_SCENE_CAMERA_HH
 #define MIKOTO_SCENE_CAMERA_HH
 
+#include <algorithm>
+#include <cmath>
+
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -65,6 +68,18 @@ namespace mikoto::scene {
     // sun and sky sits near mid grey at this exposure instead of washing out to white.
     inline constexpr core::f32 kDefaultCameraGamma{ 2.0f };
     inline constexpr core::f32 kDefaultCameraExposure{ 0.4f };
+
+    // The exposure slider in stops ( EV ): compensation c is the multiplier kDefaultCameraExposure × 2^c,
+    // so zero is the default look both as manual exposure and on top of auto exposure's metering.
+    inline constexpr core::f32 kMinCameraExposure{ 1.0e-6f };
+
+    MKT_NODISCARD inline auto ExposureToCompensation( const core::f32 exposure ) -> core::f32 {
+        return std::log2( std::max( exposure, kMinCameraExposure ) / kDefaultCameraExposure );
+    }
+
+    MKT_NODISCARD inline auto CompensationToExposure( const core::f32 stops ) -> core::f32 {
+        return kDefaultCameraExposure * std::exp2( stops );
+    }
 
     /** How a camera presents the scene; renderers read it from the view camera. */
     struct CameraLook {

@@ -88,7 +88,7 @@ namespace mikoto::material::graph {
         { IROp::eMaterialXFractal, "MaterialXFractal", Signature::eSpecial, 3 },
         { IROp::eMaterialXCellNoise, "MaterialXCellNoise", Signature::eSpecial, 1 },
         { IROp::eMaterialXWorley, "MaterialXWorley", Signature::eSpecial, 2 },
-        { IROp::ePrincipled, "Principled", Signature::eFixed, 4, { T::eColor, T::eFloat, T::eFloat, T::eFloat3 }, T::eClosure },
+        { IROp::eOpenPbr, "OpenPbr", Signature::eFixed, 4, { T::eColor, T::eFloat, T::eFloat, T::eFloat3 }, T::eClosure },
         { IROp::eEmission, "Emission", Signature::eFixed, 2, { T::eColor, T::eFloat }, T::eClosure },
         { IROp::eVolume, "Volume", Signature::eFixed, 2, { T::eColor, T::eFloat }, T::eClosure },
         { IROp::eMixClosure, "MixClosure", Signature::eFixed, 3, { T::eClosure, T::eClosure, T::eFloat }, T::eClosure },

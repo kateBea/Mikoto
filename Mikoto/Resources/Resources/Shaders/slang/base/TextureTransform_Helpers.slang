@@ -16,25 +16,25 @@
 
 #pragma once
 
-// Serialized MapType IDs from Material/SurfaceMaterial.hh. Keep the row array of every
+// MapType ids from Material/SurfaceMaterial.hh, OpenPBR's texture roles. Keep the row array of every
 // material record (MeshMaterialInfo and the thumbnail record) in sync when adding a map role.
-static const uint MaterialMapDiffuse = 0;
-static const uint MaterialMapBaseColor = 1;
-static const uint MaterialMapNormal = 2;
-static const uint MaterialMapMetallic = 3;
-static const uint MaterialMapRoughness = 4;
-static const uint MaterialMapMetallicRoughness = 5;
-static const uint MaterialMapOcclusion = 6;
-static const uint MaterialMapEmissive = 7;
-static const uint MaterialMapSpecularGlossiness = 8;
-static const uint MaterialMapClearCoatNormal = 9;
-static const uint MaterialMapHeight = 10;
-static const uint MaterialMapSheenColor = 11;
-static const uint MaterialMapSheenRoughness = 12;
-static const uint MaterialMapSpecularStrength = 13;
-static const uint MaterialMapSpecularColor = 14;
-static const uint MaterialMapIridescence = 15;
-static const uint MaterialMapIridescenceThickness = 16;
+static const uint MaterialMapBaseColor = 0;
+static const uint MaterialMapMetalnessRoughness = 1;// green specular_roughness, blue base_metalness
+static const uint MaterialMapMetalness = 2;// red
+static const uint MaterialMapRoughness = 3;// red
+static const uint MaterialMapSpecularWeight = 4;
+static const uint MaterialMapSpecularColor = 5;
+static const uint MaterialMapNormal = 6;
+static const uint MaterialMapCoatWeight = 7;
+static const uint MaterialMapCoatRoughness = 8;
+static const uint MaterialMapCoatNormal = 9;
+static const uint MaterialMapFuzzColor = 10;
+static const uint MaterialMapFuzzRoughness = 11;
+static const uint MaterialMapTransmissionWeight = 12;
+static const uint MaterialMapThinFilmThickness = 13;// green, as KHR_materials_iridescence's
+static const uint MaterialMapEmission = 14;
+static const uint MaterialMapOcclusion = 15;
+static const uint MaterialMapHeight = 16;
 static const uint MaterialTextureMapCount = 17;
 static const uint MaterialTextureRowsPerMap = 2;
 static const uint MaterialTextureTransformRowCount = MaterialTextureMapCount * MaterialTextureRowsPerMap;

@@ -22,6 +22,7 @@
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
+#include <Renderer/ForwardRenderer/Passes/OpenPbrTablesModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ReflectionProbeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
@@ -57,6 +58,9 @@ namespace mikoto::renderer {
 
     auto CameraModule::RegisterCameraSetupPass( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
+
+        // Every surface pass shades OpenPBR through the camera's table bindings.
+        OpenPbrTablesModule{}.RegisterPasses( graph );
 
         auto &info{ graph.GetOrCreate<CameraModuleInfo>() };
         auto bufferDesc{ FGBufferDescription{}
@@ -138,6 +142,12 @@ namespace mikoto::renderer {
 
                 const auto *probes{ b.TryGet<ReflectionProbeModuleInfo>() };
                 mCameraData.mReflectionProbes = probes ? ctx.GetAddress( probes->mFrame ) : 0;
+
+                const auto &tables{ b.Get<OpenPbrTablesInfo>() };
+                for ( core::usize table{}; table < tables.mTables.size(); ++table ) {
+                    mCameraData.mOpenPbrTables[table] = ctx.GetSRV( tables.mTables[table] );
+                }
+                mCameraData.mOpenPbrSampler = ctx.GetSampler( tables.mSampler );
                 mCameraData.mAtmosphere = 0;
                 if ( const auto *atmosphere{ b.TryGet<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mSunLight ) {
                     // Surface passes consume these bindings after the LUT bake.

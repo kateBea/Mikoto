@@ -396,6 +396,8 @@ namespace mikoto::renderer {
         core::u32 mInstanceID{};
         core::u8 mMask{ 0xFF };
         core::u64 mRevision{};// Nonzero local-shape identity permits reuse of an unchanged BLAS.
+        // Optional per-triangle opacity, part of the shape's identity: the revision covers it.
+        rhi::OpacityMicromapHandle mOpacityMicromap{};
     };
 
     struct FGTextureDescription {

@@ -1,42 +1,85 @@
-{
-  "Version": 2,
-  "Type": "SurfaceMaterial",
-  "Name": "Palm Curved / Yughues",
-  "Material": {
-    "BaseColorFactor": [
-      0.84,
-      0.93,
-      0.8,
-      1
-    ],
-    "MetallicFactor": 0,
-    "RoughnessFactor": 0.84,
-    "DoubleSided": 1,
-    "AlphaMask": 1,
-    "AlphaMaskCutoff": 0.45,
-    "NormalScale": 0.6,
-    "FoliageWind": {
-      "Enabled": true,
-      "Height": 13,
-      "RootHeight": 0,
-      "TrunkBend": 0.018,
-      "BranchMotion": 0.08,
-      "LeafFlutter": 0.035,
-      "Frequency": 1
-    },
-    "Textures": [
-      {
-        "Map": 1,
-        "Present": true,
-        "Used": true,
-        "TexturePath": "../../Textures/Tropical/free-palm-treez-v3_Diffuse.png"
-      },
-      {
-        "Map": 2,
-        "Present": true,
-        "Used": true,
-        "TexturePath": "../../Textures/Tropical/free-palm-treez-v3_Normal.png"
-      }
-    ]
-  }
-}
+Version: 3
+Type: SurfaceMaterial
+Name: Palm Curved / Yughues
+Material:
+  Name: Palm Curved / Yughues
+  Model: OpenPBR
+  OpenPBR:
+    Base:
+      Weight: 1.0
+      Color: [0.84, 0.93, 0.8]
+      DiffuseRoughness: 0.0
+      Metalness: 0.0
+    Specular:
+      Weight: 1.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.84
+      RoughnessAnisotropy: 0.0
+      AnisotropyRotation: 0.0
+      IOR: 1.5
+    Transmission:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Depth: 0.0
+      Scatter: [0.0, 0.0, 0.0]
+      ScatterAnisotropy: 0.0
+      DispersionScale: 0.0
+      DispersionAbbeNumber: 20.0
+    Subsurface:
+      Weight: 0.0
+      Color: [0.8, 0.8, 0.8]
+      Radius: 1.0
+      RadiusScale: [1.0, 0.5, 0.25]
+      ScatterAnisotropy: 0.0
+    Coat:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.0
+      RoughnessAnisotropy: 0.0
+      AnisotropyRotation: 0.0
+      IOR: 1.6
+      Darkening: 1.0
+    Fuzz:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.5
+    ThinFilm:
+      Weight: 0.0
+      Thickness: 0.5
+      IOR: 1.4
+    Emission:
+      Luminance: 0.0
+      Color: [1.0, 1.0, 1.0]
+    Geometry:
+      Opacity: 1.0
+      ThinWalled: false
+  Conductor:
+    Measured: false
+    Eta: [0.15, 0.15, 0.15]
+    K: [3.5, 3.5, 3.5]
+  Surface:
+    AlphaMode: Mask
+    AlphaCutoff: 0.45
+    DoubleSided: true
+    NormalScale: 0.6
+    CoatNormalScale: 1.0
+    OcclusionStrength: 1.0
+    DecalChannels: 63
+    Bloom: false
+    FoliageWind:
+      Enabled: true
+      Height: 13
+      RootHeight: 0
+      TrunkBend: 0.018
+      BranchMotion: 0.08
+      LeafFlutter: 0.035
+      Frequency: 1
+  Textures:
+  - Role: BaseColor
+    Used: true
+    UVSet: 0
+    TexturePath: ../../Textures/Tropical/free-palm-treez-v3_Diffuse.png
+  - Role: Normal
+    Used: true
+    UVSet: 0
+    TexturePath: ../../Textures/Tropical/free-palm-treez-v3_Normal.png

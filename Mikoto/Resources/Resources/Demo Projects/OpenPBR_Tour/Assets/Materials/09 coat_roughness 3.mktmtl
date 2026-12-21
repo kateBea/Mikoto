@@ -1,0 +1,55 @@
+{
+  "Version": 3,
+  "Type": "SurfaceMaterial",
+  "Name": "09 coat_roughness 3",
+  "Material": {
+    "Name": "09 coat_roughness 3",
+    "Model": "OpenPBR",
+    "OpenPBR": {
+      "Base": {
+        "Weight": 1.0,
+        "Color": [
+          0.95,
+          0.64,
+          0.54
+        ],
+        "DiffuseRoughness": 0.0,
+        "Metalness": 1.0
+      },
+      "Specular": {
+        "Weight": 1.0,
+        "Color": [
+          1,
+          1,
+          1
+        ],
+        "Roughness": 0.5,
+        "RoughnessAnisotropy": 0.0,
+        "AnisotropyRotation": 0.0,
+        "IOR": 1.5
+      },
+      "Emission": {
+        "Luminance": 0.0,
+        "Color": [
+          1,
+          1,
+          1
+        ]
+      },
+      "Coat": {
+        "Weight": 1.0,
+        "Color": [
+          1,
+          1,
+          1
+        ],
+        "Roughness": 0.3333,
+        "IOR": 1.6,
+        "Darkening": 1.0
+      }
+    },
+    "Surface": {
+      "DoubleSided": false
+    }
+  }
+}

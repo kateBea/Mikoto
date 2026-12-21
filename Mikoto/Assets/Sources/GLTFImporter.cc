@@ -66,6 +66,8 @@
 
 #include <Material/SurfaceMaterial.hh>
 
+#include <Renderer/Core/LightUnits.hh>
+
 #include <Animation/Utility.hh>
 #include <Animation/SkinningBuilder.hh>
 
@@ -102,6 +104,12 @@ namespace mikoto::asset {
                                  fastgltf::Extensions::KHR_materials_clearcoat |
                                  fastgltf::Extensions::KHR_materials_iridescence | fastgltf::Extensions::KHR_materials_sheen |
                                  fastgltf::Extensions::KHR_materials_specular |
+                                 fastgltf::Extensions::KHR_materials_ior |
+                                 fastgltf::Extensions::KHR_materials_transmission |
+                                 fastgltf::Extensions::KHR_materials_volume |
+                                 fastgltf::Extensions::KHR_materials_dispersion |
+                                 fastgltf::Extensions::KHR_materials_diffuse_transmission |
+                                 fastgltf::Extensions::KHR_materials_anisotropy |
                                  fastgltf::Extensions::KHR_materials_emissive_strength |
                                  fastgltf::Extensions::KHR_mesh_quantization |
                                  fastgltf::Extensions::KHR_materials_pbrSpecularGlossiness };
@@ -1254,6 +1262,9 @@ namespace mikoto::asset {
         return core::as<core::i32>( set );
     }
 
+    // A glTF emissive colour of one at strength one is radiance one in the shaders: 10,000 nits.
+    static constexpr core::f32 kGltfEmissionNitsPerUnit{ renderer::ShaderToLuminance( 1.0f ) };
+
     static auto LoadMaterials( const fastgltf::Asset& model, const eastl::vector<filesystem::Path>& imagePaths,
         ModelDataDescription& modelData ) -> void {
         MKT_BEGIN_PROFILER();
@@ -1262,164 +1273,144 @@ namespace mikoto::asset {
         for ( const auto& gltfMaterial: model.materials ) {
             material::SurfaceMaterialDescription props{
                 .mName = gltfMaterial.name.c_str(),
-                .mIsDoubleSided = gltfMaterial.doubleSided,
+                .mDoubleSided = gltfMaterial.doubleSided,
             };
 
+            // Each texture binds to the OpenPBR role whose channels it carries ( MapType ), with its
+            // own UV set and KHR_texture_transform: a texture-info property, not a material-wide
+            // one. In SheenChair the normal map and colour map deliberately tile at different scales.
+            // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_texture_transform
             const auto bindTexture{ [&]( const fastgltf::TextureInfo& info, material::MapType type ) {
                 const auto& texture{ model.textures.at( info.textureIndex ) };
 
                 if ( texture.imageIndex && !imagePaths.at( *texture.imageIndex ).IsEmpty() ) {
-                    PBRMap binding{ .mMapType = type };
-                    // KHR_texture_transform is a texture-info property, not an
-                    // image/material-wide transform. In SheenChair the normal
-                    // map and colour map deliberately tile at different scales.
-                    // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_texture_transform
+                    PBRMap binding{ .mMapType = type, .mUvSet = GetTextureCoordinateSet( info ) };
+
                     if ( const auto &transform{ info.transform } ) {
                         binding.mTransform.mOffset = { transform->uvOffset[0], transform->uvOffset[1] };
                         binding.mTransform.mScale = { transform->uvScale[0], transform->uvScale[1] };
                         binding.mTransform.mRotation = transform->rotation;
                     }
+
                     props.mTextureBindings.emplace_back( imagePaths[*texture.imageIndex], binding );
                 }
             } };
 
+            const auto bindOptional{ [&]( const auto& info, material::MapType type ) {
+                if ( info ) {
+                    bindTexture( *info, type );
+                }
+            } };
+
+            // The factors, through the Khronos glTF to OpenPBR table ( MapGltfToOpenPbr ).
+            material::GltfPbrInputs inputs{};
             const auto& pbr{ gltfMaterial.pbrData };
-            props.BaseColorFactor = { pbr.baseColorFactor[0], pbr.baseColorFactor[1], pbr.baseColorFactor[2], pbr.baseColorFactor[3] };
-            props.MetallicFactor = pbr.metallicFactor;
-            props.RoughnessFactor = pbr.roughnessFactor;
+            inputs.mBaseColor = { pbr.baseColorFactor[0], pbr.baseColorFactor[1], pbr.baseColorFactor[2], pbr.baseColorFactor[3] };
+            inputs.mMetallic = pbr.metallicFactor;
+            inputs.mRoughness = pbr.roughnessFactor;
+            inputs.mEmissive = { gltfMaterial.emissiveFactor[0], gltfMaterial.emissiveFactor[1], gltfMaterial.emissiveFactor[2] };
+            inputs.mEmissiveStrength = gltfMaterial.emissiveStrength;
+            inputs.mIor = gltfMaterial.ior;
+            inputs.mDispersion = gltfMaterial.dispersion;
 
-            if ( const auto& info{ pbr.baseColorTexture } ) {
-                props.BaseColorTextureSet = GetTextureCoordinateSet( *info );
-                bindTexture( *info, material::MapType::eBaseColor );
-            }
-
-            if ( const auto& info{ pbr.metallicRoughnessTexture } ) {
-                props.MetallicRoughnessTextureSet = GetTextureCoordinateSet( *info );
-                bindTexture( *info, material::MapType::eMetallicRoughness );
-            }
+            bindOptional( pbr.baseColorTexture, material::MapType::eBaseColor );
+            bindOptional( pbr.metallicRoughnessTexture, material::MapType::eMetalnessRoughness );
+            bindOptional( gltfMaterial.emissiveTexture, material::MapType::eEmission );
 
             if ( const auto& info{ gltfMaterial.normalTexture } ) {
-                props.NormalTextureSet = GetTextureCoordinateSet( *info );
-                props.NormalScale = info->scale;
+                props.mNormalScale = info->scale;
                 bindTexture( *info, material::MapType::eNormal );
             }
 
-            // KHR_materials_specular
-            // Strength uses linear alpha; colour uses sRGB RGB. These decorate
-            // metallic/roughness and do not select the specular/glossiness workflow.
-            // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_specular
+            if ( const auto& info{ gltfMaterial.occlusionTexture } ) {
+                props.mOcclusionStrength = info->strength;
+                bindTexture( *info, material::MapType::eOcclusion );
+            }
+
             if ( const auto& specular{ gltfMaterial.specular } ) {
-                props.mSpecular.mEnabled = true;
-                props.mSpecular.mFactor = specular->specularFactor;
-                props.mSpecular.mColorFactor = { specular->specularColorFactor[0], specular->specularColorFactor[1], specular->specularColorFactor[2] };
-                if ( const auto& info{ specular->specularTexture } ) {
-                    props.mSpecular.mFactorTextureSet = GetTextureCoordinateSet( *info );
-                    bindTexture( *info, material::MapType::eSpecularStrength );
-                }
-                if ( const auto& info{ specular->specularColorTexture } ) {
-                    props.mSpecular.mColorTextureSet = GetTextureCoordinateSet( *info );
-                    bindTexture( *info, material::MapType::eSpecularColor );
-                }
-            }
-
-            // KHR_materials_iridescence: factor R and thickness G are linear
-            // data. Preserve separate UV sets and KHR_texture_transform bindings.
-            // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_iridescence#properties
-            if ( const auto &iridescence{ gltfMaterial.iridescence } ) {
-                props.mIridescence.mFactor = iridescence->iridescenceFactor;
-                props.mIridescence.mIOR = iridescence->iridescenceIor;
-                props.mIridescence.mThicknessMinimum = iridescence->iridescenceThicknessMinimum;
-                props.mIridescence.mThicknessMaximum = iridescence->iridescenceThicknessMaximum;
-
-                if ( const auto &info{ iridescence->iridescenceTexture } ) {
-                    props.mIridescence.mFactorTextureSet = GetTextureCoordinateSet( *info );
-                    bindTexture( *info, material::MapType::eIridescence );
-                }
-
-                if ( const auto &info{ iridescence->iridescenceThicknessTexture } ) {
-                    props.mIridescence.mThicknessTextureSet = GetTextureCoordinateSet( *info );
-                    bindTexture( *info, material::MapType::eIridescenceThickness );
-                }
-            }
-
-            // KHR_materials_sheen
-            // Color factors are linear, color textures are sRGB, and roughness
-            // comes from linear alpha. Keep the layer separate from clearcoat.
-            // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_sheen#sheen
-            if ( const auto& sheen{ gltfMaterial.sheen } ) {
-                props.mSheen.mColorFactor = { sheen->sheenColorFactor[0], sheen->sheenColorFactor[1], sheen->sheenColorFactor[2] };
-                props.mSheen.mRoughnessFactor = sheen->sheenRoughnessFactor;
-
-                if ( const auto& info{ sheen->sheenColorTexture } ) {
-                    props.mSheen.mColorTextureSet = GetTextureCoordinateSet( *info );
-                    bindTexture( *info, material::MapType::eSheenColor );
-                }
-
-                if ( const auto& info{ sheen->sheenRoughnessTexture } ) {
-                    props.mSheen.mRoughnessTextureSet = GetTextureCoordinateSet( *info );
-                    bindTexture( *info, material::MapType::eSheenRoughness );
-                }
+                inputs.mSpecular = specular->specularFactor;
+                inputs.mSpecularColor = { specular->specularColorFactor[0], specular->specularColorFactor[1], specular->specularColorFactor[2] };
+                bindOptional( specular->specularTexture, material::MapType::eSpecularWeight );
+                bindOptional( specular->specularColorTexture, material::MapType::eSpecularColor );
             }
 
             if ( const auto& coat{ gltfMaterial.clearcoat } ) {
-                props.mShadingModel = material::ShadingModel::eClearCoat;
-                props.mSurfaceShading.mCoatWeight = coat->clearcoatFactor;
-                props.mSurfaceShading.mCoatRoughness = coat->clearcoatRoughnessFactor;
+                inputs.mClearcoat = coat->clearcoatFactor;
+                inputs.mClearcoatRoughness = coat->clearcoatRoughnessFactor;
+                bindOptional( coat->clearcoatTexture, material::MapType::eCoatWeight );
+                bindOptional( coat->clearcoatRoughnessTexture, material::MapType::eCoatRoughness );
 
                 if ( const auto& info{ coat->clearcoatNormalTexture } ) {
-                    props.ClearCoatNormalTextureSet = GetTextureCoordinateSet( *info );
-                    props.ClearCoatNormalScale = info->scale;
-                    bindTexture( *info, material::MapType::eClearCoatNormal );
+                    props.mCoatNormalScale = info->scale;
+                    bindTexture( *info, material::MapType::eCoatNormal );
                 }
             }
 
-            if ( const auto& info{ gltfMaterial.occlusionTexture } ) {
-                props.OcclusionTextureSet = GetTextureCoordinateSet( *info );
-                props.OcclusionStrength = info->strength;
-                bindTexture( *info, material::MapType::eAmbientOcclusion );
+            if ( const auto& sheen{ gltfMaterial.sheen } ) {
+                inputs.mSheenColor = { sheen->sheenColorFactor[0], sheen->sheenColorFactor[1], sheen->sheenColorFactor[2] };
+                inputs.mSheenRoughness = sheen->sheenRoughnessFactor;
+                bindOptional( sheen->sheenColorTexture, material::MapType::eFuzzColor );
+                bindOptional( sheen->sheenRoughnessTexture, material::MapType::eFuzzRoughness );
             }
 
-            if ( const auto& info{ gltfMaterial.emissiveTexture } ) {
-                props.EmissiveTextureSet = GetTextureCoordinateSet( *info );
-                bindTexture( *info, material::MapType::eEmissive );
+            if ( const auto& transmission{ gltfMaterial.transmission } ) {
+                inputs.mTransmission = transmission->transmissionFactor;
+                bindOptional( transmission->transmissionTexture, material::MapType::eTransmissionWeight );
             }
 
-            props.EmissiveFactor = { gltfMaterial.emissiveFactor[0], gltfMaterial.emissiveFactor[1], gltfMaterial.emissiveFactor[2] };
-            props.EmissiveStrength = gltfMaterial.emissiveStrength;
-            props.Unlit = gltfMaterial.unlit;
+            // An infinite attenuation distance absorbs nothing, which MapGltfToOpenPbr reads as zero.
+            if ( const auto& volume{ gltfMaterial.volume } ) {
+                inputs.mHasVolume = true;
+                inputs.mThickness = volume->thicknessFactor;
+                inputs.mAttenuationColor = { volume->attenuationColor[0], volume->attenuationColor[1], volume->attenuationColor[2] };
+                inputs.mAttenuationDistance = std::isfinite( volume->attenuationDistance ) ? volume->attenuationDistance : 0.0f;
+            }
+
+            if ( const auto& diffuse{ gltfMaterial.diffuseTransmission } ) {
+                inputs.mDiffuseTransmission = diffuse->diffuseTransmissionFactor;
+                inputs.mDiffuseTransmissionColor = { diffuse->diffuseTransmissionColorFactor[0], diffuse->diffuseTransmissionColorFactor[1],
+                    diffuse->diffuseTransmissionColorFactor[2] };
+            }
+
+            // The thickness texture's green channel scales OpenPBR's one thickness; the factor
+            // texture has no role ( a graph can drive thin_film_weight ).
+            if ( const auto& iridescence{ gltfMaterial.iridescence } ) {
+                inputs.mIridescence = iridescence->iridescenceFactor;
+                inputs.mIridescenceIor = iridescence->iridescenceIor;
+                inputs.mIridescenceThicknessMinimum = iridescence->iridescenceThicknessMinimum;
+                inputs.mIridescenceThicknessMaximum = iridescence->iridescenceThicknessMaximum;
+                bindOptional( iridescence->iridescenceThicknessTexture, material::MapType::eThinFilmThickness );
+            }
+
+            if ( const auto& anisotropy{ gltfMaterial.anisotropy } ) {
+                inputs.mAnisotropyStrength = anisotropy->anisotropyStrength;
+                inputs.mAnisotropyRotation = anisotropy->anisotropyRotation;
+            }
+
+            // KHR_materials_pbrSpecularGlossiness ( archived ): a dielectric whose diffuse is the base
+            // colour, specular colour its F0 tint and roughness 1 - glossiness. The specular-glossiness
+            // texture's RGB tints the specular colour; its glossiness alpha has no role.
+            // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Archived/KHR_materials_pbrSpecularGlossiness
+            if ( const auto& specular{ gltfMaterial.specularGlossiness } ) {
+                inputs.mBaseColor = { specular->diffuseFactor[0], specular->diffuseFactor[1], specular->diffuseFactor[2], specular->diffuseFactor[3] };
+                inputs.mMetallic = 0.0f;
+                inputs.mRoughness = 1.0f - specular->glossinessFactor;
+                inputs.mSpecularColor = { specular->specularFactor[0], specular->specularFactor[1], specular->specularFactor[2] };
+                bindOptional( specular->diffuseTexture, material::MapType::eBaseColor );
+                bindOptional( specular->specularGlossinessTexture, material::MapType::eSpecularColor );
+            }
+
+            props.mOpenPbr = material::MapGltfToOpenPbr( inputs, kGltfEmissionNitsPerUnit );
+            props.mModel = gltfMaterial.unlit ? material::SurfaceModel::eUnlit : material::SurfaceModel::eOpenPbr;
 
             if ( gltfMaterial.alphaMode == fastgltf::AlphaMode::Blend ) {
-                props.mAlphaMask = material::AlphaMode::eBlend;
+                props.mAlphaMode = material::AlphaMode::eBlend;
             }
             else if ( gltfMaterial.alphaMode == fastgltf::AlphaMode::Mask ) {
-                props.mAlphaMask = material::AlphaMode::eMask;
+                props.mAlphaMode = material::AlphaMode::eMask;
             }
 
-            props.AlphaMaskCutoff = gltfMaterial.alphaCutoff;
-
-            if ( const auto& specular{ gltfMaterial.specularGlossiness } ) {
-                // The extension selects the workflow even without textures. Factors
-                // are linear multipliers; fastgltf supplies the extension's defaults.
-                // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Archived/KHR_materials_pbrSpecularGlossiness
-                props.mWorkflow = material::Workflow::eSpecularGlossiness;
-                props.DiffuseFactor = { specular->diffuseFactor[0], specular->diffuseFactor[1],
-                    specular->diffuseFactor[2], specular->diffuseFactor[3] };
-                props.SpecularFactor = { specular->specularFactor[0], specular->specularFactor[1],
-                    specular->specularFactor[2], 1.0f };
-                props.GlossinessFactor = specular->glossinessFactor;
-
-                if ( const auto& info{ specular->specularGlossinessTexture } ) {
-                    props.SpecularGlossinessSet = GetTextureCoordinateSet( *info );
-                    bindTexture( *info, material::MapType::eSpecularGlossiness );
-                }
-
-                if ( const auto& info{ specular->diffuseTexture } ) {
-                    // The spec/gloss diffuse map uses the renderer's base UV slot.
-                    props.BaseColorTextureSet = GetTextureCoordinateSet( *info );
-                    bindTexture( *info, material::MapType::eDiffuse );
-                }
-            }
-
+            props.mAlphaCutoff = gltfMaterial.alphaCutoff;
             modelData.mMaterials.emplace_back( eastl::move( props ) );
         }
     }

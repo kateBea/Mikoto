@@ -86,8 +86,9 @@ namespace mikoto::renderer {
     }
 
     // Cloud light grids precede surface lighting; view reconstruction comes after the last
-    // opaque and fog resolve so MSAA cannot erase it. In path tracing only the lighting and
-    // model products are made, for grass: the traced volumes are not composited again.
+    // opaque and fog resolve so MSAA cannot erase it. In path tracing the model products are made
+    // for the path tracer, which traces their density as a medium, and the lighting products only
+    // for grass ( RenderGraphKey::mCloudLighting ); nothing is composited.
     static auto RegisterCloudModel( PipelineContext &context ) -> void {
         if ( !context.mKey.mCloudVolumes ) {
             return;
@@ -207,7 +208,7 @@ namespace mikoto::renderer {
     }
 
     static auto RegisterCloudLighting( PipelineContext &context ) -> void {
-        if ( context.mKey.mCloudVolumes ) {
+        if ( context.mKey.mCloudLighting ) {
             context.mState.mCloudsModule.RegisterMeshLighting( context.mGraph );
             context.mState.mCloudsModule.RegisterLightingPasses( context.mGraph );
         }
@@ -277,7 +278,10 @@ namespace mikoto::renderer {
         rayTracing->RegisterUploadPass( context.mGraph );
         rayTracing->RegisterBuildPass( context.mGraph );
         rayTracing->RegisterFramePass( context.mGraph );
-        rayTracing->RegisterTracePass( context.mGraph );
+        rayTracing->RegisterTracePass( context.mGraph, TracePassOptions{
+            .mRayQueryCompute = context.mKey.mRayQueryCompute,
+            .mOpenPbrOracle = context.mKey.mOpenPbrOracle,
+        } );
         rayTracing->RegisterHistoryPass( context.mGraph );
         context.mState.mDenoiserModule.RegisterPasses( context.mGraph, context.mDevice, false );
     }
@@ -288,6 +292,11 @@ namespace mikoto::renderer {
 
     static auto RegisterBrdfLut( PipelineContext &context ) -> void {
         context.mState.mGeometryShading.RegisterBrdfLut( context.mGraph );
+    }
+
+    // OpenPBR's energy and fuzz tables, shared by every shading path.
+    static auto RegisterOpenPbrTables( PipelineContext &context ) -> void {
+        context.mState.mOpenPbrTables.RegisterPasses( context.mGraph );
     }
 
     static auto RegisterSkyboxFiltering( PipelineContext &context ) -> void {
@@ -457,12 +466,35 @@ namespace mikoto::renderer {
 
     static auto RegisterPathTracing( PipelineContext &context ) -> void {
         auto &tracing{ context.mState.mPathTracing->GetRayTracingModule() };
+        tracing.SetRestirEnabled( context.mKey.mRestirDirect, context.mKey.mRestirIndirect, context.mKey.mRestirPaths );
+        tracing.SetRadianceCacheEnabled( context.mKey.mRadianceCache );
+        tracing.SetPathGuidingEnabled( context.mKey.mPathGuiding );
         tracing.RegisterUploadPass( context.mGraph );
         tracing.RegisterBuildPass( context.mGraph );
         tracing.RegisterFramePass( context.mGraph );
-        tracing.RegisterTracePass( context.mGraph, true, true );
+        tracing.RegisterTracePass( context.mGraph, TracePassOptions{
+            .mPathTracing = true,
+            .mRayQueryCompute = context.mKey.mRayQueryCompute,
+            .mOpenPbrOracle = context.mKey.mOpenPbrOracle,
+            .mAovs = context.mKey.mPathAovs,
+            .mAdaptiveSampling = context.mKey.mAdaptiveSampling,
+        } );
         tracing.RegisterHistoryPass( context.mGraph );
         context.mState.mDenoiserModule.RegisterPasses( context.mGraph, context.mDevice, true );
+    }
+
+    // Reads the accumulation back for reference renders ( ISceneCapture::RequestReferenceCapture ).
+    static auto RegisterReferenceCapture( PipelineContext &context ) -> void {
+        const auto &tracing{ context.mState.mPathTracing->GetRayTracingModule() };
+        context.mState.mReferenceCapture.RegisterCapture( context.mGraph, tracing.GetAccumulation(), context.mState.mTraceDimensions,
+            ReferenceCaptureFormat::eRgba32Float, tracing.GetAovs() );
+    }
+
+    // Raster's counterpart: the resolved HDR scene colour once every surface, volume and particle
+    // is in, before depth of field, post effects and tone mapping, at the render size.
+    static auto RegisterRasterReferenceCapture( PipelineContext &context ) -> void {
+        context.mState.mReferenceCapture.RegisterCapture( context.mGraph, context.mGraph.GetData<GeomShadingModuleInfo>().mColorImage,
+            rhi::GetRenderDimensions( context.mState.mTargetResolution ), ReferenceCaptureFormat::eRgba16Float );
     }
 
     // Shared surface passes draw into a disposable HDR composite, never into the progressive
@@ -492,7 +524,7 @@ namespace mikoto::renderer {
     }
 
     static auto RegisterTonemap( PipelineContext &context ) -> void {
-        context.mState.mTonemapModule.RegisterTonemapPass( context.mGraph );
+        context.mState.mTonemapModule.RegisterTonemapPass( context.mGraph, context.mKey.mDisplayEncoding );
     }
 
     static auto RegisterInfiniteGrid( PipelineContext &context ) -> void {
@@ -506,7 +538,6 @@ namespace mikoto::renderer {
 
     static auto RegisterDisplayEffects( PipelineContext &context ) -> void {
         auto &display{ context.mState.mDisplayEffectsModule };
-        display.RegisterChromaticAberration( context.mGraph );
         display.RegisterVignetteShapeRenderPass( context.mGraph );
         display.RegisterVignetteShapeCompositePass( context.mGraph );
     }
@@ -559,7 +590,9 @@ namespace mikoto::renderer {
     }
 
     static auto RegisterInfoOverlay( PipelineContext &context ) -> void {
-        context.mState.mDebugPasses.RegisterInfoOverlayPass( context.mGraph );
+        if ( context.mKey.mInfoOverlay ) {
+            context.mState.mDebugPasses.RegisterInfoOverlayPass( context.mGraph );
+        }
     }
 
     static auto RegisterPresentationTransition( PipelineContext &context ) -> void {
@@ -602,6 +635,7 @@ namespace mikoto::renderer {
         RegisterRayTracedLighting,
         RegisterSkyboxUpload,
         RegisterBrdfLut,
+        RegisterOpenPbrTables,
         RegisterSkyboxFiltering,
         RegisterSkyboxRender,
         RegisterReflectionTargets,
@@ -622,6 +656,7 @@ namespace mikoto::renderer {
         RegisterWater,
         RegisterTransparency,
         RegisterParticleRender,
+        RegisterRasterReferenceCapture,
         RegisterDepthOfField,
         RegisterColorGradient,
         RegisterRasterHdrEffects,
@@ -660,6 +695,7 @@ namespace mikoto::renderer {
         RegisterSelection,
         RegisterAtmosphereLuts,
         RegisterBrdfLut,
+        RegisterOpenPbrTables,
         RegisterSkyboxUpload,
         RegisterSkyboxFiltering,
         RegisterShadows,
@@ -667,6 +703,7 @@ namespace mikoto::renderer {
         RegisterParticleSimulation,
         RegisterWaterSimulation,
         RegisterPathTracing,
+        RegisterReferenceCapture,
         RegisterPathComposite,
         RegisterPathTracedContours,
         RegisterWorldText,

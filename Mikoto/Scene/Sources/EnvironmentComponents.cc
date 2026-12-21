@@ -382,17 +382,23 @@ namespace mikoto::scene {
         // an asset shared by another water surface or a glass mesh.
         mWaterMaterial = core::Ref<material::SurfaceMaterial>::New( "Water" );
         auto water{ GetMaterial() };
-        water->SetShadingModel( material::ShadingModel::eDielectric );
-        // Absorption supplies the water tint; keep surface transmission neutral.
-        water->SetBaseColorFactor( { 1.0f, 1.0f, 1.0f, 1.0f } );
-        water->SetMetallicFactor( 0.0f );
-        water->SetRoughnessFactor( 0.24f );
-        auto dielectric{ water->GetDielectric() };
-        dielectric.mIndexOfRefraction = 1.333f;
-        dielectric.mAttenuationColor = { 0.12f, 0.55f, 0.68f };
-        dielectric.mThickness = 8.0f;
-        water->SetDielectric( dielectric );
-        water->SetIsDoubleSided( true );
+        // Absorption supplies the water tint: the transmission colour is reached at its depth in metres,
+        // so the surface itself stays neutral.
+        static constexpr f32 kWaterIor{ 1.333f };
+        static constexpr f32 kWaterRoughness{ 0.24f };
+        static constexpr f32 kWaterTintDepth{ 10.0f };
+        static constexpr float3 kWaterTint{ 0.12f, 0.55f, 0.68f };
+
+        auto parameters{ water->GetOpenPbr() };
+        parameters.mBase.mColor = float3{ 1.0f };
+        parameters.mBase.mMetalness = 0.0f;
+        parameters.mSpecular.mRoughness = kWaterRoughness;
+        parameters.mSpecular.mIor = kWaterIor;
+        parameters.mTransmission.mWeight = 1.0f;
+        parameters.mTransmission.mColor = kWaterTint;
+        parameters.mTransmission.mDepth = kWaterTintDepth;
+        water->SetOpenPbr( parameters );
+        water->SetDoubleSided( true );
         mShowGrid = false;
         mShowVertices = false;
         SetDebugPreviewColor( { 1.0f, 1.0f, 1.0f } );
@@ -457,9 +463,9 @@ namespace mikoto::scene {
     }
 
     auto WaterRenderComponent::SetMaterial( material::MaterialHandle waterMaterial ) -> void {
-        // Water shares the surface material's dielectric model with glass.
+        // Water is any transmissive surface material, like glass.
         if ( auto *surface{ dynamic_cast<material::SurfaceMaterial *>( waterMaterial.GetPtr() ) };
-            !surface || surface->GetShadingModel() != material::ShadingModel::eDielectric ) {
+            !surface || surface->GetOpenPbr().mTransmission.mWeight <= 0.0f ) {
             return;
         }
 

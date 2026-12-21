@@ -221,7 +221,7 @@ namespace mikoto::renderer {
         mHistoryValid = false;
     }
 
-    auto VolumeModule::Prepare( const World *scene, const Camera *camera, f32 ambientScale, bool includeClouds ) -> bool {
+    auto VolumeModule::Prepare( const World *scene, const Camera *camera, f32 ambientScale ) -> bool {
         MKT_BEGIN_PROFILER();
 
         mHistoryValid &= mScene == scene && mCamera == camera && mAmbientScale == ambientScale;
@@ -233,27 +233,8 @@ namespace mikoto::renderer {
 
         if ( scene ) {
             const auto &registry{ scene->GetRegistry() };
-            for ( const auto [entity, tag, transform, source]: registry.view<TagComponent, TransformComponent, CloudComponent>().each() ) {
-                if ( !includeClouds || !tag.IsActive() || !source.GetMaterial() ) {
-                    continue;
-                }
-                const auto &cloud{ source };
-                auto world{ transform.GetWorldTransform() };
-                float3 dimensions{ cloud.GetDimensions() };
-                if ( cloud.GetShape() == CloudShape::eSkyLayer ) {
-                    world = glm::translate( float4x4{ 1 }, float3{ world[3].x, cloud.GetBottomAltitude() + cloud.GetLayerThickness() * .5f, world[3].z } );
-                    dimensions = float3{ 2 * cloud.GetHorizonRadius(), cloud.GetLayerThickness(), 2 * cloud.GetHorizonRadius() };
-                }
-                if ( glm::abs( glm::determinant( world ) ) < 1e-12f ) {
-                    continue;
-                }
-                const auto direction{ glm::length( cloud.GetWindDirection() ) > 0 ? glm::normalize( cloud.GetWindDirection() ) : float2{ 0 } };
-                const float2 wind{ direction * cloud.GetWindSpeed() * as<f32>( scene->GetTime().mSimulationTime ) };
-                // Bounds and authored grids must move with the same wind as density.
-                world[3] += float4{ wind.x, 0, wind.y, 0 };
-                entries.push_back( { tag.GetGuid(), MakeVolumeRecord( *cloud.GetMaterial(), world, dimensions, world[3].y, cloud.GetDensityMultiplier(), cloud.GetShape() == CloudShape::eSphere, cloud.IsShadowCaster(), cloud.IsShadowReceiver(), float3{ wind.x, 0, wind.y } ), cloud.GetMaterial() } );
-            }
-
+            // Clouds are not volumes here: raster marches them in CloudsModule, and the path tracer
+            // reads the same density ( PathTracing_Clouds.slang ).
             for ( const auto [entity, tag, transform, source]: registry.view<TagComponent, TransformComponent, FogComponent>().each() ) {
                 if ( !tag.IsActive() || !source.GetMaterial() ) {
                     continue;

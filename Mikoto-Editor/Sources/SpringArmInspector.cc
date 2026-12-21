@@ -94,15 +94,15 @@ namespace mikoto::editor {
 
         ImGui::SeparatorText( MKT_LOC( "spring_arm_shoulder" ).c_str() );
         changed |= ImGui::DragFloat( MKT_LOC( "spring_arm_shoulder_offset" ).c_str(), &arm.mShoulderOffset, kOffsetSpeed, 0.0f, kMaxOffset );
-        changed |= imgui::CheckBox( MKT_LOC( "spring_arm_right_shoulder" ).c_str(), arm.mRightShoulder );
-        changed |= imgui::CheckBox( MKT_LOC( "spring_arm_auto_swap" ).c_str(), arm.mAutoSwapShoulder );
+        changed |= imgui::ToggleSwitch( MKT_LOC( "spring_arm_right_shoulder" ).c_str(), arm.mRightShoulder );
+        changed |= imgui::ToggleSwitch( MKT_LOC( "spring_arm_auto_swap" ).c_str(), arm.mAutoSwapShoulder );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "spring_arm_auto_swap_help" ).c_str() );
         changed |= ImGui::SliderFloat( MKT_LOC( "spring_arm_swap_time" ).c_str(), &arm.mShoulderSwapTime, 0.0f, kMaxBlendTime );
         changed |= ImGui::DragFloat( MKT_LOC( "spring_arm_height_near" ).c_str(), &arm.mHeightNear, kOffsetSpeed, -kMaxOffset, kMaxOffset );
         changed |= ImGui::DragFloat( MKT_LOC( "spring_arm_height_far" ).c_str(), &arm.mHeightFar, kOffsetSpeed, -kMaxOffset, kMaxOffset );
 
         ImGui::SeparatorText( MKT_LOC( "spring_arm_collision" ).c_str() );
-        changed |= imgui::CheckBox( MKT_LOC( "spring_arm_collision_test" ).c_str(), arm.mCollision );
+        changed |= imgui::ToggleSwitch( MKT_LOC( "spring_arm_collision_test" ).c_str(), arm.mCollision );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "spring_arm_collision_help" ).c_str() );
         changed |= ImGui::SliderFloat( MKT_LOC( "spring_arm_probe_radius" ).c_str(), &arm.mProbeRadius, 0.0f, kMaxProbeRadius );
         changed |= ImGui::SliderFloat( MKT_LOC( "spring_arm_follow_speed" ).c_str(), &arm.mFollowSpeed, 0.0f, kMaxFollowSpeed );

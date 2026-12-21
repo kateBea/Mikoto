@@ -77,7 +77,6 @@ namespace mikoto::renderer {
     // https://stoleckipawel.dev/posts/frame-graph-theory/
     // https://godotengine.org/article/rendering-acyclic-graph/
     // https://levelup.gitconnected.com/organizing-gpu-work-with-directed-acyclic-graphs-f3fd5f2c2af3
-
     // https://ipotrick.github.io/site/blogs/practical-efficient-rendergraphs/#the-problem-gpu-execution-and-barriers
 
     class ComputeContext;
@@ -206,20 +205,9 @@ namespace mikoto::renderer {
 
     class FGNodeBuilder final {
     public:
-        explicit FGNodeBuilder( FrameGraphPass &node, FGNodeControl &control,
-            FGResourceManager *resources = nullptr, bool frameResources = false );
+        explicit FGNodeBuilder( FrameGraphPass &node, FGNodeControl &control, FGResourceManager *resources = nullptr, bool frameResources = false );
 
-        /** Imports an existing image, deduplicated within the graph. Frame setup
-         * imports remain live while declared and retire by submission fence;
-         * static setup imports remain live for the graph's lifetime. initialUsage
-         * seeds only the first observation of an externally produced image.
-         */
-        MKT_NODISCARD auto ImportTexture( rhi::TextureHandle texture,
-            const rhi::ResourceUsage &initialUsage = {} ) -> FGTextureHandle;
-        /** Imports a sampling view over storage already imported in this graph.
-         * Descriptors use the view; dependencies/barriers conservatively cover the
-         * entire storage image, including other planes and subresources.
-         */
+        MKT_NODISCARD auto ImportTexture( rhi::TextureHandle texture, const rhi::ResourceUsage &initialUsage = {} ) -> FGTextureHandle;
         MKT_NODISCARD auto ImportTexture( rhi::TextureHandle view, FGTextureHandle storage ) -> FGTextureHandle;
         MKT_NODISCARD auto ImportBuffer( rhi::BufferHandle buffer ) -> FGBufferHandle;
 
@@ -228,17 +216,17 @@ namespace mikoto::renderer {
         auto UseResource( FGAccelerationStructureHandle handle, FGPipelineStage state, FGResourceAccess access ) -> void;
         auto UseResource( FGDenoiserHandle handle, FGPipelineStage stage, FGResourceAccess access ) -> void;
 
-
     private:
-        auto UseResource( FGResourceHandle handle, FGPipelineStage stage, FGResourceAccess access, FGResourceType type ) -> void;
         auto TrackRead( FGResourceHandle handle ) -> void;
         auto TrackWrite( FGResourceHandle handle ) -> void;
         auto TrackConcurrentWrite( FGResourceHandle handle ) -> void;
+        auto UseResource( FGResourceHandle handle, FGPipelineStage stage, FGResourceAccess access, FGResourceType type ) -> void;
 
     private:
         FrameGraphPass *mGraphNode{};
         FGNodeControl *mNodeControl{};
         FGResourceManager *mResources{};
+
         bool mFrameResources{};
     };
 
@@ -252,9 +240,6 @@ namespace mikoto::renderer {
     class FrameGraph final {
     public:
         explicit FrameGraph( rhi::IGpuDevice *device, ShaderLibrary *shaderLibrary );
-
-        /** Waits for the pipeline variants still building ( BuildPipelineVariant ). */
-        ~FrameGraph();
 
         /** Resolves imports and cooks CPU data before rendering, without GPU commands.
          * Buffer replacements retain the graph's normal retirement and access history.
@@ -275,13 +260,10 @@ namespace mikoto::renderer {
 
         auto SetPassCullingEnabled( bool enabled ) -> void;
 
-        /** Marks a resource consumed outside the graph (displayed, read by the CPU or another system). */
         auto MarkOutput( FGTextureHandle handle ) -> void;
         auto MarkOutput( FGBufferHandle handle ) -> void;
 
-        /** Never culls this pass, e.g. a debug view whose target is only inspected in captures. */
         auto SetPassKeepAlive( eastl::string_view passName, bool keepAlive ) -> void;
-
 
         auto SetAsyncComputeEnabled( bool enabled ) -> void;
         auto SetReadBarrierMergingEnabled( bool enabled ) -> void;
@@ -293,22 +275,12 @@ namespace mikoto::renderer {
         auto SetPassQueue( eastl::string_view passName, rhi::QueueType queue ) -> void;
         auto SetFrameResourceSetup( eastl::string_view passName, FGFrameResourceSetup setup ) -> void;
         
-        /** Binds @p variant ( built by BuildPipelineVariant ) wherever @p pipeline is bound, from the
-         * next recorded frame, and rebuilds the pipeline's shader tables for it. An empty handle
-         * binds the graph's own pipeline again. What it replaces retires once the GPU is done with
-         * it. Between frames, on the render thread.
-         */
         auto BindPipelineVariant( FGPipelineHandle pipeline, const rhi::PipelineHandle &variant ) -> void;
 
-        /** Swaps the storage of two persistent textures after every frame in which
-         * @p passName executed: a history ping-pong without a copy. The pass writes
-         * @p first and reads @p second; next frame @p second holds what it wrote.
-         */
         auto SwapTexturesAfterPass( eastl::string_view passName, FGTextureHandle first, FGTextureHandle second ) -> void;
 
         auto RegisterReadback( FGReadbackTask::Callback &&execute, bool runEveryFrame = false ) -> void;
 
-        /** False gives every transient a dedicated allocation, to rule out aliasing bugs. */
         auto SetTransientAliasingEnabled( bool enabled ) -> void;
         
         auto AddTask( const FGTask &task, std::source_location source = std::source_location::current() ) -> void;
@@ -326,17 +298,11 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto IsWorkloadBatchingEnabled() const -> bool;
         MKT_NODISCARD auto IsFineGrainedBarriersEnabled() const -> bool;
 
-        /** Whether passes address resources through the bindless table (Vulkan, D3D12).
-         * Without it (D3D11, OpenGL) pipelines declare fixed slots and passes bind by slot:
-         * ShaderContext::BindConstants, BindTexture, BindSampler and BindBuffer.
-         */
         MKT_NODISCARD auto IsBindless() const -> bool;
 
-        /** Passes recorded on the compute queue by the last Execute(), and the compute batches holding them. */
         MKT_NODISCARD auto GetAsyncComputePassCount() const -> core::u32;
         MKT_NODISCARD auto GetAsyncComputeWindowCount() const -> core::u32;
 
-        /** Command-list submissions made by the last Execute(), over every queue. */
         MKT_NODISCARD auto GetBatchCount() const -> core::u32;
         MKT_NODISCARD auto GetCulledPassCount() const -> core::u32;
 
@@ -350,8 +316,6 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetBuffer( FGBufferHandle handle ) const -> rhi::BufferHandle;
 
         MKT_NODISCARD auto GetDescriptorTable() const -> rhi::DescriptorTableHandle;
-
-        /** Descriptor releases require completion of every recording using the entry. */
         MKT_NODISCARD auto GetDescriptorAllocator() -> FrameGraphDescriptorAllocator &;
         MKT_NODISCARD auto GetDescriptorAllocator() const -> const FrameGraphDescriptorAllocator &;
 
@@ -361,27 +325,10 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto ImportTexture( rhi::TextureHandle handle ) -> FGTextureHandle;
         MKT_NODISCARD auto ImportBuffer( rhi::BufferHandle handle ) -> FGBufferHandle;
 
-        /** Imports world-owned backing through a source resolved before each Execute.
-         * The handle and pass declarations remain stable across world changes and arena
-         * growth. Descriptors retire by this graph's fence; access history stays shared.
-         * Sources must not register graph work. An empty source result represents an
-         * inactive feature; its passes must skip resource access until it becomes ready.
-         *
-         * @param name Label for graph diagnostics.
-         * @param source Returns current backing and its creation metadata; storage is created lazily.
-         * @return Graph-local handle whose backing is refreshed automatically.
-         */
         MKT_NODISCARD auto ImportBuffer( eastl::string_view name, FGBufferImportSource source ) -> FGBufferHandle;
 
-        /** Imports shared traversal data, including its retained BLAS cache.
-         *
-         * @param name Label for graph diagnostics.
-         * @param source Returns current traversal storage; its build pass publishes the TLAS.
-         * @return Graph-local handle refreshed before execution, without creating an AS.
-         */
         MKT_NODISCARD auto ImportAccelerationStructure( eastl::string_view name, FGAccelerationImportSource source ) -> FGAccelerationStructureHandle;
 
-        /** Registers descriptions only; GPU objects are available after Compile(). */
         MKT_NODISCARD auto Create( const FGTextureDescription &desc ) -> FGTextureHandle;
         MKT_NODISCARD auto Create( const FGBufferDescription &desc ) -> FGBufferHandle;
         MKT_NODISCARD auto Create( const FGPipelineDescription &desc ) -> FGPipelineHandle;
@@ -389,17 +336,10 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto Create( const FGDenoiserDescription &desc ) -> FGDenoiserHandle;
         MKT_NODISCARD auto Create( const FGAccelerationStructureDescription &desc ) -> FGAccelerationStructureHandle;
 
-        /** Registers a texture whose memory aliases other transients (Daxa's create_transient_image).
-         * Its contents are undefined at its first use in every frame: that use must
-         * fully overwrite it (clear, full-target draw or full dispatch). Storage is
-         * placed before the first Execute() and may be replaced when the frame order
-         * changes, so never cache its rhi::TextureHandle outside the graph.
-         */
         MKT_NODISCARD auto CreateTransient( const FGTextureDescription &desc ) -> FGTextureHandle;
+        MKT_NODISCARD auto CreateShaderTable( FGPipelineHandle pipeline ) -> FGShaderTableHandle;
 
         MKT_NODISCARD auto GetTransientStatistics() const -> const FGTransientStatistics &;
-
-        MKT_NODISCARD auto CreateShaderTable( FGPipelineHandle pipeline ) -> FGShaderTableHandle;
 
         /** Builds a variant of a graph pipeline on a worker thread: its stages compiled again with
          * @p macros added, e.g. the path tracer specialized for a scene ( vk_gltf_renderer's
@@ -444,6 +384,8 @@ namespace mikoto::renderer {
         }
 
         MKT_NODISCARD static auto Create( renderer::rhi::IGpuDevice *device, ShaderLibrary *shaderLibrary ) -> eastl::unique_ptr<FrameGraph>;
+
+        ~FrameGraph();
 
     private:
         friend class FGCompiler;

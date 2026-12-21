@@ -106,6 +106,20 @@ uint InterlockedMaxBufferUint( uint64_t address, uint byteOffset, uint value ) {
     return previous;
 }
 
+// Writes value where the word equals compare, atomically ( hash-table slots ). Returns the word
+// before the call, so the write happened exactly when it equals compare.
+uint InterlockedCompareExchangeBufferUint( uint64_t address, uint byteOffset, uint compare, uint value ) {
+    uint previous;
+#if defined( MKT_SUPPORT_D3D12 )
+    RWByteAddressBuffer buffer = ResourceDescriptorHeap[NonUniformResourceIndex( uint( address >> 32 ) )];
+    buffer.InterlockedCompareExchange( uint( address ) + byteOffset, compare, value, previous );
+#else
+    uint *word = ( uint * )( address + byteOffset );
+    InterlockedCompareExchange( word[0], compare, value, previous );
+#endif
+    return previous;
+}
+
 struct BufferReference<T> {
     uint64_t address;
 

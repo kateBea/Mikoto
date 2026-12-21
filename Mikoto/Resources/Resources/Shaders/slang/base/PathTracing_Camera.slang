@@ -70,15 +70,37 @@ void ApplyDepthOfField( float4 right, float4 up, float3 forward, float2 sample,
 // Unprojects the jittered pixel at two depths and connects them. Perspective rays
 // start at the camera position; orthographic rays (mCamera.w != 0) start on the
 // near plane at the pixel. NDC y is flipped to match the raster projection.
-void GenerateCameraRay( uint2 pixel, float2 jitter, out float3 origin, out float3 direction ) {
-    float2 ndc = ( float2( pixel ) + jitter ) / float2( DispatchRaysDimensions().xy ) * 2.0 - 1.0;
-    float4 nearPoint = mul( Parameters.mInverseViewProjection, float4( ndc.x, -ndc.y, 0.0, 1.0 ) );
-    float4 farPoint = mul( Parameters.mInverseViewProjection, float4( ndc.x, -ndc.y, 0.5, 1.0 ) );
+void GenerateCameraRayFrom( float4x4 inverseViewProjection, float3 cameraPosition, uint2 pixel, float2 jitter, out float3 origin, out float3 direction ) {
+    float2 ndc = ( float2( pixel ) + jitter ) / float2( GetPathDimensions() ) * 2.0 - 1.0;
+    float4 nearPoint = mul( inverseViewProjection, float4( ndc.x, -ndc.y, 0.0, 1.0 ) );
+    float4 farPoint = mul( inverseViewProjection, float4( ndc.x, -ndc.y, 0.5, 1.0 ) );
 
     nearPoint /= nearPoint.w;
     farPoint /= farPoint.w;
 
     // An orthographic ray starts on the near plane at this pixel.
-    origin = Parameters.mCamera.w != 0.0 ? nearPoint.xyz : Parameters.mCamera.xyz;
+    origin = Parameters.mCamera.w != 0.0 ? nearPoint.xyz : cameraPosition;
     direction = normalize( farPoint.xyz - origin );
+}
+
+void GenerateCameraRay( uint2 pixel, float2 jitter, out float3 origin, out float3 direction ) {
+    GenerateCameraRayFrom( Parameters.mInverseViewProjection, Parameters.mCamera.xyz, pixel, jitter, origin, direction );
+}
+
+// Camera motion blur ( sequence renders ): a sample's time τ is uniform over the shutter, and its
+// ray blends the ray through the same film point from the camera where the shutter opens with the
+// one from where it closes, by τ. Linear in position and direction, which is exact for a camera
+// that slides and close for one that turns by the small angle of one frame.
+void GenerateShutterCameraRay( uint2 pixel, float2 jitter, float time, out float3 origin, out float3 direction ) {
+    GenerateCameraRay( pixel, jitter, origin, direction );
+
+    if ( Parameters.mShutter.w == 0.0 ) {
+        return;
+    }
+
+    float3 openOrigin;
+    float3 openDirection;
+    GenerateCameraRayFrom( Parameters.mShutterInverseViewProjection, Parameters.mShutter.xyz, pixel, jitter, openOrigin, openDirection );
+    origin = lerp( openOrigin, origin, time );
+    direction = normalize( lerp( openDirection, direction, time ) );
 }

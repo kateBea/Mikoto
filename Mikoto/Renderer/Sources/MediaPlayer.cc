@@ -262,12 +262,14 @@ namespace mikoto::renderer {
                         if ( !snapshot.mOutput ) {
                             continue;
                         }
+
                         const bool presented{ snapshot.mPlayer->HasConverted() };
                         const auto output{ builder.ImportTexture( snapshot.mOutput, presented ? ResourceUsage{
                             .mStages = PipelineStageFlagsBits::AllCommands,
                             .mAccess = BarrierAccessFlagsBits::ShaderSampledRead,
                             .mLayout = TextureLayoutBits::ShaderResource,
-                        } : ResourceUsage{} ) };
+                            } : ResourceUsage{} ) };
+
                         for ( const auto stage: stages ) {
                             builder.UseResource( output, stage, FGResourceAccess::eRead );
                         }
@@ -297,8 +299,7 @@ namespace mikoto::renderer {
             const auto groups{ player.GetConversionGroups() };
 
             context.Bind( mPipeline );
-            context.SetParameters( player.MakeConversionParameters( context.GetSRV( snapshot.mLuma ), context.GetSRV( snapshot.mChroma ),
-                context.GetUAV( snapshot.mOutputImage ), context.GetSampler( mSampler ) ) );
+            context.SetParameters( player.MakeConversionParameters( context.GetSRV( snapshot.mLuma ), context.GetSRV( snapshot.mChroma ), context.GetUAV( snapshot.mOutputImage ), context.GetSampler( mSampler ) ) );
             context.Dispatch( groups.x, groups.y, groups.z );
 
             // Without mip maps the frame is complete here; otherwise once its levels are copied.

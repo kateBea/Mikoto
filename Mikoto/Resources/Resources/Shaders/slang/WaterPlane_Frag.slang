@@ -593,5 +593,5 @@ float4 main( WaterVaryings input ) : SV_Target0 {
     }
     // Raster water enters HDR before post effects; the path-tracing overlay
     // still targets the display image and needs its own tone mapping.
-    return parameters.mToneMap < 0 ? float4( color, 1 ) : ApplyToneMapping( float4( color, 1 ), parameters.mToneMap, camera.mExposure, camera.mGamma );
+    return parameters.mToneMap < 0 ? float4( color, 1 ) : ApplyToneMapping( float4( color, 1 ), parameters.mToneMap, camera.mExposure, MakeSrgbDisplayOutput() );
 }

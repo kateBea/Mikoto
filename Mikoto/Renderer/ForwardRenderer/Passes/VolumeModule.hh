@@ -90,7 +90,7 @@ namespace mikoto::renderer {
         auto RegisterFogMultisample( FrameGraph &graph, rhi::Multisampling samples ) -> void;
 
         // Returns true if density/shape/wind changed, invalidating path accumulation.
-        auto Prepare( const scene::World *scene, const scene::Camera *camera, core::f32 ambientScale, bool includeClouds = true ) -> bool;
+        auto Prepare( const scene::World *scene, const scene::Camera *camera, core::f32 ambientScale ) -> bool;
 
         /** Drops the fog history: the next frame starts over ( an origin shift ). */
         auto ResetHistory() -> void;

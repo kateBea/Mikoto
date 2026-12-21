@@ -1,274 +1,105 @@
-{
-  "Version": 2,
-  "Type": "SurfaceMaterial",
-  "Name": "neveraRimac_NeveraR_2025Base_Material1",
-  "Material": {
-    "Name": "neveraRimac_NeveraR_2025Base_Material1",
-    "AoFactor": 1,
-    "MetallicFactor": 0,
-    "RoughnessFactor": 0.809145,
-    "GlossinessFactor": 1,
-    "UvTransform": [
-      1,
-      1,
-      0,
-      0
-    ],
-    "Checkerboard": {
-      "Enabled": false,
-      "CellSize": 1,
-      "ColorA": [
-        0.039215688,
-        0.043137256,
-        0.043137256
-      ],
-      "ColorB": [
-        0.4117647,
-        0.45882353,
-        0.49019608
-      ],
-      "Offset": [
-        0,
-        0,
-        0
-      ]
-    },
-    "FoliageWind": {
-      "Enabled": false,
-      "Height": 10,
-      "RootHeight": 0,
-      "TrunkBend": 0.035,
-      "BranchMotion": 0.12,
-      "LeafFlutter": 0.025,
-      "Frequency": 1
-    },
-    "HeightMapping": {
-      "Mode": 0,
-      "Scale": 0.05,
-      "Midlevel": 0.5,
-      "UVSet": 0,
-      "Steps": 32
-    },
-    "NormalScale": 1,
-    "ClearCoatNormalScale": 1,
-    "ClearCoatNormalTextureSet": 0,
-    "OcclusionStrength": 1,
-    "EmissiveStrength": 1,
-    "AlphaMaskCutoff": 0.5,
-    "BaseColorTextureSet": 0,
-    "MetallicRoughnessTextureSet": 0,
-    "SpecularGlossinessSet": 0,
-    "NormalTextureSet": 0,
-    "OcclusionTextureSet": 0,
-    "EmissiveTextureSet": 0,
-    "BaseColorFactor": [
-      0,
-      0,
-      0,
-      1
-    ],
-    "DiffuseFactor": [
-      1,
-      1,
-      1,
-      1
-    ],
-    "SpecularFactor": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "EmissiveFactor": [
-      0,
-      0,
-      0
-    ],
-    "AlphaMask": 0,
-    "Workflow": 0,
-    "ShadingModel": 0,
-    "Dielectric": {
-      "AttenuationColor": [
-        1,
-        1,
-        1
-      ],
-      "IndexOfRefraction": 1.5,
-      "Transmission": 1,
-      "Thickness": 1,
-      "AttenuationDistance": 10,
-      "ThinWalled": false,
-      "Scattering": [
-        0,
-        0,
-        0
-      ],
-      "PhaseAnisotropy": 0
-    },
-    "Conductor": {
-      "Eta": [
-        0.15,
-        0.15,
-        0.15
-      ],
-      "K": [
-        3.5,
-        3.5,
-        3.5
-      ]
-    },
-    "Specular": {
-      "Enabled": false,
-      "Factor": 1,
-      "FactorTextureSet": 0,
-      "ColorTextureSet": 0,
-      "ColorFactor": [
-        1,
-        1,
-        1
-      ]
-    },
-    "Sheen": {
-      "ColorFactor": [
-        0,
-        0,
-        0
-      ],
-      "RoughnessFactor": 0,
-      "ColorTextureSet": 0,
-      "RoughnessTextureSet": 0,
-      "UseSimplerVisibilityTerm": false
-    },
-    "SurfaceShading": {
-      "CoatWeight": 1,
-      "CoatRoughness": 0.1,
-      "ToonThreshold": 0.5,
-      "ToonSoftness": 0.05,
-      "CellBands": 4,
-      "ContourColor": [
-        0.015,
-        0.015,
-        0.015
-      ],
-      "ContourWidth": 2
-    },
-    "Subsurface": {
-      "ModelVersion": 2,
-      "ScatterScale": 2,
-      "Strength": 1,
-      "Absorption": [
-        0.032,
-        0.17,
-        0.48
-      ],
-      "Scattering": [
-        0.74,
-        0.88,
-        1.01
-      ],
-      "IndexOfRefraction": 1.3,
-      "Anisotropy": 0,
-      "UnitsPerMillimeter": 0.001,
-      "Color": [
-        1,
-        1,
-        1
-      ],
-      "Opacity": 0,
-      "Near": [
-        0.35,
-        0.07,
-        0.035
-      ],
-      "Far": [
-        1,
-        0.12,
-        0.1
-      ],
-      "NearWeight": 0.5,
-      "DepthRejection": 0.02,
-      "Thickness": 1,
-      "Translucency": 0,
-      "Samples": 65
-    },
-    "DoubleSided": 1,
-    "Bloom": 0,
-    "Textures": [
-      {
-        "Map": 0,
-        "Present": false,
-        "Used": true
-      },
-      {
-        "Map": 1,
-        "Present": false,
-        "Used": true
-      },
-      {
-        "Map": 2,
-        "Present": false,
-        "Used": true
-      },
-      {
-        "Map": 3,
-        "Present": false,
-        "Used": true
-      },
-      {
-        "Map": 4,
-        "Present": false,
-        "Used": true
-      },
-      {
-        "Map": 5,
-        "Present": false,
-        "Used": true
-      },
-      {
-        "Map": 6,
-        "Present": false,
-        "Used": true
-      },
-      {
-        "Map": 7,
-        "Present": false,
-        "Used": true
-      },
-      {
-        "Map": 8,
-        "Present": false,
-        "Used": true
-      },
-      {
-        "Map": 9,
-        "Present": false,
-        "Used": true
-      },
-      {
-        "Map": 10,
-        "Present": false,
-        "Used": true
-      },
-      {
-        "Map": 11,
-        "Present": false,
-        "Used": true
-      },
-      {
-        "Map": 12,
-        "Present": false,
-        "Used": true
-      },
-      {
-        "Map": 13,
-        "Present": false,
-        "Used": true
-      },
-      {
-        "Map": 14,
-        "Present": false,
-        "Used": true
-      }
-    ]
-  }
-}
+Version: 3
+Type: SurfaceMaterial
+Name: neveraRimac_NeveraR_2025Base_Material1
+Material:
+  Name: neveraRimac_NeveraR_2025Base_Material1
+  Model: OpenPBR
+  OpenPBR:
+    Base:
+      Weight: 1.0
+      Color: [0.0, 0.0, 0.0]
+      DiffuseRoughness: 0.0
+      Metalness: 0.0
+    Specular:
+      Weight: 1.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.809145
+      RoughnessAnisotropy: 0.0
+      AnisotropyRotation: 0.0
+      IOR: 1.5
+    Transmission:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Depth: 0.0
+      Scatter: [0.0, 0.0, 0.0]
+      ScatterAnisotropy: 0.0
+      DispersionScale: 0.0
+      DispersionAbbeNumber: 20.0
+    Subsurface:
+      Weight: 0.0
+      Color: [0.8, 0.8, 0.8]
+      Radius: 1.0
+      RadiusScale: [1.0, 0.5, 0.25]
+      ScatterAnisotropy: 0.0
+    Coat:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.0
+      RoughnessAnisotropy: 0.0
+      AnisotropyRotation: 0.0
+      IOR: 1.6
+      Darkening: 1.0
+    Fuzz:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.5
+    ThinFilm:
+      Weight: 0.0
+      Thickness: 0.5
+      IOR: 1.4
+    Emission:
+      Luminance: 0.0
+      Color: [1.0, 1.0, 1.0]
+    Geometry:
+      Opacity: 1.0
+      ThinWalled: false
+  Conductor:
+    Measured: false
+    Eta: [0.15, 0.15, 0.15]
+    K: [3.5, 3.5, 3.5]
+  Surface:
+    AlphaMode: Opaque
+    AlphaCutoff: 0.5
+    DoubleSided: true
+    NormalScale: 1.0
+    CoatNormalScale: 1.0
+    OcclusionStrength: 1.0
+    DecalChannels: 63
+    Bloom: false
+    HeightMapping:
+      Mode: 0
+      Scale: 0.05
+      Midlevel: 0.5
+      Steps: 32
+    Checkerboard:
+      Enabled: false
+      CellSize: 1
+      ColorA: [0.039215688, 0.043137256, 0.043137256]
+      ColorB: [0.4117647, 0.45882353, 0.49019608]
+      Offset: [0, 0, 0]
+    FoliageWind:
+      Enabled: false
+      Height: 10
+      RootHeight: 0
+      TrunkBend: 0.035
+      BranchMotion: 0.12
+      LeafFlutter: 0.025
+      Frequency: 1
+    UvTransform: [1, 1, 0, 0]
+  Raster:
+    ToonThreshold: 0.5
+    ToonSoftness: 0.05
+    CellBands: 4
+    ContourColor: [0.015, 0.015, 0.015]
+    ContourWidth: 2
+    Subsurface:
+      ScatterScale: 2
+      Strength: 1
+      Opacity: 0
+      Near: [0.35, 0.07, 0.035]
+      Far: [1, 0.12, 0.1]
+      NearWeight: 0.5
+      DepthRejection: 0.02
+      Thickness: 1
+      Translucency: 0
+      Samples: 65

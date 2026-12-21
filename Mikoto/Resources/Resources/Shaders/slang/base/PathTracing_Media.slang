@@ -53,6 +53,7 @@
 #pragma once
 
 #include "VolumeTracking_Helpers.slang"
+#include "PathTracing_Clouds.slang"
 
 // Resolve the optical coefficients of the selected nested medium. An empty stack represents the
 // exterior with unit refractive index.
@@ -61,11 +62,13 @@ MediumState GetMediumState( MediumStack media, uint depth ) {
     MediumState result = ( MediumState )0;
     result.mIOR = 1.0;
     if ( depth > 0 ) {
-        MaterialRecord material = LoadMaterialRecord( media.mMaterials[depth - 1] );
-        result.mAbsorption = material.mAbsorption.xyz;
-        result.mScattering = material.mScattering.xyz;
-        result.mAnisotropy = material.mAbsorption.w;
-        result.mIOR = material.mOptical.x;
+        // The object's transmission volume ( GetOpenPbrMedium ) at its factors: textures do not
+        // reach inside.
+        MaterialParameters material = LoadRayMaterial( media.mMaterials[depth - 1] );
+        MaterialVolume volume = LoadMaterialVolume( material );
+        GetOpenPbrMedium( volume, result.mAbsorption, result.mScattering );
+        result.mAnisotropy = volume.mTransmission.y;
+        result.mIOR = material.mSurface.z;
     }
     return result;
 }
@@ -143,12 +146,24 @@ bool CrossMediumBoundary( inout MediumStack media, Surface boundary ) {
     return true;
 }
 
+// A solid object whose interior is a medium: the integrator enters and leaves it.
+bool IsTransmissiveVolume( Surface surface ) {
+    return kPathTransmission && !surface.mOpenPbr.mThinWalled && surface.mOpenPbr.mTransmissionWeight > 0.0;
+}
+
+// A solid object that light enters without any event at its surface: fully transmissive, index
+// matched to the medium outside, untinted at the interface and with no metal, coat or fuzz over it.
+bool IsInvisibleInterface( Surface surface, float outsideIor ) {
+    OpenPbrPoint p = surface.mOpenPbr;
+    return kPathTransmission && !p.mThinWalled && p.mTransmissionWeight >= 1.0 && p.mMetalness <= 0.0 && p.mCoatWeight <= 0.0 &&
+           p.mFuzzWeight <= 0.0 && surface.mIOR == outsideIor && ( p.mTransmissionDepth > 0.0 || all( p.mTransmissionColor >= 1.0 ) );
+}
+
 // Recognize an interface that changes medium bookkeeping without a refractive event. Such
 // crossings do not consume the surface-scattering bounce budget.
 bool IsNullMediumBoundary( Surface surface, MediumStack media ) {
     uint outside = surface.mIsFrontFace ? media.mCount : ( media.mCount > 1 ? media.mCount - 1 : 0 );
-    return kPathTransmission && surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled &&
-           surface.mIOR == GetMediumState( media, outside ).mIOR && surface.mTransmission == 1.0;
+    return IsInvisibleInterface( surface, GetMediumState( media, outside ).mIOR );
 }
 
 // Henyey-Greenstein p(cosTheta). Both directions point AWAY from the
@@ -167,6 +182,52 @@ float3 SampleHenyeyGreenstein( float3 view, float anisotropy, float2 sample ) {
                        0.5 * anisotropy * anisotropy * anisotropy * ( k * k - 1.0 ) ) /
                    ( denominator * denominator );
     return Hemisphere( view, clamp( cosTheta, -1.0, 1.0 ), 2.0 * PI * sample.y );
+}
+
+// A medium vertex's phase: one Henyey-Greenstein lobe, or two when mPhaseLobe has a weight w
+// ( clouds, PathTracing_Clouds ):
+//
+//   p( mu ) = ( 1 - w ) HG( mu, g ) + w HG( mu, g_2 ) ( 1 + alpha mu^2 ) / ( 1 + alpha ( 1 + 2 g_2^2 ) / 3 )
+//
+// whose second lobe is Draine's for alpha > 0 ( Draine 2003, as in Clouds_Phase ). Draine's factor
+// is even in mu, so PBRT's cosine convention leaves it as it is.
+float EvaluateMediumPhase( Surface surface, float cosTheta ) {
+    float first = HenyeyGreensteinPhaseFunction( cosTheta, surface.mAnisotropy );
+    float weight = surface.mPhaseLobe.y;
+
+    if ( weight <= 0.0 ) {
+        return first;
+    }
+
+    float g = surface.mPhaseLobe.x;
+    float alpha = surface.mPhaseLobe.z;
+    float second = HenyeyGreensteinPhaseFunction( cosTheta, g ) * ( 1.0 + alpha * cosTheta * cosTheta ) / ( 1.0 + alpha * ( 1.0 + 2.0 * g * g ) / 3.0 );
+
+    return ( 1.0 - weight ) * first + weight * second;
+}
+
+// Sampling picks a lobe by its weight and samples its Henyey-Greenstein part ( a Draine lobe through
+// its HG factor ), so the pdf is the mixture of the two HG lobes. The value stays the phase above:
+// f / p carries Draine's factor exactly.
+float GetMediumPhasePdf( Surface surface, float cosTheta ) {
+    float first = HenyeyGreensteinPhaseFunction( cosTheta, surface.mAnisotropy );
+    float weight = surface.mPhaseLobe.y;
+
+    return weight > 0.0 ? ( 1.0 - weight ) * first + weight * HenyeyGreensteinPhaseFunction( cosTheta, surface.mPhaseLobe.x ) : first;
+}
+
+// The lobe choice reuses the first number, rescaled to the chosen lobe's share, so a medium
+// event still takes two sampler dimensions.
+float3 SampleMediumPhase( Surface surface, float3 view, float2 sample ) {
+    float weight = surface.mPhaseLobe.y;
+
+    if ( weight > 0.0 && sample.x < weight ) {
+        return SampleHenyeyGreenstein( view, surface.mPhaseLobe.x, float2( sample.x / weight, sample.y ) );
+    }
+
+    float first = weight > 0.0 ? ( sample.x - weight ) / ( 1.0 - weight ) : sample.x;
+
+    return SampleHenyeyGreenstein( view, surface.mAnisotropy, float2( first, sample.y ) );
 }
 
 // Sample free flight from one lane's extinction and weight with the lane-mixture PDF.
@@ -198,20 +259,27 @@ bool SampleHomogeneousMedium( MediumState medium, SampledWavelengths lambda, flo
 // Empty density therefore has a unit weight, even inside a chromatic grid box. Spectral
 // rendering doubles the RGB majorants, which then bound the unbounded spectra.
 // https://jannovak.info/publications/SDTracking/index.html
-// Scene fog and cloud volumes; none in the specialized shader that leaves them out ( kPathVolumes ).
+// Scene fog volumes; none in the specialized shader that leaves them out ( kPathVolumes ).
 uint GetSceneVolumeCount() {
     return kPathVolumes ? VolumeCount( Parameters.mVolumes ) : 0;
 }
 
-// Find the earliest candidate among overlapping scene volumes, then classify it as scattering,
-// absorption or a null event. Majorants bound density while null events preserve unbiased
-// continuation.
+// Whether a path outside nested media tracks scene media: fog volumes or clouds.
+bool HasSceneMedia() {
+    return GetSceneVolumeCount() != 0 || GetSceneCloudCount() != 0;
+}
+
+// Find the earliest candidate among overlapping scene volumes and clouds ( PathTracing_Clouds ),
+// then classify it as scattering, absorption or a null event. Majorants bound density while null
+// events preserve unbiased continuation.
 bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout PcgRng random, SampledWavelengths lambda,
     out float distance, out SampledSpectrum weight, out uint mediumIndex ) {
     distance = maximum;
     weight = 1.0;
     mediumIndex = kInvalidVolumeIndex;
     uint count = GetSceneVolumeCount();
+    uint cloudCount = GetSceneCloudCount();
+    CloudsFrameData clouds = cloudCount != 0 ? GetSceneClouds() : ( CloudsFrameData )0;
     float cursor = 0;
     float majorantScale = GetMediumMajorantScale( lambda );
 
@@ -242,22 +310,51 @@ bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout PcgRn
                 candidateIndex = index;
             }
         }
+        for ( uint index = 0; index < cloudCount; ++index ) {
+            CloudRecord cloud = LoadCloud( clouds, index );
+            float2 interval;
+            if ( !CloudInterval( cloud, origin, direction, interval ) ) {
+                continue;
+            }
+            float entry = max( interval.x, cursor );
+            float exit = min( interval.y, nearest );
+            if ( exit <= entry ) {
+                continue;
+            }
+
+            float candidate;
+            float bound;
+            if ( SampleCloudCandidate( clouds, cloud, origin, direction, entry, exit, random, majorantScale, candidate, bound ) ) {
+                nearest = candidate;
+                majorant = bound;
+                candidateIndex = kCloudMediumBit | index;
+            }
+        }
         if ( candidateIndex == kInvalidVolumeIndex ) {
             return false;
         }
 
-        VolumeRecord medium = LoadVolume( Parameters.mVolumes, candidateIndex );
         float3 position = origin + direction * nearest;
-        float density = VolumeDensity( Parameters.mVolumes, medium, position, false );
-        if ( IsAnalyticVolume( medium ) ) {
-            // Analytic height sampling/transmittance use the same unclipped
-            // exponential profile; its local majorant already includes density.
-            float3 coefficient = medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz;
-            density = majorant / ( majorantScale * max( coefficient.x, max( coefficient.y, coefficient.z ) ) );
+        float density;
+        MediumCoefficients coefficients;
+        if ( IsCloudMedium( candidateIndex ) ) {
+            CloudRecord cloud = LoadCloud( clouds, GetCloudMediumIndex( candidateIndex ) );
+            density = GetCloudDensity( clouds, cloud, position );
+            coefficients = GetCloudCoefficients( cloud, lambda );
         }
-        float3 scatteringCoefficient = GetVolumeScattering( medium, position, density );
-        MediumCoefficients coefficients = GetMediumCoefficients( medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz - scatteringCoefficient,
-                                                                 scatteringCoefficient, lambda );
+        else {
+            VolumeRecord medium = LoadVolume( Parameters.mVolumes, candidateIndex );
+            density = VolumeDensity( Parameters.mVolumes, medium, position, false );
+            if ( IsAnalyticVolume( medium ) ) {
+                // Analytic height sampling/transmittance use the same unclipped
+                // exponential profile; its local majorant already includes density.
+                float3 coefficient = medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz;
+                density = majorant / ( majorantScale * max( coefficient.x, max( coefficient.y, coefficient.z ) ) );
+            }
+            float3 scatteringCoefficient = GetVolumeScattering( medium, position, density );
+            coefficients = GetMediumCoefficients( medium.mAbsorptionDensity.xyz + medium.mScatteringPhase.xyz - scatteringCoefficient,
+                                                  scatteringCoefficient, lambda );
+        }
         SampledSpectrum scattering = coefficients.mScattering * density / majorant;
         SampledSpectrum absorption = ( coefficients.mExtinction - coefficients.mScattering ) * density / majorant;
         float scatterProbability = lambda.Average( scattering );
@@ -290,8 +387,8 @@ bool SampleSceneFog( float3 origin, float3 direction, float maximum, inout PcgRn
 // for procedural/grid density. Independent media multiply their transmittances.
 // https://pbr-book.org/4ed/Volume_Scattering/Transmittance
 // https://pbr-book.org/4ed/Light_Transport_II_Volume_Rendering/Volume_Scattering_Integrators#VolPathIntegrator::SampleLd
-// Multiply each intersected volume transmittance estimate along the finite segment. Volumes
-// disabled for shadow transport are skipped.
+// Multiply each intersected volume transmittance estimate along the finite segment, then the
+// clouds'. Volumes and clouds that cast no shadows are skipped.
 SampledSpectrum SceneFogTransmittance( float3 origin, float3 direction, float maximum, inout PcgRng random, SampledWavelengths lambda ) {
     SampledSpectrum transmittance = 1.0;
     uint count = GetSceneVolumeCount();
@@ -317,7 +414,7 @@ SampledSpectrum SceneFogTransmittance( float3 origin, float3 direction, float ma
         }
     }
 
-    return transmittance;
+    return transmittance * SceneCloudTransmittance( origin, direction, maximum, random, lambda );
 }
 
 float GetScatteringCosine( Surface surface, float3 direction ) {
@@ -335,7 +432,7 @@ float3 GetLightContextNormal( Surface surface ) {
 // Follow a shadow segment through transparent null boundaries and active media. Opaque/non-null
 // boundaries block the connection; medium extinction attenuates each traversed interval.
 SampledSpectrum ShadowTransmittance( Surface surface, float3 direction, float maximum, MediumStack media, inout PathSampler random, SampledWavelengths lambda ) {
-    if ( kPathTransmission && surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled && dot( surface.mGeometricNormal, direction ) < 0.0 ) {
+    if ( IsTransmissiveVolume( surface ) && dot( surface.mGeometricNormal, direction ) < 0.0 ) {
         if ( !CrossMediumBoundary( media, surface ) ) {
             return SampledSpectrum( 0 );
         }
@@ -360,7 +457,7 @@ SampledSpectrum ShadowTransmittance( Surface surface, float3 direction, float ma
         float distance = hasBoundaryIntersection ? hit.mDistance : maximum;
         MediumState medium = GetMediumState( media, media.mCount );
         transmittance *= exp( -GetMediumCoefficients( medium.mAbsorption, medium.mScattering, lambda ).mExtinction * distance );
-        if ( media.mCount == 0 && GetSceneVolumeCount() != 0 ) {
+        if ( media.mCount == 0 && HasSceneMedia() ) {
             transmittance *= SceneFogTransmittance( origin, direction, distance, tracking, lambda );
         }
         if ( !hasBoundaryIntersection ) {

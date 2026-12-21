@@ -587,7 +587,7 @@ namespace mikoto::scene {
         // Keep entity IDs that configure the scene
 
         renderer::AtmosphereSettings mAtmosphereSettings{};
-        renderer::ToneMapper mToneMapping{ renderer::ToneMapper::eAces };
+        renderer::ToneMapper mToneMapping{ renderer::ToneMapper::eAgX };
 
         EnvironmentLightingSource mEnvironmentLightingSource{ EnvironmentLightingSource::eEnvironmentMap };
 

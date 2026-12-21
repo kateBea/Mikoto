@@ -76,6 +76,12 @@ namespace mikoto::renderer {
     // Rendering Heightmaps" ): every drawn node is one instance of a patch of kWaterPatchQuads^2
     // quads. Keep in sync with base/Water_Helpers.slang.
     static constexpr u32 kWaterPatchQuads{ 16 };
+
+    // The water body's depth the planar refraction's thin-volume approximation assumes below a plane
+    // ( WaterPlane_Frag: path length = thickness / |cos| ): a material has no geometry thickness.
+    static constexpr f32 kWaterRefractionThickness{ 8.0f };
+    // GGX roughness below this loses its highlight to precision.
+    static constexpr f32 kWaterMinimumRoughness{ 0.04f };
     static constexpr u32 kWaterPatchVertexCount{ kWaterPatchQuads * kWaterPatchQuads * 6 };
     static constexpr u32 kWaterMaxPatchesPerPlane{ 4096 };
     static constexpr u32 kWaterMaxPatchLevels{ 16 };
@@ -1130,12 +1136,14 @@ namespace mikoto::renderer {
         for ( auto &plane: mPlanes ) {
             const auto &water{ mScene->GetRegistry().get<scene::WaterRenderComponent>( plane.mEntity ) };
             const auto material{ water.GetMaterial() };
-            const auto &dielectric{ material->GetDielectric() };
+            const auto &optics{ material->GetOpenPbr() };
             WaterSurfaceGPU surface{};
             surface.mWorld = mScene->GetRegistry().get<scene::TransformComponent>( plane.mEntity ).GetWorldTransform();
-            surface.mColorRoughness = { core::float3{ material->GetBaseColorFactor() }, glm::clamp( material->GetRoughnessFactor(), 0.04f, 1.0f ) };
-            surface.mAttenuation = { dielectric.mAttenuationColor, dielectric.mAttenuationDistance };
-            surface.mOptics = { dielectric.mIndexOfRefraction, dielectric.mTransmission, dielectric.mThickness, water.GetFoamAmount() };
+            // OpenPBR's water: the base colour, specular roughness and IOR at the surface, and the
+            // transmission colour reached at its depth in the body.
+            surface.mColorRoughness = { optics.mBase.mColor * optics.mBase.mWeight, glm::clamp( optics.mSpecular.mRoughness, kWaterMinimumRoughness, 1.0f ) };
+            surface.mAttenuation = { optics.mTransmission.mColor, optics.mTransmission.mDepth };
+            surface.mOptics = { optics.mSpecular.mIor, optics.mTransmission.mWeight, kWaterRefractionThickness, water.GetFoamAmount() };
             surface.mDebugPreviewColor = { water.GetDebugPreviewColor(), 1.0f };
             surface.mGeometry = { plane.mFirstVertex, plane.mFirstIndex, static_cast<core::u32>( water.GetPlaneResolution().x ) + 1,
                 ( water.IsGridVisible() ? 1u : 0u ) | ( water.AreVerticesVisible() ? 2u : 0u ) };

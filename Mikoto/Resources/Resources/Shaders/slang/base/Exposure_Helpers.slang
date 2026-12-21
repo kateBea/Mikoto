@@ -51,7 +51,7 @@ struct ExposureParameters {
     float mShutterSeconds;
     float mIso;
     float mLensTransmission;
-    uint mPadding;
+    float mPreExposure;// the radiance's fixed scale ( kPhotometricScale ): shader units = nits × mPreExposure
 };
 
 // Physical camera exposure value at ISO 100 for aperture N, shutter time t and sensitivity S:
@@ -61,6 +61,9 @@ struct ExposureParameters {
 // The saturation-based exposure scale is then H = q / ( 2^( EV100 - compensation ) * 0.78 ),
 // with q the lens transmission (kExposureSaturationCalibration = 0.78). Auto exposure
 // meters the average luminance L instead: EV100 = log2( L * 100 / K ), K = 12.5.
+// Luminance is metered in nits, so EV100 is a real camera's: rendered radiance carries a fixed
+// pre-exposure p ( kPhotometricScale ), divided out before metering ( L = L_shader / p ) and folded into
+// the exposure the tone mapper applies to shader units ( H / p ).
 // PBRT supplies the physical camera measurement model (aperture, shutter, ISO),
 // not a post-process auto-metering implementation.
 // https://google.github.io/filament/main/filament.html#imagingpipeline/physicallybasedcamera/exposure

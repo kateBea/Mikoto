@@ -328,6 +328,34 @@ namespace mikoto::renderer {
         }
     }
 
+    // LightParameters.mAreaEmission.z on a point or spot light: an IES profile in the emission slot
+    // ( kLightProfileIes in PunctualLighting_Helpers.slang ).
+    static constexpr u32 kLightProfileIes{ 2 };
+
+    /**
+     * Gives a point or spot light its IES profile, if it has one: the texture through the emission slot
+     * ( the view's descriptors fill its index and sampler ), the photometric axis ( the profile's nadir )
+     * in mAreaAxisY and the zero horizontal angle in mAreaAxisX, the entity's x made perpendicular to it.
+     */
+    static auto AttachIesProfile( const LightObject &light, const float3 &axis, const float4x4 &world, LightParameters &record,
+        rhi::TextureHandle &texture ) -> void {
+        const auto profile{ light.GetIesTexture() };
+        const f32 axisLength{ glm::length( axis ) };
+
+        if ( !profile || axisLength <= 0.0f ) {
+            return;
+        }
+
+        const float3 nadir{ axis / axisLength };
+        float3 tangent{ float3{ world[0] } - nadir * glm::dot( float3{ world[0] }, nadir ) };
+        tangent = glm::dot( tangent, tangent ) > 0.0f ? glm::normalize( tangent ) : glm::normalize( glm::cross( nadir, glm::abs( nadir.y ) < 0.9f ? float3{ 0, 1, 0 } : float3{ 1, 0, 0 } ) );
+
+        texture = profile;
+        record.mAreaEmission = { 0xffffffffu, 0xffffffffu, kLightProfileIes, 1u };
+        record.mAreaAxisX = float4{ tangent, 0.0f };
+        record.mAreaAxisY = float4{ nadir, 0.0f };
+    }
+
     auto PrepassModule::PrepareWorld() -> void {
         if ( !mScene ) {
             return;
@@ -446,6 +474,8 @@ namespace mikoto::renderer {
 
                     uboLight.mActiveLightType = core::as<core::i32>( LightType::ePoint );
                     castsShadows = point.IsShadowCaster();
+                    // A point light's profile hangs from the entity: its nadir is the entity's down.
+                    AttachIesProfile( point, -float3{ world[1] }, world, uboLight, common.mEmissionTextures[lightsCount] );
 
                     break;
                 }
@@ -465,6 +495,7 @@ namespace mikoto::renderer {
 
                     uboLight.mActiveLightType = core::as<core::i32>( LightType::eSpot );
                     castsShadows = spot.IsShadowCaster();
+                    AttachIesProfile( spot, spot.GetWorldDirection( world ), world, uboLight, common.mEmissionTextures[lightsCount] );
 
                     break;
                 }
@@ -508,7 +539,7 @@ namespace mikoto::renderer {
                         const auto sourceEntity{ area.GetEmissionSourceEntityID() ? ( selected ? selected->Get() : entt::null ) : lightEntity };
                         const auto *source{ registry.try_get<scene::MaterialComponent>( sourceEntity ) };
                         auto sourceMaterial{ source ? material::SurfaceMaterialHandle{ dynamic_cast<material::SurfaceMaterial *>( source->GetMaterial().GetPtr() ) } : material::SurfaceMaterialHandle{} };
-                        auto map{ material::MapType::eEmissive };
+                        auto map{ material::MapType::eEmission };
 
                         // A screen's video lights the scene with its composed frame, whose mips
                         // give the prefiltered lookup ( a textured rectangle light, as in Frostbite ).
@@ -537,7 +568,10 @@ namespace mikoto::renderer {
                                 uboLight.mAreaEmission = { 0xffffffffu, 0xffffffffu, decodeSrgb ? 1u : 0u, texture->GetMipLevelCount() };
                                 uboLight.mAreaEmissionUv = sourceMaterial->GetUvTransform();
 
-                                const float3 tint{ map == material::MapType::eEmissive ? sourceMaterial->GetEmissiveFactor() * sourceMaterial->GetEmissiveStrength() : float3{ sourceMaterial->GetBaseColorFactor() } };
+                                // An emission map is tinted by the material's emission in shader units ( 10,000 nits reads 1 ),
+                                // a base colour map by the base colour.
+                                const auto &parameters{ sourceMaterial->GetOpenPbr() };
+                                const float3 tint{ map == material::MapType::eEmission ? parameters.mEmission.mColor * LuminanceToShader( parameters.mEmission.mLuminance ) : parameters.mBase.mColor };
 
                                 uboLight.mDiffuse *= float4{ tint, 1 };
                             }

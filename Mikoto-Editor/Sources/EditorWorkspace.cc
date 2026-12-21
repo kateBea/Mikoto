@@ -564,14 +564,14 @@ namespace mikoto::editor {
             std::filesystem::create_directories( project->GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Scenes" );
             std::filesystem::create_directories( project->GetCacheDirectory().GetPathTyped<std::filesystem::path>() );
             ApplyTextureCompression( settings.mCompressTextures );
-            createdScene = CreateStarterScene( *project );
+            createdScene = CreateStarterScene( *project, settings.mTemplate );
             createdScene->SetCompressionEnabled( settings.mCompressScene );
             const filesystem::Path scenePath{ project->GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Scenes" /
                 ( settings.mCompressScene ? "Starter Scene.mktscn.zst" : "Starter Scene.mktscn" ) };
             createdScene->Serialize( scenePath );
             project->SetScenePath( scenePath );
             scene::SceneCamera initialCamera{};
-            SetStarterWorldCamera( initialCamera );
+            SetStarterWorldCamera( initialCamera, settings.mTemplate );
             project->SetMainCamera( &initialCamera, createdScene );
             // Persist the starter world and its initial view before replacing the
             // current workspace. Canceling the form never creates project files.
@@ -1500,7 +1500,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorWorkspace::CreateStarterScene( const project::Project &project ) -> scene::World * {
+    auto EditorWorkspace::CreateStarterScene( const project::Project &project, const StarterTemplate type ) -> scene::World * {
         MKT_BEGIN_PROFILER();
         // Project-owned scripts remain editable. Distinct names preserve older
         // user-authored WASD box controllers when a new scene is created.
@@ -1517,18 +1517,23 @@ namespace mikoto::editor {
             }
             return target;
         } };
-        const auto cubeController{ installController( "Lua", "StarterCubesController.lua" ) };
-        ( void )installController( "CSharp", "ThirdPersonPlayer.cs" );
+        // Only the playground has scripts and a cloud layer to install.
+        StarterWorldResources resources{
+            .mTemplate = type,
+            .mCube = mContext.mEditorState->LoadPrefabNow( PrefabModelType::eCube ),
+        };
 
-        const filesystem::Path cloudPath{ project.GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Materials/Procedural_Cumulus_Sky.mktmtl" };
+        if ( type == StarterTemplate::ePlayground ) {
+            resources.mCubeController = installController( "Lua", "StarterCubesController.lua" );
+            ( void )installController( "CSharp", "ThirdPersonPlayer.cs" );
+            resources.mCharacterProject = project.GetScriptProjectPath();
+            resources.mCloudMaterial = GetStarterCloudMaterial(
+                filesystem::Path{ project.GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Materials/Procedural_Cumulus_Sky.mktmtl" } );
+        }
+
         auto *world{ scene::SceneManager::Get()->CreateScene( "Starter Scene" ) };
         try {
-            PopulateStarterWorld( *world, StarterWorldResources{
-                .mCube = mContext.mEditorState->LoadPrefabNow( PrefabModelType::eCube ),
-                .mCubeController = cubeController,
-                .mCharacterProject = project.GetScriptProjectPath(),
-                .mCloudMaterial = GetStarterCloudMaterial( cloudPath ),
-            } );
+            PopulateStarterWorld( *world, resources );
             return world;
         } catch ( ... ) {
             scene::SceneManager::Get()->Unload( world );

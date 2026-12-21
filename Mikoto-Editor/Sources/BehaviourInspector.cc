@@ -101,7 +101,7 @@ namespace mikoto::editor {
             ImGui::PushID( static_cast<int>( slot.mId ) );
             bool enabled{ slot.mEnabled };
 
-            if ( ImGui::Checkbox( "##enabled", &enabled ) ) {
+            if ( imgui::ToggleSwitch( "##enabled", enabled ) ) {
                 behaviours.SetEnabled( slot.mId, enabled );
 
                 // In Play, OnEnable or OnDisable runs now, as a script's Enabled setter does.

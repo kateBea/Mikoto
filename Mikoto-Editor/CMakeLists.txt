@@ -137,6 +137,30 @@ if(Alembic_FOUND)
     target_compile_definitions(${PROJECT_NAME} PRIVATE MIKOTO_EDITOR_ALEMBIC=1)
 endif()
 
+# FLIP ( NVIDIA, BSD-3-Clause ): the perceptual image difference the Reference Renders panel
+# compares a render against its golden image with. One header, used on the CPU; vcpkg has no
+# port, so the header is fetched at a pinned commit for every build.
+# https://github.com/NVlabs/flip
+include(FetchContent)
+FetchContent_Declare(mikoto_flip
+    URL https://raw.githubusercontent.com/NVlabs/flip/6540b718977062a930874cd054e82b866a2e8a70/src/cpp/FLIP.h
+    URL_HASH SHA256=c6dfe508adb7802a9f602114ece3d822dccb739ba389b97320c91cf2b1ddbc07
+    DOWNLOAD_NO_EXTRACT TRUE)
+FetchContent_MakeAvailable(mikoto_flip)
+target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE "${mikoto_flip_SOURCE_DIR}")
+
+# FLIP's per-pixel loops are OpenMP-parallel ( #pragma omp parallel for over int rows, which MSVC's
+# OpenMP 2.0 accepts ). Only the file that includes it is built with OpenMP. The flag is set by
+# compiler rather than through FindOpenMP, whose test project fails to configure under vcpkg's
+# toolchain; elsewhere the pragmas are ignored and FLIP runs on one thread.
+if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+    # cl links its OpenMP runtime ( vcomp ) by itself.
+    set_source_files_properties(Sources/ImageComparison.cc PROPERTIES COMPILE_OPTIONS "/openmp")
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    set_source_files_properties(Sources/ImageComparison.cc PROPERTIES COMPILE_OPTIONS "-fopenmp")
+    target_link_libraries(${PROJECT_NAME} PRIVATE gomp)
+endif()
+
 if(MIKOTO_EDITOR_TRACY_VIEWER)
     include("${CMAKE_SOURCE_DIR}/CMake/TracyViewer.cmake")
     target_link_libraries(${PROJECT_NAME} PRIVATE MikotoTracyViewer)

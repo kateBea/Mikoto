@@ -71,6 +71,7 @@ namespace mikoto::renderer::vulkan {
         VkPhysicalDeviceMeshShaderFeaturesEXT mMeshFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT };
         VkPhysicalDeviceFaultFeaturesEXT mFaultFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT };
         VkPhysicalDeviceRayTracingInvocationReorderFeaturesEXT mReorderFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_INVOCATION_REORDER_FEATURES_EXT };
+        VkPhysicalDeviceOpacityMicromapFeaturesEXT mMicromapFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPACITY_MICROMAP_FEATURES_EXT };
 
         ankerl::unordered_dense::set<eastl::string> mAvailableExtensions{};
         ankerl::unordered_dense::map<core::u32, VulkanQueueData> mQueueInfos{};

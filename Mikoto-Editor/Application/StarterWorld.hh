@@ -25,7 +25,26 @@
 
 namespace mikoto::editor {
 
+    /** The scene a new project starts with, chosen in New Project's template dropdown. */
+    enum class StarterTemplate : core::u8 {
+        ePlayground,// the checkerboard arena: character, physics cubes, clouds
+        eSunlitCube,// one cube on a ground, under the sun and the atmosphere
+        eCount,
+    };
+
+    inline constexpr core::usize kStarterTemplateCount{ static_cast<core::usize>( StarterTemplate::eCount ) };
+
+    /** The template's localization keys: its name, a description and what it contains ( may be empty ). */
+    struct StarterTemplateText {
+        core::cstr mName{};
+        core::cstr mDescription{};
+        core::cstr mContents{};
+    };
+
+    MKT_NODISCARD auto GetStarterTemplateText( StarterTemplate type ) -> StarterTemplateText;
+
     struct StarterWorldResources {
+        StarterTemplate mTemplate{ StarterTemplate::ePlayground };
         asset::ModelHandle mCube{};
         /** The cubes' Lua behaviour and the C# project of the character's behaviour. */
         filesystem::Path mCubeController{};
@@ -39,11 +58,12 @@ namespace mikoto::editor {
      */
     MKT_NODISCARD auto GetStarterCloudMaterial( const filesystem::Path &destination = {} ) -> material::VolumeMaterialHandle;
 
-    /** Populates the current starter template. Empty controller paths omit scripts for previews. */
+    /** Populates the resources' template. Empty controller paths omit scripts for previews; the sunlit
+     * cube needs only the cube. */
     auto PopulateStarterWorld( scene::World &world, const StarterWorldResources &resources ) -> void;
 
-    /** Sets the starter overview pose and clip planes without enabling camera input. */
-    auto SetStarterWorldCamera( scene::SceneCamera &camera ) -> void;
+    /** Sets the template's overview pose, clip planes and look ( exposure ) without enabling camera input. */
+    auto SetStarterWorldCamera( scene::SceneCamera &camera, StarterTemplate type ) -> void;
 
     /** Lazy editor-only image of the same world created by New Project. */
     class StarterWorldPreview final {
@@ -55,7 +75,7 @@ namespace mikoto::editor {
          * @param cube Resident built-in cube prefab.
          * @return Retained GPU image owned by this preview's renderer.
          */
-        MKT_NODISCARD auto GetImage( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetImage( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube, StarterTemplate type ) -> renderer::rhi::TextureHandle;
 
     private:
         scene::WorldHandle mWorld{};

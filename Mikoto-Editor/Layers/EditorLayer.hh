@@ -30,6 +30,7 @@
 #include <Layers/EditorWorkspace.hh>
 
 namespace mikoto::editor {
+
     /** The editor: owns the shared context and the parts ( menus, chrome, workspace, play
      * session, asset drops ), sets up renderers and panels, routes events and runs the frame.
      */
@@ -51,64 +52,16 @@ namespace mikoto::editor {
         auto UpdateSceneState( float ts ) -> void;
 
     private:
-        // Frame update and rendering.
-        /**
-         * @brief Draws disabled workspace panels and operation progress while loading.
-         * @param timeStep Elapsed frame time in seconds passed to panels.
-         */
-        auto DrawLoadingWorkspace( float timeStep ) -> void;
-
-        /**
-         * @brief Applies pending preferences, import policy and script build updates.
-         */
         auto UpdateEditorServices() -> void;
-
-        /**
-         * @brief Presents the launcher without submitting scene or viewport work.
-         */
-        auto DrawEmptyWorkspace() -> void;
-
-        /**
-         * @brief Draws docked panels and import controls, or updates fullscreen picking.
-         * @param timeStep Elapsed frame time in seconds passed to panels.
-         */
+        auto DrawLoadingWorkspace( float timeStep ) -> void;
+        auto RenderWorkspace( float timeStep ) -> void;
         auto UpdateWorkspaceViews( float timeStep ) -> void;
 
-        /**
-         * @brief Renders measured scene and game viewports and publishes the final image.
-         * @param timeStep Elapsed frame time in seconds passed to scene rendering.
-         */
-        auto RenderWorkspace( float timeStep ) -> void;
-
-        /**
-         * @brief Draws ImGui diagnostics, fullscreen workspace dialogs and operation progress.
-         */
+        auto DrawEmptyWorkspace() -> void;
         auto DrawEditorOverlays() -> void;
 
-        /**
-         * @brief Defers closing while work is pending and prompts for unsaved project settings.
-         * @param event Close event marked handled when the editor must remain open.
-         */
         auto HandleWindowClose( platform::Event &event ) -> void;
-
-        /**
-         * @brief Routes diagnostic and authoring shortcuts while respecting text input.
-         * @param event Key press to route.
-         */
         auto HandleKeyPressed( const platform::KeyPressedEvent &event ) -> void;
-
-        /**
-         * @brief Dispatches console and profiler shortcuts even without an editable workspace.
-         * @param event Key press to inspect.
-         * @returns True when a diagnostic shortcut was dispatched.
-         */
-        MKT_NODISCARD auto HandleDiagnosticShortcut( const platform::KeyPressedEvent &event ) -> bool;
-
-        /**
-         * @brief Starts camera capture in the fullscreen editor view and releases it on button-up.
-         * @param button Mouse button that changed state.
-         * @param pressed True when the button was pressed.
-         */
         auto HandleCameraButton( platform::MouseButton button, bool pressed ) -> void;
 
         // Application setup.
@@ -120,13 +73,19 @@ namespace mikoto::editor {
         auto InitEditorPanels() -> void;
         auto InitActionCallbacks() -> void;
 
-
         auto RenderScene( float ts ) -> void;
         auto DrawRenderingUnavailableNotice() -> void;
 
         auto UpdateViewportState( float ts ) -> void;
         auto UpdateCameraState( float ts ) -> void;
         auto UpdateRendererState( float ts ) -> void;
+        
+        /**
+         * @brief Dispatches console and profiler shortcuts even without an editable workspace.
+         * @param event Key press to inspect.
+         * @returns True when a diagnostic shortcut was dispatched.
+         */
+        MKT_NODISCARD auto HandleDiagnosticShortcut( const platform::KeyPressedEvent &event ) -> bool;
 
     private:
         EditorContext mContext{};

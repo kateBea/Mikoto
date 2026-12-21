@@ -62,6 +62,7 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Rhi/Vulkan/VulkanAccelerationStructure.hh>
+#include <Renderer/Rhi/Vulkan/VulkanOpacityMicromap.hh>
 #include <Renderer/Rhi/Vulkan/VulkanContext.hh>
 #include <Renderer/Rhi/Vulkan/VulkanDenoiser.hh>
 #include <Renderer/Rhi/Vulkan/VulkanDevice.hh>
@@ -321,7 +322,7 @@ namespace mikoto::renderer::vulkan {
     };
 
     // Readable names of the optional features a context can request ( renderer.device_feature_* ).
-    static constexpr eastl::array<eastl::pair<GpuFeatureSupportFlags, core::cstr>, 17> kFeatureNames{ {
+    static constexpr eastl::array<eastl::pair<GpuFeatureSupportFlags, core::cstr>, 18> kFeatureNames{ {
         { GpuFeatureSupportFlagsBits::AnisotropicFiltering, "anisotropic filtering" },
         { GpuFeatureSupportFlagsBits::HardwareWireframe, "hardware wireframe" },
         { GpuFeatureSupportFlagsBits::WindowPresentation, "window presentation" },
@@ -339,10 +340,11 @@ namespace mikoto::renderer::vulkan {
         { GpuFeatureSupportFlagsBits::TaskShaders, "task shaders" },
         { GpuFeatureSupportFlagsBits::ShaderExecutionReordering, "shader execution reordering" },
         { GpuFeatureSupportFlagsBits::MeshShaderQueries, "mesh shader queries" },
+        { GpuFeatureSupportFlagsBits::OpacityMicromaps, "opacity micromaps" },
     } };
 
     // Requests a device may lack: they are enabled where supported and skipped otherwise.
-    static constexpr GpuFeatureSupportFlags kOptionalFeatures{ GpuFeatureSupportFlagsBits::MeshShaderQueries };
+    static constexpr GpuFeatureSupportFlags kOptionalFeatures{ GpuFeatureSupportFlagsBits::MeshShaderQueries | GpuFeatureSupportFlagsBits::OpacityMicromaps };
 
     static auto GetMissingFeaturesDescription( GpuFeatureSupportFlags requested, GpuFeatureSupportFlags supported ) -> eastl::string {
         eastl::string missing{};
@@ -991,6 +993,23 @@ namespace mikoto::renderer::vulkan {
         return accelerationStructure;
     }
 
+    auto Device::AreOpacityMicromapsEnabled() const -> bool {
+        return mOpacityMicromapsEnabled;
+    }
+
+    auto Device::CreateOpacityMicromap( const renderer::rhi::OpacityMicromapCreateDescription &description ) -> renderer::rhi::OpacityMicromapHandle {
+        MKT_BEGIN_PROFILER();
+
+        if ( !mOpacityMicromapsEnabled ) {
+            return renderer::rhi::OpacityMicromapHandle::CreateEmpty();
+        }
+
+        renderer::rhi::OpacityMicromapHandle micromap{ core::Ref<OpacityMicromap>::New( description ) };
+        micromap->Initialize( this );
+
+        return micromap;
+    }
+
     auto Device::CreatePipeline( const renderer::rhi::RayTracingPipelineDescription &description ) -> renderer::rhi::RayTracingPipelineHandle {
         MKT_BEGIN_PROFILER();
         PipelineHandle rayTracingPipeline{ core::Ref<RayTracingPipeline>::New( description, mPipelineCache ) };
@@ -1275,6 +1294,7 @@ namespace mikoto::renderer::vulkan {
         VkPhysicalDeviceMeshShaderFeaturesEXT meshFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT };
         VkPhysicalDeviceFaultFeaturesEXT faultFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT };
         VkPhysicalDeviceRayTracingInvocationReorderFeaturesEXT reorderFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_INVOCATION_REORDER_FEATURES_EXT };
+        VkPhysicalDeviceOpacityMicromapFeaturesEXT micromapFeatures{ .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPACITY_MICROMAP_FEATURES_EXT };
 
         // Fault data is only queryable after loss when the feature was enabled at
         // creation. Unsupported optional diagnostics must not prevent startup.
@@ -1323,6 +1343,16 @@ namespace mikoto::renderer::vulkan {
             reorderFeatures.rayTracingInvocationReorder = VK_TRUE;
             reorderFeatures.pNext = mEnabled13Features.pNext;
             mEnabled13Features.pNext = MKT_ADDRESSOF( reorderFeatures );
+        }
+
+        mOpacityMicromapsEnabled = ( rayTracingPipelines || rayQueries ) && IsFeatureRequested( GpuFeatureSupportFlagsBits::OpacityMicromaps ) &&
+                                   IsFeatureSupported( GpuFeatureSupportFlagsBits::OpacityMicromaps );
+
+        if ( mOpacityMicromapsEnabled ) {
+            mExtensions.emplace_back( VK_EXT_OPACITY_MICROMAP_EXTENSION_NAME );
+            micromapFeatures.micromap = VK_TRUE;
+            micromapFeatures.pNext = mEnabled13Features.pNext;
+            mEnabled13Features.pNext = MKT_ADDRESSOF( micromapFeatures );
         }
 
         if ( rayQueries ) {
@@ -2717,6 +2747,49 @@ namespace mikoto::renderer::vulkan {
         return mQueueType;
     }
 
+    // A micromap is built once, before the first bottom level that references it, which reads
+    // it during its own build.
+    // https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdBuildMicromapsEXT.html
+    auto CommandList::BuildOpacityMicromap( OpacityMicromap &micromap ) -> void {
+        RetainResource( &micromap );
+        auto buildInfo{ micromap.GetBuildInfo() };
+
+        VkPhysicalDeviceAccelerationStructurePropertiesKHR properties{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR };
+        VkPhysicalDeviceProperties2 deviceProperties{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &properties };
+        auto *device{ core::checked_cast<Device *>( mDevice ) };
+        vkGetPhysicalDeviceProperties2( device->GetPhysicalDevice()->mPhysicalDevice, &deviceProperties );
+        const VkDeviceSize alignment{ properties.minAccelerationStructureScratchOffsetAlignment };
+
+        if ( micromap.GetBuildScratchSize() ) {
+            auto scratchBuffer{ mDevice->CreateBuffer( rhi::BufferCreateDescription{}
+                .SetName( "Opacity Micromap Scratch" )
+                .SetByteSize( micromap.GetBuildScratchSize() + alignment - 1 )
+                .SetResourceType( rhi::ResourceType::eRawBuffer_UAV )
+                .SetBufferUsage( rhi::BufferUsageFlagsBits::AccelStructureScratch ) ) };
+
+            RetainResource( scratchBuffer.GetPtr() );
+            buildInfo.scratchData.deviceAddress = memory::AlignUp( scratchBuffer->GetGpuDeviceAddress(), alignment );
+        }
+
+        vkCmdBuildMicromapsEXT( mCurrentCommandBuffer, 1, &buildInfo );
+
+        // The bottom level's build reads the micromap.
+        VkMemoryBarrier2 barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER_2 };
+        barrier.srcStageMask = VK_PIPELINE_STAGE_2_MICROMAP_BUILD_BIT_EXT;
+        barrier.srcAccessMask = VK_ACCESS_2_MICROMAP_WRITE_BIT_EXT;
+        barrier.dstStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+        barrier.dstAccessMask = VK_ACCESS_2_MICROMAP_READ_BIT_EXT;
+
+        VkDependencyInfo dependency{ VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
+        dependency.memoryBarrierCount = 1;
+        dependency.pMemoryBarriers = &barrier;
+        ++mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mCallCount;
+        ++mRecordingContext[mRecordingContextIndex].mStatistics.mBarriers.mMemoryCount;
+        vkCmdPipelineBarrier2( mCurrentCommandBuffer, &dependency );
+
+        micromap.SetBuildRecorded( true );
+    }
+
     auto CommandList::Build( rhi::IAccelerationStructure *resource ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -2753,6 +2826,10 @@ namespace mikoto::renderer::vulkan {
                 .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
         }
 
+
+        if ( auto *micromap{ accelerationStructure->GetOpacityMicromap() }; micromap && !micromap->IsBuildRecorded() ) {
+            BuildOpacityMicromap( *micromap );
+        }
 
         // Build scratch is temporary. The recording retains it until queue completion,
         // so cached BLASes do not keep build scratch resident after the build finishes.

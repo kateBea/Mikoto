@@ -37,6 +37,7 @@
 
 #include <Math/Math.hh>
 
+#include <Renderer/Core/LightUnits.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/SceneRenderer.hh>
 #include <Renderer/Rhi/Utility.hh>
@@ -364,8 +365,11 @@ namespace mikoto::scene {
             runtime.mMaterial = material::SurfaceMaterialHandle::New( *physical );
 
             if ( mRenderOutput == TextureRenderOutput::eEmissive ) {
-                runtime.mMaterial->SetEmissiveFactor( core::float3{ 1.0f } );
-                runtime.mMaterial->SetEmissiveStrength( 1.0f );
+                // The map shows as it is: white emission of shader radiance one.
+                auto parameters{ runtime.mMaterial->GetOpenPbr() };
+                parameters.mEmission.mColor = core::float3{ 1.0f };
+                parameters.mEmission.mLuminance = renderer::ShaderToLuminance( 1.0f );
+                runtime.mMaterial->SetOpenPbr( parameters );
             }
         }
 
@@ -373,10 +377,7 @@ namespace mikoto::scene {
             return;
         }
 
-        const auto map{
-            mRenderOutput == TextureRenderOutput::eEmissive ? material::MapType::eEmissive :
-            physical->GetWorkflow() == material::Workflow::eSpecularGlossiness ? material::MapType::eDiffuse : material::MapType::eBaseColor
-        };
+        const auto map{ mRenderOutput == TextureRenderOutput::eEmissive ? material::MapType::eEmission : material::MapType::eBaseColor };
         runtime.mMaterial->SetTexture( map, runtime.mTexture );
         runtime.mMaterial->UseTexture( map );
     }
@@ -568,6 +569,7 @@ namespace mikoto::scene {
         }
 
         mCamera = core::Ref<SceneCamera>::New( cameraDescription );
+        mCamera->SetAutoExposureSettings( kCameraAutoExposure );
 
         if ( window ) {
             mCamera->SetViewportSize( core::as<core::f32>( window->GetWidth() ), core::as<core::f32>( window->GetHeight() ) );

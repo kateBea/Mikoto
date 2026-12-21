@@ -184,6 +184,12 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD auto GetExternalSRV( rhi::TextureHandle texture ) -> core::u32;
 
+        /** A debug region inside the pass's own, so a capture shows what only the pass knows
+         * ( a dispatch's size and sample count ). Close it with EndDebugLabel.
+         */
+        auto BeginDebugLabel( eastl::string_view name ) -> void;
+        auto EndDebugLabel() -> void;
+
     protected:
         FGPassRecording &mRecording;
     };
@@ -191,9 +197,9 @@ namespace mikoto::renderer {
     /** Uploads and copies. Arguments are always source first, destination second. */
     class TransferContext final : public PassContext {
     public:
-        static constexpr FGPassType kPassType{ FGPassType::eTransfer };
-
         using PassContext::PassContext;
+        
+        static constexpr FGPassType kPassType{ FGPassType::eTransfer };
 
         auto Upload( FGBufferHandle buffer, core::usize offset, const void *data, core::usize bytes ) -> void;
 
@@ -207,7 +213,7 @@ namespace mikoto::renderer {
         template<typename Range>
         auto UploadArray( FGBufferHandle buffer, core::usize offset, const Range &values ) -> void {
             using Element = std::remove_cvref_t<decltype( *eastl::data( values ) )>;
-            static_assert( std::is_trivially_copyable_v<Element>, "Uploaded elements must be trivially copyable." );
+            MKT_STATIC_ASSERT( std::is_trivially_copyable_v<Element>, "Uploaded elements must be trivially copyable." );
 
             Upload( buffer, offset, eastl::data( values ), eastl::size( values ) * sizeof( Element ) );
         }
@@ -218,8 +224,7 @@ namespace mikoto::renderer {
         auto CopyTextureToBuffer( FGTextureHandle source, FGBufferHandle destination ) -> void;
 
         /** An exact region copy between distinct textures of equally sized regions. */
-        auto CopyTexture( FGTextureHandle source, const rhi::TextureSlice &sourceSlice,
-            FGTextureHandle destination, const rhi::TextureSlice &destinationSlice ) -> void;
+        auto CopyTexture( FGTextureHandle source, const rhi::TextureSlice &sourceSlice, FGTextureHandle destination, const rhi::TextureSlice &destinationSlice ) -> void;
 
         /** Resolves a multisampled texture into a single-sampled one of the same extent. */
         auto Resolve( FGTextureHandle source, FGTextureHandle destination ) -> void;
@@ -243,9 +248,9 @@ namespace mikoto::renderer {
          */
         template<typename T>
         auto SetParameters( const T &parameters ) -> void {
-            static_assert( std::is_trivially_copyable_v<T>, "Parameters must be trivially copyable." );
-            static_assert( sizeof( T ) <= rhi::kMaxPushConstantSize, "Parameters exceed the graph's push-constant block." );
-            static_assert( sizeof( T ) % kParameterAlignment == 0, "Parameters must be a whole number of 32-bit values." );
+            MKT_STATIC_ASSERT( std::is_trivially_copyable_v<T>, "Parameters must be trivially copyable." );
+            MKT_STATIC_ASSERT( sizeof( T ) <= rhi::kMaxPushConstantSize, "Parameters exceed the graph's push-constant block." );
+            MKT_STATIC_ASSERT( sizeof( T ) % kParameterAlignment == 0, "Parameters must be a whole number of 32-bit values." );
 
             mRecording.SetParameters( MKT_ADDRESSOF( parameters ), sizeof( T ) );
         }
@@ -259,7 +264,8 @@ namespace mikoto::renderer {
 
         template<typename T>
         auto BindConstants( core::u32 slot, const T &constants ) -> void {
-            static_assert( std::is_trivially_copyable_v<T>, "Constants must be trivially copyable." );
+            MKT_STATIC_ASSERT( std::is_trivially_copyable_v<T>, "Constants must be trivially copyable." );
+
             BindConstants( slot, MKT_ADDRESSOF( constants ), sizeof( T ) );
         }
 
@@ -291,14 +297,13 @@ namespace mikoto::renderer {
         using ShaderContext::ShaderContext;
 
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void;
-
         auto DispatchExternalCompute( const ExternalComputeDispatch &dispatch ) -> void;
 
         // Denoiser state and images must be declared by the pass. These operations
         // record through the RHI and never submit work or expose native commands.
         MKT_NODISCARD auto InitializeDenoiser( FGDenoiserHandle denoiser ) -> bool;
-        MKT_NODISCARD auto DispatchDenoiser( FGDenoiserHandle denoiser, const FGDenoiserDispatch &dispatch ) -> rhi::DenoiserResult;
         MKT_NODISCARD auto GetDenoiserError( FGDenoiserHandle denoiser ) -> eastl::string;
+        MKT_NODISCARD auto DispatchDenoiser( FGDenoiserHandle denoiser, const FGDenoiserDispatch &dispatch ) -> rhi::DenoiserResult;
     };
 
     /** Ray dispatches and acceleration-structure builds ( Daxa's RAY_TRACING tasks ). */

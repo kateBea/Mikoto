@@ -33,7 +33,7 @@ struct GeometryInstance {
     uint mObjectID;
     uint mFlags;
     uint mFaceFlags; // low byte of mFlags: MaterialFrontFacing / MaterialBackfaceDiscard
-    uint mAlphaMode; // PBR_ALPHA_*
+    uint mAlphaMode; // AlphaMode*
     uint mIsHighlighted;
     uint mSkinningMatricesID;// palette slot + 1, 0 = bind pose
     uint64_t mPalettes;      // float4x4[ kGeometryMaxBones ] per palette

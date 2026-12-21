@@ -12,12 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Display-range mapping operators selected by the renderer. Each operator takes exposed
-// linear HDR radiance c = exposure * L and returns display-encoded colour:
+// The output transform: scene radiance to the display. Each operator maps exposed scene-linear
+// Rec.709 colour c = exposure × L to display-linear Rec.709 in [ 0, 1 ], and the display output
+// then encodes it:
 //
-//   output = Map( c )^( 1 / gamma )
+//   SDR     the sRGB transfer function ( IEC 61966-2-1 )
+//   HDR10   display-linear × paper white, in nits, clipped at the peak, converted to Rec.2020 and
+//           PQ-encoded ( SMPTE ST 2084 )
 //
-// Operator ids match renderer::ToneMappingType; ACES is the editor's default (0).
+// ACES 2.0 is too large to evaluate per pixel ( its JMh gamut mapping and tone scale ): OpenColorIO
+// bakes its SDR and HDR output transforms into 3D LUTs that also encode ( ToneMapping/Aces2Luts.bin,
+// TonemapModule ), sampled through a log2 shaper. Operator ids match renderer::ToneMapper.
 
 #pragma once
 
@@ -26,9 +31,80 @@ const static int c_ToneMapLinear = 1;
 const static int c_ToneMapReinhard = 2;
 const static int c_ToneMapUncharted2 = 3;
 const static int c_ToneMapKhronosNeutral = 4;
+const static int c_ToneMapAgX = 5;
 
-float3 EncodeGamma( float3 color, float gamma ) {
-    return pow( color, float3( 1.0 / gamma ) );
+// DisplayOutput.mEncoding, mirroring renderer::DisplayEncoding.
+static const uint kDisplayEncodingSrgb = 0;
+static const uint kDisplayEncodingPq = 1;
+
+// A LUT index that names no texture: ACES then falls back to AgX.
+static const uint kInvalidToneMapLut = 0xffffffffu;
+
+// Mirrors renderer::DisplayOutput ( TonemapModule ).
+struct DisplayOutput {
+    uint mEncoding;
+    float mPaperWhite;// nits of display-referred 1.0 in HDR10
+    float mPeak;      // the display's peak luminance, nits
+    uint mLutSampler;
+    uint mSdrLut;     // ACES 2.0 SDR 100 nits ( Rec.709 ), sRGB-encoded
+    uint mHdrLut;     // ACES 2.0 HDR 1000 nits ( Rec.2020 ), PQ-encoded
+    float mLutLogMin; // the shaper's log2 range of exposed scene-linear values
+    float mLutLogMax;
+};
+
+MKT_DECLARE_TEXTURE_SRV( Texture3D ) toneMapLuts;
+MKT_DECLARE_SAMPLERS toneMapLutSamplers;
+
+// SDR output without LUTs: thumbnails and previews.
+DisplayOutput MakeSrgbDisplayOutput() {
+    DisplayOutput output = ( DisplayOutput )0;
+    output.mEncoding = kDisplayEncodingSrgb;
+    output.mSdrLut = kInvalidToneMapLut;
+    output.mHdrLut = kInvalidToneMapLut;
+    return output;
+}
+
+// sRGB's encoding: linear below 0.0031308, a 2.4 power with an offset above.
+static const float kSrgbEncodeLinearLimit = 0.0031308;
+static const float kSrgbEncodeLinearSlope = 12.92;
+static const float kSrgbEncodeScale = 1.055;
+static const float kSrgbEncodeOffset = 0.055;
+static const float kSrgbEncodeExponent = 2.4;
+
+float3 EncodeSrgb( float3 color ) {
+    color = saturate( color );
+    return select( color <= kSrgbEncodeLinearLimit, color * kSrgbEncodeLinearSlope,
+        kSrgbEncodeScale * pow( color, 1.0 / kSrgbEncodeExponent ) - kSrgbEncodeOffset );
+}
+
+// PQ ( SMPTE ST 2084 ), the HDR10 signal for absolute luminance Y = nits / 10,000:
+//
+//   E = ( ( c1 + c2 Y^m1 ) / ( 1 + c3 Y^m1 ) )^m2
+static const float kPqMaxNits = 10000.0;
+static const float kPqM1 = 2610.0 / 16384.0;
+static const float kPqM2 = 2523.0 / 4096.0 * 128.0;
+static const float kPqC1 = 3424.0 / 4096.0;
+static const float kPqC2 = 2413.0 / 4096.0 * 32.0;
+static const float kPqC3 = 2392.0 / 4096.0 * 32.0;
+
+float3 EncodePq( float3 nits ) {
+    float3 y = pow( saturate( nits / kPqMaxNits ), kPqM1 );
+    return pow( ( kPqC1 + kPqC2 * y ) / ( 1.0 + kPqC3 * y ), kPqM2 );
+}
+
+// Rec.709 to Rec.2020 primaries, both D65 ( ITU-R BT.2087 ), applied as mul( matrix, colour ).
+static const float3x3 kRec709ToRec2020 = float3x3(
+    0.6274040, 0.3292820, 0.0433136,
+    0.0690970, 0.9195400, 0.0113612,
+    0.0163916, 0.0880132, 0.8955950 );
+
+// Display-linear Rec.709 in [ 0, 1 ] to the output's signal.
+float3 EncodeDisplay( float3 display, DisplayOutput output ) {
+    if ( output.mEncoding == kDisplayEncodingPq ) {
+        float3 nits = min( saturate( display ) * output.mPaperWhite, output.mPeak );
+        return EncodePq( max( mul( kRec709ToRec2020, nits ), 0.0 ) );
+    }
+    return EncodeSrgb( display );
 }
 
 // Hable's filmic curve (Uncharted 2), a rational shoulder and toe:
@@ -36,7 +112,7 @@ float3 EncodeGamma( float3 color, float gamma ) {
 //   f( x ) = ( x ( A x + C B ) + D E ) / ( x ( A x + B ) + D F ) - E / F
 //
 // A shoulder strength, B linear strength, C linear angle, D toe strength,
-// E toe numerator, F toe denominator.
+// E toe numerator, F toe denominator. Normalized so the white point W = 11.2 maps to 1.
 // http://filmicworlds.com/blog/filmic-tonemapping-operators/
 float3 Uncharted2Tonemap( float3 color ) {
     const float A = 0.15;
@@ -49,43 +125,14 @@ float3 Uncharted2Tonemap( float3 color ) {
     return ( ( color * ( A * color + C * B ) + D * E ) / ( color * ( A * color + B ) + D * F ) ) - ( E / F );
 }
 
-// The curve is normalized so the white point W = 11.2 maps to 1: f( c ) / f( W ).
-float4 Tonemap_Uncharted2( float4 color, float exposure, float gamma ) {
+float3 Tonemap_Uncharted2( float3 color ) {
     const float whitePoint = 11.2;
-
-    float3 mapped = Uncharted2Tonemap( color.rgb * exposure ) / Uncharted2Tonemap( float3( whitePoint ) );
-
-    return float4( EncodeGamma( mapped, gamma ), color.a );
+    return Uncharted2Tonemap( color ) / Uncharted2Tonemap( float3( whitePoint ) );
 }
 
 // Reinhard: c / ( 1 + c ), applied per channel.
 float3 Tonemap_Reinhard( float3 color ) {
     return color / ( 1.0 + color );
-}
-
-// Linear: clamp( c, 0, 1 ). No shoulder; values above 1 clip.
-float4 Tonemap_Linear( float4 color, float exposure, float gamma ) {
-    float3 mapped = saturate( color.rgb * exposure );
-
-    return float4( EncodeGamma( mapped, gamma ), color.a );
-}
-
-// Narkowicz's fit of the ACES RRT + ODT:
-//
-//   f( c ) = clamp( c ( a c + b ) / ( c ( c' c + d ) + e ), 0, 1 )
-//
-// https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/
-float4 Tonemap_Aces( float4 color, float exposure, float gamma ) {
-    const float a = 2.51;
-    const float b = 0.03;
-    const float c = 2.43;
-    const float d = 0.59;
-    const float e = 0.14;
-
-    float3 exposed = color.rgb * exposure;
-    float3 mapped = saturate( ( exposed * ( a * exposed + b ) ) / ( exposed * ( c * exposed + d ) + e ) );
-
-    return float4( EncodeGamma( mapped, gamma ), color.a );
 }
 
 // Khronos PBR Neutral. Input and output are linear Rec. 709; output lies in [0, 1].
@@ -96,12 +143,9 @@ float4 Tonemap_Aces( float4 color, float exposure, float gamma ) {
 //   4. Desaturate towards p' by g = 1 - 1 / ( k ( p - p' ) + 1 ), with k = 0.15
 //
 // https://github.com/KhronosGroup/ToneMapping
-// https://www.khronos.org/news/press/khronos-pbr-neutral-tone-mapper-released-for-true-to-life-color-rendering-of-3d-products
-float4 Tonemap_KhronosNeutral( float4 inColor, float exposure, float gamma ) {
+float3 Tonemap_KhronosNeutral( float3 color ) {
     const float startCompression = 0.8 - 0.04;
     const float desaturation = 0.15;
-
-    float3 color = inColor.rgb * exposure;
 
     float x = min( color.r, min( color.g, color.b ) );
     float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
@@ -109,7 +153,7 @@ float4 Tonemap_KhronosNeutral( float4 inColor, float exposure, float gamma ) {
 
     float peak = max( color.r, max( color.g, color.b ) );
     if ( peak < startCompression ) {
-        return float4( EncodeGamma( color, gamma ), inColor.a );
+        return color;
     }
 
     const float d = 1.0 - startCompression;
@@ -117,30 +161,91 @@ float4 Tonemap_KhronosNeutral( float4 inColor, float exposure, float gamma ) {
     color *= newPeak / peak;
 
     float g = 1.0 - 1.0 / ( desaturation * ( peak - newPeak ) + 1.0 );
-    color = lerp( color, newPeak * float3( 1.0 ), g );
-
-    return float4( EncodeGamma( color, gamma ), inColor.a );
+    return lerp( color, newPeak * float3( 1.0 ), g );
 }
 
-float4 ApplyToneMapping( float4 color, int type, float exposure, float gamma ) {
-    exposure = max( exposure, 0.0 );
-    gamma = max( gamma, 0.001 );
+// AgX ( Troy Sobotka; Blender's default view since 4.0 ), in its common analytic form:
+//
+//   1. inset:  the colour moves into AgX's working primaries ( kAgxInset ), pulled towards the
+//              achromatic axis so bright saturated colours desaturate as film does
+//   2. log:    x = ( clamp( log2 c, min, max ) - min ) / ( max - min ), 16.5 stops around mid grey
+//   3. curve:  the sigmoid fitted by a sixth-degree polynomial in x
+//   4. outset: back towards Rec.709 ( kAgxOutset ), restoring some saturation
+//   5. the result is display-encoded for a 2.2 power: raised to 2.2 for display-linear output
+//
+// https://github.com/sobotka/AgX
+// https://iolite-engine.com/blog_posts/minimal_agx_implementation
+// Rows apply as mul( colour, matrix ).
+static const float3x3 kAgxInset = float3x3(
+    0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+    0.0784335999999992, 0.878468636469772, 0.0784336,
+    0.0792237451477643, 0.0791661274605434, 0.879142973793104 );
+static const float3x3 kAgxOutset = float3x3(
+    1.19687900512017, -0.0528968517574562, -0.0529716355144438,
+    -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
+    -0.0990297440797205, -0.0989611768448433, 1.15107367264116 );
+static const float kAgxMinEv = -12.47393;
+static const float kAgxMaxEv = 4.026069;
+static const float kAgxDisplayGamma = 2.2;
+static const float kAgxSmallestValue = 1.0e-10;
 
+float3 AgxContrast( float3 x ) {
+    float3 x2 = x * x;
+    float3 x4 = x2 * x2;
+    return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+}
+
+float3 Tonemap_AgX( float3 color ) {
+    float3 x = mul( max( color, 0.0 ), kAgxInset );
+    x = ( clamp( log2( max( x, kAgxSmallestValue ) ), kAgxMinEv, kAgxMaxEv ) - kAgxMinEv ) / ( kAgxMaxEv - kAgxMinEv );
+    x = mul( AgxContrast( x ), kAgxOutset );
+    return pow( saturate( x ), kAgxDisplayGamma );
+}
+
+// ACES 2.0 through the baked LUT: the shaper puts entry i of N at 2^( min + i / ( N - 1 ) ( max - min ) ),
+// and texel centres sit at ( i + 0.5 ) / N. The LUT's values are already the output's signal.
+float3 Tonemap_Aces2( float3 color, uint lut, DisplayOutput output ) {
+    Texture3D table = toneMapLuts[NonUniformResourceIndex( lut )];
+    uint width;
+    uint height;
+    uint depth;
+    table.GetDimensions( width, height, depth );
+
+    float3 shaped = saturate( ( log2( max( color, exp2( output.mLutLogMin ) ) ) - output.mLutLogMin ) / ( output.mLutLogMax - output.mLutLogMin ) );
+    float3 coordinate = ( shaped * float( width - 1 ) + 0.5 ) / float( width );
+    return table.SampleLevel( toneMapLutSamplers[output.mLutSampler], coordinate, 0 ).rgb;
+}
+
+float4 ApplyToneMapping( float4 color, int type, float exposure, DisplayOutput output ) {
+    float3 exposed = max( color.rgb, 0.0 ) * max( exposure, 0.0 );
+
+    if ( type == c_ToneMapACES ) {
+        uint lut = output.mEncoding == kDisplayEncodingPq ? output.mHdrLut : output.mSdrLut;
+        if ( lut != kInvalidToneMapLut ) {
+            return float4( Tonemap_Aces2( exposed, lut, output ), color.a );
+        }
+        type = c_ToneMapAgX;
+    }
+
+    float3 display;
     switch ( type ) {
         case c_ToneMapLinear:
-            return Tonemap_Linear( color, exposure, gamma );
-
+            display = saturate( exposed );
+            break;
         case c_ToneMapReinhard:
-            return float4( EncodeGamma( Tonemap_Reinhard( color.rgb * exposure ), gamma ), color.a );
-
+            display = Tonemap_Reinhard( exposed );
+            break;
         case c_ToneMapUncharted2:
-            return Tonemap_Uncharted2( color, exposure, gamma );
-
+            display = Tonemap_Uncharted2( exposed );
+            break;
         case c_ToneMapKhronosNeutral:
-            return Tonemap_KhronosNeutral( color, exposure, gamma );
-
-        case c_ToneMapACES:
+            display = Tonemap_KhronosNeutral( exposed );
+            break;
+        case c_ToneMapAgX:
         default:
-            return Tonemap_Aces( color, exposure, gamma );
+            display = Tonemap_AgX( exposed );
+            break;
     }
+
+    return float4( EncodeDisplay( display, output ), color.a );
 }

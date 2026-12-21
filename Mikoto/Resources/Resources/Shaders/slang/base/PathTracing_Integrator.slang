@@ -28,6 +28,23 @@
 #pragma once
 
 #include "PathTracing_Bssrdf.slang"
+#include "Restir_Surface.slang"
+#include "RadianceCache.slang"
+#if defined( MKT_PATH_GUIDING )
+#include "PathGuiding.slang"
+#endif
+
+// The side of a surface a ray arrived on: its geometric normal turned towards the ray's origin.
+float3 GetFacingGeometricNormal( Surface surface, float3 direction ) {
+    return dot( surface.mGeometricNormal, direction ) > 0.0 ? -surface.mGeometricNormal : surface.mGeometricNormal;
+}
+
+// Draws the numbers SampleDirectLighting would, so later bounces keep their sampler dimensions.
+void SkipDirectLighting( inout PathSampler random ) {
+    random.Get1D();
+    random.Get1D();
+    random.Get2D();
+}
 
 // Quadrature steps for the atmosphere along each path segment.
 static const uint kPathAtmosphereIntegrationSteps = 16u;
@@ -59,6 +76,51 @@ float3 EvaluateCameraBackground( float3 direction, inout PathSampler random ) {
     return EvaluateEnvironmentRadiance( direction, true );
 }
 
+// Shadow catcher ( Parameters.mShadowCatcher ): an infinite ground plane at height y, seen only by
+// camera rays, that shows the background darkened by the shadows the scene casts on it, as product
+// shots are composited:
+//
+//   L = L_background × min( L_lit / L_unoccluded, 1 )
+//
+// with L_lit one next-event estimate on a white diffuse plane and L_unoccluded the same light before
+// its shadow ray ( gUnshadowedLight ), so the ratio is that light's visibility. The plane neither
+// reflects nor blocks light for the rest of the scene.
+// https://docs.blender.org/manual/en/latest/render/cycles/object_settings/object_data.html#shadow-catcher
+static const float3 kShadowCatcherNormal = float3( 0.0, 1.0, 0.0 );
+static const float kShadowCatcherPositionError = 1.0e-5;
+
+bool HitsShadowCatcher( float3 origin, float3 direction, bool hasSurface, float surfaceDistance, out float distance ) {
+    distance = 0.0;
+    if ( Parameters.mShadowCatcher.x == 0.0 || direction.y >= 0.0 ) {
+        return false;
+    }
+
+    distance = ( Parameters.mShadowCatcher.y - origin.y ) / direction.y;
+    return distance > 0.0 && ( !hasSurface || distance < surfaceDistance );
+}
+
+SampledSpectrum EvaluateShadowCatcher( float3 position, float3 direction, inout PathSampler random, SampledWavelengths lambda, MediumStack media ) {
+    Surface plane = ( Surface )0;
+    plane.mPosition = position;
+    plane.mPositionError = ( abs( position ) + 1.0 ) * kShadowCatcherPositionError;
+    plane.mNormal = kShadowCatcherNormal;
+    plane.mGeometricNormal = kShadowCatcherNormal;
+    plane.mTangent = float3( 1.0, 0.0, 0.0 );
+    plane.mIsFrontFace = true;
+    plane.mAlpha = 1.0;
+    plane.mModel = SurfaceModelOpenPbr;
+    plane.mOpenPbr = MakeOpenPbrDefaults();
+    plane.mOpenPbr.mBaseColor = float3( 1.0 );
+    plane.mOpenPbr.mSpecularWeight = 0.0;
+    plane.mIOR = plane.mOpenPbr.mSpecularIor;
+    plane.mExteriorIor = 1.0;
+
+    SampledSpectrum lit = SampleDirectLighting( plane, -direction, random, lambda, ALL_LOBES, true, media, true );
+    float unoccluded = lambda.Average( gUnshadowedLight );
+    float visibility = unoccluded > 0.0 ? saturate( lambda.Average( lit ) / unoccluded ) : 1.0;
+    return lambda.Illuminant( EvaluateCameraBackground( direction, random ) ) * visibility;
+}
+
 // Russian roulette after kPathRouletteStartDepth bounces: survive with
 //
 //   q = min( max( beta * etaScale ), kPathRouletteSurvivalCap )
@@ -68,24 +130,6 @@ float3 EvaluateCameraBackground( float3 direction, inout PathSampler random ) {
 // q < 1; the cap ( as vk_gltf_renderer's RR_PCONT_CAP ) also ends bright paths, so a warp is
 // not held by its one path that bounces to the limit.
 // https://github.com/nvpro-samples/vk_gltf_renderer/blob/main/shaders/pathtrace_functions.h.slang
-// KHR_materials_dispersion and OpenPBR: Cauchy's n( lambda ) = A + B / lambda^2 through the
-// material's index n_d at the Fraunhofer d line, with the Abbe number V_d = 20 / dispersion:
-//
-//   B = ( n_d - 1 ) / ( V_d ( lambda_F^-2 - lambda_C^-2 ) ),   A = n_d - B / lambda_d^2
-//
-// https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_dispersion
-static const float kFraunhoferC = 656.3;// nm
-static const float kFraunhoferD = 587.6;
-static const float kFraunhoferF = 486.1;
-static const float kDispersionAbbeScale = 20.0;
-
-float GetDispersiveIOR( float ior, float dispersion, float wavelength ) {
-    float abbe = kDispersionAbbeScale / dispersion;
-    float b = ( ior - 1.0 ) / ( abbe * ( 1.0 / ( kFraunhoferF * kFraunhoferF ) - 1.0 / ( kFraunhoferC * kFraunhoferC ) ) );
-    float a = ior - b / ( kFraunhoferD * kFraunhoferD );
-    return a + b / ( wavelength * wavelength );
-}
-
 bool ApplyRussianRoulette( inout SampledSpectrum throughput, float etaScale, uint depth, inout PathSampler random ) {
     float survive = min( MaxComponent( throughput * etaScale ), kPathRouletteSurvivalCap );
     if ( survive <= 0.0 ) {
@@ -126,6 +170,45 @@ SampledSpectrum TracePathWithHitDistance(
     uint nullCrossings = 0;
     bool isDispersed = false;
 
+    // ReSTIR GI ( RestirGI_Comp ): the first surface's bounce, where it arrived and the light that came
+    // back along it, which this path then leaves to the GI passes. The light is the radiance gathered
+    // after the bounce over the throughput just after it.
+    bool isRecordingRestirSample = false;
+    bool hasRestirSample = false;
+    float restirPdf = 0.0;
+    float3 restirPosition = 0.0;
+    float3 restirNormal = 0.0;
+    SampledSpectrum restirThroughput = SampledSpectrum( 0.0 );
+    SampledSpectrum radianceBeforeRestirSample = SampledSpectrum( 0.0 );
+
+    // ReSTIR PT ( RestirPT_Comp ): the first surface's reflected bounce goes on only to the light it
+    // reaches straight away ( its emitter or sky hit, weighted against next-event estimation as
+    // always ); every vertex after belongs to the PT passes. Transmission and subsurface walks stay here.
+    bool endsAtRestirPathVertex = false;
+
+    // The radiance cache ( RadianceCache.slang ): an update path records its first surfaces, whose
+    // reflected light is what the path gathers after each over the throughput that reached it.
+    RadianceCacheFrame cacheFrame = ( RadianceCacheFrame )0;
+    RadianceCachePath cachePath = ( RadianceCachePath )0;
+
+    if ( gRadianceCacheMode != kRadianceCacheOff ) {
+        cacheFrame = LoadRadianceCacheFrame( Parameters.mRadianceCache );
+    }
+
+#if defined( MKT_PATH_GUIDING )
+    // Path guiding ( PathGuiding.slang ): reference paths draw rough bounces from a learned guide and
+    // train it with the light that came back along each, unless this frame resets it.
+    PathGuidingFrame guidingFrame = ( PathGuidingFrame )0;
+    PathGuidingTraining guidingTraining = ( PathGuidingTraining )0;
+    bool isGuided = false;
+
+    if ( gPathGuiding && Parameters.mPathGuiding != 0 ) {
+        guidingFrame = LoadPathGuidingFrame( Parameters.mPathGuiding );
+        isGuided = guidingFrame.mReset == 0;
+    }
+#endif
+    bool hasRoughBounce = false;
+
     while ( true ) {
         // Intersection and medium segment: stop free flight at the nearest surface.
         // Find the surface first so medium sampling can stop at its boundary.
@@ -133,6 +216,12 @@ SampledSpectrum TracePathWithHitDistance(
         Hit hit;
 
         bool hasSurfaceIntersection = IntersectSurface( origin, direction, RAY_MAX_DISTANCE, random, surface, hit );
+
+        float catcherDistance;
+        if ( isCameraPath && depth == 0 && nullCrossings == 0 && HitsShadowCatcher( origin, direction, hasSurfaceIntersection, hit.mDistance, catcherDistance ) ) {
+            radiance += throughput * EvaluateShadowCatcher( origin + direction * catcherDistance, direction, random, lambda, media );
+            break;
+        }
         if ( depth == 0 && nullCrossings == 0 ) {
             firstHitDistance = hasSurfaceIntersection ? min( hit.mDistance, kMaxDenoiserHitDistance ) : kMaxDenoiserHitDistance;
         }
@@ -144,7 +233,7 @@ SampledSpectrum TracePathWithHitDistance(
         SampledSpectrum mediumWeight;
         uint fogMedium = kInvalidVolumeIndex;
 
-        if ( media.mCount == 0 && GetSceneVolumeCount() != 0 ) {
+        if ( media.mCount == 0 && HasSceneMedia() ) {
             // Delta tracking takes a varying number of steps: they draw from a generator seeded by
             // two fixed sampler dimensions ( PBRT VolPathIntegrator::Li ).
             PcgRng tracking = MakeSegmentRng( random.Get1D(), random.Get1D() );
@@ -176,14 +265,28 @@ SampledSpectrum TracePathWithHitDistance(
             }
         }
 
+        // The first bounce's point: the segment's media and air stay with this path, everything the
+        // point returns goes to ReSTIR GI. A medium event there keeps the bounce in the path.
+        if ( isRecordingRestirSample ) {
+            isRecordingRestirSample = false;
+
+            if ( !hasMediumScatteringEvent ) {
+                hasRestirSample = true;
+                restirPosition = hasSurfaceIntersection ? surface.mPosition : origin + direction * kRestirSkyDistance;
+                restirNormal = hasSurfaceIntersection ? GetFacingGeometricNormal( surface, direction ) : -direction;
+                radianceBeforeRestirSample = radiance;
+            }
+        }
+
         // The scattering vertex of this bounce is a medium event or the surface that was hit.
         // `surface` holds either, so the one scattering site below serves both.
         bool isMediumVertex = hasMediumScatteringEvent;
         bool shouldReceiveShadows = true;
 
         if ( isMediumVertex ) {
-            // A medium event consumes one bounce and samples a phase function.
-            if ( depth >= maxDepth ) {
+            // A medium event consumes one bounce and samples a phase function. ReSTIR PT's paths
+            // cross no media: what scatters on the first bounce's segment is left out.
+            if ( depth >= maxDepth || endsAtRestirPathVertex ) {
                 break;
             }
 
@@ -192,7 +295,13 @@ SampledSpectrum TracePathWithHitDistance(
             surface.mPosition = origin + distance * direction;
             surface.mAnisotropy = medium.mAnisotropy;
 
-            if ( fogMedium != kInvalidVolumeIndex ) {
+            if ( IsCloudMedium( fogMedium ) ) {
+                CloudsFrameData clouds = GetSceneClouds();
+                CloudRecord cloud = LoadCloud( clouds, GetCloudMediumIndex( fogMedium ) );
+                SetCloudPhase( clouds, cloud, surface );
+                shouldReceiveShadows = HasCloudFlag( cloud, kCloudReceivesShadows );
+            }
+            else if ( fogMedium != kInvalidVolumeIndex ) {
                 VolumeRecord fog = LoadVolume( Parameters.mVolumes, fogMedium );
                 surface.mAnisotropy = fog.mScatteringPhase.w;
                 shouldReceiveShadows = fog.mFlags.w != 0;
@@ -203,7 +312,7 @@ SampledSpectrum TracePathWithHitDistance(
             // Sky and emitter hits use the previous vertex's PDF for MIS.
             if ( !hasSurfaceIntersection ) {
                 bool isPrimaryBackgroundMiss = isCameraPath && depth == 0;
-                float weight = previous.mBSDFPDF > 0.0 && previous.mLightCount > 0
+                float weight = previous.mSkipsLight ? 0.0 : previous.mBSDFPDF > 0.0 && previous.mLightCount > 0
                                    ? PowerHeuristic( previous.mBSDFPDF, GetEnvironmentSamplingPDF( previous.mLightCount, direction ) )
                                    : 1.0;
                 radiance += throughput * weight * lambda.Illuminant( isPrimaryBackgroundMiss ? EvaluateCameraBackground( direction, random ) : EvaluateEnvironmentRadiance( direction ) );
@@ -224,10 +333,29 @@ SampledSpectrum TracePathWithHitDistance(
             // Account for emitter hits using the previous scattering PDF. Multiple-importance
             // weighting balances this path against explicit light sampling.
             if ( any( surface.mEmission > 0.0 ) ) {
-                float weight = previous.mBSDFPDF > 0.0 && previous.mLightCount > 0
+                float weight = previous.mSkipsLight ? 0.0 : previous.mBSDFPDF > 0.0 && previous.mLightCount > 0
                                    ? PowerHeuristic( previous.mBSDFPDF, GetEmitterSamplingPDF( hit.mTriangle, surface, previous.mPosition, previous.mNormal, previous.mLightCount ) )
                                    : 1.0;
-                radiance += throughput * lambda.Illuminant( surface.mEmission ) * weight;
+                radiance += throughput * lambda.Illuminant( GetSurfaceEmission( surface, -direction ) ) * weight;
+            }
+
+            if ( endsAtRestirPathVertex ) {
+                break;
+            }
+
+            // The radiance cache stands in for the rest of the path: on the DLSS RR input after the
+            // first bounce, on an update path past the surfaces it records. Only where the bounce
+            // that arrived here covers a voxel, so the cache's blocks never show.
+            bool mayEndInCache = gRadianceCacheMode == kRadianceCacheQuery ? depth > 0
+                                                                           : gRadianceCacheMode == kRadianceCacheUpdate && cachePath.mCount == kRadianceCacheUpdateVertices;
+
+            if ( mayEndInCache && CoversRadianceCacheVoxel( cacheFrame, surface.mPosition, hit.mDistance, previous.mBSDFPDF ) ) {
+                float3 cached;
+
+                if ( LookupRadianceCache( cacheFrame, surface.mPosition, GetFacingGeometricNormal( surface, direction ), cached ) ) {
+                    radiance += throughput * lambda.Illuminant( cached );
+                    break;
+                }
             }
 
             // A terminal ray still sees emission, but does not create another scattering event.
@@ -235,22 +363,41 @@ SampledSpectrum TracePathWithHitDistance(
                 break;
             }
 
-            // A dispersive dielectric refracts each wavelength differently: the index follows the
-            // hero wavelength, and the others end here, as PBRT's TerminateSecondary ( 4.5.4 ) does:
-            // their lanes drop and the hero's estimate stands for all four.
-            if ( kPathDispersion && surface.mDispersion > 0.0 && lambda.IsSpectral() && !surface.mIsThinWalled ) {
-                surface.mIOR = GetDispersiveIOR( surface.mIOR, surface.mDispersion, lambda.mLambda.x );
+            // An update path's surface: what the path gathers from here on is its reflected light.
+            if ( gRadianceCacheMode == kRadianceCacheUpdate && cachePath.mCount < kRadianceCacheUpdateVertices ) {
+                uint slot = InsertRadianceCacheSlot( cacheFrame, surface.mPosition, GetFacingGeometricNormal( surface, direction ) );
 
-                if ( !isDispersed ) {
-                    throughput *= SampledSpectrum( float( kSpectrumSamples ), 0.0, 0.0, 0.0 );
-                    isDispersed = true;
+                if ( slot != kHashGridInvalid ) {
+                    cachePath.mSlots[cachePath.mCount] = slot;
+                    cachePath.mThroughput[cachePath.mCount] = throughput;
+                    cachePath.mRadianceBefore[cachePath.mCount] = radiance;
+                    ++cachePath.mCount;
                 }
             }
 
-            float materialIOR = surface.mIOR;
-            if ( kPathTransmission && surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled ) {
-                float outside = GetMediumState( media, surface.mIsFrontFace ? media.mCount : ( media.mCount > 1 ? media.mCount - 1 : 0 ) ).mIOR;
-                surface.mIOR = materialIOR / outside;
+            // A dispersive dielectric refracts each wavelength differently: the index follows the
+            // hero wavelength. Only a refraction splits the lanes' directions, so the other lanes
+            // end there ( after sampling, below ), as PBRT's TerminateSecondary ( 4.5.4 ) does; a
+            // reflection keeps all four, its direction being the same at every wavelength.
+            if ( lambda.IsSpectral() && IsSurfaceDispersive( surface ) ) {
+                surface.mIOR = GetDispersiveIor( surface.mIOR, surface.mOpenPbr.mDispersionScale, surface.mOpenPbr.mAbbeNumber, lambda.mLambda.x );
+            }
+
+            // Path regularization ( Kaplanyan and Dachsbacher 2013 ): with caustics off, a vertex after a
+            // rough bounce is at least as rough as the floor, so light paths through glass and mirrors
+            // become reachable by light sampling instead of rare BSDF hits. Biased; it trades caustics
+            // and their fireflies for noise-free indirect light.
+            // https://cg.ivd.kit.edu/publications/p2013/PSR_Kaplanyan_2013/PSR_Kaplanyan_2013.pdf
+            float regularization = Parameters.mSampling.w;
+            if ( hasRoughBounce && regularization > 0.0 ) {
+                surface.mOpenPbr.mSpecularRoughness = max( surface.mOpenPbr.mSpecularRoughness, regularization );
+                surface.mOpenPbr.mCoatRoughness = max( surface.mOpenPbr.mCoatRoughness, regularization );
+            }
+
+            // The medium on the surface's outward side: the one the ray travels in when it arrives at
+            // a front face, the one beyond the object it leaves otherwise.
+            if ( media.mCount != 0 ) {
+                surface.mExteriorIor = GetMediumState( media, surface.mIsFrontFace ? media.mCount : media.mCount - 1 ).mIOR;
             }
         }
 
@@ -263,9 +410,41 @@ SampledSpectrum TracePathWithHitDistance(
         bool isPathAlive = true;
         BSDFSample sample;
 
+        // ReSTIR ( Restir_Comp ) records the first surface of the path it was asked about. With ReSTIR DI
+        // that vertex skips next-event estimation and its BSDF bounce adds no emitter or sky light,
+        // which ReSTIR has counted ( mSkipsLight ); with ReSTIR GI its bounce is recorded below.
+        bool isRestirVertex = gWritesRestirSurface && depth == 0 && !isMediumVertex;
+        uint restirFlags = isRestirVertex ? LoadRestirFrame().mFlags : 0u;
+        bool hasSkippedDirectLighting = false;
+
+        if ( isRestirVertex ) {
+            StoreRestirSurface( GetPathPixel(), surface, hit, view );
+            gWritesRestirSurface = false;
+        }
+
+#if defined( MKT_PATH_GUIDING )
+        if ( isGuided && IsPathGuidingSurface( surface ) ) {
+            BeginPathGuide( guidingFrame, surface.mPosition, GetFacingGeometricNormal( surface, direction ) );
+        }
+#endif
+
         while ( true ) {
-            radiance += throughput * SampleDirectLighting( surface, view, random, lambda, ALL_LOBES, true, media, shouldReceiveShadows );
+            hasSkippedDirectLighting = isRestirVertex && !isSubsurfaceExit && ( restirFlags & kRestirDirect ) != 0;
+
+            if ( hasSkippedDirectLighting ) {
+                SkipDirectLighting( random );
+            }
+            else {
+                radiance += throughput * SampleDirectLighting( surface, view, random, lambda, ALL_LOBES, true, media, shouldReceiveShadows );
+            }
+
             sample = SampleBSDF( surface, view, random, lambda );
+
+#if defined( MKT_PATH_GUIDING )
+            if ( gPathGuide.mActive ) {
+                sample = GuideScatteringSample( surface, view, sample, random, lambda );
+            }
+#endif
 
             if ( sample.mPDF <= 0.0 || !any( sample.mValue > 0.0 ) ) {
                 isPathAlive = false;
@@ -274,7 +453,11 @@ SampledSpectrum TracePathWithHitDistance(
 
             throughput *= sample.mValue * GetScatteringCosine( surface, sample.mDirection ) / sample.mPDF;
 
-            if ( !kPathSubsurface || isMediumVertex || isSubsurfaceExit || !sample.mIsTransmitted || surface.mModel != MATERIAL_SUBSURFACE ) {
+#if defined( MKT_PATH_GUIDING )
+            RecordPathGuidingBounce( guidingTraining, sample, throughput, radiance );
+#endif
+
+            if ( !kPathSubsurface || isMediumVertex || isSubsurfaceExit || !sample.mIsSubsurface ) {
                 break;
             }
 
@@ -295,9 +478,29 @@ SampledSpectrum TracePathWithHitDistance(
             isSubsurfaceExit = true;
         }
 
+#if defined( MKT_PATH_GUIDING )
+        EndPathGuide();
+#endif
+
         if ( !isPathAlive ) {
             break;
         }
+
+        // ReSTIR GI takes the first surface's rough reflections; smooth surfaces, transmission and
+        // subsurface walks keep their own bounce.
+        bool isNearMirror = surface.mOpenPbr.mSpecularRoughness < kRestirGiMinimumRoughness;
+        if ( isRestirVertex && ( restirFlags & kRestirIndirect ) != 0 && !isSubsurfaceExit && !sample.mIsDelta && !sample.mIsTransmitted &&
+             !sample.mIsSubsurface && !isNearMirror ) {
+            isRecordingRestirSample = true;
+            restirThroughput = throughput;
+            restirPdf = sample.mPDF;
+        }
+
+        if ( isRestirVertex && ( restirFlags & kRestirPath ) != 0 && !isSubsurfaceExit && !sample.mIsTransmitted && !sample.mIsSubsurface ) {
+            endsAtRestirPathVertex = true;
+        }
+
+        hasRoughBounce = hasRoughBounce || ( !isMediumVertex && !sample.mIsDelta );
 
         // Transmission may change the active medium. Update that state before offsetting and
         // continuing the ray.
@@ -307,11 +510,15 @@ SampledSpectrum TracePathWithHitDistance(
         else if ( !isMediumVertex && sample.mIsTransmitted ) {
             etaScale *= sample.mEta * sample.mEta;
 
-            if ( surface.mIsThinWalled ) {
-                // ThinDielectric has no interior segment; thickness supplies optional absorption.
-                throughput *= exp( -lambda.Unbounded( surface.mAbsorption ) * surface.mThickness / max( abs( dot( surface.mNormal, sample.mDirection ) ), 1e-6 ) );
+            // The refraction followed the hero wavelength: the other lanes drop, and the hero's
+            // estimate stands for all four.
+            if ( hasSurfaceIntersection && lambda.IsSpectral() && IsSurfaceDispersive( surface ) && !isDispersed ) {
+                throughput *= SampledSpectrum( float( kSpectrumSamples ), 0.0, 0.0, 0.0 );
+                isDispersed = true;
             }
-            else if ( kPathTransmission && surface.mModel == MATERIAL_DIELECTRIC ) {
+
+            // A thin-walled slab has no interior; a solid transmissive object's interior is a medium.
+            if ( IsTransmissiveVolume( surface ) ) {
                 if ( !CrossMediumBoundary( media, surface ) ) {
                     break;
                 }
@@ -327,11 +534,36 @@ SampledSpectrum TracePathWithHitDistance(
         previous.mNormal = GetLightContextNormal( surface );
         previous.mBSDFPDF = sample.mIsDelta ? 0.0 : sample.mPDF;
         previous.mLightCount = GetLightCount();
+        previous.mSkipsLight = hasSkippedDirectLighting && !sample.mIsDelta;
 
         // A medium vertex continues from where it scattered, a surface from just off its side.
         origin = isMediumVertex ? surface.mPosition : GetOffsetRayOrigin( surface, sample.mDirection );
 
         direction = sample.mDirection;
+    }
+
+#if defined( MKT_PATH_GUIDING )
+    if ( isGuided ) {
+        FinishPathGuidingTraining( guidingFrame, guidingTraining, radiance, lambda );
+    }
+#endif
+
+    if ( gRadianceCacheMode == kRadianceCacheUpdate ) {
+        [unroll]
+        for ( uint vertex = 0; vertex < kRadianceCacheUpdateVertices; ++vertex ) {
+            if ( vertex < cachePath.mCount ) {
+                SampledSpectrum gathered = radiance - cachePath.mRadianceBefore[vertex];
+                SampledSpectrum reflected = select( cachePath.mThroughput[vertex] > 0.0, gathered / max( cachePath.mThroughput[vertex], 1e-20 ), 0.0 );
+                AddRadianceCacheSample( cacheFrame, cachePath.mSlots[vertex], lambda.ToRgb( reflected ) );
+            }
+        }
+    }
+
+    if ( hasRestirSample ) {
+        SampledSpectrum returned = radiance - radianceBeforeRestirSample;
+        SampledSpectrum incoming = select( restirThroughput > 0.0, returned / max( restirThroughput, 1e-20 ), 0.0 );
+        StoreRestirGiSample( GetPathPixel(), restirPosition, restirNormal, lambda.ToRgb( incoming ), restirPdf );
+        radiance = radianceBeforeRestirSample;
     }
 
     return radiance;
@@ -352,7 +584,7 @@ SampledSpectrum TracePath(
 SampledSpectrum TraceIndirectLighting( Surface surface, float3 view, inout PathSampler random, SampledWavelengths lambda, uint lobes, uint maxDepth ) {
     // Raster already supplies punctual direct lighting. Sample only emitters/sky
     // here, then hand the exact first-lobe PDF to the shared transport loop.
-    if ( lobes == DIFFUSE && ( surface.mMetallic >= 1.0 || !any( surface.mBase > 0.0 ) ) ) {
+    if ( lobes == DIFFUSE && ( surface.mOpenPbr.mMetalness >= 1.0 || !any( surface.mOpenPbr.mBaseColor * surface.mOpenPbr.mBaseWeight > 0.0 ) ) ) {
         return SampledSpectrum( 0.0 );
     }
 

@@ -283,7 +283,7 @@ namespace mikoto::editor {
                 mFit = true;
             }
             ImGui::SameLine();
-            imgui::CheckBox( "Generated code", mShowCodePreview );
+            imgui::ToggleSwitch( "Generated code", mShowCodePreview );
             ImGui::TextDisabled( "%s%s", mPath.IsEmpty() ? "Untitled actor graph" : mPath.GetC_Str(), mDirty ? " *" : "" );
             ImGui::TextDisabled( "Drag a pin into empty space to add a compatible node. Right-click for all nodes." );
             if ( !mMessage.empty() ) {
@@ -545,7 +545,7 @@ namespace mikoto::editor {
                         }
 
                         if ( pin.mType == scripting::ScriptGraphValueType::eBool ) {
-                            edited |= imgui::CheckBox( "##Value", pin.mBoolean );
+                            edited |= imgui::ToggleSwitch( "##Value", pin.mBoolean );
                         }
 
                         if ( pin.mType == scripting::ScriptGraphValueType::eString ) {

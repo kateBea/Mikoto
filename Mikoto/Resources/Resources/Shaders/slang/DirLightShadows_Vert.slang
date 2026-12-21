@@ -36,7 +36,7 @@ ShadowVertexOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_Insta
     // Opaque casters need positions and optional skinning only. Reusing the
     // per-instance alpha mode avoids another dependent material-buffer lookup.
     VertexDescription vertex;
-    if ( mesh.mAlphaMode != PBR_ALPHA_OPAQUE ) {
+    if ( mesh.mAlphaMode != AlphaModeOpaque ) {
         vertex = PullCoverageVertex( mesh, vertexIndex );
     } else {
         vertex = PullPositionVertex( mesh, vertexIndex );

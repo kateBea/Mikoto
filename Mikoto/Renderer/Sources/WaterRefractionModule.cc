@@ -58,7 +58,7 @@ namespace mikoto::renderer {
                 continue;
             }
             const auto material{ water.GetMaterial() };
-            if ( !material || material->GetDielectric().mTransmission <= 0 ) {
+            if ( !material || material->GetOpenPbr().mTransmission.mWeight <= 0 ) {
                 continue;
             }
             const auto plane{ GetPlane( transform.GetWorldTransform() ) };

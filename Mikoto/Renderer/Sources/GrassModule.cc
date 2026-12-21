@@ -318,7 +318,12 @@ namespace mikoto::renderer {
                     const float width{ glm::max( maximum.x - minimum.x, maximum.z - minimum.z ) };
                     if ( height > 1e-5f && width > 1e-5f && data->GetIndices().size() % 3 == 0 ) {
                         const auto center{ ( minimum + maximum ) * .5f };
-                        const auto uvStream{ mesh.GetProperties().BaseColorTextureSet == 1 ? MeshStream::UV1 : MeshStream::UV0 };
+                        // The base colour map's UV set, as the model's binding gives it.
+                        const auto &bindings{ mesh.GetProperties().mTextureBindings };
+                        const auto baseColor{ eastl::find_if( bindings.begin(), bindings.end(), []( const auto &binding ) {
+                            return binding.second.mMapType == material::MapType::eBaseColor;
+                        } ) };
+                        const auto uvStream{ baseColor != bindings.end() && baseColor->second.mUvSet == 1 ? MeshStream::UV1 : MeshStream::UV0 };
                         for ( const auto vertex: data->GetIndices() ) {
                             const auto point{ core::float3{ transform * core::float4{ stream.template operator()<core::float3>( MeshStream::Position, vertex ), 1 } } };
                             const auto authoredNormal{ normalTransform * stream.template operator()<core::float3>( MeshStream::Normal, vertex ) };
@@ -364,9 +369,10 @@ namespace mikoto::renderer {
                 }
                 description.mMesh.x = static_cast<core::u32>( meshVertices.size() );
                 description.mMesh.y = static_cast<core::u32>( custom.mVertices.size() );
-                description.mMaterialColor = mesh.GetProperties().BaseColorFactor;
-                const auto alpha{ mesh.GetProperties().mAlphaMask };
-                description.mMaterialOptions = { alpha == material::AlphaMode::eBlend ? .5f : mesh.GetProperties().AlphaMaskCutoff,
+                const auto &properties{ mesh.GetProperties() };
+                description.mMaterialColor = { properties.mOpenPbr.mBase.mColor, properties.mOpenPbr.mGeometry.mOpacity };
+                const auto alpha{ properties.mAlphaMode };
+                description.mMaterialOptions = { alpha == material::AlphaMode::eBlend ? .5f : properties.mAlphaCutoff,
                     alpha == material::AlphaMode::eOpaque ? 0.0f : 1.0f, resource ? 1.0f : 0.0f, 0 };
                 meshVertices.insert( meshVertices.end(), custom.mVertices.begin(), custom.mVertices.end() );
             }

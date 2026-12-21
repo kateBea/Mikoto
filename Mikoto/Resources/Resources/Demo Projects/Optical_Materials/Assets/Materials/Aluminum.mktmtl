@@ -1,29 +1,68 @@
-{
-  "Version": 2,
-  "Type": "SurfaceMaterial",
-  "Name": "Aluminum",
-  "Material": {
-    "BaseColorFactor": [
-      1,
-      1,
-      1,
-      1
-    ],
-    "MetallicFactor": 1,
-    "RoughnessFactor": 0.15,
-    "AlphaMask": 0,
-    "ShadingModel": 7,
-    "Conductor": {
-      "Eta": [
-        1.2475087,
-        0.958569,
-        0.6462719
-      ],
-      "K": [
-        7.3684559,
-        6.6869677,
-        5.5901485
-      ]
-    }
-  }
-}
+Version: 3
+Type: SurfaceMaterial
+Name: Aluminum
+Material:
+  Name: Aluminum
+  Model: OpenPBR
+  OpenPBR:
+    Base:
+      Weight: 1.0
+      Color: [0.9159154436664219, 0.9210266692800778, 0.9238783929477028]
+      DiffuseRoughness: 0.0
+      Metalness: 1.0
+    Specular:
+      Weight: 1.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.15
+      RoughnessAnisotropy: 0.0
+      AnisotropyRotation: 0.0
+      IOR: 1.5
+    Transmission:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Depth: 0.0
+      Scatter: [0.0, 0.0, 0.0]
+      ScatterAnisotropy: 0.0
+      DispersionScale: 0.0
+      DispersionAbbeNumber: 20.0
+    Subsurface:
+      Weight: 0.0
+      Color: [0.8, 0.8, 0.8]
+      Radius: 1.0
+      RadiusScale: [1.0, 0.5, 0.25]
+      ScatterAnisotropy: 0.0
+    Coat:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.0
+      RoughnessAnisotropy: 0.0
+      AnisotropyRotation: 0.0
+      IOR: 1.6
+      Darkening: 1.0
+    Fuzz:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.5
+    ThinFilm:
+      Weight: 0.0
+      Thickness: 0.5
+      IOR: 1.4
+    Emission:
+      Luminance: 0.0
+      Color: [1.0, 1.0, 1.0]
+    Geometry:
+      Opacity: 1.0
+      ThinWalled: false
+  Conductor:
+    Measured: true
+    Eta: [1.2475087, 0.958569, 0.6462719]
+    K: [7.3684559, 6.6869677, 5.5901485]
+  Surface:
+    AlphaMode: Opaque
+    AlphaCutoff: 0.5
+    DoubleSided: false
+    NormalScale: 1.0
+    CoatNormalScale: 1.0
+    OcclusionStrength: 1.0
+    DecalChannels: 63
+    Bloom: false

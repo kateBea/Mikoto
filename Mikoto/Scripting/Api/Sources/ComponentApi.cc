@@ -755,23 +755,29 @@ namespace mikoto::scripting::api {
     }
 
     auto Renderer::GetColor( scene::Actor &self ) -> core::float4 {
-        return RequireSurface( self ).GetBaseColorFactor();
+        const auto &parameters{ RequireSurface( self ).GetOpenPbr() };
+        return { parameters.mBase.mColor, parameters.mGeometry.mOpacity };
     }
 
     auto Renderer::SetColor( scene::Actor &self, const core::float4 &value ) -> void {
-        RequireOwnSurface( self ).SetBaseColorFactor( value );
+        auto &surface{ RequireOwnSurface( self ) };
+        auto parameters{ surface.GetOpenPbr() };
+        parameters.mBase.mColor = core::float3{ value };
+        parameters.mGeometry.mOpacity = value.a;
+        surface.SetOpenPbr( parameters );
     }
 
-    // Emission is a colour times a strength in the material; scripts see their product.
+    // Emission is a colour times a luminance in the material; scripts see their product in shader units.
     auto Renderer::GetEmissionColor( scene::Actor &self ) -> core::float4 {
         const auto &surface{ RequireSurface( self ) };
-        return { surface.GetEmissiveFactor() * surface.GetEmissiveStrength(), 1.0f };
+        return { material::GetOpenPbrEmissionRadiance( surface.GetOpenPbr() ), 1.0f };
     }
 
     auto Renderer::SetEmissionColor( scene::Actor &self, const core::float4 &value ) -> void {
         auto &surface{ RequireOwnSurface( self ) };
-        surface.SetEmissiveFactor( glm::max( core::float3{ value }, core::float3{ 0.0f } ) );
-        surface.SetEmissiveStrength( 1.0f );
+        auto parameters{ surface.GetOpenPbr() };
+        material::SetOpenPbrEmissionRadiance( parameters, core::float3{ value } );
+        surface.SetOpenPbr( parameters );
     }
 
 }// namespace mikoto::scripting::api

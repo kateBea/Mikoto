@@ -24,15 +24,9 @@ bloom, depth of field, tone mapping and various other display effects.
 <details>
 <summary>More screenshots</summary>
 
-![Mikoto example](Resources/Screenshots/img34.png)
-![Mikoto example](Resources/Screenshots/img33.png)
-![Mikoto example](Resources/Screenshots/img32.png)
-![Mikoto example](Resources/Screenshots/img31.png)
-![Mikoto example](Resources/Screenshots/img30.png)
-![Mikoto example](Resources/Screenshots/img27.png)
-![Mikoto example](Resources/Screenshots/img26.png)
+![Mikoto example](Resources/Screenshots/img37.png)
+![Mikoto example](Resources/Screenshots/img36.png)
 ![Mikoto example](Resources/Screenshots/img24.png)
-![Mikoto example](Resources/Screenshots/img23.png)
 ![Mikoto example](Resources/Screenshots/img22.png)
 ![Mikoto example](Resources/Screenshots/img21.png)
 ![Mikoto example](Resources/Screenshots/img19.png)

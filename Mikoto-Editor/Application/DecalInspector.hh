@@ -43,7 +43,7 @@ namespace mikoto::editor {
 
         /** A material's "Receive decals": the decal channels it takes ( material::SurfaceMaterial's
          * decal channels ), as presets and one checkbox per channel; true in the frame they changed. */
-        static auto DrawDecalResponse( core::u32 &channels ) -> bool;
+        static auto DrawDecalResponse( core::u32 &channels, bool header = true ) -> bool;
 
         /** One checkbox per decal layer ( scene::kDecalLayer* ) under the ImGui ID @p id; true in the frame they changed. */
         static auto DrawDecalLayers( const char *id, core::u32 &layers ) -> bool;

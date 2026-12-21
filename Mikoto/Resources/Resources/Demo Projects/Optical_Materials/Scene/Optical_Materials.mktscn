@@ -3138,7 +3138,7 @@
               1,
               1
             ],
-            "Text": "OPTICAL MATERIALS / PBRT",
+            "Text": "OPTICAL MATERIALS / OpenPBR",
             "FontSize": 23,
             "FontPath": "../Assets/Fonts/OpenSans-Regular.ttf",
             "Thickness": 1,
@@ -3185,7 +3185,7 @@
               1,
               1
             ],
-            "Text": "Back: Air | Water | Ice | Quartz | Glass | Sapphire | Diamond",
+            "Text": "Back: Air | Water | Ice | Quartz | Glass | Sapphire | Diamond (dispersion: spectral mode)",
             "FontSize": 19,
             "FontPath": "../Assets/Fonts/OpenSans-Regular.ttf",
             "Thickness": 1,

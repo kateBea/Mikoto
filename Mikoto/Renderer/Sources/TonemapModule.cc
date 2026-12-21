@@ -15,9 +15,19 @@
 #include <EASTL/array.h>
 #include <EASTL/fixed_vector.h>
 
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+
 #include <Core/Core.hh>
-#include <Core/Types.hh>
+#include <Core/Exception.hh>
 #include <Core/Profiler.hh>
+#include <Core/String.hh>
+#include <Core/Types.hh>
+
+#include <Logging/Logger.hh>
+
+#include <Memory/BufferSpan.hh>
 
 #include <Math/Math.hh>
 #include <Math/Random.hh>
@@ -38,6 +48,9 @@ namespace mikoto::renderer {
     using namespace mikoto::core;
     using namespace mikoto::renderer::rhi;
 
+    // A LUT index that names no texture, as kInvalidToneMapLut in Tonemap_Helpers.slang.
+    static constexpr u32 kInvalidToneMapLut{ 0xffffffffu };
+
     TonemapModule::TonemapModule( renderer::rhi::RenderResolution resolution )
         : mResolution{ resolution } {
     }
@@ -51,12 +64,139 @@ namespace mikoto::renderer {
         mExposure = exposure;
     }
 
-    auto TonemapModule::SetGamma( core::f32 gamma ) -> void {
-        mGamma = gamma;
+    auto TonemapModule::SetChromaticAberration( const ChromaticAberrationSettings &settings ) -> void {
+        mChromaticAberration = settings.Clamped();
     }
 
-    auto TonemapModule::RegisterTonemapPass( FrameGraph& graph ) -> void {
+    auto TonemapModule::SetDisplayOutput( const DisplayOutputSettings &settings ) -> void {
+        mDisplay = settings;
+    }
+
+    // Aces2Luts.bin: magic, version, LUT count, size, log2 range, then the floats.
+    static constexpr char kToneMapLutsMagic[4]{ 'M', 'K', 'T', 'L' };
+    static constexpr u32 kToneMapLutsVersion{ 1 };
+    static constexpr u32 kToneMapLutChannels{ 3 };
+
+    auto LoadToneMapLuts( const filesystem::Path &path ) -> ToneMapLuts {
+        std::ifstream file{ path.GetPathTyped<std::filesystem::path>(), std::ios::binary };
+        if ( !file ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Cannot open {}.", path.GetC_Str() ) );
+        }
+
+        char magic[4]{};
+        u32 version{};
+        u32 count{};
+        ToneMapLuts luts{};
+        file.read( magic, sizeof( magic ) );
+        file.read( reinterpret_cast<char *>( &version ), sizeof( version ) );
+        file.read( reinterpret_cast<char *>( &count ), sizeof( count ) );
+        file.read( reinterpret_cast<char *>( &luts.mSize ), sizeof( luts.mSize ) );
+        file.read( reinterpret_cast<char *>( &luts.mLogMin ), sizeof( luts.mLogMin ) );
+        file.read( reinterpret_cast<char *>( &luts.mLogMax ), sizeof( luts.mLogMax ) );
+
+        if ( !file || std::memcmp( magic, kToneMapLutsMagic, sizeof( magic ) ) != 0 || version != kToneMapLutsVersion ||
+             count != kToneMapLutCount || luts.mSize < 2 || luts.mLogMax <= luts.mLogMin ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "{} is not a tone-map LUT file Mikoto reads.", path.GetC_Str() ) );
+        }
+
+        luts.mValues.resize( usize{ kToneMapLutCount } * luts.mSize * luts.mSize * luts.mSize * kToneMapLutChannels );
+        file.read( reinterpret_cast<char *>( luts.mValues.data() ), static_cast<std::streamsize>( luts.mValues.size() * sizeof( f32 ) ) );
+        if ( !file ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "{} ends early.", path.GetC_Str() ) );
+        }
+        return luts;
+    }
+
+    // OpenPbrTables_Comp.slang unpacks any table of floats into a texture: its group size.
+    static constexpr u32 kLutUnpackGroupSize{ 4 };
+
+    auto TonemapModule::RegisterLuts( FrameGraph &graph ) -> void {
+        mLuts = {};
+        ToneMapLuts luts{};
+
+        try {
+            luts = LoadToneMapLuts();
+        } catch ( const std::exception &error ) {
+            MKT_CORE_LOGGER_ERROR( "Tone mapping: {}; ACES falls back to AgX.", error.what() );
+            return;
+        }
+
+        mLutSize = luts.mSize;
+        mLutLogMin = luts.mLogMin;
+        mLutLogMax = luts.mLogMax;
+        mLutSource = graph.Create( FGBufferDescription{}
+            .SetName( "Tonemap_LutSource" )
+            .SetSizeBytes( luts.mValues.size() * sizeof( f32 ) )
+            .SetUsage( BufferUsageFlagsBits::Structured )
+            .SetInitialData( memory::BufferSpanHandle::New( luts.mValues.data(), luts.mValues.size() * sizeof( f32 ) ) ) );
+
+        constexpr cstr kLutNames[kToneMapLutCount]{ "Tonemap_Aces2Sdr", "Tonemap_Aces2Hdr" };
+        for ( u32 lut{}; lut < kToneMapLutCount; ++lut ) {
+            mLuts[lut] = graph.Create( FGTextureDescription{}
+                .SetName( kLutNames[lut] )
+                .SetWidth( luts.mSize )
+                .SetHeight( luts.mSize )
+                .SetDepth( luts.mSize )
+                .SetDimensions( TextureDimension::eTexture3D )
+                .SetFormat( Format::eRGBA32_FLOAT )
+                .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess ) );
+        }
+
+        mLutSampler = graph.Create( FGSamplerDescription{}
+            .SetName( "Tonemap_LutSampler" )
+            .SetFilter( SamplerFilter::eLinear )
+            .SetWrap( SamplerWrapMode::eClampToEdge ) );
+
+        mLutPipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "Tonemap_LutPipeline" )
+            .SetPipelineType( PipelineType::eCompute )
+            .PushShader( "OpenPbrTables_Comp.slang", FGStageType::eCompute ) );
+
+        auto task{ FGTask::Compute( "Tonemap_UnpackLuts" ) };
+        task.Reads( mLutSource );
+        for ( const auto lut: mLuts ) {
+            task.Writes( lut );
+        }
+
+        graph.AddTask( task.Executes( [this]( ComputeContext &context ) {
+            // Mirrors OpenPbrTables_Comp.slang's Parameters.
+            struct Parameters {
+                u32 mSource{};
+                u32 mOffset{};
+                u32 mChannels{};
+                u32 mOutput{};
+                uint3 mSize{};
+                u32 mVolume{};
+            };
+
+            const uint3 size{ mLutSize };
+            const auto groups{ ( size + uint3{ kLutUnpackGroupSize - 1 } ) / uint3{ kLutUnpackGroupSize } };
+            const u32 floatsPerLut{ mLutSize * mLutSize * mLutSize * kToneMapLutChannels };
+            context.Bind( mLutPipeline );
+
+            for ( u32 lut{}; lut < kToneMapLutCount; ++lut ) {
+                context.SetParameters( Parameters{
+                    .mSource = context.GetSRV( mLutSource ),
+                    .mOffset = lut * floatsPerLut,
+                    .mChannels = kToneMapLutChannels,
+                    .mOutput = context.GetUAV( mLuts[lut] ),
+                    .mSize = size,
+                    .mVolume = 1u,
+                } );
+                context.Dispatch( groups.x, groups.y, groups.z );
+            }
+        } ) );
+        graph.SetExecutionPolicy( "Tonemap_UnpackLuts", FGExecutionPolicy::eOnce );
+    }
+
+    auto TonemapModule::RegisterTonemapPass( FrameGraph& graph, const DisplayEncoding encoding ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
+
+        mEncoding = encoding;
+        RegisterLuts( graph );
+
+        // HDR10's PQ signal needs ten bits a channel; SDR keeps eight.
+        const auto targetFormat{ encoding == DisplayEncoding::ePq ? Format::eR10G10B10A2_UNORM : Format::eRGBA8_UNORM };
 
         auto& info{ graph.GetOrCreate<GeomShadingModuleInfo>() };
 
@@ -74,7 +214,7 @@ namespace mikoto::renderer {
             .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
             .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget |
                            renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) };
+            .SetFormat( targetFormat ) };
         info.mTonemapColor = graph.Create( colorImage );
 
         auto pipelineBuilder{ FGPipelineDescription{}
@@ -84,7 +224,7 @@ namespace mikoto::renderer {
             .SetBlendEnable( false )
             .SetDepthTest( false )
             .SetDepthWrite( false )
-            .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
+            .AddColorFormat( targetFormat )
             .SetCullMode( renderer::rhi::CullMode::eNone )
             .PushShader( "Tonemap_Vert.slang", FGStageType::eVertex )
             .PushShader( "Tonemap_Frag.slang", FGStageType::ePixel ) };
@@ -104,6 +244,12 @@ namespace mikoto::renderer {
             task.Reads( postProcessData.mBloomResult )
                 .Reads( postProcessData.mBeforeToneMapping.mColorImage );
 
+            for ( const auto lut: mLuts ) {
+                if ( lut.mHandle ) {
+                    task.Samples( lut );
+                }
+            }
+
             task.ColorAttachment( geometryData.mTonemapColor );
 
             graph.AddTask( task.Executes( [this, sampler]( RasterContext& ctx, core::Blackboard& blackboard ) {
@@ -116,8 +262,6 @@ namespace mikoto::renderer {
                     core::u32 mBasicSamplerID{};
 
                     core::f32 mExposure{};
-                    core::f32 mGamma{};
-
                     core::i32 mToneMapType{};
                     core::u32 mBloomImageID{};
                     core::u32 mBloomSamplerID{};
@@ -127,11 +271,22 @@ namespace mikoto::renderer {
                     core::u64 mExposureHistory{};
                     core::u32 mAutoExposureEnabled{};
                     core::u32 mPadding{};
+
+                    // Mirrors DisplayOutput ( Tonemap_Helpers.slang ).
+                    core::u32 mEncoding{};
+                    core::f32 mPaperWhite{};
+                    core::f32 mPeak{};
+                    core::u32 mLutSampler{};
+                    core::u32 mSdrLut{};
+                    core::u32 mHdrLut{};
+                    core::f32 mLutLogMin{};
+                    core::f32 mLutLogMax{};
+                    core::f32 mAberrationWidth{};
+                    core::f32 mAberrationStart{};
                 } params{
                     .mFinalImageID = ctx.GetSRV( postProcessData.mBeforeToneMapping.mColorImage ),
                     .mBasicSamplerID = ctx.GetSampler( sampler ),
                     .mExposure = mExposure,
-                    .mGamma = mGamma,
                     .mToneMapType = core::as<core::i32>( mToneMapType ),
                     .mBloomImageID = ctx.GetSRV( postProcessData.mBloomResult ),
                     .mBloomSamplerID = ctx.GetSampler( postProcessData.mBloomSampler ),
@@ -141,6 +296,16 @@ namespace mikoto::renderer {
                     .mExposureHistory = postProcessData.mExposureHistory.mHandle
                         ? ctx.GetAddress( postProcessData.mExposureHistory ) : 0u,
                     .mAutoExposureEnabled = postProcessData.mExposureSettings.mEnabled ? 1u : 0u,
+                    .mEncoding = core::as<core::u32>( mEncoding ),
+                    .mPaperWhite = mDisplay.mPaperWhite,
+                    .mPeak = mDisplay.mPeak,
+                    .mLutSampler = mLuts[0].mHandle ? ctx.GetSampler( mLutSampler ) : 0u,
+                    .mSdrLut = mLuts[0].mHandle ? ctx.GetSRV( mLuts[0] ) : kInvalidToneMapLut,
+                    .mHdrLut = mLuts[1].mHandle ? ctx.GetSRV( mLuts[1] ) : kInvalidToneMapLut,
+                    .mLutLogMin = mLutLogMin,
+                    .mLutLogMax = mLutLogMax,
+                    .mAberrationWidth = mChromaticAberration.IsActive() ? mChromaticAberration.mIntensity : 0.0f,
+                    .mAberrationStart = mChromaticAberration.mStartOffset,
                 };
 
                 ctx.SetParameters( params );

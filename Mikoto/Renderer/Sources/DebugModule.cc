@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <array>
+#include <chrono>
 #include <cmath>
 
 #include <EASTL/utility.h>
@@ -49,6 +50,7 @@
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
+#include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 
 #include <Scene/World.hh>
@@ -59,7 +61,7 @@ namespace mikoto::renderer {
     // Canvas_Frag quad kinds drawn by the info overlay.
     static constexpr core::u32 kCanvasGlyphQuad{ 2 };
     static constexpr core::u32 kCanvasColorGlyphQuad{ 3 };
-    static constexpr core::u32 kCanvasTexturedQuad{ 1 };
+    static constexpr core::u32 kCanvasBlurredQuad{ 4 };
 
     using namespace mikoto::core;
     using namespace mikoto::asset;
@@ -844,6 +846,11 @@ namespace mikoto::renderer {
 
     auto DebugModule::SetInfoOverlayEnabled( bool enabled ) -> void {
         mInfoOverlayEnabled = enabled;
+
+        // Shown again, it lays its text out at once.
+        if ( !enabled ) {
+            mInfoLayout.mLaidOut = false;
+        }
     }
 
     auto DebugModule::SetInfoOverlayCorner( InfoOverlayCorner corner ) -> void {
@@ -1012,64 +1019,34 @@ namespace mikoto::renderer {
         return rows;
     }
 
-    auto DebugModule::FormatInfoOverlay( FrameGraph& graph ) const -> eastl::string {
-        static constexpr eastl::string_view kRule{ "------------------------" };
+    // The info overlay, in 1080p pixels scaled to the render target: a compact frosted panel, the
+    // scene behind it blurred and darkened, with light text, so it reads over bright and dark scenes.
+    static constexpr core::f32 kInfoReferenceHeight{ 1080.0f };
+    static constexpr core::f32 kInfoPanelOpacity{ .45f };// Black, over the blur.
+    static constexpr core::f32 kInfoBlurRadius{ 14.0f };
+    static constexpr core::f32 kInfoPanelRounding{ 6.0f };
+    static constexpr core::f32 kInfoRuleOpacity{ .14f };// White.
+    static constexpr core::f32 kInfoRuleMargin{ 3.0f };
+    static constexpr core::f32 kInfoRowGap{ 1.0f };
+    static constexpr core::f32 kInfoColumnGap{ 16.0f };
+    static constexpr core::f32 kInfoMinimumWidth{ 200.0f };
+    static constexpr core::float2 kInfoPadding{ 9.0f, 7.0f };
+    static constexpr core::float2 kInfoMargin{ 8.0f, 8.0f };
+    static constexpr core::float4 kInfoTextColor{ .94f, .95f, .97f, .95f };
+    static constexpr core::float4 kInfoSecondaryColor{ .94f, .95f, .97f, .6f };
 
-        eastl::string contents{};
-
-        for ( const auto& row: BuildInfoOverlay( graph ) ) {
-            switch ( row.mStyle ) {
-                case InfoOverlayRowStyle::eRule:
-                    contents.append( kRule.data(), kRule.size() );
-                    break;
-                case InfoOverlayRowStyle::eRow:
-                    contents += row.mLabel;
-                    contents += ": ";
-                    contents += row.mValue;
-                    break;
-                default:
-                    contents += row.mLabel;
-                    break;
-            }
-
-            contents += '\n';
-        }
-
-        return contents;
-    }
+    // The text is laid out again at most this often: numbers that change every frame are unreadable,
+    // and the layout's cost ( formatting, shaping, glyph lookups ) then leaves most frames.
+    static constexpr std::chrono::milliseconds kInfoRefreshInterval{ 250 };
 
     /**
-     * Lays the rows out as a translucent panel in the chosen corner, all sizes in 1080p pixels
-     * scaled to the render target:
-     *
-     *   - one quad for the panel: a rounded rectangle of light grey at kPanelOpacity, so the scene
-     *     shows through and black text reads over light and dark scenes alike;
-     *   - per row, the label laid out left-aligned at the panel's left padding and the value
-     *     right-aligned at its right padding ( LayoutText with Alignment::eRight ends the run at
-     *     the origin ), both on the row's top so mixed fonts share the line;
-     *   - rules as one-pixel quads of black at kRuleOpacity;
-     *   - glyphs as MSDF quads without stroke: plain dark text, no outline.
-     *
-     * The panel is as wide as its widest label plus value plus kColumnGap.
+     * Lays the rows out, all runs at row-relative origins: per row, the label left-aligned at x 0 and
+     * the value right-aligned at the content's width ( LayoutText with Alignment::eRight ends the
+     * run at the origin ), both on the row's top so mixed fonts share the line; rules as row tops.
+     * The content is as wide as its widest label plus value plus kInfoColumnGap.
      */
-    auto DebugModule::GatherInfoOverlay( TransferContext& ctx, FrameGraph& graph ) -> void {
+    auto DebugModule::LayoutInfoOverlay( FrameGraph& graph, const core::f32 scale ) -> void {
         MKT_BEGIN_PROFILER();
-
-        static constexpr core::f32 kReferenceHeight{ 1080.0f };
-        static constexpr core::float3 kPanelColor{ .72f, .73f, .75f };// Light grey.
-        static constexpr core::f32 kPanelOpacity{ .3f };
-        static constexpr core::f32 kPanelRounding{ 10.0f };
-        static constexpr core::f32 kRuleOpacity{ .16f };
-        static constexpr core::f32 kRuleMargin{ 6.0f };
-        static constexpr core::f32 kRowGap{ 2.0f };
-        static constexpr core::f32 kColumnGap{ 28.0f };
-        static constexpr core::f32 kMinimumWidth{ 300.0f };
-        static constexpr core::float2 kPadding{ 14.0f, 10.0f };
-        static constexpr core::float2 kMargin{ 12.0f, 12.0f };
-        static constexpr core::float4 kTextColor{ .02f, .02f, .03f, .92f };
-        static constexpr core::float4 kSecondaryColor{ .02f, .02f, .03f, .62f };
-        static constexpr core::float4 kCpuBoundColor{ .06f, .32f, .82f, 1.0f };// Blue, dark enough for the light panel.
-        static constexpr core::float4 kGpuBoundColor{ .05f, .52f, .22f, 1.0f };// Green.
 
         struct StyleMetrics {
             InfoOverlayFont mFont{};
@@ -1079,13 +1056,89 @@ namespace mikoto::renderer {
 
         // Indexed by InfoOverlayRowStyle; eRule draws no text.
         static constexpr StyleMetrics kStyles[]{
-            { InfoOverlayFont::eHeading, 20.0f, kTextColor },     // eTitle
-            { InfoOverlayFont::eBody, 15.0f, kSecondaryColor },   // eSubtitle
-            { InfoOverlayFont::eHeading, 16.0f, kTextColor },     // eHeading
-            { InfoOverlayFont::eBody, 15.0f, kTextColor },        // eRow
-            { InfoOverlayFont::eBody, 13.0f, kSecondaryColor },   // eNote
-            { InfoOverlayFont::eBody, 0.0f, kTextColor },         // eRule
+            { InfoOverlayFont::eHeading, 14.0f, kInfoTextColor },     // eTitle
+            { InfoOverlayFont::eBody, 11.5f, kInfoSecondaryColor },   // eSubtitle
+            { InfoOverlayFont::eHeading, 12.0f, kInfoTextColor },     // eHeading
+            { InfoOverlayFont::eBody, 11.5f, kInfoTextColor },        // eRow
+            { InfoOverlayFont::eBody, 10.5f, kInfoSecondaryColor },   // eNote
+            { InfoOverlayFont::eBody, 0.0f, kInfoTextColor },         // eRule
         };
+
+        const auto layoutRun{ [&]( const eastl::string& contents, const StyleMetrics& style, text::Alignment alignment ) {
+            eastl::vector<core::u32> codepoints{};
+            text::ForEachUtf8CodePoint( contents, [&]( core::u32 point ) {
+                codepoints.push_back( point );
+            } );
+
+            auto& font{ *mInfoFonts[core::as<core::usize>( style.mFont )] };
+            asset::FontFactory::Get()->EnsureGlyphs( font, { codepoints.data(), codepoints.size() } );
+
+            return InfoOverlayRun{
+                .mLayout = text::LayoutText( font, std::span<const core::u32>{ codepoints.data(), codepoints.size() },
+                    { style.mSize * scale, 0, 1.0f, alignment, true }, kMaxInfoOverlayQuads / 2 ),
+                .mFont = style.mFont,
+                .mColor = style.mColor,
+                .mSize = style.mSize * scale,
+            };
+        } };
+
+        auto& layout{ mInfoLayout };
+        layout.mLabels.clear();
+        layout.mValues.clear();
+        layout.mRules.clear();
+        layout.mScale = scale;
+
+        core::f32 cursor{};
+        core::f32 contentWidth{ ( kInfoMinimumWidth - kInfoPadding.x * 2.0f ) * scale };
+
+        for ( const auto& row: BuildInfoOverlay( graph ) ) {
+            const auto& style{ kStyles[core::as<core::usize>( row.mStyle )] };
+
+            if ( row.mStyle == InfoOverlayRowStyle::eRule ) {
+                cursor += kInfoRuleMargin * scale;
+                layout.mRules.push_back( cursor );
+                cursor += kInfoRuleMargin * scale;
+                continue;
+            }
+
+            auto label{ layoutRun( row.mLabel, style, text::Alignment::eLeft ) };
+            label.mOrigin = { 0.0f, cursor };
+            core::f32 rowWidth{ label.mLayout.mMaximum.x };
+
+            if ( !row.mValue.empty() ) {
+                // Accented values are bold and coloured; the label keeps the row's style.
+                auto valueStyle{ style };
+
+                if ( row.mAccent != InfoOverlayAccent::eNone ) {
+                    valueStyle.mFont = InfoOverlayFont::eHeading;
+                    valueStyle.mColor = row.mAccent == InfoOverlayAccent::eCpuBound ? kInfoCpuBoundColor : kInfoGpuBoundColor;
+                }
+
+                auto value{ layoutRun( row.mValue, valueStyle, text::Alignment::eRight ) };
+                value.mOrigin = { 0.0f, cursor };
+                rowWidth += kInfoColumnGap * scale + value.mLayout.mMaximum.x - value.mLayout.mMinimum.x;
+                layout.mValues.push_back( eastl::move( value ) );
+            }
+
+            layout.mLabels.push_back( eastl::move( label ) );
+            contentWidth = eastl::max( contentWidth, rowWidth );
+            cursor += mInfoFonts[core::as<core::usize>( style.mFont )]->GetLineHeight() * style.mSize * scale + kInfoRowGap * scale;
+        }
+
+        layout.mContentSize = { contentWidth, cursor };
+        layout.mLaidOut = true;
+    }
+
+    /**
+     * Draws the laid-out text as a panel in the chosen corner: the tone-mapped scene behind it,
+     * blurred in the canvas shader itself ( kCanvasBlurredQuad, radius kInfoBlurRadius ), then one
+     * rounded quad of black at kInfoPanelOpacity, rules as one-pixel quads of white at kInfoRuleOpacity, and the glyphs, through
+     * Slug where the font has curve pages and as MSDF quads otherwise. The text is laid out again
+     * every kInfoRefreshInterval; the quads are rebuilt every frame, since the atlases' descriptors
+     * belong to the frame.
+     */
+    auto DebugModule::GatherInfoOverlay( TransferContext& ctx, FrameGraph& graph ) -> void {
+        MKT_BEGIN_PROFILER();
 
         mInfoQuads.clear();
         mInfoGlyphs.clear();
@@ -1104,9 +1157,6 @@ namespace mikoto::renderer {
             }
         }
 
-        // Capture scene work before this overlay's upload and draw add their own commands.
-        const auto rows{ BuildInfoOverlay( graph ) };
-
         const auto [targetWidth, height]{ InferDimensions( mResolution ) };
 
         // The target is stretched to the viewport. Laying out in a space of the viewport's shape,
@@ -1114,83 +1164,24 @@ namespace mikoto::renderer {
         const auto width{ mDisplayAspect > 0.0f ? core::as<core::f32>( height ) * mDisplayAspect : core::as<core::f32>( targetWidth ) };
 
         // Keep the overlay's apparent size when the render target is scaled into the viewport.
-        const auto scale{ core::as<core::f32>( height ) / kReferenceHeight };
+        const auto scale{ core::as<core::f32>( height ) / kInfoReferenceHeight };
 
-        struct Run {
-            text::TextLayout mLayout{};
-            InfoOverlayFont mFont{};
-            core::float2 mOrigin{};
-            core::float4 mColor{};
-            core::f32 mSize{};
-        };
+        // Lay the text out before this overlay's upload and draw add their own commands to the counts.
+        const auto now{ std::chrono::steady_clock::now() };
 
-        const auto layoutRun{ [&]( const eastl::string& contents, const StyleMetrics& style, text::Alignment alignment ) {
-            eastl::vector<core::u32> codepoints{};
-            text::ForEachUtf8CodePoint( contents, [&]( core::u32 point ) {
-                codepoints.push_back( point );
-            } );
-
-            auto& font{ *mInfoFonts[core::as<core::usize>( style.mFont )] };
-            asset::FontFactory::Get()->EnsureGlyphs( font, { codepoints.data(), codepoints.size() } );
-
-            return Run{
-                .mLayout = text::LayoutText( font, std::span<const core::u32>{ codepoints.data(), codepoints.size() },
-                    { style.mSize * scale, 0, 1.0f, alignment, true }, kMaxInfoOverlayQuads / 2 ),
-                .mFont = style.mFont,
-                .mColor = style.mColor,
-                .mSize = style.mSize * scale,
-            };
-        } };
-
-        // First pass: lay every run out at a row-relative origin and measure the panel.
-        eastl::vector<Run> labels{};
-        eastl::vector<Run> values{};
-        eastl::vector<core::f32> rules{};// Row tops of the rules.
-        core::f32 cursor{};
-        core::f32 contentWidth{ kMinimumWidth * scale - kPadding.x * 2.0f * scale };
-
-        for ( const auto& row: rows ) {
-            const auto& style{ kStyles[core::as<core::usize>( row.mStyle )] };
-
-            if ( row.mStyle == InfoOverlayRowStyle::eRule ) {
-                cursor += kRuleMargin * scale;
-                rules.push_back( cursor );
-                cursor += kRuleMargin * scale;
-                continue;
-            }
-
-            auto label{ layoutRun( row.mLabel, style, text::Alignment::eLeft ) };
-            label.mOrigin = { 0.0f, cursor };
-            core::f32 rowWidth{ label.mLayout.mMaximum.x };
-
-            if ( !row.mValue.empty() ) {
-                // Accented values are bold and coloured; the label keeps the row's style.
-                auto valueStyle{ style };
-
-                if ( row.mAccent != InfoOverlayAccent::eNone ) {
-                    valueStyle.mFont = InfoOverlayFont::eHeading;
-                    valueStyle.mColor = row.mAccent == InfoOverlayAccent::eCpuBound ? kCpuBoundColor : kGpuBoundColor;
-                }
-
-                auto value{ layoutRun( row.mValue, valueStyle, text::Alignment::eRight ) };
-                value.mOrigin = { 0.0f, cursor };
-                rowWidth += kColumnGap * scale + value.mLayout.mMaximum.x - value.mLayout.mMinimum.x;
-                values.push_back( eastl::move( value ) );
-            }
-
-            labels.push_back( eastl::move( label ) );
-            contentWidth = eastl::max( contentWidth, rowWidth );
-            cursor += mInfoFonts[core::as<core::usize>( style.mFont )]->GetLineHeight() * style.mSize * scale + kRowGap * scale;
+        if ( !mInfoLayout.mLaidOut || mInfoLayout.mScale != scale || now - mInfoLayout.mTime >= kInfoRefreshInterval ) {
+            LayoutInfoOverlay( graph, scale );
+            mInfoLayout.mTime = now;
         }
 
-        const core::float2 padding{ kPadding * scale };
-        const core::float2 margin{ kMargin * scale };
-        const core::float2 panelSize{ contentWidth + padding.x * 2.0f, cursor + padding.y * 2.0f };
+        const core::float2 padding{ kInfoPadding * scale };
+        const core::float2 margin{ kInfoMargin * scale };
+        const core::float2 panelSize{ mInfoLayout.mContentSize + padding * 2.0f };
         const bool right{ mInfoOverlayCorner == InfoOverlayCorner::eTopRight || mInfoOverlayCorner == InfoOverlayCorner::eBottomRight };
         const bool bottom{ mInfoOverlayCorner == InfoOverlayCorner::eBottomLeft || mInfoOverlayCorner == InfoOverlayCorner::eBottomRight };
 
         const core::float2 panelOrigin{
-            right ? eastl::max( margin.x, core::as<core::f32>( width ) - panelSize.x - margin.x ) : margin.x,
+            right ? eastl::max( margin.x, width - panelSize.x - margin.x ) : margin.x,
             bottom ? eastl::max( margin.y, core::as<core::f32>( height ) - panelSize.y - margin.y ) : margin.y,
         };
         const auto contentOrigin{ panelOrigin + padding };
@@ -1207,23 +1198,27 @@ namespace mikoto::renderer {
             return quad;
         } };
 
-        // Frosted glass: the blurred scene behind the panel ( InfoOverlayBlur_Comp ), then a grey tint.
-        const core::float2 screen{ width, core::as<core::f32>( height ) };
-        auto& backdrop{ appendQuad( panelOrigin, panelSize, core::float4{ 1.0f } ) };
-        backdrop.mRounding = kPanelRounding * scale;
-        backdrop.mKind = kCanvasTexturedQuad;
-        backdrop.mTexture = ctx.GetSRV( mInfoBlur[0] );
-        backdrop.mUV = core::float4{ panelOrigin / screen, ( panelOrigin + panelSize ) / screen };
+        // Frosted glass: the scene under the panel, read from the tone-mapped image the presented one
+        // is made from ( the target being drawn cannot be read ), so other output views show the scene.
+        if ( mInfoBackdrop.mHandle ) {
+            const core::float2 screen{ width, core::as<core::f32>( height ) };
+            auto& backdrop{ appendQuad( panelOrigin, panelSize, core::float4{ 1.0f } ) };
+            backdrop.mRounding = kInfoPanelRounding * scale;
+            backdrop.mKind = kCanvasBlurredQuad;
+            backdrop.mTexture = ctx.GetSRV( mInfoBackdrop );
+            backdrop.mUV = core::float4{ panelOrigin / screen, ( panelOrigin + panelSize ) / screen };
+            backdrop.mDistanceRange = kInfoBlurRadius * scale;
+        }
 
-        appendQuad( panelOrigin, panelSize, { kPanelColor, kPanelOpacity } ).mRounding = kPanelRounding * scale;
+        appendQuad( panelOrigin, panelSize, { 0.0f, 0.0f, 0.0f, kInfoPanelOpacity } ).mRounding = kInfoPanelRounding * scale;
 
-        for ( const auto top: rules ) {
-            appendQuad( contentOrigin + core::float2{ 0.0f, top }, { contentWidth, eastl::max( 1.0f, scale ) }, { 0.0f, 0.0f, 0.0f, kRuleOpacity } );
+        for ( const auto top: mInfoLayout.mRules ) {
+            appendQuad( contentOrigin + core::float2{ 0.0f, top }, { mInfoLayout.mContentSize.x, eastl::max( 1.0f, scale ) }, { 1.0f, 1.0f, 1.0f, kInfoRuleOpacity } );
         }
 
         ankerl::unordered_dense::map<const rhi::ITexture*, core::u32> atlasDescriptors{};
 
-        const auto appendRun{ [&]( const Run& run, core::float2 origin ) {
+        const auto appendRun{ [&]( const InfoOverlayRun& run, core::float2 origin ) {
             const auto& font{ *mInfoFonts[core::as<core::usize>( run.mFont )] };
 
             for ( const auto& glyphQuad: run.mLayout.mGlyphs ) {
@@ -1294,12 +1289,12 @@ namespace mikoto::renderer {
             }
         } };
 
-        for ( const auto& run: labels ) {
+        for ( const auto& run: mInfoLayout.mLabels ) {
             appendRun( run, contentOrigin + run.mOrigin );
         }
 
-        for ( const auto& run: values ) {
-            appendRun( run, contentOrigin + run.mOrigin + core::float2{ contentWidth, 0.0f } );
+        for ( const auto& run: mInfoLayout.mValues ) {
+            appendRun( run, contentOrigin + run.mOrigin + core::float2{ mInfoLayout.mContentSize.x, 0.0f } );
         }
 
         ctx.Upload( mInfoBuffer, 0, mInfoQuads.data(), mInfoQuads.size() * sizeof( CanvasQuad ) );
@@ -1309,6 +1304,7 @@ namespace mikoto::renderer {
         }
     }
 
+    /** Registered only while the overlay is shown ( RenderGraphKey::mInfoOverlay ): its upload follows every other pass. */
     auto DebugModule::RegisterInfoOverlayPass( FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -1340,69 +1336,8 @@ namespace mikoto::renderer {
             .PushShader( "Canvas_Vert.slang", FGStageType::eVertex )
             .PushShader( "Canvas_Frag.slang", FGStageType::ePixel ) ) };
 
-        // The frosted backdrop: the presented image reduced and blurred, ping-ponging between
-        // two targets ( down into 0, horizontal into 1, vertical back into 0 ).
-        const auto [targetWidth, targetHeight]{ InferDimensions( mResolution ) };
-        const core::uint2 blurSize{ ( core::as<core::u32>( targetWidth ) + kInfoBlurDownsample - 1 ) / kInfoBlurDownsample,
-            ( core::as<core::u32>( targetHeight ) + kInfoBlurDownsample - 1 ) / kInfoBlurDownsample };
-
-        for ( core::usize index{}; index < mInfoBlur.size(); ++index ) {
-            mInfoBlur[index] = graph.Create( FGTextureDescription{}
-                .SetName( string::Format( "DebugInfoOverlay_Blur{}", index ).c_str() )
-                .SetWidth( core::as<core::i32>( blurSize.x ) )
-                .SetHeight( core::as<core::i32>( blurSize.y ) )
-                .SetDimensions( rhi::TextureDimension::eTexture2D )
-                .SetFormat( rhi::Format::eRGBA8_UNORM )
-                .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess ) );
-        }
-
-        const auto blurPipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "DebugInfoOverlay_Blur" )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( "InfoOverlayBlur_Comp.slang", FGStageType::eCompute ) ) };
-
-        struct BlurStage {
-            core::cstr mName{};
-            FGTextureHandle mSource{};
-            FGTextureHandle mTarget{};
-            core::u32 mStage{};
-        };
-
-        const BlurStage blurStages[]{
-            { "DebugInfoOverlay_BlurDown", graph.GetData<PresentationPassData>().mColorImage, mInfoBlur[0], 0 },
-            { "DebugInfoOverlay_BlurHorizontal", mInfoBlur[0], mInfoBlur[1], 1 },
-            { "DebugInfoOverlay_BlurVertical", mInfoBlur[1], mInfoBlur[0], 2 },
-        };
-
-        for ( const auto& stage: blurStages ) {
-            graph.AddTask( FGTask::Compute( stage.mName )
-                .Reads( FGPipelineStage::eComputeShader, stage.mSource )
-                .Writes( stage.mTarget )
-                .Executes( [this, stage, blurPipeline, blurSize]( ComputeContext& ctx ) {
-                    if ( !mInfoOverlayEnabled ) {
-                        return;
-                    }
-
-                    // InfoOverlayBlur_Comp's Parameters and group size.
-                    static constexpr core::u32 kBlurGroupSize{ 8 };
-
-                    struct Parameters {
-                        core::u32 mSource{};
-                        core::u32 mTarget{};
-                        core::uint2 mSize{};
-                        core::u32 mStage{};
-                    } parameters{
-                        .mSource = ctx.GetSRV( stage.mSource ),
-                        .mTarget = ctx.GetUAV( stage.mTarget ),
-                        .mSize = blurSize,
-                        .mStage = stage.mStage,
-                    };
-
-                    ctx.Bind( blurPipeline );
-                    ctx.SetParameters( parameters );
-                    ctx.Dispatch( ( blurSize.x + kBlurGroupSize - 1 ) / kBlurGroupSize, ( blurSize.y + kBlurGroupSize - 1 ) / kBlurGroupSize, 1 );
-                } ) );
-        }
+        // The frosted backdrop's source, where the graph has one.
+        mInfoBackdrop = graph.Exists<PostProcessModuleInfo>() ? graph.GetData<PostProcessModuleInfo>().mAfterToneMapping.mColorImage : FGTextureHandle{};
 
         const auto glyphPipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "DebugInfoOverlay_Slug" )
@@ -1436,14 +1371,18 @@ namespace mikoto::renderer {
             upload.mDependsOn.insert( name );
         }
 
-        graph.AddTask( FGTask::Raster( "DebugOverlayPass" )
-            .Reads( FGPipelineStage::eVertexShader, mInfoBuffer )
+        auto overlay{ FGTask::Raster( "DebugOverlayPass" ) };
+        overlay.Reads( FGPipelineStage::eVertexShader, mInfoBuffer )
             .Reads( mInfoBuffer )
             .Reads( FGPipelineStage::eVertexShader, mInfoGlyphBuffer )
             .Reads( mInfoGlyphBuffer )
-            .Reads( FGPipelineStage::ePixelShader, mInfoBlur[0] )
-            .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
-            .Executes( [this, sampler, pipeline, glyphPipeline]( RasterContext& ctx, core::Blackboard& b ) {
+            .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage );
+
+        if ( mInfoBackdrop.mHandle ) {
+            overlay.Reads( FGPipelineStage::ePixelShader, mInfoBackdrop );
+        }
+
+        graph.AddTask( overlay.Executes( [this, sampler, pipeline, glyphPipeline]( RasterContext& ctx, core::Blackboard& b ) {
                 if ( !mInfoOverlayEnabled || mInfoQuads.empty() ) {
                     return;
                 }

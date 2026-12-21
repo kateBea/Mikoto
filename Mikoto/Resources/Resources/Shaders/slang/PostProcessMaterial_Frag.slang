@@ -45,7 +45,7 @@ struct DrawParams {
     uint mStage;
     float mElapsedSeconds;
     uint mPadding;
-    float2 mChromaticOffsetPixels;
+    float2 mChromaticAberration;// x the fringe's width at a corner ( percent of the half-diagonal ), y its start offset
     Pointer mCamera;
     uint mDepth;
     uint mHasDepth;
@@ -56,6 +56,16 @@ struct DrawParams {
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures;
 MKT_DECLARE_SAMPLERS samplers;
+
+// The stage's input as the material's lens sees it ( ChromaticAberration_Helpers.slang ).
+struct PostProcessSource : IChromaticAberrationSource {
+    Texture2D mImage;
+    SamplerState mSampler;
+
+    float3 Sample( float2 uv ) {
+        return mImage.SampleLevel( mSampler, uv, 0 ).rgb;
+    }
+};
 
 float4 EvaluatePostProcessMaterial( float4 color, PostProcessMaterialData material,
     float2 uv, float2 pixel, float depth, float3 normal ) {
@@ -116,15 +126,15 @@ float4 main( float2 uv : TEXCOORD0, float4 position : SV_Position ) : SV_Target0
     if ( ( sceneWeight > 0.0 && !isLensValid ) || any( sampleUv < 0.0 ) || any( sampleUv > 1.0 ) ) {
         return float4( 0.0, 0.0, 0.0, 1.0 );
     }
-    float4 color;
-    if ( any( parameters.mChromaticOffsetPixels != 0.0 ) ) {
+    float4 color = source.SampleLevel( sampler, sampleUv, 0 );
+    if ( parameters.mChromaticAberration.x > 0.0 ) {
         uint width;
         uint height;
         source.GetDimensions( width, height );
-        color = SampleChromaticAberration( source, sampler, sampleUv, 1.0 / float2( width, height ), parameters.mChromaticOffsetPixels );
-    }
-    else {
-        color = source.SampleLevel( sampler, sampleUv, 0 );
+        PostProcessSource lens;
+        lens.mImage = source;
+        lens.mSampler = sampler;
+        color.rgb = SampleChromaticAberration( lens, sampleUv, float2( width, height ), parameters.mChromaticAberration.x, parameters.mChromaticAberration.y );
     }
     float depth = 0.0;
     if ( parameters.mHasDepth != 0 ) {

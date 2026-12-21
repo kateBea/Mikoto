@@ -1,0 +1,44 @@
+{
+  "Version": 3,
+  "Type": "SurfaceMaterial",
+  "Name": "White rough metal",
+  "Material": {
+    "Name": "White rough metal",
+    "Model": "OpenPBR",
+    "OpenPBR": {
+      "Base": {
+        "Weight": 1.0,
+        "Color": [
+          1,
+          1,
+          1
+        ],
+        "DiffuseRoughness": 0.0,
+        "Metalness": 1.0
+      },
+      "Specular": {
+        "Weight": 1.0,
+        "Color": [
+          1,
+          1,
+          1
+        ],
+        "Roughness": 0.6,
+        "RoughnessAnisotropy": 0.0,
+        "AnisotropyRotation": 0.0,
+        "IOR": 1.5
+      },
+      "Emission": {
+        "Luminance": 0.0,
+        "Color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "Surface": {
+      "DoubleSided": false
+    }
+  }
+}

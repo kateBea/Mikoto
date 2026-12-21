@@ -89,7 +89,6 @@ void main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
         return;
     }
 
-    float4 factor = material.mWorkflow == PBR_WORKFLOW_SPECULAR_GLOSSINESS ? material.mDiffuseFactor : material.mBaseColorFactor;
-    float3 filter = frame.mChannels > 1 ? factor.rgb * texel.rgb : float3( 0.0 );
+    float3 filter = frame.mChannels > 1 ? material.mBaseColorWeight.rgb * DecodeMaterialColor( texel.rgb ) : float3( 0.0 );
     TransparencySplat( frame, input.mPosition.xy, depth, TransparencyExtinction( alpha, filter ) );
 }

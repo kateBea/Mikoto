@@ -33,7 +33,8 @@ namespace mikoto::renderer {
             casts |= ( cloud.mRecord.mFlags & kCloudCastsShadows ) != 0;
         }
 
-        if ( !mSettings.mCastSurfaceShadows || !casts ) {
+        // A path-traced view without grass registers no lighting passes: nothing writes the map.
+        if ( !mLightingRegistered || !mSettings.mCastSurfaceShadows || !casts ) {
             mFrame.mShadow.mEnabled = 0;
             mShadowUpdates = 0;
             mShadowReset = true;

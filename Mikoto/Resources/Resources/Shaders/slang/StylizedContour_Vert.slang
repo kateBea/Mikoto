@@ -129,7 +129,7 @@ VSOutput main( VSInput input ) {
     float2 direction = ( projectedNormal.xy * o.mPositionH.w - o.mPositionH.xy * projectedNormal.w ) * camera.mScreenDimensions.xy;
     float lengthSquared = dot( direction, direction );
     if ( lengthSquared > 1e-12 && o.mPositionH.w > 0 ) {
-        float width = LoadMaterialVolume( material ).mSubsurfaceColorOpacity.a;
+        float width = LoadMaterialRaster( material ).mStylized.w;
         o.mPositionH.xy += direction * rsqrt( lengthSquared ) * ( 2 * width / camera.mScreenDimensions.xy ) * o.mPositionH.w;
     }
     return o;

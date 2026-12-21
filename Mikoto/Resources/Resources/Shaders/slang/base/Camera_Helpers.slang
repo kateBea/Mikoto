@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include "../openpbr/OpenPbr_Tables.slang"
+
 // CameraInfo.mShadowDebugView values, mirroring renderer::ShadowDebugView.
 static const uint kShadowDebugViewOff = 0;
 static const uint kShadowDebugViewCascades = 1;
@@ -58,6 +60,9 @@ struct CameraInfo {
 
     // The reflection probes' frame record ( ReflectionProbe_Helpers.slang ); 0 without.
     uint64_t mReflectionProbes;
+
+    // OpenPBR's tables ( openpbr/OpenPbr_Tables.slang ).
+    OpenPbrTableBindings mOpenPbrTables;
 };
 
 // View-space position of a depth-buffer sample: ndc in [-1, 1] with +y up, depth as stored.

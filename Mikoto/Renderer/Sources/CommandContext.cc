@@ -363,6 +363,14 @@ namespace mikoto::renderer {
         return mRecording.GetDescriptors().AllocateTextureIndex_SRV( texture.GetPtr() );
     }
 
+    auto PassContext::BeginDebugLabel( const eastl::string_view name ) -> void {
+        mRecording.GetCommands().BeginDebugLabel( name, rhi::kColorTransparent );
+    }
+
+    auto PassContext::EndDebugLabel() -> void {
+        mRecording.GetCommands().EndDebugLabel();
+    }
+
     // =================================================
     // TransferContext
     // =================================================
@@ -726,7 +734,8 @@ namespace mikoto::renderer {
                     .mVertexStride = geometry.mVertexStride,
                     .mIndexCount = geometry.mIndexCount,
                     .mVertexOffset = geometry.mVertexOffset,
-                    .mIndexOffset = core::usize{ geometry.mFirstIndex } * sizeof( core::u32 )
+                    .mIndexOffset = core::usize{ geometry.mFirstIndex } * sizeof( core::u32 ),
+                    .mOpacityMicromap = geometry.mOpacityMicromap
                 };
 
                 auto structure{ device->CreateAccelStructure( bottom ) };

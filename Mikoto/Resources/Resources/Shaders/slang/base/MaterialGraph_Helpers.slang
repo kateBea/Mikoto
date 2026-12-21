@@ -32,7 +32,9 @@ struct MaterialGraphBinding {
     float4 mSurface;
     float4 mEmission;
     float4 mNormal;
-    float4 mLayers;// Coat, sheen, transmission and thin-film weights.
+    float4 mLayers;// Coat, fuzz, transmission and thin-film weights.
+    float4 mLobes;// Specular weight, coat roughness, subsurface weight.
+    float4 mFuzzColor;
 };
 
 struct MaterialGraphInstruction {
@@ -72,7 +74,9 @@ struct MaterialGraphResult {
     float4 mSurface;
     float4 mEmission;
     float4 mNormal;
-    float4 mLayers;// Coat, sheen, transmission and thin-film weights.
+    float4 mLayers;// Coat, fuzz, transmission and thin-film weights.
+    float4 mLobes;// Specular weight, coat roughness, subsurface weight.
+    float4 mFuzzColor;
 };
 
 static const uint GraphColor = 1u << 0;
@@ -84,10 +88,14 @@ static const uint GraphOpacity = 1u << 5;
 static const uint GraphNormal = 1u << 6;
 static const uint GraphDensity = 1u << 7;
 static const uint GraphCoatWeight = 1u << 8;
-static const uint GraphSheenWeight = 1u << 9;
-static const uint GraphTransmission = 1u << 10;
+static const uint GraphFuzzWeight = 1u << 9;
+static const uint GraphTransmissionWeight = 1u << 10;
 static const uint GraphThinFilmWeight = 1u << 11;
-static const uint GraphAllOutputs = 0xFFFu;
+static const uint GraphSpecularWeight = 1u << 12;
+static const uint GraphCoatRoughness = 1u << 13;
+static const uint GraphSubsurfaceWeight = 1u << 14;
+static const uint GraphFuzzColor = 1u << 15;
+static const uint GraphAllOutputs = 0xFFFFu;
 static const uint GraphColorTextureBit = 1u << 0;
 
 // Texture sample addressing ( graph::kSampleAddressing ): MaterialX's address mode per axis and
@@ -291,6 +299,18 @@ void StoreMaterialGraphOutput( inout MaterialGraphResult result, uint output, fl
             break;
         case 11:
             result.mLayers.w = value.x;
+            break;
+        case 12:
+            result.mLobes.x = value.x;
+            break;
+        case 13:
+            result.mLobes.y = value.x;
+            break;
+        case 14:
+            result.mLobes.z = value.x;
+            break;
+        case 15:
+            result.mFuzzColor = value;
             break;
     }
 }
@@ -839,6 +859,8 @@ MaterialGraphResult BeginMaterialGraphResult( MaterialGraphBinding binding, uint
     result.mEmission = binding.mEmission;
     result.mNormal = binding.mNormal;
     result.mLayers = binding.mLayers;
+    result.mLobes = binding.mLobes;
+    result.mFuzzColor = binding.mFuzzColor;
     return result;
 }
 

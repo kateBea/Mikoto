@@ -77,6 +77,8 @@ namespace mikoto::renderer {
 
         // ISceneCapture
         MKT_NODISCARD auto RequestCapture( const filesystem::Path &file ) -> bool override;
+        MKT_NODISCARD auto RequestReferenceCapture() -> bool override;
+        MKT_NODISCARD auto TakeReferenceCapture() -> eastl::optional<ReferenceImage> override;
 
         // IScenePicking
         auto CancelPick() -> void override;
@@ -97,7 +99,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetRayTracingError() const -> const eastl::string & override;
         MKT_NODISCARD auto GetRenderStateError() const -> const eastl::string & override;
         MKT_NODISCARD auto GetTraceDimensions() const -> core::uint2 override;
-        MKT_NODISCARD auto GetStatisticsReport() const -> eastl::string override;
+        MKT_NODISCARD auto GetStatisticsRows() const -> eastl::vector<InfoOverlayRow> override;
 
         // IGraphInspection
         MKT_NODISCARD auto GetGpuProfiler() const -> GpuQueryProfiler * override;
@@ -111,6 +113,7 @@ namespace mikoto::renderer {
             bool mSubsurface{};
             bool mFog{};
             core::u32 mCloudVolumes{};
+            bool mCloudLighting{};// Light caches and shadow maps: raster views, or grass under path tracing.
             core::u32 mWaterRefractionPlanes{};
             bool mTerrainVirtualTexture{};
         };
@@ -136,6 +139,7 @@ namespace mikoto::renderer {
 
         // Graph state.
         MKT_NODISCARD auto HasRayTracingPipelines() const -> bool;
+        MKT_NODISCARD auto HasRayQueries() const -> bool;
         auto ActivateRenderState( eastl::shared_ptr<WorldViewState> state ) -> void;
         MKT_NODISCARD auto GetRequestedTraceDimensions() const -> eastl::optional<core::uint2>;
         MKT_NODISCARD auto UpdateRenderState( const eastl::optional<RenderGraphKey> &key ) -> bool;
@@ -166,6 +170,7 @@ namespace mikoto::renderer {
 
         // A requested capture, armed on the next rendered frame.
         filesystem::Path mCaptureFile{};
+        bool mReferenceCaptureRequested{};
 
         ViewInputs mInputs{};
         SceneEnvironment mEnvironment{};

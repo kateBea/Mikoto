@@ -36,7 +36,7 @@ namespace mikoto::asset {
      * Bump it whenever an importer, the mesh optimizer, MeshRenderData's build or
      * the order of the cooked fields changes, so old cooks are imported again.
      */
-    inline constexpr core::u32 kModelCookVersion{ 1 };
+    inline constexpr core::u32 kModelCookVersion{ 2 };
 
     /** Folder under the asset cache that holds cooked models. */
     inline constexpr core::cstr kModelCookFolder{ "Models" };

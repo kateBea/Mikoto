@@ -93,12 +93,12 @@ void RenderDenoiserInputs( uint2 pixel ) {
     // paths. Keep the existing transport for these pixels, without smearing their silhouettes.
     // Classify whether this pixel has a valid single-surface denoising contract. Refraction,
     // subsurface paths, lens blur and primary media require different guide information.
-    bool areSurfaceGuidesSupported = nrd.mEnabled != 0 && hasPrimarySurface && s.mModel != MATERIAL_DIELECTRIC && s.mModel != MATERIAL_SUBSURFACE &&
-                     s.mModel != MATERIAL_UNLIT && s.mModel != MATERIAL_HAIR && !s.mIsEmissionOnly && s.mTransmission == 0 &&
+    bool areSurfaceGuidesSupported = nrd.mEnabled != 0 && hasPrimarySurface && !IsTransmissiveGuide( s ) &&
+                     s.mModel != MATERIAL_HAIR && !s.mIsEmissionOnly &&
                      ( !isFullPathTracingEnabled || ( !doesPrimaryRayCrossMedium && GetViewEffects().mLensRight.w == 0 ) );
     // Unsupported pixels keep their depth out of NRD's denoising range.
     if ( hasPrimarySurface ) {
-        RayImages[nrd.mImages0.z][pixel] = NRD_FrontEnd_PackNormalAndRoughness( s.mNormal, s.mRoughness, 0 );
+        RayImages[nrd.mImages0.z][pixel] = NRD_FrontEnd_PackNormalAndRoughness( s.mNormal, s.mOpenPbr.mSpecularRoughness, 0 );
         float3 previousPosition = GetPreviousHitPosition( nrd.mPreviousPositions, hit.mInstance, hit.mTriangle, hit.mBarycentrics );
         RayImages[nrd.mImages1.x][pixel] = float4( previousPosition - s.mPosition, 0 );
     }
@@ -242,38 +242,11 @@ void RenderDenoiserInputs( uint2 pixel ) {
     specular /= max( samples, 1u );
     float3 diffuseFactor;
     float3 specularFactor;
-    // Remove the material factors expected by NRD before packing its signals. The same factors
-    // are stored for reconstruction after denoising.
-    float3 guideF0 = s.mF90 > 0.0 ? s.mF0 / s.mF90 : float3( 0 );
-    NRD_MaterialFactors( s.mNormal, -direction, s.mBase * ( 1 - s.mMetallic ), guideF0, s.mRoughness, diffuseFactor, specularFactor );
-    if ( s.mHasCustomSpecular ) {
-        // NRD has no F90 input. Reweight its unit-F90 approximation as a whole
-        // and retain epsilon only for safe demodulation, not reconstruction.
-        diffuseFactor = max( s.mBase * ( 1 - s.mMetallic ) * GetSpecularDiffuseScale(
-            s.mDielectricF0, s.mSpecularStrength, dot( s.mNormal, -direction ) ), float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
-        specularFactor = max( specularFactor * s.mF90, float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
-    }
-    if ( s.mIridescence.x > 0.0 ) {
-        // Use the same directional film factors for demodulation and subsequent
-        // reconstruction; otherwise NRD would wash away the interference colour.
-        float cosine = saturate( dot( s.mNormal, -direction ) );
-        specularFactor = max( lerp( specularFactor, saturate( GetIridescenceLayerFresnel(
-            s.mDielectricF0 * s.mSpecularStrength, s.mBase, s.mMetallic, cosine, s.mIridescence ) ), s.mIridescence.x ), float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
-        diffuseFactor = max( lerp( diffuseFactor, s.mBase * ( 1.0 - s.mMetallic ) *
-            GetIridescenceDiffuseTransmission( s.mDielectricF0 * s.mSpecularStrength, cosine, s.mIridescence ), s.mIridescence.x ), float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
-    }
-    if ( any( s.mSheenColor > 0.0 ) ) {
-        // A coloured fibre layer is not represented by the base GGX F0. Keep
-        // demodulation and reconstruction on the same layered reflectance so
-        // bright sheen is not amplified through a tiny base-specular factor.
-        float scale = GetSheenBaseScale( s.mSheenColor, s.mSheenAlbedo, s.mUseSimplerVisibilityTerm );
-        float energy = s.mSheenAlbedo * GetSheenLobeScale( s.mSheenAlbedo, s.mUseSimplerVisibilityTerm );
-        diffuseFactor = max( diffuseFactor * scale, float3( NRD_MATERIAL_FACTOR_MIN_SCALE ) );
-        specularFactor = clamp( specularFactor * scale + s.mSheenColor * energy, float3( NRD_MATERIAL_FACTOR_MIN_SCALE ), float3( 1 ) );
-    }
-    // The clear coat over the base ( MaterialBSDF ), and glass, whose whole signal is specular:
-    // demodulating refraction by a 4% F0 would amplify it 25 times before filtering.
-    ApplyCoatToGuides( s, dot( s.mNormal, -direction ), diffuseFactor, specularFactor );
+    // Remove the material factors from the signals before packing them ( GetSurfaceGuideAlbedos ); the
+    // same factors are stored for reconstruction after denoising. Glass and subsurface send their
+    // whole signal to the specular side: demodulating refraction by a 4% Fresnel would amplify it
+    // 25 times before filtering.
+    GetSurfaceGuideAlbedos( s, dot( s.mNormal, -direction ), diffuseFactor, specularFactor );
     if ( IsTransmissiveGuide( s ) ) {
         specularFactor = float3( 1 );
     }
@@ -288,7 +261,7 @@ void RenderDenoiserInputs( uint2 pixel ) {
         packedDiffuse = REBLUR_FrontEnd_PackRadianceAndNormHitDist( diffuse / diffuseFactor,
             REBLUR_FrontEnd_GetNormHitDist( diffuseHit, viewZ, kNrdHitDistanceParameters, 1 ), true );
         packedSpecular = REBLUR_FrontEnd_PackRadianceAndNormHitDist( specular / specularFactor,
-            REBLUR_FrontEnd_GetNormHitDist( specularHit, viewZ, kNrdHitDistanceParameters, s.mRoughness ), true );
+            REBLUR_FrontEnd_GetNormHitDist( specularHit, viewZ, kNrdHitDistanceParameters, s.mOpenPbr.mSpecularRoughness ), true );
     }
     else {
         packedDiffuse = RELAX_FrontEnd_PackRadianceAndHitDist( diffuse / diffuseFactor, diffuseHit, true );
@@ -296,14 +269,13 @@ void RenderDenoiserInputs( uint2 pixel ) {
     }
     RayImages[nrd.mImages0.x][pixel] = packedDiffuse;
     RayImages[nrd.mImages0.y][pixel] = packedSpecular;
-    RayImages[nrd.mImages0.z][pixel] = NRD_FrontEnd_PackNormalAndRoughness( s.mNormal, s.mRoughness, 0 );
+    RayImages[nrd.mImages0.z][pixel] = NRD_FrontEnd_PackNormalAndRoughness( s.mNormal, s.mOpenPbr.mSpecularRoughness, 0 );
     RayImages[nrd.mImages0.w][pixel] = float4( viewZ, 0, 0, 0 );
     // A skipped diffuse lobe on a pure metal/black base must not receive a
     // neighboring dielectric's diffuse reconstruction through the epsilon factor.
-    float3 diffuseResolveFactor = s.mMetallic >= 0.999 || !any( s.mBase > 0 ) ||
-        GetSheenBaseScale( s.mSheenColor, s.mSheenAlbedo, s.mUseSimplerVisibilityTerm ) <= 0.0 ? float3( 0 ) : diffuseFactor;
+    float3 diffuseResolveFactor = s.mOpenPbr.mMetalness >= 0.999 || !any( s.mOpenPbr.mBaseColor * s.mOpenPbr.mBaseWeight > 0 ) ? float3( 0 ) : diffuseFactor;
     RayImages[nrd.mImages1.y][pixel] = float4( diffuseResolveFactor, 1 );
-    RayImages[nrd.mImages1.z][pixel] = float4( s.mF90 == 0.0 && !any( s.mSheenColor > 0.0 ) ? float3( 0 ) : specularFactor, 1 );
+    RayImages[nrd.mImages1.z][pixel] = float4( specularFactor, 1 );
     float3 base = isFullPathTracingEnabled ? s.mEmission : float3( 0 );
     RayImages[nrd.mImages1.w][pixel] = float4( base, 1 );
     // Keep a raw image for disabled/split comparisons; NRD never feeds its output

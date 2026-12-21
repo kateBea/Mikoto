@@ -1,0 +1,53 @@
+{
+  "Version": 3,
+  "Type": "SurfaceMaterial",
+  "Name": "14 fuzz_roughness 1",
+  "Material": {
+    "Name": "14 fuzz_roughness 1",
+    "Model": "OpenPBR",
+    "OpenPBR": {
+      "Base": {
+        "Weight": 1.0,
+        "Color": [
+          0.05,
+          0.05,
+          0.2
+        ],
+        "DiffuseRoughness": 0.0,
+        "Metalness": 0.0
+      },
+      "Specular": {
+        "Weight": 1.0,
+        "Color": [
+          1,
+          1,
+          1
+        ],
+        "Roughness": 0.7,
+        "RoughnessAnisotropy": 0.0,
+        "AnisotropyRotation": 0.0,
+        "IOR": 1.5
+      },
+      "Emission": {
+        "Luminance": 0.0,
+        "Color": [
+          1,
+          1,
+          1
+        ]
+      },
+      "Fuzz": {
+        "Weight": 1.0,
+        "Color": [
+          0.9,
+          0.8,
+          1.0
+        ],
+        "Roughness": 0.0
+      }
+    },
+    "Surface": {
+      "DoubleSided": false
+    }
+  }
+}

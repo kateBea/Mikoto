@@ -32,7 +32,13 @@ device_type = "Discrete" # Discrete, Integrated, SoftwareRasterizer
 
 # Request features, not necesarily supported
 device_feature_raytracing_pipelines = true
-device_feature_ray_queries = false
+device_feature_ray_queries = true
+
+# Opacity micromaps for alpha-tested geometry in ray tracing: traversal drops the parts of a
+# cutout triangle that are transparent, so foliage costs fewer retraced layers. The image is
+# the same. Vulkan: VK_EXT_opacity_micromap; D3D12: raytracing tier 1.2 ( DXR 1.2 ). Skipped
+# where unsupported.
+device_feature_opacity_micromaps = true
 
 # Shader execution reordering ( SER ) for path tracing. Off by default.
 #   Each ray is traced into a hit object and the GPU regroups its threads by the

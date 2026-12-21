@@ -431,7 +431,7 @@ namespace mikoto::editor {
         // The row's right edge in window coordinates, which SameLine's offset counts from.
         const f32 rowRight{ ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x };
 
-        imgui::CheckBox( sceneLabel.c_str(), mSceneOnly );
+        imgui::ToggleSwitch( sceneLabel.c_str(), mSceneOnly );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "materials_browser_scene_only_help" ).c_str() );
 
         ImGui::SameLine( eastl::max( rowRight - buttonWidth, ImGui::GetCursorPosX() ) );

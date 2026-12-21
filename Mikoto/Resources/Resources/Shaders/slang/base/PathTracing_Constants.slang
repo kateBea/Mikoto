@@ -39,13 +39,8 @@ static const float INV_FOUR_PI = 1.0 / ( 4.0 * PI );
 static const uint DIFFUSE = 1u;
 static const uint SPECULAR = 2u;
 static const uint ALL_LOBES = DIFFUSE | SPECULAR;
-// Serialized ShadingModel IDs; preserve the original material enum values.
-static const uint MATERIAL_PBR = 0u;
-static const uint MATERIAL_CLEAR_COAT = 1u;
-static const uint MATERIAL_SUBSURFACE = 5u;
-static const uint MATERIAL_DIELECTRIC = 6u;
-static const uint MATERIAL_CONDUCTOR = 7u;
-static const uint MATERIAL_UNLIT = 8u;
+// Surface::mModel holds the record's SurfaceModel* ( MaterialParameters.slang ): OpenPBR and the raster
+// looks, which the path tracer shades by their OpenPBR parameters, and Unlit; and these two.
 static const uint MATERIAL_HAIR = 9u;   // Chiang fibre BSDF on traced strands ( pbrt/Hair.slang, kHairMaterialModel )
 static const uint MATERIAL_MEDIUM = 0xfffffffeu; // An interaction inside a volume, not a material model.
 
@@ -76,35 +71,44 @@ static const float kPathRouletteSurvivalCap = 0.95;
 #endif
 
 static const uint kPathFeatures = MKT_PATH_FEATURES;
-static const uint kPathFeatureSheen = 1u << 0;         // KHR_materials_sheen
-static const uint kPathFeatureClearCoat = 1u << 1;     // the clear coat model ( KHR_materials_clearcoat )
-static const uint kPathFeatureIridescence = 1u << 2;   // KHR_materials_iridescence
-static const uint kPathFeatureSpecular = 1u << 3;      // KHR_materials_specular and the specular-glossiness workflow
-static const uint kPathFeatureTransmission = 1u << 4;  // dielectrics: refraction, thin walls, interior media
-static const uint kPathFeatureSubsurface = 1u << 5;    // BSSRDF entry and exit
-static const uint kPathFeatureHair = 1u << 6;          // traced strands and the Chiang fibre BSDF
-static const uint kPathFeatureTerrain = 1u << 7;       // traced terrain layers
-static const uint kPathFeatureMaterialGraph = 1u << 8; // material graphs on meshes
-static const uint kPathFeatureVolumes = 1u << 9;       // fog and cloud volumes ( delta and ratio tracking )
-static const uint kPathFeatureAtmosphere = 1u << 10;   // the planetary atmosphere's air and sun
-static const uint kPathFeatureDiffuseRoughness = 1u << 11;// EON diffuse ( OpenPBR base_diffuse_roughness )
-static const uint kPathFeatureAnisotropy = 1u << 12;   // anisotropic specular lobes along the surface tangent
-static const uint kPathFeatureDispersion = 1u << 13;   // dielectric dispersion, spectral rendering only
+// The low bits are OpenPBR's lobes ( OpenPbrFeature* in MaterialParameters.slang ); the high bits
+// are surfaces, the view and Mikoto's extensions.
+static const uint kPathFeatureMetal = 1u << 0;             // base_metalness
+static const uint kPathFeatureTransmission = 1u << 1;      // transmission: refraction and interior media
+static const uint kPathFeatureSubsurface = 1u << 2;        // subsurface: the BSSRDF walk
+static const uint kPathFeatureCoat = 1u << 3;              // the coat layer
+static const uint kPathFeatureFuzz = 1u << 4;              // the fuzz layer
+static const uint kPathFeatureThinFilm = 1u << 5;          // thin-film iridescence
+static const uint kPathFeatureEmission = 1u << 6;          // emission
+static const uint kPathFeatureAnisotropy = 1u << 7;        // anisotropic specular or coat roughness
+static const uint kPathFeatureDispersion = 1u << 8;        // dispersion, spectral rendering only
+static const uint kPathFeatureThinWalled = 1u << 9;        // geometry_thin_walled
+static const uint kPathFeatureCutout = 1u << 10;           // geometry_opacity below one
+static const uint kPathFeatureHair = 1u << 16;             // traced strands and the Chiang fibre BSDF
+static const uint kPathFeatureTerrain = 1u << 17;          // traced terrain layers
+static const uint kPathFeatureMaterialGraph = 1u << 18;    // material graphs on meshes
+static const uint kPathFeatureVolumes = 1u << 19;          // fog and cloud volumes ( delta and ratio tracking )
+static const uint kPathFeatureAtmosphere = 1u << 20;       // the planetary atmosphere's air and sun
+static const uint kPathFeatureDiffuseRoughness = 1u << 21; // EON diffuse ( base_diffuse_roughness )
+static const uint kPathFeatureMeasuredConductor = 1u << 22;// a measured metal's exact conductor Fresnel
 
-static const bool kPathSheen = ( kPathFeatures & kPathFeatureSheen ) != 0;
-static const bool kPathClearCoat = ( kPathFeatures & kPathFeatureClearCoat ) != 0;
-static const bool kPathIridescence = ( kPathFeatures & kPathFeatureIridescence ) != 0;
-static const bool kPathSpecular = ( kPathFeatures & kPathFeatureSpecular ) != 0;
+static const bool kPathMetal = ( kPathFeatures & kPathFeatureMetal ) != 0;
 static const bool kPathTransmission = ( kPathFeatures & kPathFeatureTransmission ) != 0;
 static const bool kPathSubsurface = ( kPathFeatures & kPathFeatureSubsurface ) != 0;
+static const bool kPathCoat = ( kPathFeatures & kPathFeatureCoat ) != 0;
+static const bool kPathFuzz = ( kPathFeatures & kPathFeatureFuzz ) != 0;
+static const bool kPathThinFilm = ( kPathFeatures & kPathFeatureThinFilm ) != 0;
+static const bool kPathAnisotropy = ( kPathFeatures & kPathFeatureAnisotropy ) != 0;
+static const bool kPathDispersion = ( kPathFeatures & kPathFeatureDispersion ) != 0;
+static const bool kPathThinWalled = ( kPathFeatures & kPathFeatureThinWalled ) != 0;
+static const bool kPathCutout = ( kPathFeatures & kPathFeatureCutout ) != 0;
 static const bool kPathHair = ( kPathFeatures & kPathFeatureHair ) != 0;
 static const bool kPathTerrain = ( kPathFeatures & kPathFeatureTerrain ) != 0;
 static const bool kPathMaterialGraph = ( kPathFeatures & kPathFeatureMaterialGraph ) != 0;
 static const bool kPathVolumes = ( kPathFeatures & kPathFeatureVolumes ) != 0;
 static const bool kPathAtmosphere = ( kPathFeatures & kPathFeatureAtmosphere ) != 0;
 static const bool kPathDiffuseRoughness = ( kPathFeatures & kPathFeatureDiffuseRoughness ) != 0;
-static const bool kPathAnisotropy = ( kPathFeatures & kPathFeatureAnisotropy ) != 0;
-static const bool kPathDispersion = ( kPathFeatures & kPathFeatureDispersion ) != 0;
+static const bool kPathMeasuredConductor = ( kPathFeatures & kPathFeatureMeasuredConductor ) != 0;
 
 // A subsurface entry refracts through the same dielectric interface as glass.
 static const bool kPathDielectric = kPathTransmission || kPathSubsurface;

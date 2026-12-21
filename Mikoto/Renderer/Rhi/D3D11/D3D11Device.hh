@@ -427,6 +427,7 @@ namespace mikoto::renderer::d3d11 {
 
         MKT_NODISCARD auto CreateShaderTable( const rhi::ShaderTableDescription& description ) -> rhi::ShaderTableHandle override;
         MKT_NODISCARD auto CreateAccelStructure( const renderer::rhi::AccelStructureCreateDescription& description ) -> renderer::rhi::AccelStructureHandle override;
+        MKT_NODISCARD auto CreateOpacityMicromap( const renderer::rhi::OpacityMicromapCreateDescription& description ) -> renderer::rhi::OpacityMicromapHandle override;
 
         MKT_NODISCARD auto CreateCommandList( rhi::QueueType queue ) -> renderer::rhi::CommandListHandle override;
         MKT_NODISCARD auto CreateCommandList( const rhi::CommandListCreateDescription& desc ) -> rhi::CommandListHandle override;

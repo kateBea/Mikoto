@@ -1,0 +1,44 @@
+# OpenPBR_Tour demo project: every OpenPBR Surface parameter, one row each.
+
+{
+  "Version": 1,
+  "Project": "OpenPBR_Tour",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/OpenPBR_Tour.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 0,
+    "Samples": 1,
+    "PathTracing": true,
+    "PathSamplesPerFrame": 2,
+    "PathMaxBounces": 16,
+    "PathMaxSamples": 4096,
+    "BloomEnabled": false,
+    "SsaoEnabled": false
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0,
+      5.550000000000001,
+      19.0
+    ],
+    "Direction": [
+      0,
+      -0.03,
+      -1
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 60,
+    "NearPlane": 0.01,
+    "FarPlane": 100,
+    "MovementSpeed": 3.0,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

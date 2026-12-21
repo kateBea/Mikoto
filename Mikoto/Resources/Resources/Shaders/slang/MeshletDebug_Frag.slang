@@ -36,7 +36,7 @@ float4 main( MeshletDebugVertex input, uint primitiveId : SV_PrimitiveID,
     MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
     ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput,
         samplers[parameters.mSampler], GraphOpacity ) );
-    if ( material.mAlphaMask != PBR_ALPHA_OPAQUE ) {
+    if ( material.mAlphaMode != AlphaModeOpaque ) {
         int textureIndex = MaterialAlphaTexture( material );
         float alpha = textureIndex == INVALID_TEXTURE_INDEX ? 1.0f :
             textures[NonUniformResourceIndex( textureIndex )].Sample( samplers[parameters.mSampler],

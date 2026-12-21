@@ -42,7 +42,6 @@
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/WorldRenderState.hh>
-#include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 
@@ -151,6 +150,9 @@ namespace mikoto::renderer {
         }
 
         PrepareReconstructionUpload( context );
+        PrepareRestirUpload( context );
+        PrepareRadianceCacheUpload( context );
+        PreparePathGuidingUpload( context );
         BindFrameResources( context );
         mFrameUploads.UploadValue( mFrameConstantsBuffer, 0, mFrameConstants );
     }
@@ -334,7 +336,10 @@ namespace mikoto::renderer {
         mFrameConstants.mMaterialSampler = context.GetSampler( mMaterialSampler );
         mFrameConstants.mAtmosphereSampler = context.GetSampler( mAtmosphereSampler );
         mFrameConstants.mSceneIndex = context.GetSRV( mSceneAccelerationStructure );
-        mFrameConstants.mSheenAlbedoLut = context.GetSRV( mSheenAlbedo );
+        for ( usize table{}; table < mOpenPbrTables.mTables.size(); ++table ) {
+            mFrameConstants.mOpenPbrTables[table] = context.GetSRV( mOpenPbrTables.mTables[table] );
+        }
+        mFrameConstants.mOpenPbrSampler = context.GetSampler( mOpenPbrTables.mSampler );
 
         for ( usize index{}; index < mAtmosphereTextures.size(); ++index ) {
             const auto &texture{ mAtmosphereTextures[index] };
@@ -351,6 +356,24 @@ namespace mikoto::renderer {
         };
         // Spectral transport is a path-tracing mode; hybrid lighting stays RGB.
         mFrameConstants.mSpectral = mTracePassUsesPathTracing && mConfiguration.mSpectralRenderingEnabled ? 1u : 0u;
+        mFrameConstants.mDispatchSize = mDimensions;
+        mFrameConstants.mAovImages = mTracePassUsesAovs
+                                         ? glm::uvec4{ context.GetUAV( mAovs.mAlbedoDepth ), context.GetUAV( mAovs.mNormal ), context.GetUAV( mAovs.mSpecular ), 1u }
+                                         : glm::uvec4{};
+
+        // Offline polish ( PathTracing_Pixel.slang ): path tracing only, and adaptive sampling only while
+        // the image accumulates ( a denoiser restarts every frame ).
+        const bool progressive{ mTracePassUsesPathTracing && !( mDenoiserDataBuffer.mHandle && mDenoiserSettings.mEnabled ) };
+        const bool adaptive{ progressive && mTracePassUsesAdaptiveSampling && mConfiguration.mAdaptiveSamplingEnabled };
+        mFrameConstants.mSampling = glm::vec4{
+            mTracePassUsesPathTracing && mConfiguration.mFireflyClamp == PathFireflyClamp::eUser ? LuminanceToShader( mConfiguration.mFireflyClampNits ) : 0.0f,
+            mTracePassUsesPathTracing && mConfiguration.mFireflyClamp == PathFireflyClamp::eAuto ? kAutoFireflyClampRatio : 0.0f,
+            adaptive ? mConfiguration.mAdaptiveSamplingThreshold : 0.0f,
+            mTracePassUsesPathTracing && !mConfiguration.mCausticsEnabled ? kCausticsOffRoughness : 0.0f,
+        };
+        mFrameConstants.mSamplingImages = glm::uvec4{ adaptive ? context.GetUAV( mSampleStatistics ) : 0u, 0u, 0u, 0u };
+        mFrameConstants.mShadowCatcher = glm::vec4{ mTracePassUsesPathTracing && mConfiguration.mShadowCatcherEnabled ? 1.0f : 0.0f,
+            mConfiguration.mShadowCatcherHeight, 0.0f, 0.0f };
         mFrameConstants.mOptions = glm::uvec4{ mDenoiserDataBuffer.mHandle && mDenoiserSettings.mEnabled ? 0u : mAccumulatedRadianceSamples, mConfiguration.mShadowsEnabled ? mConfiguration.mShadowSamplesPerFrame : 0u,
             ( mConfiguration.mReflectionsEnabled ? kHybridReflectionsOption : 0u ) |
                 ( mConfiguration.mGlobalIlluminationEnabled ? kHybridGiOption : 0u ) |
@@ -364,6 +387,11 @@ namespace mikoto::renderer {
         }
 
         const auto inverse{ glm::inverse( camera.GetViewProjection() ) };
+
+        // Motion blur: camera samples spread between the shutter's opening and this pose.
+        const bool blurred{ mConfiguration.mPathTracingEnabled && mHasShutter };
+        mFrameConstants.mShutterInverseViewProjection = blurred ? glm::inverse( mShutterViewProjection ) : inverse;
+        mFrameConstants.mShutter = core::float4{ mShutterPosition, blurred ? 1.0f : 0.0f };
 
         // PBRT's perspective camera samples a finite aperture and aims at a focus plane.
         // https://pbr-book.org/4ed/Cameras_and_Film/Projective_Camera_Models
@@ -400,14 +428,38 @@ namespace mikoto::renderer {
         Hash( viewHash, mViewEffects.mLensRight );
         Hash( viewHash, mViewEffects.mLensUp );
         Hash( viewHash, mViewEffects.mLensForward );
+        Hash( viewHash, mFrameConstants.mShutterInverseViewProjection );
+        Hash( viewHash, mFrameConstants.mShutter );
 
         // The transport's enabled flag is NRD-only; RR owns a separate temporal
         // history and needs the same navigation budget. OIDN remains progressive.
         // Moving views use one sample; stationary views retain the requested SPP.
         const bool temporalDenoising{ mDenoiserSettings.mEnabled || mReconstructionDenoising };
-        mActivePathSamples = temporalDenoising && mDenoiserSettings.mAdaptiveSampling && viewHash != mAccumulationViewHash
-                                 ? 1u
-                                 : mConfiguration.mPathSamplesPerFrame;
+        const bool moving{ viewHash != mAccumulationViewHash };
+
+        if ( mConfiguration.mPathSampleBudget == PathSampleBudget::eFixed ) {
+            mActivePathSamples = temporalDenoising && mDenoiserSettings.mAdaptiveSampling && moving ? 1u : mConfiguration.mPathSamplesPerFrame;
+        }
+        else if ( moving ) {
+            // An automatic budget keeps a moving view responsive and climbs again once it holds still.
+            mBudgetPathSamples = 1;
+            mActivePathSamples = 1;
+        }
+        else {
+            // Scaled by the frame time the budget leaves, once per new measurement: down at once, up by at
+            // most kBudgetMaxGrowth a step, since the GPU's timing arrives a few frames late.
+            static constexpr f64 kBudgetMaxGrowth{ 2.0 };
+
+            if ( mMeasuredSubmission != mBudgetSubmission && mMeasuredFrameMilliseconds > 0.0 ) {
+                mBudgetSubmission = mMeasuredSubmission;
+                const auto current{ static_cast<f64>( mBudgetPathSamples ) };
+                const auto scaled{ current * GetPathFrameBudget( mConfiguration.mPathSampleBudget ) / mMeasuredFrameMilliseconds };
+                mBudgetPathSamples = glm::clamp( static_cast<u32>( std::floor( glm::min( scaled, current * kBudgetMaxGrowth ) ) ), 1u,
+                    RayTracingConfiguration::kMaxPathSamplesPerFrame );
+            }
+
+            mActivePathSamples = mBudgetPathSamples;
+        }
 
         if ( viewHash != mAccumulationViewHash ) {
             ResetAccumulation();

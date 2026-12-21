@@ -83,7 +83,7 @@ namespace mikoto::material::graph {
      */
     class MaterialDocument {
     public:
-        static constexpr core::u32 kFormatVersion{ 2 };
+        static constexpr core::u32 kFormatVersion{ 3 };
 
         MaterialDocument() = default;
         explicit MaterialDocument( MaterialDomain domain );

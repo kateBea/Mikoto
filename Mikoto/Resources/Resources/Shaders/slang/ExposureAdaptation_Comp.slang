@@ -36,7 +36,7 @@ void main( uint index : SV_GroupIndex ) {
     if ( parameters.mMetering == kExposurePhysicalCamera ) {
         if ( index == 0 ) {
             float ev = clamp( GetPhysicalCameraEv100( parameters ), parameters.mMinimumEv, parameters.mMaximumEv );
-            float exposure = exp2( parameters.mCompensation - ev ) * parameters.mLensTransmission / kExposureSaturationCalibration;
+            float exposure = exp2( parameters.mCompensation - ev ) * parameters.mLensTransmission / kExposureSaturationCalibration / parameters.mPreExposure;
             StoreBufferValue<float4>( parameters.mHistory, 0, float4( ev, ev, exposure, 0.0 ) );
         }
         return;
@@ -82,7 +82,7 @@ void main( uint index : SV_GroupIndex ) {
             parameters.mMinimumEv, parameters.mMaximumEv );
         // Metered EV follows the standard reflected-light calibration. The key
         // converts that EV back to unitless middle grey; compensation is in stops.
-        float exposure = parameters.mMiddleGrey * 100.0 / kExposureMeterCalibration * exp2( parameters.mCompensation - ev );
+        float exposure = parameters.mMiddleGrey * 100.0 / kExposureMeterCalibration * exp2( parameters.mCompensation - ev ) / parameters.mPreExposure;
         StoreBufferValue<float4>( parameters.mHistory, 0, float4( ev, targetEv, exposure, luminance ) );
     }
 }

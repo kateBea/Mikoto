@@ -74,8 +74,10 @@ namespace mikoto::renderer {
     // Slang; OpenGL takes SPIR-V that its backend cross-compiles to GLSL (keeping
     // combined samplers); D3D11 and D3D12 take HLSL that their backends compile.
     // reorder: the device runs shader execution reordering, which ray generation then uses.
+    // rayQueries: the device has inline ray queries, which ray generation's visibility rays use.
     // macros: the variant's own, after the backend's.
-    static auto GetCompileTarget( GraphicsAPI api, ShaderType stage, bool reorder, eastl::span<const shaders::ShaderMacro> macros ) -> shaders::ShaderTargetDescription {
+    static auto GetCompileTarget( GraphicsAPI api, ShaderType stage, bool reorder, bool rayQueries,
+        eastl::span<const shaders::ShaderMacro> macros ) -> shaders::ShaderTargetDescription {
         shaders::ShaderTargetDescription target{};
 
 #if defined( NDEBUG )
@@ -107,6 +109,9 @@ namespace mikoto::renderer {
                 if ( reorder && stage == ShaderType::eRayGeneration ) {
                     target.mMacros.push_back( { "MKT_SHADER_EXECUTION_REORDERING" } );
                 }
+                if ( rayQueries && stage == ShaderType::eRayGeneration ) {
+                    target.mMacros.push_back( { "MKT_INLINE_RAY_QUERIES" } );
+                }
                 break;
             case GraphicsAPI::eOpenGL:
                 target.mTarget = shaders::ShaderTarget::eSPIRV;
@@ -128,6 +133,10 @@ namespace mikoto::renderer {
 
                 if ( reorder && stage == ShaderType::eRayGeneration ) {
                     target.mMacros.push_back( { "MKT_SHADER_EXECUTION_REORDERING" } );
+                }
+                // DXR 1.1's inline RayQuery, part of every ray-tracing tier from 1.1.
+                if ( rayQueries && stage == ShaderType::eRayGeneration ) {
+                    target.mMacros.push_back( { "MKT_INLINE_RAY_QUERIES" } );
                 }
                 break;
             default:
@@ -303,6 +312,14 @@ namespace mikoto::renderer {
                isEnabled( GpuFeatureSupportFlagsBits::ShaderExecutionReordering );
     }
 
+    auto ShaderLibrary::UsesInlineRayQueries() const -> bool {
+        const auto isEnabled{ [this]( GpuFeatureSupportFlags feature ) {
+            return mDevice->IsFeatureRequested( feature ) && mDevice->IsFeatureSupported( feature );
+        } };
+
+        return mDevice && isEnabled( GpuFeatureSupportFlagsBits::RayTracingPipelines ) && isEnabled( GpuFeatureSupportFlagsBits::RayQueries );
+    }
+
     auto ShaderLibrary::SetDevice( IGpuDevice *device ) -> void {
         const std::lock_guard lock{ mMutex };
         mDevice = device;
@@ -333,7 +350,7 @@ namespace mikoto::renderer {
             MKT_THROW_RUNTIME_ERROR( string::Format( "Shader '{}' is not cached and no shader compiler was given.", path.GetPath() ) );
         }
 
-        const auto target{ GetCompileTarget( mApi, stage, UsesExecutionReordering(), macros ) };
+        const auto target{ GetCompileTarget( mApi, stage, UsesExecutionReordering(), UsesInlineRayQueries(), macros ) };
         auto compiled{ mCompiler->Compile( shaders::ShaderCompileRequest{
             .mSourcePath{ path.GetAbsolute() },
             .mEntryPoint = eastl::string{ entryPoint },
@@ -372,7 +389,7 @@ namespace mikoto::renderer {
 
         if ( mCacheShaders ) {
             identity = string::Format( "mktshader|{}|{}|{}|{}|{}", absolute.c_str(), static_cast<u32>( mApi ), static_cast<u32>( stage ), entryPoint,
-                mCompiler ? mCompiler->GetTargetKey( GetCompileTarget( mApi, stage, UsesExecutionReordering(), macros ) ).c_str() : "" ).c_str();
+                mCompiler ? mCompiler->GetTargetKey( GetCompileTarget( mApi, stage, UsesExecutionReordering(), UsesInlineRayQueries(), macros ) ).c_str() : "" ).c_str();
 
             metadataPath = mCachePath.GetPathTyped<std::filesystem::path>() / ( Hash( identity.data(), identity.size() ) + std::string{ kCacheExtension.data(), kCacheExtension.size() } );
 

@@ -478,10 +478,10 @@ namespace mikoto::imgui {
 
     auto GraphEditor::RenderContents() -> void {
         MKT_BEGIN_PROFILER();
-        imgui::CheckBox( "Freeze capture", mPaused );
+        imgui::ToggleSwitch( "Freeze capture", mPaused );
         ImGui::SameLine();
 
-        if ( imgui::CheckBox( "Inactive passes", mShowInactive ) ) {
+        if ( imgui::ToggleSwitch( "Inactive passes", mShowInactive ) ) {
             mLayoutRequested = mFitRequested = true;
         }
 
@@ -540,7 +540,7 @@ namespace mikoto::imgui {
 
         ImGui::SameLine();
 
-        if ( imgui::CheckBox( "Resources", mShowResources ) ) {
+        if ( imgui::ToggleSwitch( "Resources", mShowResources ) ) {
             mLayoutRequested = true;
         }
 

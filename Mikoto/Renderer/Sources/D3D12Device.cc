@@ -1940,6 +1940,22 @@ namespace mikoto::renderer::d3d12 {
         mBufferBarriers.push_back( barrier );
     }
 
+    // A micromap array is built once, before the first bottom level that links it, which reads it
+    // during its own build.
+    auto CommandList::BuildOpacityMicromap( OpacityMicromap& micromap ) -> void {
+        auto* rayTracingCommands{ PrepareRayTracing( micromap ) };
+        rayTracingCommands->BuildRaytracingAccelerationStructure( &micromap.GetBuildDescription(), 0, nullptr );
+
+        SetBarrier( rhi::BufferBarrierDescription{}
+            .SetBuffer( micromap.GetStorageBuffer().GetPtr() )
+            .SetBeforeStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
+            .SetBeforeAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureWrite )
+            .SetAfterStage( rhi::PipelineStageFlagsBits::AccelerationStructureBuild )
+            .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureRead ) );
+
+        micromap.SetBuildRecorded( true );
+    }
+
     auto CommandList::Build( rhi::IAccelerationStructure *resource ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -1977,6 +1993,10 @@ namespace mikoto::renderer::d3d12 {
                 .SetAfterAccess( rhi::BarrierAccessFlagsBits::AccelerationStructureBuildInputRead ) );
 
             PrepareRayTracing( *accelerationStructure );
+
+            if ( auto* micromap{ accelerationStructure->GetOpacityMicromap() }; micromap && !micromap->IsBuildRecorded() ) {
+                BuildOpacityMicromap( *micromap );
+            }
         }
 
         // A build can consume a preceding BLAS and reuse scratch storage.
@@ -3764,6 +3784,11 @@ namespace mikoto::renderer::d3d12 {
             mRequestedFeatures &= ~rhi::GpuFeatureSupportFlagsBits::MeshShaderQueries;
         }
 
+        if ( !IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::OpacityMicromaps ) ) {
+            // Micromaps only speed up alpha-tested traversal; without them it runs as before.
+            mRequestedFeatures &= ~rhi::GpuFeatureSupportFlagsBits::OpacityMicromaps;
+        }
+
         if ( !IsFeatureSupported( mRequestedFeatures ) ) {
             MKT_THROW_RUNTIME_ERROR( "The selected D3D12 device does not support all requested GPU features." );
         }
@@ -3838,6 +3863,12 @@ namespace mikoto::renderer::d3d12 {
             // https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#raytracing-tiers
             if ( tracingOptions.RaytracingTier >= D3D12_RAYTRACING_TIER_1_1 ) {
                 mSupportedFeatures |= rhi::GpuFeatureSupportFlagsBits::RayQueries;
+            }
+
+            // Opacity micromaps arrive with DXR 1.2's tier 1.2.
+            // https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#opacity-micromaps
+            if ( tracingOptions.RaytracingTier >= D3D12_RAYTRACING_TIER_1_2 ) {
+                mSupportedFeatures |= rhi::GpuFeatureSupportFlagsBits::OpacityMicromaps;
             }
         }
 
@@ -4944,6 +4975,21 @@ namespace mikoto::renderer::d3d12 {
         }
 
         renderer::rhi::AccelStructureHandle result{ core::Ref<AccelerationStructure>::New( description ) };
+        result->Initialize( this );
+        return result;
+    }
+
+    auto Device::AreOpacityMicromapsEnabled() const -> bool {
+        return IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::OpacityMicromaps ) &&
+               IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::OpacityMicromaps );
+    }
+
+    auto Device::CreateOpacityMicromap( const renderer::rhi::OpacityMicromapCreateDescription& description ) -> renderer::rhi::OpacityMicromapHandle {
+        if ( !AreOpacityMicromapsEnabled() ) {
+            return renderer::rhi::OpacityMicromapHandle::CreateEmpty();
+        }
+
+        renderer::rhi::OpacityMicromapHandle result{ core::Ref<OpacityMicromap>::New( description ) };
         result->Initialize( this );
         return result;
     }

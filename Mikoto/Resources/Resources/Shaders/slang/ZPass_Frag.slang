@@ -68,7 +68,7 @@ FSOutput main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     // evaluate the graph's opacity and fetch alpha. Include only the fully opaque
     // coverage of BLEND materials: fractional coverage must not hide surfaces
     // behind glass in the later blend pass.
-    if ( material.mAlphaMask == PBR_ALPHA_MASK || material.mAlphaMask == PBR_ALPHA_BLEND ) {
+    if ( material.mAlphaMode == AlphaModeMask || material.mAlphaMode == AlphaModeBlend ) {
         float2 graphUV = input.mUv0 * material.mUvTransform.xy + material.mUvTransform.zw;
         MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
             normalize( input.mGraphNormal ), input.mGraphColor,

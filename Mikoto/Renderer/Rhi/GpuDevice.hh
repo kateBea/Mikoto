@@ -288,6 +288,15 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreateAccelStructure( const AccelStructureCreateDescription& description ) -> AccelStructureHandle = 0;
 
+        /**
+         * Creates an opacity micromap array for one bottom-level geometry. It is built on the GPU
+         * with the first bottom-level structure that references it. Needs OpacityMicromaps.
+         *
+         * @param description The baked states, their triangles and the geometry's per-triangle indices.
+         * @returns The created micromap.
+         */
+        MKT_NODISCARD virtual auto CreateOpacityMicromap( const OpacityMicromapCreateDescription& description ) -> OpacityMicromapHandle = 0;
+
 
         /**
          * Creates a command list for @p queue.

@@ -48,9 +48,18 @@ namespace mikoto::renderer {
     static constexpr core::u32 kBaseColorSRGB{ 1u };
     static constexpr core::u32 kEmissiveSRGB{ 2u };
 
+    // Normal-incidence reflectance of a dielectric of index n: F0 = ( ( n - 1 ) / ( n + 1 ) )^2; OpenPBR's
+    // default specular_ior 1.5 gives 0.04, for draws without a material.
+    static constexpr core::f32 kDefaultDielectricF0{ 0.04f };
+
+    MKT_NODISCARD static auto GetDielectricF0( const core::f32 ior ) -> core::f32 {
+        const auto ratio{ ( ior - 1.0f ) / ( ior + 1.0f ) };
+        return ratio * ratio;
+    }
+
     static constexpr eastl::array kMaterialMaps{
-        material::MapType::eBaseColor, material::MapType::eMetallicRoughness, material::MapType::eNormal,
-        material::MapType::eAmbientOcclusion, material::MapType::eEmissive,
+        material::MapType::eBaseColor, material::MapType::eMetalnessRoughness, material::MapType::eNormal,
+        material::MapType::eOcclusion, material::MapType::eEmission,
     };
 
     struct VertexAttribute {
@@ -74,14 +83,15 @@ namespace mikoto::renderer {
         core::float4x4 mNormalMatrix{ 1.0f };
         core::float4 mBaseColor{ 1.0f };
         core::float4 mEmission{};// Emissive radiance, occlusion strength in W.
-        core::float4 mSurface{ 0.0f, 1.0f, 0.0f, 0.0f };// Metallic, roughness, normal scale, mask cut-off.
+        core::float4 mSurface{ 0.0f, 1.0f, 0.0f, 0.0f };// base_metalness, specular_roughness, normal scale, mask cut-off.
         core::uint4 mObject{};// ID, highlighted, alpha mode, blend pass.
         core::float4 mUVTransform{ 1.0f, 1.0f, 0.0f, 0.0f };
-        core::uint4 mUVSets{};
-        core::uint4 mMaterial{};// Emissive UV set, side flags, shading model, sRGB flags.
+        core::uint4 mUVSets{};// Base colour, metalness-roughness, normal and occlusion maps.
+        core::uint4 mMaterial{};// Emission UV set, side flags, material::SurfaceModel, sRGB flags.
         core::float4 mCheckerboardColorA{};// RGB tint, enabled in W.
         core::float4 mCheckerboardColorB{};// RGB tint, world-space cell size in W.
         core::float4 mCheckerboardOffset{};
+        core::float4 mLayers{ kDefaultDielectricF0, kDefaultDielectricF0, 0.0f, 0.0f };// dielectric F0, coat F0, coat_weight, coat_roughness.
     };
 
     MKT_NODISCARD static auto IsSRGB( const rhi::TextureHandle &texture ) -> bool {
@@ -102,29 +112,34 @@ namespace mikoto::renderer {
         }
 
         const auto &checker{ surface->GetCheckerboard() };
-        constants.mBaseColor = surface->GetBaseColorFactor();
-        constants.mObject.z = core::as<core::u32>( surface->GetAlphaMask() );
-        constants.mEmission = core::float4{ surface->GetEmissiveFactor() * surface->GetEmissiveStrength(), surface->GetOcclusionStrength() };
+        const auto &parameters{ surface->GetOpenPbr() };
+        const auto uvSet{ [&]( material::MapType type ) { return core::as<core::u32>( surface->GetUvSet( type ) ); } };
+        constants.mBaseColor = { parameters.mBase.mColor * parameters.mBase.mWeight, parameters.mGeometry.mOpacity };
+        constants.mObject.z = core::as<core::u32>( surface->GetAlphaMode() );
+        constants.mEmission = core::float4{ material::GetOpenPbrEmissionRadiance( parameters ), surface->GetOcclusionStrength() };
         constants.mUVTransform = surface->GetUvTransform();
         constants.mCheckerboardColorA = { checker.mColorA, checker.mEnabled ? 1.0f : 0.0f };
         constants.mCheckerboardColorB = { checker.mColorB, checker.mCellSize };
         constants.mCheckerboardOffset = { checker.mOffset, 0.0f };
         constants.mUVSets = {
-            core::as<core::u32>( surface->GetBaseColorTextureSet() ),
-            core::as<core::u32>( surface->GetMetallicRoughnessTextureSet() ),
-            core::as<core::u32>( surface->GetNormalTextureSet() ),
-            core::as<core::u32>( surface->GetOcclusionTextureSet() ),
+            uvSet( material::MapType::eBaseColor ),
+            uvSet( material::MapType::eMetalnessRoughness ),
+            uvSet( material::MapType::eNormal ),
+            uvSet( material::MapType::eOcclusion ),
         };
-        constants.mMaterial.x = core::as<core::u32>( surface->GetEmissiveTextureSet() );
+        constants.mMaterial.x = uvSet( material::MapType::eEmission );
         constants.mMaterial.y |= surface->IsDoubleSided() ? kDoubleSided : 0u;
-        constants.mMaterial.z = core::as<core::u32>( surface->GetShadingModel() );
+        constants.mMaterial.z = core::as<core::u32>( surface->GetModel() );
         constants.mMaterial.w |= IsSRGB( surface->GetTexture( material::MapType::eBaseColor ) ) ? kBaseColorSRGB : 0u;
-        constants.mMaterial.w |= IsSRGB( surface->GetTexture( material::MapType::eEmissive ) ) ? kEmissiveSRGB : 0u;
+        constants.mMaterial.w |= IsSRGB( surface->GetTexture( material::MapType::eEmission ) ) ? kEmissiveSRGB : 0u;
+        // specular_weight scales the dielectric's F0 ( OpenPBR's modulated reflectance ).
+        constants.mLayers = { GetDielectricF0( parameters.mSpecular.mIor ) * parameters.mSpecular.mWeight, GetDielectricF0( parameters.mCoat.mIor ),
+            parameters.mCoat.mWeight, parameters.mCoat.mRoughness };
         constants.mSurface = {
-            surface->GetMetallicFactor(),
-            surface->GetRoughnessFactor(),
+            parameters.mBase.mMetalness,
+            parameters.mSpecular.mRoughness,
             surface->GetTexture( material::MapType::eNormal ) ? surface->GetNormalScale() : 0.0f,
-            surface->GetAlphaMask() == material::AlphaMode::eMask ? surface->GetAlphaMaskCutoff() : 0.0f,
+            surface->GetAlphaMode() == material::AlphaMode::eMask ? surface->GetAlphaCutoff() : 0.0f,
         };
 
         return constants;
@@ -247,7 +262,7 @@ namespace mikoto::renderer {
                 .mID = id,
                 .mHighlighted = highlighted,
             };
-            if ( surface && surface->GetAlphaMask() == material::AlphaMode::eBlend ) {
+            if ( surface && surface->GetAlphaMode() == material::AlphaMode::eBlend ) {
                 const auto center{ renderData->GetSortCenter() };
                 draw.mDepth = ( view * world * core::float4{ center, 1.0f } ).z;
                 mTransparent.push_back( eastl::move( draw ) );

@@ -1,230 +1,164 @@
-{
-  "Version": 2,
-  "Type": "SurfaceMaterial",
-  "Name": "Perlin_Marble",
-  "Material": {
-    "BaseColorFactor": [
-      1,
-      1,
-      1,
-      1
-    ],
-    "RoughnessFactor": 0.2,
-    "MetallicFactor": 0.0,
-    "Graph": {
-      "Version": 2,
-      "Domain": "Surface",
-      "Function": false,
-      "Nodes": [
-        {
-          "ID": 1,
-          "Type": "Input.WorldPosition",
-          "Position": [
-            -1100,
-            0
-          ]
-        },
-        {
-          "ID": 2,
-          "Type": "Math.Multiply",
-          "Position": [
-            -900,
-            0
-          ],
-          "Defaults": {
-            "B": {
-              "Type": "Float",
-              "Data": [
-                3.0
-              ]
-            }
-          }
-        },
-        {
-          "ID": 3,
-          "Type": "Procedural.PerlinNoise",
-          "Position": [
-            -650,
-            0
-          ]
-        },
-        {
-          "ID": 4,
-          "Type": "Function.Call",
-          "Position": [
-            -400,
-            0
-          ],
-          "Settings": {
-            "Name": "Remap01.mfunc"
-          },
-          "Interface": {
-            "Inputs": [
-              {
-                "Name": "Value",
-                "Type": "Float",
-                "Default": {
-                  "Type": "Float",
-                  "Data": [
-                    0.0
-                  ]
-                }
-              }
-            ],
-            "Outputs": [
-              {
-                "Name": "Result",
-                "Type": "Float",
-                "Default": {
-                  "Type": "Float",
-                  "Data": [
-                    0.0
-                  ]
-                }
-              }
-            ]
-          }
-        },
-        {
-          "ID": 5,
-          "Type": "Procedural.ColorRamp",
-          "Position": [
-            -150,
-            0
-          ],
-          "Settings": {
-            "Ramp": [
-              [
-                0.0,
-                0.92,
-                0.92,
-                0.9,
-                1.0
-              ],
-              [
-                0.45,
-                0.85,
-                0.84,
-                0.82,
-                1.0
-              ],
-              [
-                0.5,
-                0.25,
-                0.26,
-                0.3,
-                1.0
-              ],
-              [
-                0.55,
-                0.85,
-                0.84,
-                0.82,
-                1.0
-              ],
-              [
-                1.0,
-                0.95,
-                0.95,
-                0.93,
-                1.0
-              ]
-            ]
-          }
-        },
-        {
-          "ID": 6,
-          "Type": "Shader.Principled",
-          "Position": [
-            150,
-            0
-          ],
-          "Defaults": {
-            "Metallic": {
-              "Type": "Float",
-              "Data": [
-                0.0
-              ]
-            },
-            "Roughness": {
-              "Type": "Float",
-              "Data": [
-                0.2
-              ]
-            }
-          }
-        },
-        {
-          "ID": 7,
-          "Type": "Output.Surface",
-          "Position": [
-            450,
-            0
-          ]
-        }
-      ],
-      "Links": [
-        {
-          "From": [
-            3,
-            "Value"
-          ],
-          "To": [
-            4,
-            "Value"
-          ]
-        },
-        {
-          "From": [
-            1,
-            "World Position"
-          ],
-          "To": [
-            2,
-            "A"
-          ]
-        },
-        {
-          "From": [
-            2,
-            "Result"
-          ],
-          "To": [
-            3,
-            "Position"
-          ]
-        },
-        {
-          "From": [
-            4,
-            "Result"
-          ],
-          "To": [
-            5,
-            "Factor"
-          ]
-        },
-        {
-          "From": [
-            5,
-            "Color"
-          ],
-          "To": [
-            6,
-            "Base Color"
-          ]
-        },
-        {
-          "From": [
-            6,
-            "BSDF"
-          ],
-          "To": [
-            7,
-            "Surface"
-          ]
-        }
-      ]
-    }
-  }
-}
+Version: 3
+Type: SurfaceMaterial
+Name: Perlin_Marble
+Material:
+  Name: Perlin_Marble
+  Model: OpenPBR
+  OpenPBR:
+    Base:
+      Weight: 1.0
+      Color: [1.0, 1.0, 1.0]
+      DiffuseRoughness: 0.0
+      Metalness: 0.0
+    Specular:
+      Weight: 1.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.2
+      RoughnessAnisotropy: 0.0
+      AnisotropyRotation: 0.0
+      IOR: 1.5
+    Transmission:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Depth: 0.0
+      Scatter: [0.0, 0.0, 0.0]
+      ScatterAnisotropy: 0.0
+      DispersionScale: 0.0
+      DispersionAbbeNumber: 20.0
+    Subsurface:
+      Weight: 0.0
+      Color: [0.8, 0.8, 0.8]
+      Radius: 1.0
+      RadiusScale: [1.0, 0.5, 0.25]
+      ScatterAnisotropy: 0.0
+    Coat:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.0
+      RoughnessAnisotropy: 0.0
+      AnisotropyRotation: 0.0
+      IOR: 1.6
+      Darkening: 1.0
+    Fuzz:
+      Weight: 0.0
+      Color: [1.0, 1.0, 1.0]
+      Roughness: 0.5
+    ThinFilm:
+      Weight: 0.0
+      Thickness: 0.5
+      IOR: 1.4
+    Emission:
+      Luminance: 0.0
+      Color: [1.0, 1.0, 1.0]
+    Geometry:
+      Opacity: 1.0
+      ThinWalled: false
+  Conductor:
+    Measured: false
+    Eta: [0.15, 0.15, 0.15]
+    K: [3.5, 3.5, 3.5]
+  Surface:
+    AlphaMode: Opaque
+    AlphaCutoff: 0.5
+    DoubleSided: false
+    NormalScale: 1.0
+    CoatNormalScale: 1.0
+    OcclusionStrength: 1.0
+    DecalChannels: 63
+    Bloom: false
+  Graph:
+    Version: 3
+    Domain: Surface
+    Function: false
+    Nodes:
+    - ID: 1
+      Type: Input.WorldPosition
+      Position: [-1100, 0]
+    - ID: 2
+      Type: Math.Multiply
+      Position: [-900, 0]
+      Defaults:
+        B:
+          Type: Float
+          Data: [3.0]
+    - ID: 3
+      Type: Procedural.PerlinNoise
+      Position: [-650, 0]
+    - ID: 4
+      Type: Function.Call
+      Position: [-400, 0]
+      Settings:
+        Name: Remap01.mfunc
+      Interface:
+        Inputs:
+        - Name: Value
+          Type: Float
+          Default:
+            Type: Float
+            Data: [0.0]
+        Outputs:
+        - Name: Result
+          Type: Float
+          Default:
+            Type: Float
+            Data: [0.0]
+    - ID: 5
+      Type: Procedural.ColorRamp
+      Position: [-150, 0]
+      Settings:
+        Ramp:
+        - [0.0, 0.92, 0.92, 0.9, 1.0]
+        - [0.45, 0.85, 0.84, 0.82, 1.0]
+        - [0.5, 0.25, 0.26, 0.3, 1.0]
+        - [0.55, 0.85, 0.84, 0.82, 1.0]
+        - [1.0, 0.95, 0.95, 0.93, 1.0]
+    - ID: 6
+      Type: Shader.OpenPbr
+      Position: [150, 0]
+      Defaults:
+        Base Metalness:
+          Type: Float
+          Data: [0.0]
+        Specular Roughness:
+          Type: Float
+          Data: [0.2]
+    - ID: 7
+      Type: Output.Surface
+      Position: [450, 0]
+    Links:
+    - From:
+      - 3
+      - Value
+      To:
+      - 4
+      - Value
+    - From:
+      - 1
+      - World Position
+      To:
+      - 2
+      - A
+    - From:
+      - 2
+      - Result
+      To:
+      - 3
+      - Position
+    - From:
+      - 4
+      - Result
+      To:
+      - 5
+      - Factor
+    - From:
+      - 5
+      - Color
+      To:
+      - 6
+      - Base Color
+    - From:
+      - 6
+      - BSDF
+      To:
+      - 7
+      - Surface

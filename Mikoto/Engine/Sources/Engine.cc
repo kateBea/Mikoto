@@ -63,6 +63,8 @@
 #endif
 
 #if MIKOTO_MODULE_SHADERS
+#include <filesystem>
+
 #include <Shaders/ShaderCompiler.hh>
 #endif
 
@@ -81,6 +83,11 @@
 #endif
 
 namespace mikoto::engine {
+#if MIKOTO_MODULE_SHADERS
+    // The vendored RTXDI headers ( Shaders/slang/vendor/rtxdi ), relative to the working directory.
+    static constexpr auto kRtxdiShaderIncludeDirectory{ "Resources/Shaders/slang/vendor/rtxdi" };
+#endif
+
     using namespace mikoto::filesystem;
     using namespace mikoto::threading;
 #if MIKOTO_MODULE_AUDIO
@@ -213,9 +220,16 @@ namespace mikoto::engine {
 #if MIKOTO_MODULE_SHADERS
                 // Slang lives in the application, not the renderer: the renderer's shader
                 // library compiles through this service.
+                // RTXDI's headers include each other as "Rtxdi/..." from the vendored folder under
+                // the shader root ( ShaderLibraryDescription::mRootPath ).
                 PushService<shaders::ShaderCompiler>( false, shaders::ShaderCompilerDescription{
+                    .mSearchPaths = {
+                        eastl::string{ std::filesystem::absolute( kRtxdiShaderIncludeDirectory ).generic_string().c_str() },
 #if MIKOTO_ENABLE_NRD
-                    .mSearchPaths = { MIKOTO_NRD_SHADER_INCLUDE_DIR },
+                        MIKOTO_NRD_SHADER_INCLUDE_DIR,
+#endif
+                    },
+#if MIKOTO_ENABLE_NRD
                     .mMacros = { { "MKT_NRD_AVAILABLE" } },
 #endif
                 } );

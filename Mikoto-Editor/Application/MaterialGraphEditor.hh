@@ -58,7 +58,7 @@ namespace mikoto::editor {
         auto InvalidateCode() -> void { mFunctionCodeStale = true; }
 
         /** Draws and edits the canvas.
-         * @param surfaceLabel Title for the Principled Surface node ( the material's shading model ).
+         * @param surfaceLabel Title for the OpenPBR Surface node ( the material's shading model ).
          * @return True when the document changed.
          */
         auto Render( material::graph::MaterialGraphState &graph, core::cstr surfaceLabel = nullptr ) -> bool;

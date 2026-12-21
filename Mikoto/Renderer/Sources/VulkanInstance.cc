@@ -371,6 +371,11 @@ namespace mikoto::renderer::vulkan {
             supported |= GpuFeatureSupportFlagsBits::ShaderExecutionReordering;
         }
 
+        // Micromaps attach to bottom-level structures, which either traversal feature builds.
+        if ( accelerationStructures && IsExtensionAvailable( VK_EXT_OPACITY_MICROMAP_EXTENSION_NAME ) && mMicromapFeatures.micromap ) {
+            supported |= GpuFeatureSupportFlagsBits::OpacityMicromaps;
+        }
+
         if ( IsExtensionAvailable( VK_EXT_MESH_SHADER_EXTENSION_NAME ) && mMeshFeatures.meshShader ) {
             supported |= GpuFeatureSupportFlagsBits::MeshShaders;
             if ( mMeshFeatures.taskShader ) {
@@ -480,6 +485,11 @@ namespace mikoto::renderer::vulkan {
                 physicalDevice.mFeatures13.pNext = &physicalDevice.mReorderFeatures;
             }
 
+            if ( physicalDevice.IsExtensionAvailable( VK_EXT_OPACITY_MICROMAP_EXTENSION_NAME ) ) {
+                physicalDevice.mMicromapFeatures.pNext = physicalDevice.mFeatures13.pNext;
+                physicalDevice.mFeatures13.pNext = &physicalDevice.mMicromapFeatures;
+            }
+
             vkGetPhysicalDeviceFeatures2( vkPhysicalDevice, MKT_ADDRESSOF( physicalDevice.mFeatures2 ) );
             physicalDevice.mFeatures = physicalDevice.mFeatures2.features;
 
@@ -494,6 +504,7 @@ namespace mikoto::renderer::vulkan {
             physicalDevice.mMeshFeatures.pNext = nullptr;
             physicalDevice.mFaultFeatures.pNext = nullptr;
             physicalDevice.mReorderFeatures.pNext = nullptr;
+            physicalDevice.mMicromapFeatures.pNext = nullptr;
 
             // Adapter identity, limits and memory heaps are also independent of requests.
             vkGetPhysicalDeviceProperties( vkPhysicalDevice, MKT_ADDRESSOF( physicalDevice.mProperties ) );

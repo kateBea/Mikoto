@@ -98,7 +98,7 @@ namespace mikoto::editor {
         if ( profiler ) {
             bool enabled{ profiler->IsEnabled() };
 
-            if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "gpu_stats_capture_gpu_queries", "Capture GPU queries" ).c_str(), enabled ) ) {
+            if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "gpu_stats_capture_gpu_queries", "Capture GPU queries" ).c_str(), enabled ) ) {
                 profiler->SetEnabled( enabled );
             }
 

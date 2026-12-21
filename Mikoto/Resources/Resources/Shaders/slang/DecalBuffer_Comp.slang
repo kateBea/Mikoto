@@ -84,13 +84,8 @@ struct DecalMaterialSample {
     float3 mEmission;
 };
 
-DecalUv SelectDecalUv( DecalMaterialPoint point, int set ) {
+DecalUv SelectDecalUv( DecalMaterialPoint point, uint set ) {
     return set == 0 ? point.mUv0 : point.mUv1;
-}
-
-float4 SampleDecalMaterialMap( MaterialParameters material, int index, uint map, DecalUv coordinates, SamplerState sampler ) {
-    return textures2D[NonUniformResourceIndex( index )].SampleGrad( sampler, GetMaterialTextureUV( material, map, coordinates.mUv ),
-        GetMaterialTextureGradient( material, map, coordinates.mDx ), GetMaterialTextureGradient( material, map, coordinates.mDy ) );
 }
 
 MaterialGraphInputs GetDecalGraphInputs( DecalMaterialPoint point ) {
@@ -104,39 +99,24 @@ MaterialGraphInputs GetDecalGraphInputs( DecalMaterialPoint point ) {
 DecalMaterialSample EvaluateDecalMaterial( MaterialParameters material, DecalMaterialPoint point, MaterialGraphInputs graphInput,
     SamplerState sampler ) {
     MaterialGraphResult graph = EvaluateMaterialGraph( LoadMaterialGraph( material ), graphInput, sampler );
-    ApplySurfaceGraphFactors( material, graph );
     graph.mMask &= material.mGraphOutputs;
 
+    // OpenPBR's parameters through the material's texture roles, the graph on top ( as surfaces
+    // resolve them ): the decal channels take base colour, opacity, roughness, metalness and emission.
+    RasterMaterialTextures maps = MakeRasterMaterialTextures( material, sampler, point.mUv0.mUv, point.mUv1.mUv,
+        point.mUv0.mDx, point.mUv0.mDy, point.mUv1.mDx, point.mUv1.mDy );
+    OpenPbrPoint surface = ResolveRasterOpenPbr( material, maps, point.mVertexColor, point.mPosition,
+        abs( point.mPositionDx ) + abs( point.mPositionDy ), point.mNormal, graph );
+
     DecalMaterialSample result;
-    result.mBaseColor = material.mBaseColorFactor;
-    if ( material.mAlbedoIndex != INVALID_TEXTURE_INDEX ) {
-        result.mBaseColor *= SRGBtoLINEAR( SampleDecalMaterialMap( material, material.mAlbedoIndex, MaterialMapBaseColor,
-            SelectDecalUv( point, material.mBaseColorTextureSet ), sampler ) );
-    }
+    result.mBaseColor = float4( surface.mBaseColor, surface.mOpacity );
+    result.mRoughness = surface.mSpecularRoughness;
+    result.mMetallic = surface.mMetalness;
+    result.mEmission = surface.mEmission;
 
-    result.mBaseColor = ApplyMaterialGraphColor( result.mBaseColor, graph );
-    if ( ( graph.mMask & GraphOpacity ) != 0 ) {
-        result.mBaseColor.a = graph.mColorOpacity.a;
-    }
-
-    result.mRoughness = material.mRoughnessFactor;
-    result.mMetallic = material.mMetallicFactor;
-    if ( material.mMetallicRoughnessIndex != INVALID_TEXTURE_INDEX ) {
-        float4 metallicRoughness = SampleDecalMaterialMap( material, material.mMetallicRoughnessIndex, MaterialMapMetallicRoughness,
-            SelectDecalUv( point, material.mMetallicRoughnessTextureSet ), sampler );
-        result.mRoughness *= ( graph.mMask & GraphRoughness ) != 0 ? 1.0 : metallicRoughness.g;
-        result.mMetallic *= ( graph.mMask & GraphMetallic ) != 0 ? 1.0 : metallicRoughness.b;
-    }
-
-    result.mOcclusion = material.mAoIndex != INVALID_TEXTURE_INDEX
-        ? SampleDecalMaterialMap( material, material.mAoIndex, MaterialMapOcclusion, SelectDecalUv( point, material.mOcclusionTextureSet ), sampler ).r
-        : 1.0;
-
-    result.mEmission = material.mEmissiveFactor.rgb * material.mEmissiveStrength;
-    if ( material.mEmissiveIndex != INVALID_TEXTURE_INDEX ) {
-        result.mEmission *= SRGBtoLINEAR( SampleDecalMaterialMap( material, material.mEmissiveIndex, MaterialMapEmissive,
-            SelectDecalUv( point, material.mEmissiveTextureSet ), sampler ) ).rgb;
-    }
+    // The occlusion role, by its strength: 1 + s ( texel - 1 ).
+    int occlusionTexture = GetMaterialTexture( material, MaterialMapOcclusion );
+    result.mOcclusion = occlusionTexture >= 0 ? lerp( 1.0, maps.Sample( MaterialMapOcclusion, occlusionTexture ).r, material.mOcclusionStrength ) : 1.0;
 
     // A graph normal is in world space already; a normal map is tangent space, for the caller's frame.
     result.mWorldNormal = ( graph.mMask & GraphNormal ) != 0;
@@ -146,9 +126,9 @@ DecalMaterialSample EvaluateDecalMaterial( MaterialParameters material, DecalMat
     }
 
     result.mNormal = float3( 0.0, 0.0, 1.0 );
-    if ( material.mNormalIndex != INVALID_TEXTURE_INDEX ) {
-        result.mNormal = SampleDecalMaterialMap( material, material.mNormalIndex, MaterialMapNormal,
-            SelectDecalUv( point, material.mNormalTextureSet ), sampler ).xyz * 2.0 - 1.0;
+    int normalTexture = GetMaterialTexture( material, MaterialMapNormal );
+    if ( normalTexture != INVALID_TEXTURE_INDEX ) {
+        result.mNormal = maps.Sample( MaterialMapNormal, normalTexture ).xyz * 2.0 - 1.0;
         result.mNormal.xy *= material.mNormalScale;
     }
 
@@ -309,7 +289,7 @@ void ApplyMeshDecal( inout DecalBufferEntry entry, uint slot, uint triangle, Dec
     }
 
     float3 decalNormal = sample.mWorldNormal ? sample.mNormal
-        : PerturbMeshDecalNormal( point.mNormal, sample.mNormal, SelectDecalUv( point, material.mNormalTextureSet ), world.mDdx, world.mDdy );
+        : PerturbMeshDecalNormal( point.mNormal, sample.mNormal, SelectDecalUv( point, GetMaterialUvSet( material, MaterialMapNormal ) ), world.mDdx, world.mDdy );
     ComposeDecalSample( entry, GetGeometryDecalMeshChannels( mesh.mFlags ), sample, sample.mBaseColor.rgb * point.mVertexColor.rgb,
         decalNormal, weight, weight );
 }

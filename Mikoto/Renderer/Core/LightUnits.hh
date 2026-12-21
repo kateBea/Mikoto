@@ -35,10 +35,14 @@
  * - Sky light and environment intensity 1 shows an HDR value of 1 at 1 / kPhotometricScale nits ( 10,000 ).
  * - An emissive material's factor × strength of 1 emits 1 / kPhotometricScale nits ( 10,000 ).
  *
- * The shaders work in scaled units. Every photometric amount is multiplied by kPhotometricScale
- * on the CPU, so a 100,000 lx sun reaches them as 10. That keeps daylight inside FP16 render
- * targets ( at most 65504 ) without pre-exposure; very dark scenes ( moonlight, 0.1 lx ) lose
- * precision and would need pre-exposure.
+ * The shaders work in pre-exposed units. Every photometric amount is multiplied by kPhotometricScale
+ * on the CPU, so a 100,000 lx sun reaches them as 10: Frostbite's pre-exposure, held at a fixed value.
+ * That keeps daylight inside FP16 render targets ( at most 65504 ). Exposure divides it back out
+ * ( Exposure_Helpers.slang ): metering reads nits and real EV100, and a physical camera's exposure H
+ * reaches the tone mapper as H / kPhotometricScale, so the units are physical end to end and exposure
+ * is the only scale. A per-frame pre-exposure ( the previous frame's exposure ) would keep very dark
+ * scenes ( moonlight, 0.1 lx ) precise as well; it would have to reach every shader that reads a light,
+ * an emission or the sky, so the scale stays fixed for now.
  *
  * In the shaders ( LightInfo.mIntensity, PunctualLighting_Helpers.slang ):
  * - directional: scaled illuminance, E = color × mIntensity × cos θ
@@ -50,7 +54,7 @@
  */
 namespace mikoto::renderer {
 
-    // Photometric amount to shader units.
+    // Photometric amount to shader units: the fixed pre-exposure.
     inline constexpr core::f32 kPhotometricScale{ 1.0e-4f };
 
     // Steradians of a whole sphere: a point light's luminous intensity is I = Φ / 4π.
@@ -89,6 +93,11 @@ namespace mikoto::renderer {
 
     MKT_NODISCARD constexpr auto LuminanceToShader( const core::f32 nits ) -> core::f32 {
         return nits * kPhotometricScale;
+    }
+
+    // The luminance that shows as the given shader value: an emissive surface of radiance 1 is 1 / kPhotometricScale nits.
+    MKT_NODISCARD constexpr auto ShaderToLuminance( const core::f32 value ) -> core::f32 {
+        return value / kPhotometricScale;
     }
 
     // glTF ( KHR_lights_punctual ): point and spot intensities are candela.

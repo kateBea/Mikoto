@@ -60,6 +60,10 @@ namespace mikoto::scene {
         core::f32 mLensTransmission{ 0.78f };
     };
 
+    // What scene and editor cameras start with: metering over the whole view, the camera's exposure
+    // slider compensating on top. Previews and tools keep the manual default above.
+    inline constexpr AutoExposureSettings kCameraAutoExposure{ .mEnabled = true, .mScope = ExposureScope::eGlobalLevel };
+
     struct PostProcessVolumeSettings {
         bool mEnabled{ true };
         bool mUnbound{};

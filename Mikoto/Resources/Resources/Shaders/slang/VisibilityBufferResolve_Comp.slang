@@ -117,12 +117,8 @@ VisibilityFloat2 TransformMaterialUv( VisibilityFloat2 uv, float4 transform ) {
     return result;
 }
 
-float4 SampleMaterialTexture( int index, MaterialParameters material, uint map, VisibilityFloat2 uv ) {
-    float2 coordinate = GetMaterialTextureUV( material, map, uv.mValue );
-    float2 gradientX = GetMaterialTextureGradient( material, map, uv.mDdx );
-    float2 gradientY = GetMaterialTextureGradient( material, map, uv.mDdy );
-    return textures[NonUniformResourceIndex( index )].SampleGrad( samplers[parameters.mSampler], coordinate, gradientX, gradientY );
-}
+// The contour pass's widest line in pixels: the G-buffer stores the width over it ( GBuffer_Frag ).
+static const float kContourWidthRange = 12.0;
 
 void WriteBackground( uint2 pixel ) {
     images[parameters.mPosition][pixel] = float4( 0.0 );
@@ -184,28 +180,28 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
     SetSurfaceGraphPlacement( graphInput, graphBinding, parameters.mScene, visibilitySample.mSlot );
     MaterialGraphResult graphResult = EvaluateMaterialGraph( graphBinding, graphInput, samplers[parameters.mSampler] );
-    ApplySurfaceGraphFactors( material, graphResult );
     graphResult.mMask &= material.mGraphOutputs;
+    uint model = GetSurfaceModel( material );
 
-    // Only visible opaque toon/cel pixels participate in crease contours.
+    // Only visible opaque toon/cel pixels participate in crease contours ( as GBuffer_Frag ).
     float4 contour = float4( 0.0 );
-    if ( SurfaceStylized( uint( material.mSubsurface.z ) ) && material.mAlphaMask == PBR_ALPHA_OPAQUE ) {
-        float4 contourColor = LoadMaterialVolume( material ).mSubsurfaceColorOpacity;
-        contour = float4( contourColor.rgb, saturate( contourColor.a / 12.0 ) );
+    if ( SurfaceStylized( model ) && material.mAlphaMode == AlphaModeOpaque ) {
+        MaterialRaster raster = LoadMaterialRaster( material );
+        contour = float4( raster.mContourColor.rgb, saturate( raster.mStylized.w / kContourWidthRange ) );
     }
 
     const VisibilityFloat2 uv0 = TransformMaterialUv( surface.mUv0, material.mUvTransform );
     const VisibilityFloat2 uv1 = TransformMaterialUv( surface.mUv1, material.mUvTransform );
+    RasterMaterialTextures maps = MakeRasterMaterialTextures( material, samplers[parameters.mSampler], uv0.mValue, uv1.mValue,
+        uv0.mDdx, uv0.mDdy, uv1.mDdx, uv1.mDdy );
 
     // NORMAL
     float3 N = normalize( surface.mNormal.mValue );
-    if ( uint( material.mSubsurface.z ) != SURFACE_FLAT && material.mNormalIndex != INVALID_TEXTURE_INDEX ) {
-        const VisibilityFloat2 normalSet = material.mNormalTextureSet == 0 ? uv0 : uv1;
-        const float2 normalUv = GetMaterialTextureUV( material, MaterialMapNormal, normalSet.mValue );
-        const float2 normalUvDx = GetMaterialTextureGradient( material, MaterialMapNormal, normalSet.mDdx );
-        const float2 normalUvDy = GetMaterialTextureGradient( material, MaterialMapNormal, normalSet.mDdy );
-        N = GetNormalFromMapGrad( textures[NonUniformResourceIndex( material.mNormalIndex )], samplers[parameters.mSampler],
-            normalUv, normalUvDx, normalUvDy, surface.mNormal.mValue, surface.mWorld.mDdx, surface.mWorld.mDdy, material.mNormalScale );
+    int normalTexture = GetMaterialTexture( material, MaterialMapNormal );
+    if ( model != SurfaceModelFlat && normalTexture != INVALID_TEXTURE_INDEX ) {
+        N = GetNormalFromMapGrad( textures[NonUniformResourceIndex( normalTexture )], samplers[parameters.mSampler],
+            maps.GetUv( MaterialMapNormal ), maps.GetUvDx( MaterialMapNormal ), maps.GetUvDy( MaterialMapNormal ),
+            surface.mNormal.mValue, surface.mWorld.mDdx, surface.mWorld.mDdy, material.mNormalScale );
     }
 
     if ( ( graphResult.mMask & GraphNormal ) != 0 ) {
@@ -217,49 +213,15 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         N = -N;
     }
 
-    if ( uint( material.mSubsurface.z ) == SURFACE_FLAT ) {
+    if ( model == SurfaceModelFlat ) {
         N = materialFront ? flatNormal : -flatNormal;
     }
 
-    // ALBEDO (linear base color for the G-buffer debug view)
-    float4 color = float4( 0.0 );
-    const VisibilityFloat2 baseSet = material.mBaseColorTextureSet == 0 ? uv0 : uv1;
-    const uint baseMap = GetMaterialBaseMap( material );
-
-    if ( material.mWorkflow == PBR_WORKFLOW_METALLIC_ROUGHNESS ) {
-        const float4 albedo = material.mAlbedoIndex != INVALID_TEXTURE_INDEX ?
-            SRGBtoLINEAR( SampleMaterialTexture( material.mAlbedoIndex, material, baseMap, baseSet ) ) * material.mBaseColorFactor :
-            material.mBaseColorFactor;
-        color = float4( albedo.xyz * surface.mColor.mValue.rgb, 1.0 );
-    }
-
-    if ( material.mWorkflow == PBR_WORKFLOW_SPECULAR_GLOSSINESS ) {
-        const float4 diffuse = material.mDiffuseIndex != INVALID_TEXTURE_INDEX ?
-            SRGBtoLINEAR( SampleMaterialTexture( material.mDiffuseIndex, material, baseMap, baseSet ) ) * material.mDiffuseFactor :
-            material.mDiffuseFactor;
-        color = float4( diffuse.xyz * surface.mColor.mValue.rgb, 1.0 );
-    }
-
-    color.rgb *= GetSurfaceGradientTint( material, uv0.mValue, surface.mWorld.mValue );
-    color = ApplyMaterialGraphColor( color, graphResult );
-
-    // EMISSIVE
-    float4 emissive = float4( 0.0 );
-    if ( material.mIsBloomy == MKT_SHADER_TRUE ) {
-        float3 emissiveContribution = material.mEmissiveFactor.xyz * material.mEmissiveStrength;
-
-        if ( material.mEmissiveIndex != INVALID_TEXTURE_INDEX ) {
-            const VisibilityFloat2 emissiveSet = material.mEmissiveTextureSet == 0 ? uv0 : uv1;
-            emissiveContribution *= SRGBtoLINEAR( SampleMaterialTexture( material.mEmissiveIndex, material, MaterialMapEmissive, emissiveSet ) ).rgb;
-        }
-
-        if ( uint( material.mSubsurface.z ) == SURFACE_CLEAR_COAT ) {
-            const float3 toEye = normalize( camera.mViewPosition.xyz - surface.mWorld.mValue );
-            emissiveContribution *= 1.0 - material.mSurfaceShading.x * SurfaceCoatFresnel( dot( N, toEye ) );
-        }
-
-        emissive = float4( emissiveContribution, 1.0 );
-    }
+    // The linear base colour ( the G-buffer debug view ) and the emission for bloom, as shading has them.
+    OpenPbrPoint point = ResolveRasterOpenPbr( material, maps, surface.mColor.mValue, surface.mWorld.mValue,
+        abs( surface.mWorld.mDdx ) + abs( surface.mWorld.mDdy ), flatNormal, graphResult );
+    float4 color = float4( point.mBaseColor, 1.0 );
+    float4 emissive = ( material.mFlags.y & MaterialBloomBit ) != 0 ? float4( point.mEmission, 1.0 ) : float4( 0.0 );
 
     // POSITION (view space + depth): SSAO needs distances in view-space units.
     images[parameters.mPosition][pixel] = float4( surface.mView, -surface.mView.z );

@@ -99,6 +99,24 @@ namespace mikoto::renderer {
         return task;
     }
 
+    /** Calls @p read with every resource that evaluating cloud density through Clouds_Density.slang
+     * reads: the frame, the records and grids, the interaction shapes, the paths, the skip distances,
+     * the noise and every cloud's field. The cloud passes and the path tracer declare them alike. */
+    template<typename Read>
+    auto ForEachCloudDensityResource( const CloudsModuleInfo &clouds, Read &&read ) -> void {
+        for ( const auto handle: { clouds.mFrame, clouds.mModels, clouds.mInteractions, clouds.mHullPlanes, clouds.mPaths, clouds.mDistanceFields } ) {
+            read( handle );
+        }
+
+        for ( const auto handle: { clouds.mDetailNoise, clouds.mShapeNoise, clouds.mWeatherMap } ) {
+            read( handle );
+        }
+
+        for ( const auto &volume: clouds.mVolumes ) {
+            read( volume.mField );
+        }
+    }
+
     /**
      * Volumetric clouds after Nubis³: per-cloud voxel fields with distance-guided marching and
      * cached lighting, plus weather-map cloudscapes for sky layers. Uses Mikoto's RHI and frame
@@ -138,6 +156,12 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetSettings() const -> const CloudsSettings &;
 
+        MKT_NODISCARD auto GetCloudCount() const -> core::u32;
+
+        /** Whether this frame's cloud density differs from the last frame's. The path tracer reads it
+         * as a medium, so a change restarts its accumulation. */
+        MKT_NODISCARD auto HasDensityChanged() const -> bool;
+
     private:
         // Scene gathering ( CloudsModule.cc ).
         auto GatherClouds() -> void;
@@ -170,8 +194,8 @@ namespace mikoto::renderer {
         auto RegisterShadowMap( FrameGraph &graph ) -> void;
         auto PrepareShadowMap() -> void;
 
-        MKT_NODISCARD auto GetCloudCount() const -> core::u32;
         MKT_NODISCARD auto HasField( core::u32 index ) const -> bool;
+        auto UpdateDensityHash() -> void;
 
     private:
         struct ShadowView {
@@ -248,6 +272,9 @@ namespace mikoto::renderer {
         core::u64 mTerrainHash{};
         core::u64 mLocalLightHash{};
         core::u64 mInteractionHash{};
+        core::u64 mDensityHash{};// What the density reads ( UpdateDensityHash ).
+        bool mDensityChanged{};
+        bool mLightingRegistered{};// The graph has the light caches and the shadow map.
         core::u64 mCasterRevision{};
         bool mNoiseDirty{ true };
         bool mHistoryValid{};

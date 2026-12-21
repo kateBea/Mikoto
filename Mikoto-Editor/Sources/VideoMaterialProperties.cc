@@ -110,9 +110,9 @@ namespace mikoto::editor {
                                                                                                     "video_material_rotation_180", "video_material_rotation_270" } ) );
             changed |= DrawFloatProperty( MKT_LOC( "video_material_screen_aspect" ), &value.mScreenAspect, { 0.25f, 4.0f }, "%.3f" );
             changed |= DrawFloatVectorProperty( MKT_LOC( "video_material_crop" ), &value.mCrop.x, 4, { 0.0f, 1.0f } );
-            changed |= imgui::CheckBox( MKT_LOC( "video_material_flip_x" ).c_str(), value.mFlipX );
-            changed |= imgui::CheckBox( MKT_LOC( "video_material_flip_y" ).c_str(), value.mFlipY );
-            changed |= imgui::CheckBox( MKT_LOC( "video_material_mipmaps" ).c_str(), value.mMipmaps );
+            changed |= imgui::ToggleSwitch( MKT_LOC( "video_material_flip_x" ).c_str(), value.mFlipX );
+            changed |= imgui::ToggleSwitch( MKT_LOC( "video_material_flip_y" ).c_str(), value.mFlipY );
+            changed |= imgui::ToggleSwitch( MKT_LOC( "video_material_mipmaps" ).c_str(), value.mMipmaps );
             changed |= DrawVideoColor( "video_material_border", value.mBorderColor );
         }
 

@@ -16,10 +16,6 @@
 
 #include "base/Thumbnail_Helpers.slang"
 
-// PreviewDraw::mFlags.x is the material's AlphaMode.
-static const float kAlphaModeMask = 1.0;
-static const float kAlphaModeBlend = 2.0;
-
 // Interleaved gradient noise ( Jimenez, "Next Generation Post Processing in Call of Duty:
 // Advanced Warfare", SIGGRAPH 2014 ): a per-pixel threshold in [0, 1).
 float InterleavedGradientNoise( float2 pixel ) {
@@ -28,22 +24,19 @@ float InterleavedGradientNoise( float2 pixel ) {
 
 [shader( "fragment" )]
 void main( PreviewVertex input ) {
-    PreviewDraw draw = ( ( BufferReference<PreviewDraw> )preview.mDraws )[preview.mDrawIndex];
-    if ( draw.mFlags.x != kAlphaModeMask && draw.mFlags.x != kAlphaModeBlend ) {
+    MaterialParameters material = LoadPreviewMaterial( preview.mDrawIndex );
+    if ( material.mAlphaMode != AlphaModeMask && material.mAlphaMode != AlphaModeBlend ) {
         return;
     }
-    float alpha = PreviewBaseColor( draw, input ).a;
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( input.mUv0, input.mWorld, normalize( input.mNormal ),
         input.mColor, ddx( input.mUv0 ), ddy( input.mUv0 ), ddx( input.mWorld ), ddy( input.mWorld ) );
-    MaterialGraphResult graph = EvaluateMaterialGraph( draw.mGraph, graphInput,
+    MaterialGraphResult graph = EvaluateMaterialGraph( LoadMaterialGraph( material ), graphInput,
         previewSamplers[preview.mSampler], GraphOpacity );
-    if ( ( graph.mMask & GraphOpacity ) != 0 ) {
-        alpha = saturate( graph.mColorOpacity.a );
-    }
+    float alpha = PreviewOpacity( material, input, graph );
     // Masked surfaces cut at their cutoff. Blended ones cast hashed shadows: a texel is kept
     // with probability alpha, so filtered shadow lookups see coverage alpha ( stochastic
     // transparency, Enderton et al. 2010 ).
-    float threshold = draw.mFlags.x == kAlphaModeBlend ? InterleavedGradientNoise( input.mPosition.xy ) : draw.mFlags.y;
+    float threshold = material.mAlphaMode == AlphaModeBlend ? InterleavedGradientNoise( input.mPosition.xy ) : material.mAlphaCutoff;
     if ( alpha < threshold ) {
         discard;
     }

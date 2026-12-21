@@ -15,6 +15,8 @@
 #ifndef MIKOTO_EDITOR_APPLICATION_PROJECT_CREATION_DIALOG_HH
 #define MIKOTO_EDITOR_APPLICATION_PROJECT_CREATION_DIALOG_HH
 
+#include <EASTL/array.h>
+
 #include <imgui.h>
 
 #include <Application/StarterWorld.hh>
@@ -27,6 +29,7 @@ namespace mikoto::editor {
         renderer::SceneRenderSettings mRenderer{};
         bool mCompressTextures{};
         bool mCompressScene{};
+        StarterTemplate mTemplate{ StarterTemplate::ePlayground };
 
         /** Resolves the project file under Location/Name, without creating files.
          * @return Absolute project manifest path.
@@ -69,11 +72,12 @@ namespace mikoto::editor {
 
     private:
         auto DrawPreview( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube ) -> void;
+        auto ReleasePreviews() -> void;
         auto DrawProperties( renderer::rhi::IGpuDevice *device, bool focusName ) -> void;
         auto RefreshValidation() -> void;
 
         ProjectCreationSettings mSettings{};
-        eastl::unique_ptr<StarterWorldPreview> mPreview{};
+        eastl::array<eastl::unique_ptr<StarterWorldPreview>, kStarterTemplateCount> mPreviews{};// one per template, kept while browsing
         eastl::string mPreviewError{};
         eastl::string mValidation{};
         eastl::string mError{};

@@ -17,9 +17,10 @@
 
 #include <EASTL/array.h>
 
-#include <Core/Types.hh>
+#include <glm/glm.hpp>
 
-#include <Material/SurfaceMaterial.hh>
+#include <Core/Core.hh>
+#include <Core/Types.hh>
 
 namespace mikoto::material {
 
@@ -33,7 +34,43 @@ namespace mikoto::material {
         eastl::array<core::float4, kBssrdfRadiusSamples> mCDF{};
     };
 
-    auto BuildBssrdfProfile( const SubsurfaceSettings& settings ) -> BssrdfProfile;
+    /**
+     * The single-scattering albedo rho whose effective ( multiple-scattering ) albedo is the given
+     * colour, per channel: OpenPBR's subsurface_color is the colour the surface shows, PBRT's
+     * SubsurfaceFromDiffuse inversion.
+     * @param g The phase function's anisotropy ( subsurface_scatter_anisotropy ).
+     * @param eta The interface's relative index ( specular_ior ).
+     */
+    MKT_NODISCARD auto GetSingleScatteringAlbedo( const core::float3& albedo, core::f32 g, core::f32 eta ) -> core::float3;
+
+    /** The radial profile and its CDF for single-scattering albedo rho, in optical units. */
+    MKT_NODISCARD auto BuildBssrdfProfile( const core::float3& rho, core::f32 g, core::f32 eta ) -> BssrdfProfile;
+
+    /**
+     * Spectral rendering evaluates the profile at each wavelength's own albedo ( PBRT 11.4.3 ), so it
+     * needs the profile over all albedos: rows at single-scattering albedos spaced as PBRT's
+     * BSSRDFTable spaces them, closer together near one where the profile changes fastest,
+     *
+     *   rho_j = ( 1 - e^( -8 j / ( N - 1 ) ) ) / ( 1 - e^-8 ),
+     *
+     * each with its effective albedo, to find a wavelength's rows by the colour it shows, and its
+     * ( profile 2πr·S_r, CDF ) at BssrdfProfile's radii. It follows the material's BssrdfProfile in
+     * the path tracer's scene data ( PathTracing_Bssrdf.slang ).
+     */
+    inline constexpr core::u32 kBssrdfAlbedoSamples{ 32 };
+
+    struct SpectralBssrdfTable {
+        eastl::array<core::f32, kBssrdfAlbedoSamples> mEffectiveAlbedo{};
+        eastl::array<core::float2, kBssrdfAlbedoSamples * kBssrdfRadiusSamples> mProfile{};// row after row
+    };
+
+    /** A material's subsurface record in the scene data: its RGB profile, then its spectral table. */
+    struct BssrdfRecord {
+        BssrdfProfile mRgb{};
+        SpectralBssrdfTable mSpectral{};
+    };
+
+    MKT_NODISCARD auto BuildSpectralBssrdfTable( core::f32 g, core::f32 eta ) -> SpectralBssrdfTable;
 }
 
 #endif// MIKOTO_MATERIAL_BSSRDF_HH

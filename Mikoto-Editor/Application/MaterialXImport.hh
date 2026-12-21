@@ -21,8 +21,8 @@
 //   expanded through its node-graph implementation in the MaterialX data library, when it has
 //   one; otherwise it is reported and replaced by its default.
 // - Surface shaders ( Standard Surface, OpenPBR Surface, glTF PBR, UsdPreviewSurface ) map
-//   onto the Principled node. Their extra lobes ( coat, sheen, transmission, subsurface, thin
-//   film, specular ) map onto the surface material's own properties when they are constant.
+//   onto the OpenPBR Surface node. Their other parameters map onto the surface material's own
+//   properties when they are constant, and onto the node's pins where a graph drives them.
 //
 // The importer only runs in the editor; the runtime reads Mikoto's material files.
 // =================================================

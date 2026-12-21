@@ -319,10 +319,26 @@ namespace mikoto::project {
         out << YAML::Key << "RayGiSamplesPerFrame" << YAML::Value << settings.mRayTracing.mRayGiSamplesPerFrame;
         out << YAML::Key << "RayGiMaxBounces" << YAML::Value << settings.mRayTracing.mRayGiMaxBounces;
         out << YAML::Key << "PathSamplesPerFrame" << YAML::Value << settings.mRayTracing.mPathSamplesPerFrame;
+        out << YAML::Key << "PathSampleBudget" << YAML::Value << static_cast<unsigned>( settings.mRayTracing.mPathSampleBudget );
         out << YAML::Key << "PathMaxBounces" << YAML::Value << settings.mRayTracing.mPathMaxBounces;
         out << YAML::Key << "PathMaxSamples" << YAML::Value << settings.mRayTracing.mPathMaxSamples;
         out << YAML::Key << "SpectralRendering" << YAML::Value << settings.mRayTracing.mSpectralRenderingEnabled;
         out << YAML::Key << "ShaderSpecialization" << YAML::Value << settings.mRayTracing.mShaderSpecializationEnabled;
+        out << YAML::Key << "RayQueryCompute" << YAML::Value << settings.mRayTracing.mRayQueryComputeEnabled;
+        out << YAML::Key << "FireflyClamp" << YAML::Value << static_cast<core::u32>( settings.mRayTracing.mFireflyClamp );
+        out << YAML::Key << "FireflyClampNits" << YAML::Value << settings.mRayTracing.mFireflyClampNits;
+        out << YAML::Key << "Caustics" << YAML::Value << settings.mRayTracing.mCausticsEnabled;
+        out << YAML::Key << "AdaptiveSampling" << YAML::Value << settings.mRayTracing.mAdaptiveSamplingEnabled;
+        out << YAML::Key << "AdaptiveSamplingThreshold" << YAML::Value << settings.mRayTracing.mAdaptiveSamplingThreshold;
+        out << YAML::Key << "ShadowCatcher" << YAML::Value << settings.mRayTracing.mShadowCatcherEnabled;
+        out << YAML::Key << "ShadowCatcherHeight" << YAML::Value << settings.mRayTracing.mShadowCatcherHeight;
+        out << YAML::Key << "RestirDI" << YAML::Value << settings.mRayTracing.mRestirDirectEnabled;
+        out << YAML::Key << "RestirIndirect" << YAML::Value << static_cast<core::u32>( settings.mRayTracing.mRestirIndirectMode );
+        out << YAML::Key << "RadianceCache" << YAML::Value << settings.mRayTracing.mRadianceCacheEnabled;
+        out << YAML::Key << "PathGuiding" << YAML::Value << settings.mRayTracing.mPathGuidingEnabled;
+        out << YAML::Key << "DisplayEncoding" << YAML::Value << static_cast<core::u32>( settings.mDisplay.mEncoding );
+        out << YAML::Key << "PaperWhite" << YAML::Value << settings.mDisplay.mPaperWhite;
+        out << YAML::Key << "PeakBrightness" << YAML::Value << settings.mDisplay.mPeak;
 
         out << YAML::Key << "Denoiser" << YAML::Value << YAML::BeginMap;
         out << YAML::Key << "Enabled" << YAML::Value << settings.mDenoiser.mEnabled;
@@ -332,6 +348,7 @@ namespace mikoto::project {
         out << YAML::Key << "DlssInputResolution" << YAML::Value << static_cast<unsigned>( settings.mDenoiser.mDlssInputResolution );
         out << YAML::Key << "DlssPreset" << YAML::Value << static_cast<unsigned>( settings.mDenoiser.mDlssPreset );
         out << YAML::Key << "DlssClearGlass" << YAML::Value << settings.mDenoiser.mDlssClearGlass;
+        out << YAML::Key << "HandOffSamples" << YAML::Value << settings.mDenoiser.mHandOffSamples;
         out << YAML::Key << "HistoryFrames" << YAML::Value << settings.mDenoiser.mHistoryFrames;
         out << YAML::Key << "FastHistoryFrames" << YAML::Value << settings.mDenoiser.mFastHistoryFrames;
         out << YAML::Key << "AtrousIterations" << YAML::Value << settings.mDenoiser.mAtrousIterations;
@@ -413,7 +430,7 @@ namespace mikoto::project {
         out << YAML::Key << "BloomRadius" << YAML::Value << settings.mBloom.mRadius;
         out << YAML::Key << "ChromaticAberrationEnabled" << YAML::Value << settings.mChromaticAberration.mEnabled;
         out << YAML::Key << "ChromaticAberrationIntensity" << YAML::Value << settings.mChromaticAberration.mIntensity;
-        out << YAML::Key << "ChromaticAberrationDirection" << YAML::Value << settings.mChromaticAberration.mDirection;
+        out << YAML::Key << "ChromaticAberrationStartOffset" << YAML::Value << settings.mChromaticAberration.mStartOffset;
 
         out << YAML::Key << "VisualizeCascades" << YAML::Value << settings.mVisualizeCascades;
         out << YAML::Key << "SelectionOutlineWidth" << YAML::Value << settings.mSelectionOutlineWidth;
@@ -457,6 +474,9 @@ namespace mikoto::project {
         settings.mRayTracing.mRayGiSamplesPerFrame = node["RayGiSamplesPerFrame"].as<unsigned>( settings.mRayTracing.mRayGiSamplesPerFrame );
         settings.mRayTracing.mRayGiMaxBounces = node["RayGiMaxBounces"].as<unsigned>( settings.mRayTracing.mRayGiMaxBounces );
         settings.mRayTracing.mPathSamplesPerFrame = node["PathSamplesPerFrame"].as<unsigned>( settings.mRayTracing.mPathSamplesPerFrame );
+        settings.mRayTracing.mPathSampleBudget = static_cast<renderer::PathSampleBudget>( glm::min(
+            node["PathSampleBudget"].as<unsigned>( static_cast<unsigned>( settings.mRayTracing.mPathSampleBudget ) ),
+            static_cast<unsigned>( renderer::PathSampleBudget::eMaxQuality ) ) );
         settings.mRayTracing.mPathMaxBounces = node["PathMaxBounces"].as<unsigned>( settings.mRayTracing.mPathMaxBounces );
         settings.mRayTracing.mShadowSamplesPerFrame = node["ShadowSamplesPerFrame"].as<unsigned>( settings.mRayTracing.mShadowSamplesPerFrame );
         // Older projects used the path-tracing depth for reflections, capped at four.
@@ -464,6 +484,24 @@ namespace mikoto::project {
         settings.mRayTracing.mPathMaxSamples = node["PathMaxSamples"].as<unsigned>( settings.mRayTracing.mPathMaxSamples );
         settings.mRayTracing.mSpectralRenderingEnabled = node["SpectralRendering"].as<bool>( settings.mRayTracing.mSpectralRenderingEnabled );
         settings.mRayTracing.mShaderSpecializationEnabled = node["ShaderSpecialization"].as<bool>( settings.mRayTracing.mShaderSpecializationEnabled );
+        settings.mRayTracing.mRayQueryComputeEnabled = node["RayQueryCompute"].as<bool>( settings.mRayTracing.mRayQueryComputeEnabled );
+        settings.mRayTracing.mFireflyClamp = static_cast<renderer::PathFireflyClamp>(
+            glm::min( node["FireflyClamp"].as<core::u32>( 0u ), static_cast<core::u32>( renderer::PathFireflyClamp::eAuto ) ) );
+        settings.mRayTracing.mFireflyClampNits = node["FireflyClampNits"].as<core::f32>( settings.mRayTracing.mFireflyClampNits );
+        settings.mRayTracing.mCausticsEnabled = node["Caustics"].as<bool>( settings.mRayTracing.mCausticsEnabled );
+        settings.mRayTracing.mAdaptiveSamplingEnabled = node["AdaptiveSampling"].as<bool>( settings.mRayTracing.mAdaptiveSamplingEnabled );
+        settings.mRayTracing.mAdaptiveSamplingThreshold = node["AdaptiveSamplingThreshold"].as<core::f32>( settings.mRayTracing.mAdaptiveSamplingThreshold );
+        settings.mRayTracing.mShadowCatcherEnabled = node["ShadowCatcher"].as<bool>( settings.mRayTracing.mShadowCatcherEnabled );
+        settings.mRayTracing.mShadowCatcherHeight = node["ShadowCatcherHeight"].as<core::f32>( settings.mRayTracing.mShadowCatcherHeight );
+        settings.mRayTracing.mRestirDirectEnabled = node["RestirDI"].as<bool>( settings.mRayTracing.mRestirDirectEnabled );
+        settings.mRayTracing.mRestirIndirectMode = static_cast<renderer::RestirIndirectMode>(
+            glm::min( node["RestirIndirect"].as<core::u32>( 0u ), static_cast<core::u32>( renderer::RestirIndirectMode::ePaths ) ) );
+        settings.mRayTracing.mRadianceCacheEnabled = node["RadianceCache"].as<bool>( settings.mRayTracing.mRadianceCacheEnabled );
+        settings.mRayTracing.mPathGuidingEnabled = node["PathGuiding"].as<bool>( settings.mRayTracing.mPathGuidingEnabled );
+        settings.mDisplay.mEncoding = node["DisplayEncoding"].as<core::u32>( 0u ) == static_cast<core::u32>( renderer::DisplayEncoding::ePq )
+                                          ? renderer::DisplayEncoding::ePq : renderer::DisplayEncoding::eSrgb;
+        settings.mDisplay.mPaperWhite = node["PaperWhite"].as<core::f32>( settings.mDisplay.mPaperWhite );
+        settings.mDisplay.mPeak = node["PeakBrightness"].as<core::f32>( settings.mDisplay.mPeak );
         if ( const auto denoiser{ node["Denoiser"] } ) {
             settings.mDenoiser.mEnabled = denoiser["Enabled"].as<bool>( settings.mDenoiser.mEnabled );
             settings.mDenoiser.mBackend = static_cast<renderer::DenoiserBackend>( denoiser["Backend"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mBackend ) ) );
@@ -471,6 +509,7 @@ namespace mikoto::project {
             settings.mDenoiser.mDlssInputResolution = static_cast<renderer::DlssInputResolution>( denoiser["DlssInputResolution"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mDlssInputResolution ) ) );
             settings.mDenoiser.mDlssPreset = static_cast<renderer::rhi::RayReconstructionPreset>( denoiser["DlssPreset"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mDlssPreset ) ) );
             settings.mDenoiser.mDlssClearGlass = denoiser["DlssClearGlass"].as<bool>( settings.mDenoiser.mDlssClearGlass );
+            settings.mDenoiser.mHandOffSamples = denoiser["HandOffSamples"].as<unsigned>( settings.mDenoiser.mHandOffSamples );
             settings.mDenoiser.mType = static_cast<renderer::DenoiserType>( denoiser["Type"].as<unsigned>( static_cast<unsigned>( settings.mDenoiser.mType ) ) );
             settings.mDenoiser.mHistoryFrames = denoiser["HistoryFrames"].as<unsigned>( settings.mDenoiser.mHistoryFrames );
             settings.mDenoiser.mFastHistoryFrames = denoiser["FastHistoryFrames"].as<unsigned>( settings.mDenoiser.mFastHistoryFrames );
@@ -566,7 +605,7 @@ namespace mikoto::project {
         settings.mBloom.mRadius = node["BloomRadius"].as<float>( settings.mBloom.mRadius );
         settings.mChromaticAberration.mEnabled = node["ChromaticAberrationEnabled"].as<bool>( settings.mChromaticAberration.mEnabled );
         settings.mChromaticAberration.mIntensity = node["ChromaticAberrationIntensity"].as<float>( settings.mChromaticAberration.mIntensity );
-        settings.mChromaticAberration.mDirection = node["ChromaticAberrationDirection"].as<float>( settings.mChromaticAberration.mDirection );
+        settings.mChromaticAberration.mStartOffset = node["ChromaticAberrationStartOffset"].as<float>( settings.mChromaticAberration.mStartOffset );
 
         settings.mVisualizeCascades = node["VisualizeCascades"].as<bool>( settings.mVisualizeCascades );
         settings.mSelectionOutlineWidth = node["SelectionOutlineWidth"].as<float>( settings.mSelectionOutlineWidth );
@@ -1133,18 +1172,25 @@ namespace mikoto::project {
                 value.mRayTracing.mUseCosineWeightedAoSampling, value.mRayTracing.mAoSamplesPerFrame, value.mRayTracing.mAoMaxDistance,
                 value.mRayTracing.mShadowSamplesPerFrame, value.mRayTracing.mReflectionMaxBounces,
                 value.mRayTracing.mRayGiSamplesPerFrame,
-                value.mRayTracing.mRayGiMaxBounces, value.mRayTracing.mPathSamplesPerFrame,
+                value.mRayTracing.mRayGiMaxBounces, value.mRayTracing.mPathSamplesPerFrame, value.mRayTracing.mPathSampleBudget,
                 value.mRayTracing.mPathMaxBounces, value.mRayTracing.mPathMaxSamples, value.mRayTracing.mSpectralRenderingEnabled,
-                value.mRayTracing.mShaderSpecializationEnabled,
+                value.mRayTracing.mShaderSpecializationEnabled, value.mRayTracing.mRayQueryComputeEnabled,
+                value.mRayTracing.mFireflyClamp, value.mRayTracing.mFireflyClampNits, value.mRayTracing.mCausticsEnabled,
+                value.mRayTracing.mAdaptiveSamplingEnabled, value.mRayTracing.mAdaptiveSamplingThreshold,
+                value.mRayTracing.mShadowCatcherEnabled, value.mRayTracing.mShadowCatcherHeight, value.mRayTracing.mRestirDirectEnabled,
+                value.mRayTracing.mRestirIndirectMode, value.mRayTracing.mRadianceCacheEnabled,
+                value.mRayTracing.mPathGuidingEnabled,
+                value.mDisplay.mEncoding, value.mDisplay.mPaperWhite, value.mDisplay.mPeak,
                 value.mAmbientOcclusion, value.mDepthOfFieldQuality,
                 value.mBloom.mEnabled, value.mBloom.mThreshold, value.mBloom.mIntensity,
                 value.mBloom.mScatter, value.mBloom.mRadius, value.mChromaticAberration.mEnabled,
-                value.mChromaticAberration.mIntensity, value.mChromaticAberration.mDirection,
+                value.mChromaticAberration.mIntensity, value.mChromaticAberration.mStartOffset,
                 value.mVisualizeCascades, value.mSelectionOutlineWidth, value.mSelectionOutlineColor,
                 value.mVisualizeFrustum, value.mScreenSpaceReflections, value.mClouds, value.mInfiniteGrid,
                 value.mTransparency.mMethod, value.mTransparency.mCellSize, value.mTransparency.mSlices,
                 value.mTransparency.mMaxDistance, value.mTransparency.mColored,
                 value.mDenoiser.mDlssInputResolution, value.mDenoiser.mDlssPreset, value.mDenoiser.mDlssClearGlass,
+                value.mDenoiser.mHandOffSamples,
                 value.mDenoiser.mEnabled, value.mDenoiser.mBackend, value.mDenoiser.mOidnQuality, value.mDenoiser.mType, value.mDenoiser.mHistoryFrames,
                 value.mDenoiser.mFastHistoryFrames, value.mDenoiser.mAtrousIterations,
                 value.mDenoiser.mDisocclusionThreshold, value.mDenoiser.mSplitScreen,

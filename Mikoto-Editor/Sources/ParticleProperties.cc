@@ -294,7 +294,7 @@ namespace mikoto::editor {
 
             case Kind::eBool: {
                 bool enabled{ value.x != 0.0f };
-                const bool changed{ imgui::CheckBox( label, enabled ) };
+                const bool changed{ imgui::ToggleSwitch( label, enabled ) };
                 value.x = enabled ? 1.0f : 0.0f;
                 return changed;
             }
@@ -347,7 +347,7 @@ namespace mikoto::editor {
 
             ImGui::PushID( static_cast<core::i32>( index ) );
 
-            changed |= imgui::CheckBox( "##Enabled", module.mEnabled );
+            changed |= imgui::ToggleSwitch( "##Enabled", module.mEnabled );
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "particle_module_enabled" ).c_str() );
             ImGui::SameLine();
 
@@ -531,7 +531,7 @@ namespace mikoto::editor {
             changed |= imgui::widget::CircleInt( ParticleControlRow( "particle_simulation_capacity" ), &capacity, 1, renderer::kMaxEmitterParticles );
             description.mCapacity = core::as<core::u32>( eastl::max( 1, capacity ) );
 
-            changed |= imgui::CheckBox( ParticleControlRow( "particle_simulation_loop" ), description.mLooping );
+            changed |= imgui::ToggleSwitch( ParticleControlRow( "particle_simulation_loop" ), description.mLooping );
             changed |= DrawFloatProperty( ParticleControlRow( "particle_simulation_duration" ), &description.mDuration, { 0.02f, 3600 }, "%.3f", true );
             changed |= ImGui::InputScalar( ParticleControlRow( "particle_simulation_seed" ).c_str(), ImGuiDataType_U32, &description.mSeed );
 
@@ -594,7 +594,7 @@ namespace mikoto::editor {
             }
 
             bool bloom{ material.IsBloomEnabled() };
-            if ( imgui::CheckBox( ParticleControlRow( "particle_material_bloom" ).c_str(), bloom ) ) {
+            if ( imgui::ToggleSwitch( ParticleControlRow( "particle_material_bloom" ).c_str(), bloom ) ) {
                 material.SetBloomEnabled( bloom );
                 changed = true;
             }

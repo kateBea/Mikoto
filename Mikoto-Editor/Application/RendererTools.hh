@@ -18,6 +18,8 @@
 
 #include <Core/Core.hh>
 
+#include <Assets/ExrImage.hh>
+
 #include <Renderer/Core/SceneRenderer.hh>
 
 #include <Scene/Camera.hh>
@@ -55,6 +57,10 @@ namespace mikoto::editor {
 
     /** @return The renderer's graph inspection, or an empty one when it has none. */
     MKT_NODISCARD auto GetGraphInspection( const renderer::ISceneRenderer &renderer ) -> const renderer::IGraphInspection &;
+
+    /** Adds a path-traced capture's AOVs to an EXR, in EXR's usual layer names: albedo,
+     *  specular_albedo, normal, depth as Z and coverage as A. Nothing when it has none. */
+    auto AddReferenceAovLayers( asset::ExrImage &exr, const renderer::ReferenceImage &image ) -> void;
 }// namespace mikoto::editor
 
 #endif// MIKOTO_EDITOR_APPLICATION_RENDERER_TOOLS_HH

@@ -93,7 +93,7 @@ namespace mikoto::editor {
         auto settings{ world.GetPartitionSettings() };
         bool changed{};
 
-        changed |= imgui::CheckBox( MKT_LOC( "world_partition_enabled" ).c_str(), settings.mEnabled );
+        changed |= imgui::ToggleSwitch( MKT_LOC( "world_partition_enabled" ).c_str(), settings.mEnabled );
 
         ImGui::BeginDisabled( !settings.mEnabled );
         changed |= ImGui::InputDouble( MKT_LOC( "world_partition_cell_size" ).c_str(), &settings.mCellSize, 0.0, 0.0, "%.0f m" );
@@ -163,7 +163,7 @@ namespace mikoto::editor {
     // camera are the ones a source there loads; numbers count the streamed hierarchies.
     auto WorldPartitionPanel::DrawPreview() -> void {
         ImGui::SeparatorText( MKT_LOC( "world_partition_preview" ).c_str() );
-        imgui::CheckBox( MKT_LOC( "world_partition_preview_toggle" ).c_str(), mPreview );
+        imgui::ToggleSwitch( MKT_LOC( "world_partition_preview_toggle" ).c_str(), mPreview );
 
         const auto *camera{ mEditorState->mActiveCamera };
 

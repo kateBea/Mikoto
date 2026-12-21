@@ -218,6 +218,12 @@ auto InitCVariables() -> void {
         mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
 
     mikoto::core::CVarRegistry::Get()->Register<bool>(
+        "device_feature_opacity_micromaps",
+        "Request opacity micromaps for alpha-tested geometry in ray tracing; skipped where unsupported.",
+        gConfiguration.Get<bool>( "renderer.device_feature_opacity_micromaps", true ),
+        mikoto::core::CVarFlags::eArchive | mikoto::core::CVarFlags::eStartupOnly | mikoto::core::CVarFlags::eRestartRequired );
+
+    mikoto::core::CVarRegistry::Get()->Register<bool>(
         "device_feature_mesh_shaders",
         "Request the optional hardware mesh-shader path.",
         gConfiguration.Get<bool>( "renderer.device_feature_mesh_shaders", true ),

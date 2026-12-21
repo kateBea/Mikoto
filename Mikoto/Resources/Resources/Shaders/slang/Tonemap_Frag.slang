@@ -12,14 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Map HDR scene radiance into the display range with the selected tone mapper. Exposure, gamma
-// and optional bloom composition are applied according to the pass settings.
+// Map HDR scene radiance into the display range with the selected tone mapper and encode it for
+// the display ( sRGB, or PQ for HDR10 ). Exposure and optional bloom composition are applied
+// according to the pass settings. The lens's chromatic aberration reads the HDR scene and its bloom
+// here, before the tone curve, as a camera's would ( ChromaticAberration_Helpers.slang ).
 
 #pragma once
 
 #include "base/Base.slang"
 #include "base/Bloom_Helpers.slang"
 #include "base/Camera_Helpers.slang"
+#include "base/ChromaticAberration_Helpers.slang"
 #include "base/Memory_Helpers.slang"
 #include "base/Tonemap_Helpers.slang"
 
@@ -31,20 +34,11 @@ struct FSInput {
     float2 mUV : TEXCOORD0;
 };
 
-struct TonemapParameters {
-    float mExposure;
-    float mGamma;
-
-    int mToneMapType;
-};
-
 struct DrawParams {
     uint mTextureSamplerID;
     uint mBasicSamplerID;
 
     float mExposure;
-    float mGamma;
-
     int mToneMapType;
     uint mBloomImageID;
     uint mBloomSamplerID;
@@ -54,12 +48,33 @@ struct DrawParams {
     Pointer mExposureHistory;
     uint mAutoExposureEnabled;
     uint mPadding;
+    DisplayOutput mOutput;
+    float mAberrationWidth; // the fringe's width at a corner, percent of the half-diagonal; zero: off
+    float mAberrationStart; // field height the fringe starts at ( 0 centre, 1 corner )
 };
 
 MKT_DECLARE_SAMPLERS samplers;
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures;
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
+
+// HDR scene colour with its bloom, as the lens sees it.
+struct TonemapSource : IChromaticAberrationSource {
+    Texture2D mScene;
+    SamplerState mSampler;
+    bool mHasBloom;
+
+    float3 Sample( float2 uv ) {
+        float4 color = mScene.SampleLevel( mSampler, uv, 0 );
+
+        if ( mHasBloom ) {
+            float3 bloom = textures[parameters.mBloomImageID].SampleLevel( samplers[parameters.mBloomSamplerID], uv, 0 ).rgb;
+            color = BloomComposite( color, bloom, parameters.mBloomIntensity );
+        }
+
+        return color.rgb;
+    }
+};
 
 [shader( "fragment" )]
 FSOutput main( FSInput input ) {
@@ -74,10 +89,15 @@ FSOutput main( FSInput input ) {
         return output;
     }
 
-    if ( parameters.mBloomEnabled != 0 ) {
-        float3 bloom = textures[parameters.mBloomImageID].SampleLevel( samplers[parameters.mBloomSamplerID], input.mUV, 0 ).rgb;
-        color = BloomComposite( color, bloom, parameters.mBloomIntensity );
-    }
+    TonemapSource source;
+    source.mScene = texture;
+    source.mSampler = sampler;
+    source.mHasBloom = parameters.mBloomEnabled != 0;
+
+    uint width;
+    uint height;
+    texture.GetDimensions( width, height );
+    color.rgb = SampleChromaticAberration( source, input.mUV, float2( width, height ), parameters.mAberrationWidth, parameters.mAberrationStart );
 
     // Preserve manual exposure outside an enabled zone and in image previews.
     // Auto metering supplies the exposure itself; multiplying the old manual
@@ -86,7 +106,7 @@ FSOutput main( FSInput input ) {
     if ( parameters.mAutoExposureEnabled != 0 && parameters.mExposureHistory != 0 ) {
         exposure = LoadBufferValue<float4>( parameters.mExposureHistory, 0 ).z;
     }
-    output.mColor = ApplyToneMapping( color, parameters.mToneMapType, exposure, parameters.mGamma );
+    output.mColor = ApplyToneMapping( color, parameters.mToneMapType, exposure, parameters.mOutput );
 
     return output;
 }

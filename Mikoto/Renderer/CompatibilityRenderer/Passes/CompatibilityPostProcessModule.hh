@@ -32,7 +32,7 @@ namespace mikoto::renderer {
             core::f32 mGamma{ 2.2f };
             core::i32 mToneMapper{};
             core::f32 mAberrationIntensity{};
-            core::f32 mAberrationDirection{};// Degrees.
+            core::f32 mAberrationStartOffset{};
             bool mOutputForPreview{};
         };
 

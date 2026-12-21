@@ -110,13 +110,11 @@ namespace mikoto::asset {
             sizeof( renderer::ShadowLod ),
             sizeof( material::CheckerboardSettings ),
             sizeof( material::FoliageWindSettings ),
-            sizeof( material::ShadingModel ),
+            sizeof( material::SurfaceModel ),
             sizeof( material::SurfaceShadingSettings ),
-            sizeof( material::IridescenceSettings ),
-            sizeof( material::SheenSettings ),
-            sizeof( material::SpecularSettings ),
-            sizeof( material::DielectricSettings ),
-            sizeof( material::ConductorSettings ),
+            sizeof( material::OpenPbrParameters ),
+            sizeof( material::MeasuredConductor ),
+            sizeof( material::AlphaMode ),
             sizeof( material::ColorGradientSettings ),
             sizeof( material::TextureTransform ),
         };
@@ -146,6 +144,7 @@ namespace mikoto::asset {
         auto operator()( const material::PBRMap& map ) -> void {
             ( *this )( map.mMapType );
             ( *this )( map.mTransform );
+            ( *this )( map.mUvSet );
         }
 
         template<typename First, typename Second>
@@ -222,6 +221,7 @@ namespace mikoto::asset {
         auto operator()( material::PBRMap& map ) -> void {
             ( *this )( map.mMapType );
             ( *this )( map.mTransform );
+            ( *this )( map.mUvSet );
         }
 
         template<typename First, typename Second>
@@ -369,38 +369,18 @@ namespace mikoto::asset {
     template<typename Material, typename Visitor>
     static auto VisitMaterial( Material& material, Visitor& visit ) -> void {
         visit( material.mName );
-        visit( material.mAlphaMask );
-        visit( material.mWorkflow );
-        visit( material.BaseColorFactor );
-        visit( material.DiffuseFactor );
-        visit( material.SpecularFactor );
-        visit( material.EmissiveFactor );
-        visit( material.MetallicFactor );
-        visit( material.RoughnessFactor );
-        visit( material.GlossinessFactor );
-        visit( material.NormalScale );
-        visit( material.ClearCoatNormalScale );
+        visit( material.mOpenPbr );
+        visit( material.mModel );
+        visit( material.mShading );
+        visit( material.mConductor );
+        visit( material.mAlphaMode );
+        visit( material.mAlphaCutoff );
+        visit( material.mDoubleSided );
+        visit( material.mNormalScale );
+        visit( material.mCoatNormalScale );
+        visit( material.mOcclusionStrength );
         visit( material.mCheckerboard );
         visit( material.mFoliageWind );
-        visit( material.mShadingModel );
-        visit( material.mSurfaceShading );
-        visit( material.mIridescence );
-        visit( material.mSheen );
-        visit( material.mSpecular );
-        visit( material.mDielectric );
-        visit( material.mConductor );
-        visit( material.OcclusionStrength );
-        visit( material.EmissiveStrength );
-        visit( material.AlphaMaskCutoff );
-        visit( material.BaseColorTextureSet );
-        visit( material.MetallicRoughnessTextureSet );
-        visit( material.SpecularGlossinessSet );
-        visit( material.NormalTextureSet );
-        visit( material.ClearCoatNormalTextureSet );
-        visit( material.OcclusionTextureSet );
-        visit( material.EmissiveTextureSet );
-        visit( material.Unlit );
-        visit( material.mIsDoubleSided );
         visit( material.mTextureBindings );
         visit( material.mColorGradient );
     }

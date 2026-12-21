@@ -76,10 +76,12 @@ namespace mikoto::material::graph {
             case N::eTextureCube: return LegacyMapping{ "Texture.SampleCube", { { "direction", "Direction" } }, wide ? "Color" : "RGB" };
             case N::eNormalMap: return LegacyMapping{ "Vector.NormalMap", { { "in", "Color" }, { "scale", "Strength" } }, "Normal" };
             case N::eStandardSurface:
-                return LegacyMapping{ "Shader.Principled",
-                    { { "base_color", "Base Color" }, { "metalness", "Metallic" }, { "specular_roughness", "Roughness" },
-                        { "emission", "Emission Strength" }, { "emission_color", "Emission" }, { "opacity", "Opacity" }, { "normal", "" } },
-                    "BSDF" };
+                // The old emission weight has no unit to carry over to the luminance pin, so it is
+                // dropped: a linked emission colour keeps the material's own luminance.
+                return LegacyMapping{ kOpenPbrSurfaceNode,
+                    { { "base_color", kOpenPbrBaseColorPin }, { "metalness", kOpenPbrBaseMetalnessPin }, { "specular_roughness", kOpenPbrSpecularRoughnessPin },
+                        { "emission", "" }, { "emission_color", kOpenPbrEmissionColorPin }, { "opacity", kOpenPbrGeometryOpacityPin }, { "normal", "" } },
+                    kOpenPbrSurfaceOutput };
             case N::eSurfaceOutput: return LegacyMapping{ "Output.Surface", { { "surfaceshader", "Surface" } }, "" };
             case N::ePostProcessOutput:
             case N::eParticleOutput:
@@ -150,7 +152,7 @@ namespace mikoto::material::graph {
         struct Converted {
             NodeID mID{ kInvalidNodeID };
             LegacyMapping mMapping{};
-            bool mBuiltIn{};// A native material: it becomes a default Principled surface.
+            bool mBuiltIn{};// A native material: it becomes a default OpenPBR surface.
             NodeID mVolumeShader{ kInvalidNodeID };// Volume outputs go through a Volume shader.
         };
 
@@ -168,9 +170,9 @@ namespace mikoto::material::graph {
                 }
 
                 if ( type == LegacyNode::eBuiltInMaterial && ( domain == MaterialDomain::eSurface || domain == MaterialDomain::eTerrain ) ) {
-                    Converted converted{ .mID = document.AddNode( "Shader.Principled", position ), .mMapping = { "Shader.Principled", {}, "BSDF" }, .mBuiltIn = true };
+                    Converted converted{ .mID = document.AddNode( kOpenPbrSurfaceNode, position ), .mMapping = { kOpenPbrSurfaceNode, {}, kOpenPbrSurfaceOutput }, .mBuiltIn = true };
                     nodes.emplace( oldID, converted );
-                    result.mWarnings.push_back( "A built-in material node became a Principled Surface; its settings moved to the material's properties." );
+                    result.mWarnings.push_back( "A built-in material node became an OpenPBR Surface; its settings moved to the material's properties." );
                 }
 
                 continue;

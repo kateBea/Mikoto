@@ -39,7 +39,7 @@
 #include <Renderer/ForwardRenderer/Passes/ReflectionProbeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
-#include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
+#include <Renderer/ForwardRenderer/Passes/OpenPbrTablesModule.hh>
 #include <Renderer/ForwardRenderer/Passes/IndirectLightingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
@@ -1328,8 +1328,11 @@ namespace mikoto::renderer {
 
             task.Uses( FGPipelineStage::eDepthTarget, refraction ? layer.mDepth : subsurface ? prePassData.mPrepassDepthTarget : finalCompData.mRasterDepthImage, !refraction && ( subsurface || contour || transparent || mMultisampling == renderer::rhi::Multisampling::eMsaaX1 ) ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
 
-            task.Reads( graph.GetData<SheenModuleInfo>().mAlbedo )
-                .Reads( finalCompData.mBrdfColorTarget )
+            for ( const auto table: graph.GetData<OpenPbrTablesInfo>().mTables ) {
+                task.Reads( table );
+            }
+
+            task.Reads( finalCompData.mBrdfColorTarget )
                 .Reads( finalCompData.mPrefilterCubeRT )
                 .Reads( finalCompData.mIrradianceCubeRT )
                 .Reads( finalCompData.mAtmospherePrefilter );
@@ -1723,7 +1726,11 @@ namespace mikoto::renderer {
                     .Reads( atmosphere->mTransmittance );
             }
 
-            for ( const auto texture: { graph.GetData<SheenModuleInfo>().mAlbedo, finalCompData.mBrdfColorTarget,
+            for ( const auto table: graph.GetData<OpenPbrTablesInfo>().mTables ) {
+                task.Reads( table );
+            }
+
+            for ( const auto texture: { finalCompData.mBrdfColorTarget,
                       finalCompData.mPrefilterCubeRT, finalCompData.mIrradianceCubeRT, finalCompData.mAtmospherePrefilter } ) {
                 task.Reads( texture );
             }

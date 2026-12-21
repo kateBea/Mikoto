@@ -86,7 +86,7 @@ void FindCameraMedia( uint64_t table ) {
             break;
         }
 
-        if ( surface.mModel == MATERIAL_DIELECTRIC && !surface.mIsThinWalled ) {
+        if ( IsTransmissiveVolume( surface ) ) {
             if ( surface.mIsFrontFace ) {
                 entered[min( enteredCount, kPathMediumStackCapacity - 1u )] = surface.mMaterial;
                 enteredCount = min( enteredCount + 1u, kPathMediumStackCapacity );

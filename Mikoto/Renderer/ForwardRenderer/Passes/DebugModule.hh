@@ -15,6 +15,8 @@
 #ifndef MIKOTO_RENDERER_FORWARD_RENDERER_DEBUG_MODULE_HH
 #define MIKOTO_RENDERER_FORWARD_RENDERER_DEBUG_MODULE_HH
 
+#include <chrono>
+
 #include <EASTL/array.h>
 #include <EASTL/string.h>
 #include <EASTL/vector.h>
@@ -31,6 +33,8 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Gui/Canvas.hh>
 #include <Renderer/ForwardRenderer/Passes/TextRenderModule.hh>
+
+#include <Text/TextLayout.hh>
 
 namespace mikoto::scene {
     class World;
@@ -126,6 +130,10 @@ namespace mikoto::renderer {
         eGpuBound,   // Green.
     };
 
+    // The accents' colours, light enough for the overlay's dark panel and the editor's.
+    inline constexpr core::float4 kInfoCpuBoundColor{ .45f, .68f, 1.0f, 1.0f };// Light blue.
+    inline constexpr core::float4 kInfoGpuBoundColor{ .42f, .9f, .55f, 1.0f };// Light green.
+
     struct InfoOverlayRow {
         InfoOverlayRowStyle mStyle{};
         eastl::string mLabel{};
@@ -165,8 +173,6 @@ namespace mikoto::renderer {
         /** The info overlay's rows for @p graph's last frame. */
         MKT_NODISCARD auto BuildInfoOverlay( FrameGraph& graph ) const -> eastl::vector<InfoOverlayRow>;
 
-        /** The same rows as plain text, shown in the editor's Renderer panel. */
-        MKT_NODISCARD auto FormatInfoOverlay( FrameGraph& graph ) const -> eastl::string;
 
     private:
         struct ArmatureModel {
@@ -180,6 +186,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetArmatureBoneParents( const asset::ModelHandle &model ) -> const eastl::vector<eastl::vector<core::i32>> &;
         auto GatherArmatures() -> void;
         auto GatherInfoOverlay( TransferContext& ctx, FrameGraph& graph ) -> void;
+        auto LayoutInfoOverlay( FrameGraph& graph, core::f32 scale ) -> void;
 
     private:
         static constexpr core::usize kMaxInfoOverlayQuads{ 4096 };
@@ -196,6 +203,26 @@ namespace mikoto::renderer {
             "Resources/Fonts/Fira_Sans,JetBrains_Mono,Lexend,Noto_Sans_JP,Source_Code_Pro/JetBrains_Mono/static/JetBrainsMono-SemiBold.ttf",
         };
 
+        // One run of the overlay's text, at a row-relative origin ( x 0, y the row's top ).
+        struct InfoOverlayRun {
+            text::TextLayout mLayout{};
+            InfoOverlayFont mFont{};
+            core::float2 mOrigin{};
+            core::float4 mColor{};
+            core::f32 mSize{};
+        };
+
+        // The overlay's text as last laid out ( LayoutInfoOverlay ).
+        struct InfoOverlayLayout {
+            eastl::vector<InfoOverlayRun> mLabels{};
+            eastl::vector<InfoOverlayRun> mValues{};
+            eastl::vector<core::f32> mRules{};// Row tops of the rules.
+            core::float2 mContentSize{};
+            core::f32 mScale{};
+            std::chrono::steady_clock::time_point mTime{};
+            bool mLaidOut{};
+        };
+
         bool mOverdrawDebugViewEnabled{};
         bool mMeshletDebugViewEnabled{};
         bool mUseMeshShaderDebugView{};
@@ -207,8 +234,8 @@ namespace mikoto::renderer {
         FGBufferHandle mInfoBuffer{};
         eastl::vector<CanvasQuad> mInfoQuads{};// Panel, rules and glyphs Slug cannot draw.
         FGBufferHandle mInfoGlyphBuffer{};
-        eastl::array<FGTextureHandle, 2> mInfoBlur{};// The frosted backdrop and its ping-pong target.
-        static constexpr core::u32 kInfoBlurDownsample{ 4 };// InfoOverlayBlur_Comp's kBlurDownsample.
+        InfoOverlayLayout mInfoLayout{};
+        FGTextureHandle mInfoBackdrop{};// The tone-mapped scene the frosted panel blurs.
         eastl::vector<TextDrawParameters> mInfoGlyphs{};// Slug outline glyphs ( SlugHornText shaders ).
 
         static constexpr core::usize kMaxArmatureBones{ 32'768 };

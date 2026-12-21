@@ -324,7 +324,7 @@ namespace mikoto::editor {
         const auto headerStart{ ImGui::GetCursorScreenPos() };
 
         if ( module ) {
-            changed |= imgui::CheckBox( "##Enabled", module->mEnabled );
+            changed |= imgui::ToggleSwitch( "##Enabled", module->mEnabled );
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "particle_module_enabled" ).c_str() );
             ImGui::SameLine();
         }

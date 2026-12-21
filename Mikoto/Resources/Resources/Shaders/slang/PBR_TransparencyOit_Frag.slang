@@ -65,8 +65,7 @@ OrderIndependentOutput main( FSInput input ) {
             ? float4( 1.0 )
             : textures2D[NonUniformResourceIndex( textureIndex )].Sample( samplers[parameters.mSamplerBasicID],
                   MaterialAlphaUV( material, input.mTexCoord0, input.mTexCoord1 ) );
-        float4 factor = material.mWorkflow == PBR_WORKFLOW_SPECULAR_GLOSSINESS ? material.mDiffuseFactor : material.mBaseColorFactor;
-        filter = factor.rgb * texel.rgb;
+        filter = material.mBaseColorWeight.rgb * DecodeMaterialColor( texel.rgb );
     }
 
     float weight = TransparencyWeight( frame, input.mScreenPos.xy, depth, alpha );

@@ -1,0 +1,53 @@
+{
+  "Version": 3,
+  "Type": "SurfaceMaterial",
+  "Name": "16 transmission_depth 5",
+  "Material": {
+    "Name": "16 transmission_depth 5",
+    "Model": "OpenPBR",
+    "OpenPBR": {
+      "Base": {
+        "Weight": 1.0,
+        "Color": [
+          0.8,
+          0.8,
+          0.8
+        ],
+        "DiffuseRoughness": 0.0,
+        "Metalness": 0.0
+      },
+      "Specular": {
+        "Weight": 1.0,
+        "Color": [
+          1,
+          1,
+          1
+        ],
+        "Roughness": 0.05,
+        "RoughnessAnisotropy": 0.0,
+        "AnisotropyRotation": 0.0,
+        "IOR": 1.5
+      },
+      "Emission": {
+        "Luminance": 0.0,
+        "Color": [
+          1,
+          1,
+          1
+        ]
+      },
+      "Transmission": {
+        "Weight": 1.0,
+        "Color": [
+          0.2,
+          0.7,
+          0.8
+        ],
+        "Depth": 1.35
+      }
+    },
+    "Surface": {
+      "DoubleSided": false
+    }
+  }
+}

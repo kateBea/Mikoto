@@ -87,7 +87,7 @@ ViewEffectsRecord GetViewEffects() {
 PathSampler StartPathSampler( uint2 pixel, uint globalSample, uint salt = 0 ) {
     uint sampleIndex = globalSample & ( kPathSequenceLength - 1u );
     uint block = globalSample >> kPathSequenceLog2;
-    return StartPixelSample( pixel, DispatchRaysDimensions().xy, kPathSequenceLength, sampleIndex,
+    return StartPixelSample( pixel, GetPathDimensions(), kPathSequenceLength, sampleIndex,
         uint( MixBits( uint64_t( block ) ^ uint64_t( salt ) ) ) );
 }
 

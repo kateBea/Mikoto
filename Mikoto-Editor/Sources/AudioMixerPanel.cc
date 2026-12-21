@@ -128,10 +128,10 @@ namespace mikoto::editor {
                                                                                                                             : MKT_LOC( "audio_mixer_stopped" ).c_str() );
                 ImGui::TableSetColumnIndex( 2 );
                 auto settings{ source->GetSettings() };
-                bool changed{ imgui::CheckBox( "3D", settings.mSpatialized ) };
+                bool changed{ imgui::ToggleSwitch( "3D", settings.mSpatialized ) };
                 imgui::widget::ItemTooltip( MKT_LOC( "audio_mixer_use_headphone_hrtf_positioning_off_preserves_stereo_for_music_and" ).c_str() );
                 ImGui::TableSetColumnIndex( 3 );
-                changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "audio_mixer_mute", "Mute" ).c_str(), settings.mMuted );
+                changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "audio_mixer_mute", "Mute" ).c_str(), settings.mMuted );
 
                 ImGui::SameLine();
 

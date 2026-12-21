@@ -62,7 +62,7 @@ float4 main( FSInput input, bool frontFacing : SV_IsFrontFace ) : SV_Target0 {
     MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
     ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput,
         samplers[parameters.mBasicSamplerID], GraphOpacity ) );
-    if ( material.mAlphaMask != PBR_ALPHA_OPAQUE ) {
+    if ( material.mAlphaMode != AlphaModeOpaque ) {
         int textureIndex = MaterialAlphaTexture( material );
         float alpha = textureIndex == INVALID_TEXTURE_INDEX
             ? 1.0f

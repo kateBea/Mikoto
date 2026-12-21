@@ -16,8 +16,8 @@
 
 #include "base/Thumbnail_Helpers.slang"
 #include "base/SurfaceShading_Helpers.slang"
-#include "base/Iridescence_Helpers.slang"
-#include "base/Specular_Helpers.slang"
+#include "base/Lighting_Helpers.slang"
+#include "openpbr/OpenPbr_Raster.slang"
 #include "base/Bloom_Helpers.slang"
 
 struct PreviewOutput {
@@ -63,234 +63,114 @@ float PreviewVisibility( PreviewScene scene, float3 position, float3 normal ) {
 PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
     PreviewScene scene = ( ( BufferReference<PreviewScene> )preview.mScene )[0];
     PreviewDraw draw = ( ( BufferReference<PreviewDraw> )preview.mDraws )[preview.mDrawIndex];
-    float3 flatNormal = SurfaceFaceNormal( ddx( input.mWorld ), ddy( input.mWorld ), input.mNormal );
-    uint model = draw.mUv1.z == 0 && draw.mFlags.w < 0.5 ? uint( draw.mShadingModel.x ) : 0;
-    bool facing = front != ( draw.mUv1.y != 0 );
-    if ( !facing && draw.mFlags.z < 0.5 && draw.mFlags.w < 0.5 ) {
+    MaterialParameters material = LoadPreviewMaterial( preview.mDrawIndex );
+    float3 worldDx = ddx( input.mWorld );
+    float3 worldDy = ddy( input.mWorld );
+    float3 flatNormal = SurfaceFaceNormal( worldDx, worldDy, input.mNormal );
+    bool doubleSided = ( material.mFlags.y & MaterialDoubleSidedBit ) != 0;
+    bool facing = front != ( draw.mMirrored != 0 );
+    if ( !facing && !doubleSided && draw.mPreview != kPreviewGround ) {
         discard;
     }
-    float4 base = PreviewBaseColor( draw, input );
-    MaterialGraphInputs graphInput = GetSurfaceGraphInputs( input.mUv0, input.mWorld, normalize( input.mNormal ),
-        input.mColor, ddx( input.mUv0 ), ddy( input.mUv0 ), ddx( input.mWorld ), ddy( input.mWorld ) );
-    MaterialGraphResult graph = EvaluateMaterialGraph( draw.mGraph, graphInput, previewSamplers[preview.mSampler] );
-    base = ApplyMaterialGraphColor( base, graph );
-    if ( ( graph.mMask & GraphOpacity ) != 0 ) {
-        base.a = saturate( graph.mColorOpacity.a );
-    }
-    if ( draw.mFlags.x == 1.0 && base.a < draw.mFlags.y ) {
-        discard;
-    }
+
+    // The stage under the model is a matte OpenPBR surface ( ThumbnailPasses::Upload ), shaded
+    // below like the model, so it is lit and receives the model's shadow.
     float3 normal = normalize( input.mNormal );
-    if ( draw.mUv1.z == 1 ) {
-        return PreviewResult( base, float3( 0 ) );
-    }
-    if ( draw.mUv1.z == 2 || draw.mUv1.z == 3 ) {
+
+    MaterialGraphInputs graphInput = GetSurfaceGraphInputs( input.mUv0, input.mWorld, normal,
+        input.mColor, ddx( input.mUv0 ), ddy( input.mUv0 ), worldDx, worldDy );
+    MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
+
+    // A skybox: its faces seen along the normal, through its graph.
+    if ( draw.mPreview == kPreviewEquirectangular || draw.mPreview == kPreviewCubeFaces ) {
         float4 sky = float4( PreviewSkyColor( draw, normal ), 1 );
         graphInput.mInputColor = sky;
         graphInput.mWorldNormal = normal;
         graphInput.mWorldPosition = normal;
-        return PreviewResult( ApplyMaterialGraphColor( sky, EvaluateMaterialGraph( draw.mGraph, graphInput,
+        return PreviewResult( ApplyMaterialGraphColor( sky, EvaluateMaterialGraph( graphBinding, graphInput,
             previewSamplers[preview.mSampler] ) ), float3( 0 ) );
     }
+
+    // OpenPBR's parameters, as the scene renderers resolve them; coverage first.
+    MaterialGraphResult graph = EvaluateMaterialGraph( graphBinding, graphInput, previewSamplers[preview.mSampler] );
+    graph.mMask &= material.mGraphOutputs;
+    RasterMaterialTextures maps = MakePreviewMaterialTextures( material, input );
+    OpenPbrPoint surface = ResolveRasterOpenPbr( material, maps, input.mColor, input.mWorld, abs( worldDx ) + abs( worldDy ), flatNormal, graph );
+    if ( material.mAlphaMode == AlphaModeMask && surface.mOpacity < material.mAlphaCutoff ) {
+        discard;
+    }
+
+    uint model = GetSurfaceModel( material );
     float3 view = normalize( scene.mCamera.xyz - input.mWorld );
-    if ( draw.mFlags.z > 0.5 && dot( normal, view ) < 0 ) {
+    if ( doubleSided && dot( normal, view ) < 0 ) {
         normal = -normal;
     }
-    float3 coatNormal = normal;
-    if ( model == SURFACE_CLEAR_COAT && draw.mClearCoatNormalIndex >= 0 ) {
-        float2 uv = PreviewUv( draw, input, draw.mClearCoatNormalTextureSet, MaterialMapClearCoatNormal );
-        float3 dp1 = ddx( input.mWorld );
-        float3 dp2 = ddy( input.mWorld );
-        float2 duv1 = ddx( uv );
-        float2 duv2 = ddy( uv );
-        float3 dp2perp = cross( dp2, coatNormal );
-        float3 dp1perp = cross( coatNormal, dp1 );
-        float3 tangent = dp2perp * duv1.x + dp1perp * duv2.x;
-        float3 bitangent = dp2perp * duv1.y + dp1perp * duv2.y;
-        float lengthSquared = max( dot( tangent, tangent ), dot( bitangent, bitangent ) );
-        if ( lengthSquared > 1e-12 ) {
-            float3 mapped = PreviewTexture( draw.mClearCoatNormalIndex, uv, float4( 0.5, 0.5, 1, 1 ) ).xyz * 2.0 - 1.0;
-            mapped.xy *= draw.mClearCoatNormalScale;
-            float inverseLength = rsqrt( lengthSquared );
-            coatNormal = normalize( tangent * inverseLength * mapped.x + bitangent * inverseLength * mapped.y +
-                                coatNormal * mapped.z );
-        }
+    int normalTexture = GetMaterialTexture( material, MaterialMapNormal );
+    if ( model != SurfaceModelFlat && normalTexture >= 0 ) {
+        normal = GetNormalFromMapGrad( materialTextures[NonUniformResourceIndex( normalTexture )], previewSamplers[preview.mSampler],
+            maps.GetUv( MaterialMapNormal ), maps.GetUvDx( MaterialMapNormal ), maps.GetUvDy( MaterialMapNormal ),
+            normal, worldDx, worldDy, material.mNormalScale );
     }
-    if ( model != SURFACE_FLAT && draw.mTextures0.y >= 0 ) {
-        float2 uv = PreviewUv( draw, input, draw.mUv0.y, MaterialMapNormal );
-        float3 dp1 = ddx( input.mWorld );
-        float3 dp2 = ddy( input.mWorld );
-        float2 duv1 = ddx( uv );
-        float2 duv2 = ddy( uv );
-        float3 dp2perp = cross( dp2, normal );
-        float3 dp1perp = cross( normal, dp1 );
-        float3 tangent = dp2perp * duv1.x + dp1perp * duv2.x;
-        float3 bitangent = dp2perp * duv1.y + dp1perp * duv2.y;
-        float lengthSquared = max( dot( tangent, tangent ), dot( bitangent, bitangent ) );
-        if ( lengthSquared > 1e-12 ) {
-            float3 mapped = PreviewTexture( draw.mTextures0.y, uv, float4( 0.5, 0.5, 1, 1 ) ).xyz * 2.0 - 1.0;
-            mapped.xy *= draw.mFactors.z;
-            float inverseLength = rsqrt( lengthSquared );
-            normal = normalize( tangent * inverseLength * mapped.x + bitangent * inverseLength * mapped.y +
-                                normal * mapped.z );
-        }
-    }
-    if ( model == SURFACE_FLAT ) {
-        normal = dot( flatNormal, view ) < 0 && draw.mFlags.z > 0.5 ? -flatNormal : flatNormal;
-    }
-    float4 packed = PreviewTexture( draw.mTextures0.z, PreviewUv( draw, input, draw.mUv0.z, MaterialMapMetallicRoughness ), float4( 1 ) );
-    float metallic = saturate( draw.mFactors.x * packed.b *
-                               PreviewTexture( draw.mTextures1.y, PreviewUv( draw, input, draw.mUv0.z, MaterialMapMetallic ), float4( 1 ) ).r );
-    float roughness =
-            clamp( draw.mFactors.y * packed.g *
-                           PreviewTexture( draw.mTextures1.z, PreviewUv( draw, input, draw.mUv0.z, MaterialMapRoughness ), float4( 1 ) ).r,
-                   0.045, 1.0 );
-    float ao = lerp( 1.0, PreviewTexture( draw.mTextures1.x, PreviewUv( draw, input, draw.mUv1.x, MaterialMapOcclusion ), float4( 1 ) ).r,
-                     saturate( draw.mFactors.w ) );
-    if ( ( graph.mMask & GraphMetallic ) != 0 ) {
-        metallic = saturate( graph.mSurface.x );
-    }
-    if ( ( graph.mMask & GraphRoughness ) != 0 ) {
-        roughness = clamp( graph.mSurface.y, .045, 1 );
+    if ( model == SurfaceModelFlat ) {
+        normal = dot( flatNormal, view ) < 0 && doubleSided ? -flatNormal : flatNormal;
     }
     if ( ( graph.mMask & GraphNormal ) != 0 ) {
         normal = normalize( graph.mNormal.xyz );
     }
-    float3 light = scene.mLightDirection.xyz;
-    float3 halfVector = normalize( view + light );
-    float nv = max( dot( normal, view ), 0.001 );
-    float nl = saturate( dot( normal, light ) );
-    float nh = saturate( dot( normal, halfVector ) );
-    float vh = saturate( dot( view, halfVector ) );
-    float3 f0 = lerp( float3( 0.04 ), base.rgb, metallic );
-    float transmission = 0;
-    if ( model == SURFACE_DIELECTRIC ) {
-        float ior = max( draw.mSurfaceShading.x, 1.0 );
-        float ratio = (ior - 1) / (ior + 1);
-        f0 = float3( ratio * ratio );
-        metallic = 0;
-        transmission = saturate( draw.mSurfaceShading.y );
+
+    float3 emission = draw.mPreview == kPreviewPostProcess ? float3( 0 ) : surface.mEmission;
+    float3 color;
+    if ( model == SurfaceModelUnlit ) {
+        color = surface.mBaseColor + emission;
     }
-    // KHR_materials_specular: match the scene material, including texture roles
-    // and F90, so thumbnails do not retain highlights at zero strength.
-    bool customSpecular = draw.mSpecularOptions.x != 0 && draw.mSpecularOptions.y != 0 &&
-        ( model == SURFACE_PBR || model == SURFACE_CLEAR_COAT || model == SURFACE_DIELECTRIC );
-    float strength = 1.0;
-    float3 dielectricF0 = model == SURFACE_DIELECTRIC ? f0 : float3( 0.04 );
-    float f90 = 1.0;
-    if ( customSpecular ) {
-        int4 info = draw.mSpecularTextureInfo;
-        strength = draw.mSpecularColorStrength.a * PreviewTexture( info.x, PreviewUv( draw, input, info.z, MaterialMapSpecularStrength ), float4( 1 ) ).a;
-        float3 color = draw.mSpecularColorStrength.rgb * GetSpecularLinearColor(
-            PreviewTexture( info.y, PreviewUv( draw, input, info.w, MaterialMapSpecularColor ), float4( 1 ) ).rgb );
-        dielectricF0 = GetSpecularInterfaceF0( dielectricF0, color );
-        f0 = lerp( dielectricF0 * strength, base.rgb, metallic );
-        f90 = lerp( strength, 1.0, metallic );
-    }
-    float3 film = float3( 0.0 );
-    if ( draw.mIridescence.x > 0.0 && draw.mSpecularOptions.y != 0 &&
-         ( model == SURFACE_PBR || model == SURFACE_CLEAR_COAT || model == SURFACE_DIELECTRIC ) ) {
-        int4 info = draw.mIridescenceTextureInfo;
-        film = GetIridescenceParameters( draw.mIridescence,
-            PreviewTexture( info.x, PreviewUv( draw, input, info.z, MaterialMapIridescence ), float4( 1 ) ).r,
-            PreviewTexture( info.y, PreviewUv( draw, input, info.w, MaterialMapIridescenceThickness ), float4( 1 ) ).g );
-    }
-    float3 fresnel = GetSpecularFresnel( f0, f90, vh );
-    if ( film.x > 0.0 ) {
-        fresnel = lerp( fresnel, GetIridescenceLayerFresnel( dielectricF0 * strength, base.rgb, metallic, vh, film ), film.x );
-    }
-    float alpha = roughness * roughness;
-    float alpha2 = alpha * alpha;
-    float denominator = nh * nh * ( alpha2 - 1.0 ) + 1.0;
-    float distribution = alpha2 / max( 3.14159265 * denominator * denominator, 1e-7 );
-    float k = ( roughness + 1.0 ) * ( roughness + 1.0 ) / 8.0;
-    float geometry = nv / ( nv * ( 1.0 - k ) + k ) * nl / max( nl * ( 1.0 - k ) + k, 1e-6 );
-    float3 specular = distribution * geometry * fresnel / max( 4.0 * nv * nl, 0.001 );
-    float3 diffuseScale = customSpecular ? float3( GetSpecularDiffuseScale( dielectricF0, strength, vh ) ) : 1.0 - GetSpecularFresnel( f0, f90, vh );
-    if ( film.x > 0.0 ) {
-        diffuseScale = lerp( diffuseScale, float3( GetIridescenceDiffuseTransmission( dielectricF0 * strength, vh, film ) ), film.x );
-    }
-    float3 diffuse = diffuseScale * ( 1.0 - metallic ) * (1 - transmission) * base.rgb / 3.14159265;
-    float visibility = PreviewVisibility( scene, input.mWorld, normal );
-    float4 sheen = draw.mSheenColorRoughness;
-    bool simplerVisibility = draw.mSheenOptions.x != 0;
-    float sheenAlbedo = 0.0;
-    if ( any( sheen.rgb > 0.0 ) ) {
-        sheen.rgb *= GetSheenLinearColor( PreviewTexture( draw.mSheenTextureInfo.x,
-            PreviewUv( draw, input, draw.mSheenTextureInfo.z, MaterialMapSheenColor ), float4( 1 ) ).rgb );
-        sheen.a *= PreviewTexture( draw.mSheenTextureInfo.y,
-            PreviewUv( draw, input, draw.mSheenTextureInfo.w, MaterialMapSheenRoughness ), float4( 1 ) ).a;
-        sheenAlbedo = GetSheenDirectionalAlbedo( previewTextures[draw.mSheenOptions.w], nv, sheen.a, simplerVisibility );
-    }
-    float3 direct = SurfaceDirect( ( diffuse + specular ) * nl, ( 1 - metallic ) * base.rgb * 0.96,
-                                  f0, roughness, normal, view, light, model, draw.mSurfaceShading, draw.mShadingModel.y, SurfaceStylized( model ) ? visibility : 1.0, coatNormal, 1.0, sheen, simplerVisibility, sheenAlbedo ) *
-                    scene.mLightColor.rgb * scene.mLightColor.w *
-                    ( SurfaceStylized( model ) ? 1.0 : visibility );
-    float3 ambientFresnel = f0 + ( max( float3( f90 * ( 1.0 - roughness ) ), f0 ) - f0 ) * pow( 1.0 - nv, 5.0 );
-    float3 ambientDiffuseScale = customSpecular ? float3( GetSpecularDiffuseScale( dielectricF0, strength, nv ) ) : 1.0 - ambientFresnel;
-    if ( film.x > 0.0 ) {
-        ambientFresnel = lerp( ambientFresnel, GetIridescenceLayerFresnel( dielectricF0 * strength, base.rgb, metallic, nv, film ), film.x );
-        ambientDiffuseScale = lerp( ambientDiffuseScale,
-            float3( GetIridescenceDiffuseTransmission( dielectricF0 * strength, nv, film ) ), film.x );
-    }
-    float3 reflection = PreviewBlurredEnvironment( reflect( -view, normal ), roughness );
-    float3 ambient =
-            ( ( 1.0 - metallic ) * (1 - transmission) * ambientDiffuseScale * base.rgb * PreviewBlurredEnvironment( normal, 1.0 ) +
-              reflection * ambientFresnel ) *
-            scene.mSettings.z * ao;
-    if ( any( sheen.rgb > 0.0 ) ) {
-        ambient = ambient * GetSheenBaseScale( sheen.rgb, sheenAlbedo, simplerVisibility ) +
-            PreviewBlurredEnvironment( reflect( -view, normal ), sheen.a ) * sheen.rgb * sheenAlbedo * GetSheenLobeScale( sheenAlbedo, simplerVisibility ) * scene.mSettings.z * ao;
-    }
-    if ( SurfaceStylized( model ) ) {
-        ambient = ( 1 - metallic ) * base.rgb * 0.96 * PreviewBlurredEnvironment( normal, 1.0 ) * scene.mSettings.z * ao;
-    } else if ( model == SURFACE_CLEAR_COAT && draw.mSurfaceShading.x > 0 ) {
-        float weight = draw.mSurfaceShading.x;
-        float f = SurfaceCoatFresnel( max( dot( coatNormal, view ), 0.001 ) );
-        ambient = ambient * ( 1 - weight * f ) + weight * f *
-            PreviewBlurredEnvironment( reflect( -view, coatNormal ), draw.mSurfaceShading.y ) * scene.mSettings.z * ao;
-    }
-    float3 emission = draw.mUv1.z == 4
-                              ? float3( 0 )
-                              : draw.mEmission.rgb * draw.mEmission.w *
-                                        pow( max( PreviewTexture( draw.mTextures0.w, PreviewUv( draw, input, draw.mUv0.w, MaterialMapEmissive ),
-                                                                  float4( 1 ) )
-                                                          .rgb,
-                                                  0.0 ),
-                                             float3( 2.2 ) );
-    if ( ( graph.mMask & ( GraphEmissionColor | GraphEmissionStrength ) ) != 0 ) {
-        emission = graph.mEmission.rgb * graph.mSurface.z;
-        if ( ( draw.mGraph.mConnectedMask & GraphEmissionColor ) == 0 ) {
-            emission *= PreviewTexture( draw.mTextures0.w, PreviewUv( draw, input, draw.mUv0.w, MaterialMapEmissive ), float4( 1 ) ).rgb;
+    else {
+        // The preview's one light, through the same OpenPBR BxDF the scene renderers shade with.
+        OpenPbrTableBindings tables = preview.mOpenPbrTables;
+        float3 tangent = float3( 1.0, 0.0, 0.0 );
+        if ( surface.mSpecularAnisotropy > 0.0 || surface.mCoatAnisotropy > 0.0 ) {
+            float3 bitangent;
+            GetAnisotropicFrame( normal, worldDx, worldDy, maps.mUv0Dx, maps.mUv0Dy, surface.mSpecularRotation, tangent, bitangent );
         }
-    }
-    if ( model == SURFACE_CLEAR_COAT ) {
-        emission *= 1 - draw.mSurfaceShading.x * SurfaceCoatFresnel( max( dot( coatNormal, view ), 0.001 ) );
-    }
-    if ( model == SURFACE_DIELECTRIC && transmission > 0 ) {
-        float ior = max( draw.mSurfaceShading.x, 1.0 );
-        float3 ray = refract( -view, normal, 1 / ior );
-        float pathLength = draw.mSurfaceShading.z / max( abs( dot( ray, normal ) ), 0.1 );
-        float3 absorption = pow( max( draw.mDielectricAttenuation.rgb, 0.0001 ), pathLength / max( draw.mDielectricAttenuation.a, 0.001 ) );
-        float fresnelV = customSpecular ? 1.0 - GetSpecularDiffuseScale( dielectricF0, strength, nv ) : f0.x + (1 - f0.x) * pow( 1 - nv, 5.0 );
-        if ( film.x > 0.0 ) {
-            fresnelV = lerp( fresnelV, 1.0 - GetIridescenceDiffuseTransmission( dielectricF0 * strength, nv, film ), film.x );
+        OpenPbrRasterSurface shading = MakeOpenPbrRasterSurface( tables, surface, normal, tangent, view );
+        bool stylized = SurfaceStylized( model );
+        float3 light = scene.mLightDirection.xyz;
+        float3 lightColor = scene.mLightColor.rgb * scene.mLightColor.w;
+        float visibility = PreviewVisibility( scene, input.mWorld, normal );
+        float3 stylizedDiffuse = surface.mBaseColor * surface.mBaseWeight * ( 1.0 - surface.mMetalness );
+        float iorRatio = ( surface.mSpecularIor - 1.0 ) / ( surface.mSpecularIor + 1.0 );
+        float3 stylizedF0 = lerp( float3( iorRatio * iorRatio ), surface.mBaseColor, surface.mMetalness ) * surface.mSpecularColor;
+        float3 direct = stylized
+            ? StylizedDirect( stylizedDiffuse, stylizedF0, surface.mSpecularRoughness, normal, view, light, model, LoadMaterialRaster( material ).mStylized, visibility )
+            : shading.EvaluateLight( tables, light ) * visibility;
+
+        // The studio environment, prefiltered by roughness, weighted by the lobes' albedos.
+        int occlusionTexture = GetMaterialTexture( material, MaterialMapOcclusion );
+        float ao = occlusionTexture >= 0 ? lerp( 1.0, maps.Sample( MaterialMapOcclusion, occlusionTexture ).r, material.mOcclusionStrength ) : 1.0;
+        float NdotV = max( dot( normal, view ), 0.001 );
+        emission *= GetOpenPbrEmissionCover( tables, NdotV, surface.mCoatWeight, surface.mCoatColor, surface.mCoatRoughness, surface.mCoatIor,
+                                             surface.mFuzzWeight, surface.mFuzzRoughness );
+        OpenPbrEnvironmentWeights environment = GetOpenPbrEnvironmentWeights( shading, tables,
+            GetEnvironmentBrdfApproximation( surface.mSpecularRoughness, NdotV ), view );
+        float3 reflection = reflect( -view, normal );
+        float3 ambient = PreviewBlurredEnvironment( normal, 1.0 ) * environment.mDiffuse +
+                         PreviewBlurredEnvironment( reflection, surface.mSpecularRoughness ) * environment.mSpecular +
+                         PreviewBlurredEnvironment( reflection, surface.mCoatRoughness ) * environment.mCoat +
+                         PreviewBlurredEnvironment( environment.mRefraction, surface.mSpecularRoughness ) * environment.mTransmission;
+        if ( stylized ) {
+            ambient = stylizedDiffuse * PreviewBlurredEnvironment( normal, 1.0 );
         }
-        ambient += PreviewBlurredEnvironment( ray, roughness ) * absorption * base.rgb * transmission * (1 - fresnelV) * scene.mSettings.z;
+        color = max( direct * lightColor + ambient * scene.mSettings.z * ao + emission, 0.0 );
     }
-    float3 color = max( direct + ambient + emission, 0.0 );
-    if ( model == SURFACE_UNLIT ) {
-        color = base.rgb + emission;
-    }
-    if ( draw.mUv1.z == 4 ) {
+
+    if ( draw.mPreview == kPreviewPostProcess ) {
         // Match PostProcessMaterial::Evaluate, using a lit sphere as its input.
         float luminance = dot( color, float3( 0.2126, 0.7152, 0.0722 ) );
-        float3 saturated = lerp( float3( luminance ), color, draw.mFactors.w );
-        float3 graded = max( ( saturated - 0.5 ) * draw.mFactors.z + 0.5, 0.0 ) * draw.mEmission.rgb;
-        color = lerp( color, graded, draw.mEmission.a );
+        float3 saturated = lerp( float3( luminance ), color, draw.mPreviewFactors.w );
+        float3 graded = max( ( saturated - 0.5 ) * draw.mPreviewFactors.z + 0.5, 0.0 ) * draw.mPreviewTint.rgb;
+        color = lerp( color, graded, draw.mPreviewTint.a );
     }
     // The environment pass draws the grid on Y=0. The raised preview ground
     // occludes it; never paint grid lines onto the material's receiving surface.
-    return PreviewResult( float4( color, draw.mFlags.x == 2.0 ? saturate( base.a ) : 1.0 ),
-                          draw.mUv1.w != 0 ? emission : float3( 0 ) );
+    bool bloom = ( material.mFlags.y & MaterialBloomBit ) != 0;
+    return PreviewResult( float4( color, material.mAlphaMode == AlphaModeBlend ? surface.mOpacity : 1.0 ), bloom ? emission : float3( 0 ) );
 }

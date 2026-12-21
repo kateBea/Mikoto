@@ -109,9 +109,10 @@ namespace mikoto::editor {
             glm::scale( core::float4x4{ 1 }, core::float3{ 12, 0.1f, 12 } / size ) *
             glm::translate( core::float4x4{ 1 }, -( minimum + maximum ) * 0.5f ) );
         auto surface{ core::Ref<material::SurfaceMaterial>::New( "Particle preview ground" ) };
-        surface->SetBaseColorFactor( { 0.25f, 0.27f, 0.3f, 1 } );
-        surface->SetMetallicFactor( 0 );
-        surface->SetRoughnessFactor( 0.85f );
+        auto parameters{ surface->GetOpenPbr() };
+        parameters.mBase.mColor = { 0.25f, 0.27f, 0.3f };
+        parameters.mSpecular.mRoughness = 0.85f;
+        surface->SetOpenPbr( parameters );
         ground->GetComponent<scene::MaterialComponent>().SetMaterial( surface );
         mScene->Update( 0.0f );
         mCamera.SetViewportSize( 1280, 720 );
@@ -501,9 +502,9 @@ namespace mikoto::editor {
                     mElapsed = 0;
                 }
 
-                imgui::CheckBox( ParticleControlRow( "particle_simulation_infinite_grid" ), mShowGrid );
+                imgui::ToggleSwitch( ParticleControlRow( "particle_simulation_infinite_grid" ), mShowGrid );
 
-                if ( imgui::CheckBox( ParticleControlRow( "particle_simulation_ground" ), mShowGround ) ) {
+                if ( imgui::ToggleSwitch( ParticleControlRow( "particle_simulation_ground" ), mShowGround ) ) {
                     mScene->GetRegistry().get<scene::TagComponent>( mGround ).SetActive( mShowGround );
                 }
 

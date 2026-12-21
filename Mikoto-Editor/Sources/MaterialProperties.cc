@@ -69,7 +69,7 @@ namespace mikoto::editor {
         if ( ImGui::BeginTable( "##GradientProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
             EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
             bool enabled{ settings.mOptions.x != 0 };
-            if ( imgui::CheckBox( "##Enabled", enabled ) ) {
+            if ( imgui::ToggleSwitch( "##Enabled", enabled ) ) {
                 settings.mOptions.x = enabled ? 1u : 0u;
                 changed = true;
             }
@@ -122,7 +122,7 @@ namespace mikoto::editor {
             changed |= DrawFloatProperty( "##strength", &settings.mRange.z, { 0.0f, 1.0f }, "%.3f", false );
             EffectPropertyRow( MKT_LOC( "fx_repeat" ).c_str() );
             bool repeat{ settings.mOptions.w != 0 };
-            if ( imgui::CheckBox( "##Repeat", repeat ) ) {
+            if ( imgui::ToggleSwitch( "##Repeat", repeat ) ) {
                 settings.mOptions.w = repeat ? 1u : 0u;
                 changed = true;
             }
@@ -214,7 +214,7 @@ namespace mikoto::editor {
             bool edited{};
             if ( ImGui::BeginTable( "##CorrectionProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
                 EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
-                edited |= imgui::CheckBox( "##Enabled", settings.mEnabled );
+                edited |= imgui::ToggleSwitch( "##Enabled", settings.mEnabled );
                 EffectPropertyRow( MKT_LOC( "fx_correction_exposure" ).c_str() );
                 edited |= DrawFloatProperty( "##correction_exposure", &settings.mExposure, { -20.0f, 20.0f }, "%.3f", false );
                 EffectPropertyRow( MKT_LOC( "fx_temperature" ).c_str() );
@@ -239,7 +239,7 @@ namespace mikoto::editor {
             bool edited{};
             if ( ImGui::BeginTable( "##GradingProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
                 EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
-                edited |= imgui::CheckBox( "##Enabled", settings.mEnabled );
+                edited |= imgui::ToggleSwitch( "##Enabled", settings.mEnabled );
                 EffectPropertyRow( MKT_LOC( "fx_slope" ).c_str() );
                 edited |= DrawFloatVectorProperty( "##slope", &settings.mSlope.x, 3, { 0.0f, 4.0f }, "%.3f", false );
                 EffectPropertyRow( MKT_LOC( "fx_offset" ).c_str() );
@@ -278,9 +278,9 @@ namespace mikoto::editor {
             bool edited{};
             if ( ImGui::BeginTable( "##LensProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
                 EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
-                edited |= imgui::CheckBox( "##Enabled", settings.mEnabled );
+                edited |= imgui::ToggleSwitch( "##Enabled", settings.mEnabled );
                 EffectPropertyRow( MKT_LOC( "fx_lens_fine_controls" ).c_str() );
-                edited |= imgui::CheckBox( "##FineLensControls", settings.mUseCalibration );
+                edited |= imgui::ToggleSwitch( "##FineLensControls", settings.mUseCalibration );
                 if ( ImGui::IsItemHovered() ) {
                     ImGui::SetTooltip( "%s", MKT_LOC( "fx_lens_fine_help" ).c_str() );
                 }
@@ -311,7 +311,7 @@ namespace mikoto::editor {
                     EffectPropertyRow( MKT_LOC( "fx_lens_vertical" ).c_str() );
                     edited |= DrawFloatProperty( "##Vertical", &settings.mAxisMultiplier.y, { 0.0f, 1.0f }, "%.2f", false );
                     EffectPropertyRow( MKT_LOC( "fx_lens_auto_crop" ).c_str() );
-                    edited |= imgui::CheckBox( "##AutoCrop", settings.mAutoCrop );
+                    edited |= imgui::ToggleSwitch( "##AutoCrop", settings.mAutoCrop );
                     if ( ImGui::IsItemHovered() ) {
                         ImGui::SetTooltip( "%s", MKT_LOC( "fx_lens_auto_crop_help" ).c_str() );
                     }
@@ -331,7 +331,7 @@ namespace mikoto::editor {
         }
         if ( ImGui::CollapsingHeader( MKT_LOC( "fx_grain" ).c_str() ) ) {
             bool enabled{ material.IsFilmGrainEnabled() };
-            if ( imgui::CheckBox( MKT_LOC( "fx_enabled" ).c_str(), enabled ) ) {
+            if ( imgui::ToggleSwitch( MKT_LOC( "fx_enabled" ).c_str(), enabled ) ) {
                 material.SetFilmGrainEnabled( enabled );
                 changed = true;
             }
@@ -348,7 +348,7 @@ namespace mikoto::editor {
         bool changed{};
         if ( ImGui::BeginTable( "##ExposureProperties", 2, ImGuiTableFlags_SizingStretchSame ) ) {
             EffectPropertyRow( MKT_LOC( "fx_enabled" ).c_str() );
-            changed |= imgui::CheckBox( "##Enabled", settings.mEnabled );
+            changed |= imgui::ToggleSwitch( "##Enabled", settings.mEnabled );
             if ( showScope ) {
                 EffectPropertyRow( MKT_LOC( "fx_scope" ).c_str() );
                 const core::cstr scopes[]{ MKT_LOC( "fx_local" ).c_str(), MKT_LOC( "fx_global" ).c_str(), MKT_LOC( "fx_overlap" ).c_str() };
@@ -438,7 +438,7 @@ namespace mikoto::editor {
         ImGui::SeparatorText( MKT_LOC( "renderer_bloom" ).c_str() );
 
         auto settings{ material.GetBloomSettings() };
-        bool changed{ imgui::CheckBox(
+        bool changed{ imgui::ToggleSwitch(
             imgui::widget::LocalizedLabel( "post_process_bloom_enabled", "PostProcessBloom" ).c_str(), settings.mEnabled ) };
 
         ImGui::BeginDisabled( !settings.mEnabled );
@@ -478,7 +478,7 @@ namespace mikoto::editor {
         ImGui::PushID( "PostProcessChromaticAberration" );
 
         auto settings{ material.GetChromaticAberrationSettings() };
-        bool changed{ imgui::CheckBox(
+        bool changed{ imgui::ToggleSwitch(
             imgui::widget::LocalizedLabel( "renderer_enabled", "ChromaticAberrationEnabled" ).c_str(), settings.mEnabled ) };
 
         ImGui::SameLine();
@@ -494,18 +494,20 @@ namespace mikoto::editor {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted( MKT_LOC( "renderer_channel_offset_px" ).c_str() );
+            ImGui::TextUnformatted( MKT_LOC( "renderer_aberration_width" ).c_str() );
+            imgui::widget::TooltipText( MKT_LOC( "renderer_aberration_width_tooltip" ) );
             ImGui::TableNextColumn();
             ImGui::SetNextItemWidth( -1.0f );
-            changed |= DrawFloatProperty( "##Offset", &settings.mIntensity, { 0.0f, ChromaticAberrationSettings::kMaxIntensity }, "%.2f", false );
+            changed |= DrawFloatProperty( "##Width", &settings.mIntensity, { 0.0f, ChromaticAberrationSettings::kMaxIntensity }, "%.2f %%", false );
 
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted( MKT_LOC( "renderer_direction" ).c_str() );
+            ImGui::TextUnformatted( MKT_LOC( "renderer_aberration_start" ).c_str() );
+            imgui::widget::TooltipText( MKT_LOC( "renderer_aberration_start_tooltip" ) );
             ImGui::TableNextColumn();
             ImGui::SetNextItemWidth( -1.0f );
-            changed |= DrawFloatProperty( "##Direction", &settings.mDirection, { -ChromaticAberrationSettings::kMaxDirection, ChromaticAberrationSettings::kMaxDirection }, MKT_LOC( "renderer_deg" ).c_str(), false );
+            changed |= DrawFloatProperty( "##Start", &settings.mStartOffset, { 0.0f, ChromaticAberrationSettings::kMaxStartOffset }, "%.2f", false );
 
             ImGui::EndTable();
         }
@@ -518,19 +520,6 @@ namespace mikoto::editor {
         }
 
         return changed;
-    }
-
-    MKT_NODISCARD static auto PresetCombo( const char *preview, const char *const *keys, u32 count ) -> i32 {
-        i32 result{ -1 };
-        if ( ImGui::BeginCombo( MKT_LOC( "material_preset" ).c_str(), preview ) ) {
-            for ( u32 i{}; i < count; ++i ) {
-                if ( ImGui::Selectable( MKT_LOC( keys[i] ).c_str() ) ) {
-                    result = as<i32>( i );
-                }
-            }
-            ImGui::EndCombo();
-        }
-        return result;
     }
 
     static auto ReadCloudGeometry( const renderer::CloudAuthoringLayer &layer ) -> renderer::CloudLayerGrid {
@@ -900,7 +889,7 @@ namespace mikoto::editor {
             }
             if ( !recipe.mLayers.empty() ) {
                 auto &layer{ recipe.mLayers[selection] };
-                recipeChanged |= imgui::CheckBox( "Layer enabled", layer.mEnabled );
+                recipeChanged |= imgui::ToggleSwitch( "Layer enabled", layer.mEnabled );
                 i32 source{ as<i32>( layer.mSource ) }, operation{ as<i32>( layer.mOperation ) };
                 if ( ImGui::Combo( "Source", &source, "Fluid simulation\0Ellipsoid\0Box\0Imported grid\0Closed mesh\0Point cloud\0" ) ) {
                     layer.mSource = as<renderer::CloudLayerSource>( source );
@@ -1043,7 +1032,7 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto DrawMaterialOptics( SurfaceMaterial &material ) -> bool {
+    auto DrawSurfaceDetail( SurfaceMaterial &material ) -> bool {
         auto gradient{ material.GetColorGradient() };
         bool changed{ DrawColorGradient( gradient, GradientDomain::eSurface ) };
         if ( changed ) {
@@ -1064,7 +1053,7 @@ namespace mikoto::editor {
                 } };
 
                 row( "material_checkerboard_enabled" );
-                edited |= imgui::CheckBox( "##CheckerboardEnabled", checker.mEnabled );
+                edited |= imgui::ToggleSwitch( "##CheckerboardEnabled", checker.mEnabled );
                 ImGui::BeginDisabled( !checker.mEnabled );
                 row( "material_checkerboard_cell_size" );
                 edited |= DrawFloatProperty( "##CheckerboardCellSize", &checker.mCellSize, { 0.01f, 100.0f }, "%.2f", false );
@@ -1088,7 +1077,7 @@ namespace mikoto::editor {
             auto wind{ material.GetFoliageWind() };
             bool edited{};
             ImGui::PushID( "FoliageWind" );
-            edited |= imgui::CheckBox( "Enabled", wind.mEnabled );
+            edited |= imgui::ToggleSwitch( "Enabled", wind.mEnabled );
             ImGui::BeginDisabled( !wind.mEnabled );
             edited |= DrawFloatProperty( "Tree height (m)", &wind.mHeight, { .01f, 100.0f }, "%.2f", true );
             edited |= DrawFloatProperty( "Root height (m)", &wind.mRootHeight, { -100, 100 }, "%.3f", false );
@@ -1128,9 +1117,11 @@ namespace mikoto::editor {
             }
             edited |= DrawFloatProperty( "Height scale", &height.mScale, { -1000, 1000 }, "%.4f", false );
             edited |= DrawFloatProperty( "Midlevel", &height.mMidlevel, { 0, 1 }, "%.3f", false );
-            int uv{ static_cast<int>( height.mUVSet ) };
-            edited |= ImGui::Combo( "Height UV set", &uv, "UV0\0UV1\0" );
-            height.mUVSet = static_cast<u32>( uv );
+            int uv{ material.GetUvSet( MapType::eHeight ) };
+            if ( ImGui::Combo( "Height UV set", &uv, "UV0\0UV1\0" ) ) {
+                material.SetUvSet( MapType::eHeight, uv );
+                changed = true;
+            }
             if ( height.mMode == HeightMappingMode::eParallax ) {
                 int steps{ static_cast<int>( height.mSteps ) };
                 edited |= ImGui::SliderInt( "Maximum steps", &steps, 8, 128 );
@@ -1142,87 +1133,6 @@ namespace mikoto::editor {
                 changed = true;
             }
             ImGui::PopID();
-        }
-        const auto model{ material.GetShadingModel() };
-        if ( model == ShadingModel::eDielectric ) {
-            auto settings{ material.GetDielectric() };
-            static constexpr const char *keys[]{ "material_air", "material_water", "material_ice", "material_quartz", "material_glass", "material_sapphire", "material_diamond" };
-            static constexpr f32 indices[]{ 1.0003f, 1.333f, 1.31f, 1.46f, 1.52f, 1.77f, 2.42f };
-            const char *preview{ MKT_LOC( "material_custom" ).c_str() };
-            for ( u32 i{}; i < 7; ++i ) {
-                if ( std::abs( settings.mIndexOfRefraction - indices[i] ) < 1e-5f ) {
-                    preview = MKT_LOC( keys[i] ).c_str();
-                }
-            }
-            if ( const auto preset{ PresetCombo( preview, keys, 7 ) }; preset >= 0 ) {
-                material.ApplyDielectricPreset( as<u32>( preset ) );
-                settings = material.GetDielectric();
-                changed = true;
-            }
-
-            changed |= DrawFloatProperty( MKT_LOC( "material_ior" ), &settings.mIndexOfRefraction, { 1.f, 2.5f }, "%.4f", true );
-            auto roughness{ material.GetRoughnessFactor() };
-            if ( DrawFloatProperty( MKT_LOC( "material_editor_roughness" ), &roughness, { 0.f, 1.f }, "%.3f", true ) ) {
-                material.SetRoughnessFactor( roughness );
-                changed = true;
-            }
-            changed |= DrawFloatProperty( MKT_LOC( "material_transmission" ), &settings.mTransmission, { 0.f, 1.f }, "%.3f", true );
-            if ( ImGui::CollapsingHeader( MKT_LOC( "material_optical_advanced" ).c_str() ) ) {
-                changed |= imgui::CheckBox( MKT_LOC( "material_thin_walled" ).c_str(), settings.mThinWalled );
-                ImGui::TextWrapped( "%s", MKT_LOC( "material_thin_walled_help" ).c_str() );
-                ImGui::BeginDisabled( !settings.mThinWalled );
-                changed |= DrawFloatProperty( MKT_LOC( "material_thickness" ), &settings.mThickness, { 0.f, 100.f }, "%.3f", true );
-                ImGui::EndDisabled();
-                changed |= DrawFloatProperty( MKT_LOC( "material_attenuation_distance" ), &settings.mAttenuationDistance, { .001f, 1000.f }, "%.3f", true );
-                changed |= ImGui::ColorEdit3( MKT_LOC( "material_attenuation_color" ).c_str(), &settings.mAttenuationColor.x );
-                auto absorption{ -glm::log( glm::max( settings.mAttenuationColor, float3{ 0.0001f } ) ) / settings.mAttenuationDistance };
-                if ( DrawFloatVectorProperty( MKT_LOC( "material_medium_absorption" ).c_str(), &absorption.x, 3, { 0.f, 9.21034f / settings.mAttenuationDistance }, "%.4f", false ) ) {
-                    settings.mAttenuationColor = glm::exp( -absorption * settings.mAttenuationDistance );
-                    changed = true;
-                }
-                ImGui::BeginDisabled( settings.mThinWalled );
-                changed |= DrawFloatVectorProperty( MKT_LOC( "material_medium_scattering" ).c_str(), &settings.mScattering.x, 3, { 0.f, 10000.f }, "%.3f", false );
-                changed |= DrawFloatProperty( MKT_LOC( "material_anisotropy" ), &settings.mPhaseAnisotropy, { -.99f, .99f }, "%.3f", true );
-                ImGui::EndDisabled();
-                ImGui::TextWrapped( "%s", MKT_LOC( "material_medium_help" ).c_str() );
-            }
-            if ( changed ) {
-                material.SetDielectric( settings );
-            }
-        }
-        else if ( model == ShadingModel::eConductor ) {
-            static constexpr const char *keys[]{ "material_gold", "material_copper", "material_silver", "material_aluminum" };
-            if ( const auto preset{ PresetCombo( MKT_LOC( "material_choose_preset" ).c_str(), keys, 4 ) }; preset >= 0 ) {
-                material.ApplyConductorPreset( as<u32>( preset ) );
-                changed = true;
-            }
-            auto settings{ material.GetConductor() };
-            changed |= DrawFloatVectorProperty( MKT_LOC( "material_complex_eta" ).c_str(), &settings.mEta.x, 3, { .0001f, 100.f }, "%.3f", false );
-            changed |= DrawFloatVectorProperty( MKT_LOC( "material_complex_k" ).c_str(), &settings.mK.x, 3, { 0.f, 100.f }, "%.3f", false );
-            ImGui::TextWrapped( "%s", MKT_LOC( "material_conductor_help" ).c_str() );
-            if ( changed ) {
-                material.SetConductor( settings );
-            }
-        }
-        else if ( model == ShadingModel::eSubsurfaceScattering ) {
-            if ( !ImGui::CollapsingHeader( MKT_LOC( "material_bssrdf" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-                return false;
-            }
-            static constexpr const char *keys[]{ "material_skin1", "material_skin2", "material_marble", "material_milk" };
-            if ( const auto preset{ PresetCombo( MKT_LOC( "material_choose_preset" ).c_str(), keys, 4 ) }; preset >= 0 ) {
-                material.ApplySubsurfacePreset( as<u32>( preset ) );
-                changed = true;
-            }
-            auto settings{ material.GetSubsurface() };
-            changed |= DrawFloatVectorProperty( MKT_LOC( "material_sigma_a" ).c_str(), &settings.mAbsorption.x, 3, { 0.f, 10000.f }, "%.4f", false );
-            changed |= DrawFloatVectorProperty( MKT_LOC( "material_sigma_s" ).c_str(), &settings.mScattering.x, 3, { 0.f, 10000.f }, "%.4f", false );
-            changed |= DrawFloatProperty( MKT_LOC( "material_ior" ), &settings.mIndexOfRefraction, { 1.f, 2.f }, "%.3f", true );
-            changed |= DrawFloatProperty( MKT_LOC( "material_anisotropy" ), &settings.mAnisotropy, { -.99f, .99f }, "%.3f", true );
-            changed |= DrawFloatProperty( MKT_LOC( "material_mm_units" ).c_str(), &settings.mUnitsPerMillimeter, { .000001f, 1000.f }, "%.6f", false );
-            ImGui::TextWrapped( "%s", MKT_LOC( "material_bssrdf_help" ).c_str() );
-            if ( changed ) {
-                material.SetSubsurface( settings );
-            }
         }
         return changed;
     }

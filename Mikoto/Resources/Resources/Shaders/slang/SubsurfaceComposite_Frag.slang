@@ -45,11 +45,10 @@ float4 main( float2 unusedUV : TEXCOORD0, float4 position : SV_Position ) : SV_T
     }
 
     MaterialParameters material = LoadMaterial( parameters.mMaterials, uint( original.a ) - 1 );
-    if ( material.mSubsurface.x <= 0 ) {
+    if ( !UsesScreenSubsurface( material ) || LoadMaterialRaster( material ).mScreenSubsurface.x <= 0 ) {
         return scene;
     }
-    float4 scattering = LoadMaterialVolume( material ).mSubsurfaceColorOpacity;
-    float3 weight = saturate( scattering.rgb ) * saturate( material.mSubsurface.y * ( 1 - scattering.a ) );
+    float3 weight = GetScreenSubsurfaceWeight( material );
     if ( !any( weight > 0 ) ) {
         return scene;
     }

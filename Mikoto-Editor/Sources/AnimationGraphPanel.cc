@@ -470,7 +470,7 @@ namespace mikoto::editor {
                     changed = ImGui::InputInt( "##Value", &parameter.mIntValue );
                     break;
                 case animation::ParameterType::eBool:
-                    changed = imgui::CheckBox( imgui::widget::LocalizedLabel( "animation_graph_enabled", "Enabled" ).c_str(), parameter.mBoolValue );
+                    changed = imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "animation_graph_enabled", "Enabled" ).c_str(), parameter.mBoolValue );
                     break;
                 case animation::ParameterType::eTrigger:
                     if ( ImGui::Button( parameter.mBoolValue ? MKT_LOC( "animation_graph_reset_trigger" ).c_str() : MKT_LOC( "animation_graph_fire_trigger" ).c_str() ) ) {
@@ -815,9 +815,9 @@ namespace mikoto::editor {
         auto& transition{ *found };
         ImGui::SeparatorText( MKT_LOC( "animation_graph_transition" ).c_str() );
         ImGui::TextWrapped( "%s -> %s", controller.FindState( transition.mFrom )->mName.c_str(), controller.FindState( transition.mTo )->mName.c_str() );
-        bool changed{ imgui::CheckBox( imgui::widget::LocalizedLabel( "animation_graph_enabled", "Enabled" ).c_str(), transition.mEnabled ) };
+        bool changed{ imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "animation_graph_enabled", "Enabled" ).c_str(), transition.mEnabled ) };
         changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "animation_graph_blend_duration", "Blend duration" ).c_str(), &transition.mBlendDuration, 0.01f, 0.0f, 30.0f, "%.2f s", ImGuiSliderFlags_AlwaysClamp );
-        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "animation_graph_has_exit_time", "Has exit time" ).c_str(), transition.mHasExitTime );
+        changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "animation_graph_has_exit_time", "Has exit time" ).c_str(), transition.mHasExitTime );
 
         if ( transition.mHasExitTime ) {
             changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "animation_graph_exit_time", "Exit time" ).c_str(), &transition.mExitTime, 0.01f, 0, 10, MKT_LOC( "animation_graph_loops" ).c_str(), ImGuiSliderFlags_AlwaysClamp );
@@ -868,7 +868,7 @@ namespace mikoto::editor {
             else if ( parameter && parameter->mType == animation::ParameterType::eBool ) {
                 bool expected{ condition.mComparison == animation::ConditionOperator::eNotEqual ? condition.mThreshold == 0 : condition.mThreshold != 0 };
 
-                if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "animation_graph_is_true", "Is true" ).c_str(), expected ) ) {
+                if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "animation_graph_is_true", "Is true" ).c_str(), expected ) ) {
                     condition.mComparison = animation::ConditionOperator::eEqual;
                     condition.mThreshold = expected ? 1 : 0;
                     changed = true;

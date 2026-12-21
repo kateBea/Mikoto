@@ -17,6 +17,24 @@
 
 namespace mikoto::editor {
 
+    static constexpr eastl::string_view kAlbedoLayer{ "albedo" };
+    static constexpr eastl::string_view kSpecularAlbedoLayer{ "specular_albedo" };
+    static constexpr eastl::string_view kNormalLayer{ "normal" };
+    static constexpr core::cstr kDepthChannel{ "Z" };
+    static constexpr core::cstr kCoverageChannel{ "A" };
+
+    auto AddReferenceAovLayers( asset::ExrImage &exr, const renderer::ReferenceImage &image ) -> void {
+        if ( image.mAlbedo.empty() ) {
+            return;
+        }
+
+        exr.AddRgb( kAlbedoLayer, image.mAlbedo.data(), renderer::kReferenceChannels );
+        exr.AddRgb( kSpecularAlbedoLayer, image.mSpecularAlbedo.data(), renderer::kReferenceChannels );
+        exr.AddRgb( kNormalLayer, image.mNormal.data(), renderer::kReferenceChannels );
+        exr.mChannels.push_back( asset::ExrChannel{ .mName = kDepthChannel, .mSamples = { image.mDepth.begin(), image.mDepth.end() } } );
+        exr.mChannels.push_back( asset::ExrChannel{ .mName = kCoverageChannel, .mSamples = { image.mCoverage.begin(), image.mCoverage.end() } } );
+    }
+
     class NullPicking final : public renderer::IScenePicking {
     public:
         auto RequestPick( const renderer::ReadPixelViewportInfo & ) -> bool override { return false; }

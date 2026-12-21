@@ -1,0 +1,109 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#ifndef MIKOTO_EDITOR_PANELS_SEQUENCE_RENDER_PANEL_HH
+#define MIKOTO_EDITOR_PANELS_SEQUENCE_RENDER_PANEL_HH
+
+#include <EASTL/string.h>
+#include <EASTL/unique_ptr.h>
+
+#include <Core/Types.hh>
+
+#include <Filesystem/Path.hh>
+
+#include <Renderer/Core/SceneRenderer.hh>
+#include <Renderer/Rhi/GpuDevice.hh>
+
+#include <Scene/SceneCamera.hh>
+
+#include <Panels/Panel.hh>
+
+namespace mikoto::editor {
+    struct EditorState;
+
+    struct SequenceRenderPanelCreateInfo {
+        EditorState *mState{};
+        renderer::rhi::IGpuDevice *mDevice{};
+        eastl::string mGroup{ "Rendering" };
+        bool mIsToggleable{ true };
+    };
+
+    /**
+     * Renders the open scene frame by frame with the path tracer to numbered OpenEXR files, like
+     * Unreal's Movie Render Queue ( phase 83j ).
+     * @details The panel traces with its own renderer, without a denoiser, from the editor or the
+     * game camera. While it runs it owns the world's clock ( EditorState::mSequenceStepping ): the
+     * world advances by one frame at the sequence's rate, then holds still while that frame gathers
+     * its samples, in Edit as in Play. Each frame is written to Renders/<name>/<name>.<frame>.exr
+     * in the project, the beauty with the reference AOV layers. With motion blur, each camera
+     * sample is taken somewhere along the shutter, between where the camera was a shutter's
+     * length before the frame and where it is ( ViewInputs::mShutterOpen ).
+     */
+    class SequenceRenderPanel final : public Panel {
+    public:
+        explicit SequenceRenderPanel( const SequenceRenderPanelCreateInfo &description );
+        ~SequenceRenderPanel() override;
+
+        auto OnRender( float timeStep ) -> void override;
+
+    private:
+        enum class Phase : core::u32 { eIdle, eStepping, eRendering, eDone };
+        enum class CameraSource : core::i32 { eEditor, eGame };
+
+        auto DrawSettings() -> void;
+        auto DrawProgress() -> void;
+
+        auto StartSequence() -> void;
+        auto StopSequence() -> void;
+        auto BeginFrame() -> void;
+        auto Trace() -> void;
+        auto WriteFrame( const renderer::ReferenceImage &image ) -> void;
+
+        MKT_NODISCARD auto GetSourceCamera() const -> const scene::SceneCamera *;
+        MKT_NODISCARD auto GetOutputFolder() const -> filesystem::Path;
+        MKT_NODISCARD auto GetFramePath( core::u32 frame ) const -> filesystem::Path;
+        MKT_NODISCARD auto GetResolution() const -> renderer::rhi::RenderResolution;
+
+        EditorState *mState{};
+        renderer::rhi::IGpuDevice *mDevice{};
+
+        eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
+        renderer::rhi::RenderResolution mRendererResolution{};
+
+        // This frame's camera, the shutter's opening and the last frame's camera, for motion blur.
+        scene::SceneCamera mCamera{};
+        scene::SceneCamera mShutterOpen{};
+        core::float3 mPreviousPosition{};
+        core::float3 mPreviousForward{};
+        bool mHasShutter{};
+
+        // Settings
+        eastl::string mName{};
+        core::i32 mResolutionIndex{};
+        core::i32 mCameraSource{};
+        core::i32 mFrameCount{};
+        core::i32 mFrameRate{};
+        core::i32 mTargetSamples{};
+        core::i32 mSamplesPerFrame{};
+        bool mMotionBlur{};
+        core::f32 mShutterAngle{};
+
+        Phase mPhase{ Phase::eIdle };
+        core::u32 mFrame{};
+        bool mCapturing{};
+        eastl::string mError{};
+    };
+}// namespace mikoto::editor
+
+#endif// MIKOTO_EDITOR_PANELS_SEQUENCE_RENDER_PANEL_HH

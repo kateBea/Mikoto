@@ -17,6 +17,9 @@
 
 #pragma once
 
+// HeightMappingSettings::Mode::eParallax ( MaterialSurfaceDetail::mHeightMapping.z ).
+static const uint kHeightModeParallax = 2u;
+
 // Surface tangents from two triangle edges and their UV differences. Solving
 //
 //   dp1 = dpdu du1 + dpdv dv1,   dp2 = dpdu du2 + dpdv dv2

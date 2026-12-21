@@ -14,6 +14,8 @@
 
 #include <cstring>
 
+#include <EASTL/algorithm.h>
+
 #include <Core/Exception.hh>
 
 #include <Renderer/Rhi/D3D12/D3D12Buffer.hh>
@@ -37,6 +39,141 @@ namespace mikoto::renderer::d3d12 {
         Microsoft::WRL::ComPtr<ID3D12Device5> rayTracingDevice{};
         CheckRayTracingResult( static_cast<Device*>( device )->GetDevice()->QueryInterface( IID_PPV_ARGS( &rayTracingDevice ) ) );
         return rayTracingDevice;
+    }
+
+    // Upload buffers cannot be empty; a geometry with only special indices still has its indices.
+    static constexpr usize kMinimumMicromapUploadBytes{ 16 };
+
+    OpacityMicromap::OpacityMicromap( const OpacityMicromapCreateDescription& description )
+        : mCreationDescription{ description } {
+        mResourceType = ResourceType::eRayTracingAccelStruct;
+    }
+
+    OpacityMicromap::~OpacityMicromap() {
+        Destroy();
+    }
+
+    auto OpacityMicromap::SetBuildRecorded( const bool isBuildRecorded ) -> void {
+        mIsBuildRecorded = isBuildRecorded;
+    }
+
+    auto OpacityMicromap::IsBuildRecorded() const -> bool {
+        return mIsBuildRecorded;
+    }
+
+    auto OpacityMicromap::GetArrayAddress() const -> D3D12_GPU_VIRTUAL_ADDRESS {
+        return mArrayAddress;
+    }
+
+    auto OpacityMicromap::GetIndexAddress() const -> D3D12_GPU_VIRTUAL_ADDRESS {
+        return mIndexAddress;
+    }
+
+    auto OpacityMicromap::GetStorageBuffer() const -> BufferHandle {
+        return mStorageBuffer;
+    }
+
+    auto OpacityMicromap::GetBuildDescription() const -> const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC& {
+        return mBuildDescription;
+    }
+
+    auto OpacityMicromap::Upload( const eastl::string_view name, const void* data, const usize size, const BufferUsageFlags usage ) -> BufferHandle {
+        auto buffer{ mDevice->CreateBuffer( BufferCreateDescription{}
+            .SetName( name )
+            .SetByteSize( eastl::max( size, kMinimumMicromapUploadBytes ) )
+            .SetHeapType( HeapType::eUpload )
+            .SetResourceType( ResourceType::eRawBuffer_SRV )
+            .SetBufferUsage( usage ) ) };
+
+        if ( size ) {
+            CommandListHandle uploadCommands{ mDevice->CreateCommandList( QueueType::eTransfer ) };
+            uploadCommands->Write( buffer.GetPtr(), data, size );
+        }
+
+        return buffer;
+    }
+
+    auto OpacityMicromap::Initialize() -> void {
+        const auto& micromaps{ mCreationDescription.mMicromaps };
+        const auto& indices{ mCreationDescription.mIndices };
+
+        // Special indices are the same bits read as R32_UINT.
+        mIndexBuffer = Upload( "Opacity Micromap Indices", indices.data(), indices.size() * sizeof( i32 ), BufferUsageFlagsBits::AccelStructureBuildInput );
+        mIndexAddress = mIndexBuffer->GetGpuDeviceAddress();
+
+        if ( micromaps.empty() ) {
+            mIsBuildRecorded = true;
+            mIsAllocated = true;
+            return;
+        }
+
+        for ( const auto& micromap: micromaps ) {
+            const auto format{ static_cast<D3D12_RAYTRACING_OPACITY_MICROMAP_FORMAT>( micromap.mFormat ) };
+            auto entry{ eastl::find_if( mHistogram.begin(), mHistogram.end(), [&]( const D3D12_RAYTRACING_OPACITY_MICROMAP_HISTOGRAM_ENTRY& candidate ) {
+                return candidate.SubdivisionLevel == micromap.mSubdivisionLevel && candidate.Format == format;
+            } ) };
+
+            if ( entry == mHistogram.end() ) {
+                mHistogram.push_back( D3D12_RAYTRACING_OPACITY_MICROMAP_HISTOGRAM_ENTRY{ 0, micromap.mSubdivisionLevel, format } );
+                entry = mHistogram.end() - 1;
+            }
+
+            ++entry->Count;
+        }
+
+        // OpacityMicromapTriangle has D3D12_RAYTRACING_OPACITY_MICROMAP_DESC's layout: offset, level, format.
+        const auto& states{ mCreationDescription.mStates };
+        mStateBuffer = Upload( "Opacity Micromap States", states.data(), states.size(), BufferUsageFlagsBits::None );
+        mDescriptionBuffer = Upload( "Opacity Micromap Descriptions", micromaps.data(), micromaps.size() * sizeof( OpacityMicromapTriangle ), BufferUsageFlagsBits::None );
+
+        mArrayDescription.NumOmmHistogramEntries = as<UINT>( mHistogram.size() );
+        mArrayDescription.pOmmHistogram = mHistogram.data();
+        mArrayDescription.InputBuffer = mStateBuffer->GetGpuDeviceAddress();
+        mArrayDescription.PerOmmDescs = { mDescriptionBuffer->GetGpuDeviceAddress(), sizeof( D3D12_RAYTRACING_OPACITY_MICROMAP_DESC ) };
+
+        auto& inputs{ mBuildDescription.Inputs };
+        inputs.Type = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_OPACITY_MICROMAP_ARRAY;
+        inputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
+        inputs.NumDescs = 1;
+        inputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
+        inputs.pOpacityMicromapArrayDesc = &mArrayDescription;
+
+        D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO prebuildInfo{};
+        GetRayTracingDevice( mDevice )->GetRaytracingAccelerationStructurePrebuildInfo( &inputs, &prebuildInfo );
+
+        if ( !prebuildInfo.ResultDataMaxSizeInBytes ) {
+            MKT_THROW_RUNTIME_ERROR( "Invalid DXR opacity micromap size." );
+        }
+
+        mStorageBuffer = mDevice->CreateBuffer( BufferCreateDescription{}
+            .SetName( mCreationDescription.mName.empty() ? eastl::string_view{ "Opacity Micromap" } : eastl::string_view{ mCreationDescription.mName } )
+            .SetByteSize( prebuildInfo.ResultDataMaxSizeInBytes )
+            .SetResourceType( ResourceType::eRawBuffer_SRV )
+            .SetBufferUsage( BufferUsageFlagsBits::AccelStructureStorage ) );
+
+        mBuildScratchBuffer = mDevice->CreateBuffer( BufferCreateDescription{}
+            .SetName( "Opacity Micromap Scratch" )
+            .SetByteSize( eastl::max( usize{ prebuildInfo.ScratchDataSizeInBytes }, kMinimumMicromapUploadBytes ) )
+            .SetResourceType( ResourceType::eRawBuffer_UAV )
+            .SetBufferUsage( BufferUsageFlagsBits::AccelStructureScratch ) );
+
+        mArrayAddress = mStorageBuffer->GetGpuDeviceAddress();
+        mBuildDescription.DestAccelerationStructureData = mArrayAddress;
+        mBuildDescription.ScratchAccelerationStructureData = mBuildScratchBuffer->GetGpuDeviceAddress();
+        mIsAllocated = true;
+    }
+
+    auto OpacityMicromap::Destroy() -> void {
+        mBuildScratchBuffer.Reset();
+        mStorageBuffer.Reset();
+        mDescriptionBuffer.Reset();
+        mStateBuffer.Reset();
+        mIndexBuffer.Reset();
+        mIsAllocated = false;
+    }
+
+    auto AccelerationStructure::GetOpacityMicromap() -> OpacityMicromap* {
+        return static_cast<OpacityMicromap*>( mCreationDescription.mOpacityMicromap.GetPtr() );
     }
 
 
@@ -134,6 +271,20 @@ namespace mikoto::renderer::d3d12 {
             triangleGeometry.VertexFormat = DXGI_FORMAT_R32G32B32_FLOAT;
             triangleGeometry.IndexBuffer = mCreationDescription.mIndices->GetGpuDeviceAddress() + mCreationDescription.mIndexOffset;
             triangleGeometry.IndexCount = mCreationDescription.mIndexCount;
+
+            // A micromap decides each micro-triangle's opacity; it only drops micro-triangles no
+            // hit could be accepted on ( OpacityMicromapBaker ), so the rest stay opaque. The
+            // geometry keeps its opaque flag: where a pipeline does not allow micromaps they are
+            // ignored and the triangles trace as before.
+            if ( const auto* micromap{ GetOpacityMicromap() } ) {
+                mMicromapTriangles = triangleGeometry;
+                mMicromapLink.OpacityMicromapIndexBuffer = { micromap->GetIndexAddress(), sizeof( i32 ) };
+                mMicromapLink.OpacityMicromapIndexFormat = DXGI_FORMAT_R32_UINT;
+                mMicromapLink.OpacityMicromapBaseLocation = 0;
+                mMicromapLink.OpacityMicromapArray = micromap->GetArrayAddress();
+                mGeometryDescription.Type = D3D12_RAYTRACING_GEOMETRY_TYPE_OMM_TRIANGLES;
+                mGeometryDescription.OmmTriangles = { &mMicromapTriangles, &mMicromapLink };
+            }
 
             buildInputs.NumDescs = 1;
             buildInputs.pGeometryDescs = &mGeometryDescription;

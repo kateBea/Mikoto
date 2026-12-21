@@ -673,6 +673,12 @@ namespace mikoto::renderer::opengl {
         return renderer::rhi::AccelStructureHandle::CreateEmpty();
     }
 
+    auto Device::CreateOpacityMicromap( const renderer::rhi::OpacityMicromapCreateDescription & ) -> renderer::rhi::OpacityMicromapHandle {
+        Unsupported( "opacity micromaps" );
+
+        return renderer::rhi::OpacityMicromapHandle::CreateEmpty();
+    }
+
     auto Device::CreateDescriptorTableLayout( const renderer::rhi::DescriptorTableLayoutDescription & ) -> renderer::rhi::BindingLayoutHandle {
         Unsupported( "bindless descriptor tables; use explicit binding layouts" );
 

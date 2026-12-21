@@ -15,6 +15,7 @@
 #pragma once
 
 #include "LightInfo.slang"
+#include "Memory_Helpers.slang"
 
 // Light units ( Renderer/Core/LightUnits.hh ). The editor and files use photometric units: directional
 // lights in lux, point and spot lights in lumens, area lights in nits ( cd/m² ). The CPU converts them
@@ -60,16 +61,43 @@ float GetPunctualDistanceAttenuation( float distanceSquared, float radius ) {
 }
 
 // The falloff toward a point ( toLight = light position - point ), and the cone for spots.
+// LightInfo.mAreaEmission.z on a point or spot light with an IES profile ( PrepassModule ), whose
+// texture the emission slot carries.
+static const uint kLightProfileIes = 2;
+static const uint kInvalidLightTexture = 0xffffffffu;
+static const float kIesPi = 3.14159265358979;
+
+MKT_DECLARE_TEXTURE_SRV( Texture2D ) iesProfiles;
+MKT_DECLARE_SAMPLERS iesProfileSamplers;
+
+// An IES profile ( renderer::IesProfile ): the luminaire's intensity relative to its mean over the
+// sphere, so the light keeps its lumens. The vertical angle θ is measured from the nadir axis
+// ( mAreaAxisY ), the horizontal angle φ from mAreaAxisX towards nadir × x, and the table's texel
+// centres map them as u = φ / 2π, v = θ / π.
+float GetIesProfileFactor( LightInfo light, float3 fromLight ) {
+    if ( light.mAreaEmission.z != kLightProfileIes || light.mAreaEmission.x == kInvalidLightTexture ) {
+        return 1.0;
+    }
+
+    float3 nadir = light.mAreaAxisY.xyz;
+    float3 tangent = light.mAreaAxisX.xyz;
+    float3 bitangent = cross( nadir, tangent );
+    float theta = acos( clamp( dot( fromLight, nadir ), -1.0, 1.0 ) );
+    float phi = atan2( dot( fromLight, bitangent ), dot( fromLight, tangent ) );
+    float2 uv = float2( frac( phi / ( 2.0 * kIesPi ) ), theta / kIesPi );
+    return iesProfiles[NonUniformResourceIndex( light.mAreaEmission.x )].SampleLevel( iesProfileSamplers[light.mAreaEmission.y], uv, 0 ).r;
+}
+
 float GetPunctualAttenuation( LightInfo light, float3 toLight ) {
     float distanceSquared = dot( toLight, toLight );
     float attenuation = GetPunctualDistanceAttenuation( distanceSquared, light.mRadius );
+    float3 incoming = toLight * rsqrt( max( distanceSquared, 1e-12 ) );
 
     if ( light.mActiveLightType == LIGHT_TYPE_SPOT ) {
-        float3 incoming = toLight * rsqrt( max( distanceSquared, 1e-12 ) );
         attenuation *= GetSpotConeAttenuation( dot( normalize( -light.mDirection.xyz ), incoming ), light.mCutOff, light.mOuterCutOff );
     }
 
-    return attenuation;
+    return attenuation * GetIesProfileFactor( light, -incoming );
 }
 
 // Match the exact zero-support regions of the surface point/spot attenuation.

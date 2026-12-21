@@ -77,17 +77,7 @@ namespace mikoto::renderer {
     // Every pass that evaluates density reads the frame, the records and grids, the interaction
     // shapes and the noise; the fields and skip distances of every cloud too.
     static auto ReadsDensity( FGTask &task, const CloudsModuleInfo &clouds ) -> FGTask & {
-        for ( const auto handle: { clouds.mFrame, clouds.mModels, clouds.mInteractions, clouds.mHullPlanes, clouds.mPaths, clouds.mDistanceFields } ) {
-            task.Reads( handle );
-        }
-
-        for ( const auto handle: { clouds.mDetailNoise, clouds.mShapeNoise, clouds.mWeatherMap } ) {
-            task.Reads( handle );
-        }
-
-        for ( const auto &volume: clouds.mVolumes ) {
-            task.Reads( volume.mField );
-        }
+        ForEachCloudDensityResource( clouds, [&task]( const auto handle ) { task.Reads( handle ); } );
 
         return task;
     }
@@ -316,6 +306,7 @@ namespace mikoto::renderer {
 
     // The shadow map runs here, before surface shading reads it.
     auto CloudsModule::RegisterLightingPasses( FrameGraph &graph ) -> void {
+        mLightingRegistered = true;
         RegisterLightCaches( graph );
         RegisterShadowMap( graph );
     }

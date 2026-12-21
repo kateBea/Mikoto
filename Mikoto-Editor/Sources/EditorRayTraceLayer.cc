@@ -234,11 +234,11 @@ namespace mikoto::editor {
         }
 
         ImGui::TextUnformatted( MKT_LOC( "editor_ray_trace_layer_hardware_triangle_traversal_blas_tlas_ray_generation_miss_closest_hit" ).c_str() );
-        imgui::CheckBox( imgui::widget::LocalizedLabel( "editor_ray_trace_layer_orbit", "Orbit" ).c_str(), mOrbit );
+        imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "editor_ray_trace_layer_orbit", "Orbit" ).c_str(), mOrbit );
         ImGui::SameLine();
-        imgui::CheckBox( imgui::widget::LocalizedLabel( "editor_ray_trace_layer_ray_traced_shadows", "Ray-traced shadows" ).c_str(), mShadows );
+        imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "editor_ray_trace_layer_ray_traced_shadows", "Ray-traced shadows" ).c_str(), mShadows );
         ImGui::SameLine();
-        imgui::CheckBox( imgui::widget::LocalizedLabel( "editor_ray_trace_layer_ray_traced_reflections", "Ray-traced reflections" ).c_str(), mReflections );
+        imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "editor_ray_trace_layer_ray_traced_reflections", "Ray-traced reflections" ).c_str(), mReflections );
         ImGui::SliderFloat( imgui::widget::LocalizedLabel( "editor_ray_trace_layer_distance", "Distance" ).c_str(), &mDistance, 3.0f, 18.0f );
         ImGui::SliderFloat( imgui::widget::LocalizedLabel( "editor_ray_trace_layer_field_of_view", "Field of view" ).c_str(), &mFieldOfView, 25.0f, 90.0f );
         ImGui::SliderFloat( imgui::widget::LocalizedLabel( "editor_ray_trace_layer_exposure", "Exposure" ).c_str(), &mExposure, 0.1f, 4.0f );

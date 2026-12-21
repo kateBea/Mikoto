@@ -842,28 +842,20 @@ namespace mikoto::renderer {
         const bool previousWind{ state.mWind };
         const bool previousDisplacement{ state.mDisplacement };
 
-        auto parameters{ PackMaterialInfo( surface ) };
-        const auto model{ surface.GetShadingModel() };
-
-        // Raster preview keeps an RGB metal BRDF; path tracing uses the complex IOR directly.
-        if ( model == material::ShadingModel::eConductor ) {
-            parameters.mBaseColorFactor *= float4{ surface.GetConductorReflectance(), 1 };
-            parameters.mMetallicFactor = 1;
-            parameters.mWorkflow = as<i32>( material::Workflow::eMetallicRoughness );
-        }
-
-        const bool stylized{ model == material::ShadingModel::eToonShading || model == material::ShadingModel::eCellShading };
+        const auto parameters{ PackMaterialInfo( surface ) };
+        const auto model{ surface.GetModel() };
+        const bool stylized{ model == material::SurfaceModel::eToon || model == material::SurfaceModel::eCell };
 
         state.mParameters = parameters;
         state.mRevision = surface.GetRevision();
-        state.mClass = GetClass( surface.GetAlphaMask() );
+        state.mClass = GetClass( surface.GetAlphaMode() );
         state.mFaceFlags = surface.IsDoubleSided() ? kGeometryDoubleSidedBit : 0u;
-        state.mHasContours = stylized && surface.GetSurfaceShading().mContourWidth > 0 && surface.GetAlphaMask() == material::AlphaMode::eOpaque;
+        state.mHasContours = stylized && surface.GetShading().mContourWidth > 0 && surface.GetAlphaMode() == material::AlphaMode::eOpaque;
         state.mHasGraph = !surface.GetGraph()->GetProgram().mInstructions.empty();
         state.mWind = surface.GetFoliageWind().mEnabled;
         state.mDisplacement = surface.GetHeightMapping().mMode == material::HeightMappingMode::eDisplacement &&
                               !surface.GetTexturePath( material::MapType::eHeight ).IsEmpty() && surface.IsTextureUsed( material::MapType::eHeight );
-        state.mSubsurface = model == material::ShadingModel::eSubsurfaceScattering;
+        state.mSubsurface = model == material::SurfaceModel::eOpenPbr && ( surface.GetFeatures() & material::kOpenPbrFeatureSubsurface ) != 0;
 
         // Opacity graphs reading normals, tangents or vertex colour need full streams in depth passes.
         const auto &program{ surface.GetGraph()->GetProgram() };

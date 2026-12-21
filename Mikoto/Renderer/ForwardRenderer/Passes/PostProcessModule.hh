@@ -98,7 +98,7 @@ namespace mikoto::renderer {
         FGSamplerHandle mSampler{};
         FGPipelineHandle mPipeline{};
         core::u32 mMaterialCount{};
-        core::float2 mChromaticOffsetPixels{};
+        core::float2 mChromaticAberration{};// x the fringe's width ( percent ), y its start offset
         // This cache belongs to the graph buffer and starts empty after rebuilds.
         eastl::vector<PostProcessMaterialData> mUploadedMaterials{};
         MaterialGraphPayload mGraphPayload{};
@@ -234,7 +234,7 @@ namespace mikoto::renderer {
         eastl::optional<PostProcessMaterialData> mPreviewMaterial{};
         material::MaterialGraphProgram mPreviewGraph{};
         eastl::array<bool, 2> mNeedsSceneNormals{};
-        core::float2 mPreviewChromaticOffsetPixels{};
+        core::float2 mPreviewChromaticAberration{};
 
         // Editor grid appearance; changes update push constants without rebuilding pipelines.
         InfiniteGridSettings mInfiniteGrid{};

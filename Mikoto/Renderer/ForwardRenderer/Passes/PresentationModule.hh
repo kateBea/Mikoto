@@ -31,7 +31,6 @@ namespace mikoto::renderer {
         eDepthPrepass,
         ePBRadiance_Output,
         eTonemap_Output,
-        eChromaticAberration,
         eClusterHeatmap,
         eClusterHeatmapOverlay,
         ePostProcessBeforeToneMapping,

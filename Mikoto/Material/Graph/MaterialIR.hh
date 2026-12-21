@@ -38,7 +38,7 @@ namespace mikoto::material::graph {
     inline constexpr IRValue kInvalidIRValue{ ~IRValue{} };
 
     inline constexpr core::u32 kMaxIRArguments{ 4 };
-    inline constexpr core::u32 kMaxIRExtra{ 8 };
+    inline constexpr core::u32 kMaxIRExtra{ 12 };
 
     /** Operations of the material IR. Both backends consume it: the register VM
      * ( MaterialGraph_Helpers.slang ) and the generated Slang of compiled materials.
@@ -102,7 +102,7 @@ namespace mikoto::material::graph {
         eMaterialXWorley,// position, jitter
 
         // Closures
-        ePrincipled,// base color, metallic, roughness, normal; mExtra: emission, strength, opacity, coat, sheen, transmission, thin film
+        eOpenPbr,// base color, metalness, specular roughness, normal; mExtra: the other kOpenPbrSurfacePins in order
         eEmission,// color, strength
         eVolume,// color, density
         eMixClosure,// a, b, factor
@@ -190,7 +190,7 @@ namespace mikoto::material::graph {
         IROp mOp{ IROp::eConstant };
         ValueType mType{ ValueType::eNone };
         eastl::fixed_vector<IRValue, kMaxIRArguments, false> mArguments{};
-        eastl::fixed_vector<IRValue, kMaxIRExtra, false> mExtra{};// Principled: emission, opacity and the layer weights
+        eastl::fixed_vector<IRValue, kMaxIRExtra, false> mExtra{};// OpenPBR: the pins after the fixed arguments
         core::u32 mImmediate{};
         Value mConstant{};
         NodeID mSource{ kInvalidNodeID };// For diagnostics.
@@ -261,7 +261,7 @@ namespace mikoto::material::graph {
          */
         MKT_NODISCARD auto Copy( const MaterialIR &source, const IRInstruction &instruction, eastl::span<const IRValue> arguments ) -> IRValue;
 
-        /** Extra closure inputs ( Principled ). */
+        /** Extra closure inputs ( OpenPBR ). */
         auto AttachExtra( IRValue closure, eastl::span<const IRValue> extra ) -> void;
 
         auto AddOutput( eastl::string_view name, IRValue value ) -> void;

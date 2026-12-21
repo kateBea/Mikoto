@@ -1,0 +1,58 @@
+{
+  "Version": 3,
+  "Type": "SurfaceMaterial",
+  "Name": "17 subsurface_weight 4",
+  "Material": {
+    "Name": "17 subsurface_weight 4",
+    "Model": "OpenPBR",
+    "OpenPBR": {
+      "Base": {
+        "Weight": 1.0,
+        "Color": [
+          0.9,
+          0.62,
+          0.5
+        ],
+        "DiffuseRoughness": 0.0,
+        "Metalness": 0.0
+      },
+      "Specular": {
+        "Weight": 1.0,
+        "Color": [
+          1,
+          1,
+          1
+        ],
+        "Roughness": 0.45,
+        "RoughnessAnisotropy": 0.0,
+        "AnisotropyRotation": 0.0,
+        "IOR": 1.5
+      },
+      "Emission": {
+        "Luminance": 0.0,
+        "Color": [
+          1,
+          1,
+          1
+        ]
+      },
+      "Subsurface": {
+        "Weight": 0.5,
+        "Color": [
+          0.9,
+          0.62,
+          0.5
+        ],
+        "Radius": 0.1,
+        "RadiusScale": [
+          1.0,
+          0.45,
+          0.25
+        ]
+      }
+    },
+    "Surface": {
+      "DoubleSided": false
+    }
+  }
+}

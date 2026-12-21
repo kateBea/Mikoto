@@ -507,7 +507,7 @@ namespace mikoto::editor {
             }
         }
 
-        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_mcp_auto_start" ).c_str(), settings.mAutoStart );
+        changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_mcp_auto_start" ).c_str(), settings.mAutoStart );
 
         int port{ settings.mPort };
 
@@ -518,10 +518,10 @@ namespace mikoto::editor {
 
         ImGui::TextDisabled( "%s", MKT_LOC( "preferences_mcp_port_help" ).c_str() );
 
-        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_mcp_read_only" ).c_str(), settings.mReadOnly );
-        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_mcp_allow_code" ).c_str(), settings.mAllowCode );
+        changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_mcp_read_only" ).c_str(), settings.mReadOnly );
+        changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_mcp_allow_code" ).c_str(), settings.mAllowCode );
         ImGui::TextWrapped( "%s", MKT_LOC( "preferences_mcp_allow_code_help" ).c_str() );
-        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_mcp_tool_search" ).c_str(), settings.mToolSearch );
+        changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_mcp_tool_search" ).c_str(), settings.mToolSearch );
         ImGui::TextWrapped( "%s", MKT_LOC( "preferences_mcp_tool_search_help" ).c_str() );
 
         if ( !mMcp ) {
@@ -554,7 +554,7 @@ namespace mikoto::editor {
                 const auto entry{ eastl::find( disabled.begin(), disabled.end(), tool.mName ) };
                 bool enabled{ entry == disabled.end() };
 
-                if ( imgui::CheckBox( tool.mName.c_str(), enabled ) ) {
+                if ( imgui::ToggleSwitch( tool.mName.c_str(), enabled ) ) {
                     if ( enabled ) {
                         disabled.erase( entry );
                     }
@@ -650,8 +650,8 @@ namespace mikoto::editor {
         ImGui::BeginDisabled();
         bool packageAssets{ true };
         bool debugSymbols{};
-        imgui::CheckBox( imgui::widget::LocalizedLabel( "platform_package_assets" ).c_str(), packageAssets );
-        imgui::CheckBox( imgui::widget::LocalizedLabel( "platform_debug_symbols" ).c_str(), debugSymbols );
+        imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "platform_package_assets" ).c_str(), packageAssets );
+        imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "platform_debug_symbols" ).c_str(), debugSymbols );
         ImGui::EndDisabled();
     }
 
@@ -784,24 +784,24 @@ namespace mikoto::editor {
                 changed |= DrawFontSelector( mFontIndex, "preferences_ui_font" );
                 changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "preferences_text_scale" ).c_str(), &mTextScale, 0.8f, 1.6f, "%.2f" );
                 ImGui::SeparatorText( MKT_LOC( "preferences_console" ).c_str() );
-                changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_console_use_editor_font" ).c_str(), mConsoleUseEditorFont );
+                changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_console_use_editor_font" ).c_str(), mConsoleUseEditorFont );
                 ImGui::BeginDisabled( mConsoleUseEditorFont );
                 changed |= DrawFontSelector( mConsoleFontIndex, "preferences_console_font" );
                 ImGui::EndDisabled();
                 changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "preferences_console_text_scale" ).c_str(), &mConsoleTextScale, 0.8f, 1.2f, "%.2f" );
                 ImGui::Separator();
-                changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_compact_spacing" ).c_str(), mCompact );
+                changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_compact_spacing" ).c_str(), mCompact );
                 changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "preferences_tooltip_delay" ).c_str(), &mTooltipDelay, 0.0f, 2.0f, "%.2f s" );
                 changed |= ImGui::ColorEdit4( imgui::widget::LocalizedLabel( "preferences_header_gradient_color" ).c_str(), &mState->mHeaderGradientColor.x,
                     ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreview );
                 ImGui::SeparatorText( MKT_LOC( "preferences_status_bar" ).c_str() );
-                changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_show_date_time" ).c_str(), mState->mShowStatusDateTime );
+                changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_show_date_time" ).c_str(), mState->mShowStatusDateTime );
 
                 ImGui::SeparatorText( MKT_LOC( "preferences_toolbar_buttons" ).c_str() );
                 ImGui::PushID( "MainToolbarButtons" );
 
                 for ( const auto &button: kToolbarButtonPreferences ) {
-                    changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( button.mLabelKey ).c_str(), ( mState->mToolbarSettings.*( button.mVisible ) ) );
+                    changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( button.mLabelKey ).c_str(), ( mState->mToolbarSettings.*( button.mVisible ) ) );
                 }
 
                 ImGui::PopID();
@@ -817,10 +817,10 @@ namespace mikoto::editor {
                     changed = true;
                 }
 
-                changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_vertical_sync" ).c_str(), mVsync );
-                changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_performance_overlay" ).c_str(), mPerformanceOverlay );
-                changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_utility_toolbar" ).c_str(), mUtilityOverlay );
-                changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_selection_center_pivot" ).c_str(), mState->mCenterPivot );
+                changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_vertical_sync" ).c_str(), mVsync );
+                changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_performance_overlay" ).c_str(), mPerformanceOverlay );
+                changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_utility_toolbar" ).c_str(), mUtilityOverlay );
+                changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_selection_center_pivot" ).c_str(), mState->mCenterPivot );
                 ImGui::TextWrapped( MKT_LOC( "preferences_pivot_help" ).c_str() );
 
                 if ( ImGui::Button( imgui::widget::LocalizedLabel( "preferences_camera_settings" ).c_str() ) ) {
@@ -881,7 +881,7 @@ namespace mikoto::editor {
                 bool compression{ mState->mCommands.mGetTextureCompression && mState->mCommands.mGetTextureCompression() };
                 ImGui::BeginDisabled( !editable );
 
-                if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "preferences_compress_textures" ).c_str(), compression ) ) {
+                if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_compress_textures" ).c_str(), compression ) ) {
                     // This is project data, not a global preferences.toml value.
                     mState->mCommands.mSetTextureCompression( compression );
                 }

@@ -106,7 +106,7 @@ namespace mikoto::editor {
         ImGui::AlignTextToFramePadding();
         ImGui::TextWrapped( "%s", MKT_LOC( key ).c_str() );
         ImGui::TableNextColumn();
-        imgui::CheckBox( "##Enabled", value );
+        imgui::ToggleSwitch( "##Enabled", value );
         ImGui::PopID();
     }
 
@@ -181,7 +181,7 @@ namespace mikoto::editor {
             ImGui::TextDisabled( "(?)" );
             imgui::widget::TooltipText( MKT_LOC( "asset_import_project_local_help" ) );
             ImGui::TableNextColumn();
-            imgui::CheckBox( "##MakeProjectLocal", enabled );
+            imgui::ToggleSwitch( "##MakeProjectLocal", enabled );
             ImGui::EndTable();
         }
         ImGui::PopStyleVar();

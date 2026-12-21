@@ -80,6 +80,8 @@
 #include <Panels/AudioMixerPanel.hh>
 #include <Panels/AudioPanel.hh>
 #include <Panels/VideoViewerPanel.hh>
+#include <Panels/ReferenceRenderPanel.hh>
+#include <Panels/SequenceRenderPanel.hh>
 #include <Panels/GamePreviewPanel.hh>
 #include <Panels/GPUStatsPanel.hh>
 #include <Panels/HierarchyPanel.hh>
@@ -805,6 +807,7 @@ namespace mikoto::editor {
         mContext.mEditorCamera = eastl::make_unique<scene::SceneCamera>( cameraDesc );
         mContext.mEditorCamera->ResetSettings();
         mContext.mEditorCamera->ResetView();
+        mContext.mEditorCamera->SetAutoExposureSettings( scene::kCameraAutoExposure );
 
         mContext.mEditorState->mEditorCamera = mContext.mEditorCamera.get();
         mContext.mEditorState->mActiveCamera = mContext.mEditorCamera.get();
@@ -958,6 +961,18 @@ namespace mikoto::editor {
 
         mContext.mPanelRegistry.Register<RendererPanel>( RendererPanelCreateInfo{
             .mState = mContext.mEditorState.get(),
+            .mGroup = "Rendering",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<ReferenceRenderPanel>( ReferenceRenderPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mDevice = mContext.mDevice,
+            .mGroup = "Rendering",
+            .mIsToggleable = true } );
+
+        mContext.mPanelRegistry.Register<SequenceRenderPanel>( SequenceRenderPanelCreateInfo{
+            .mState = mContext.mEditorState.get(),
+            .mDevice = mContext.mDevice,
             .mGroup = "Rendering",
             .mIsToggleable = true } );
 
@@ -1274,8 +1289,18 @@ namespace mikoto::editor {
             }
         }
 
-        scene->Update( ts );
-        mContext.mEditorState->ValidateSelection();
+        // A sequence render takes over the world's clock ( SequenceRenderPanel ).
+        auto &state{ *mContext.mEditorState };
+
+        if ( state.mSequenceStepping ) {
+            scene->Update( state.mSequenceStep );
+            state.mSequenceStep = 0.0f;
+        }
+        else {
+            scene->Update( ts );
+        }
+
+        state.ValidateSelection();
     }
 
     auto EditorLayer::UpdateCameraState( float ts ) -> void {

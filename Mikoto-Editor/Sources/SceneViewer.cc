@@ -308,7 +308,7 @@ namespace mikoto::editor {
             mSettings.mMultisampling = rendering.mMultisampling;
 
             SetupPropertyRow( "preferences_compress_textures" );
-            imgui::CheckBox( "##ViewerCompressTextures", mSettings.mCompressTextures );
+            imgui::ToggleSwitch( "##ViewerCompressTextures", mSettings.mCompressTextures );
 
             DrawEnvironment();
 

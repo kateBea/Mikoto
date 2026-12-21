@@ -12,9 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// The material record shared by every renderer: raster passes and the path tracer read
-// this layout ( PackedMaterial ), mirrored by Renderer/Core/MeshMaterialInfo.hh. Field order
-// is the CPU order; only texture indices differ per renderer (each fills its own descriptors).
+// The OpenPBR material record shared by every renderer: raster passes and the path tracer read
+// this layout ( PackedMaterial ), mirrored by Renderer/Core/MeshMaterialInfo.hh. Field order is
+// the CPU order; only texture indices differ per renderer ( each fills its own descriptors ).
+// Field names follow OpenPBR's parameters: https://academysoftwarefoundation.github.io/OpenPBR/
 
 #pragma once
 
@@ -23,136 +24,118 @@
 #include "MaterialGraph_Helpers.slang"
 #include "TextureTransform_Helpers.slang"
 
-static const int PBR_WORKFLOW_METALLIC_ROUGHNESS = 0;
-static const int PBR_WORKFLOW_SPECULAR_GLOSSINESS = 1;
-static const int PBR_WORKFLOW_UNLIT = 2;
+// material::SurfaceModel: OpenPBR, or a raster look outside it ( the path tracer shades every
+// model with its OpenPBR parameters ).
+static const uint SurfaceModelOpenPbr = 0;
+static const uint SurfaceModelToon = 1;
+static const uint SurfaceModelFlat = 2;
+static const uint SurfaceModelCell = 3;
+static const uint SurfaceModelUnlit = 4;
 
-static const int PBR_ALPHA_OPAQUE = 0;
-static const int PBR_ALPHA_MASK = 1;
-static const int PBR_ALPHA_BLEND = 2;
+// material::AlphaMode
+static const uint AlphaModeOpaque = 0;
+static const uint AlphaModeMask = 1;
+static const uint AlphaModeBlend = 2;
 
-static const int INVALID_UV_SET = -1;
 static const int INVALID_TEXTURE_INDEX = -1;
 
-// MaterialParameters::mOpticalProperties.w; kMaterial*Bit in MeshMaterialInfo.hh.
+// MaterialParameters::mFlags.y; kMaterial*Bit in MeshMaterialInfo.hh.
 static const uint MaterialDoubleSidedBit = 1u << 0;
 static const uint MaterialAreaEmitterBit = 1u << 1;
 static const uint MaterialTwoSidedEmissionBit = 1u << 2;
 static const uint MaterialPureEmitterBit = 1u << 3;
+static const uint MaterialBloomBit = 1u << 4;
 // The decal channels the material refuses ( kDecalChannel* bits ), from this bit up; 0 takes them all.
 static const uint MaterialDecalRefusedShift = 8;
 static const uint MaterialDecalRefusedMask = 0x3Fu;
+
+// MaterialParameters::mFlags.w: the OpenPBR lobes the material can show ( kOpenPbrFeature* in
+// Material/OpenPbr.hh ), textures and the graph included. Shaders skip a lobe whose bit is clear.
+static const uint OpenPbrFeatureMetal = 1u << 0;
+static const uint OpenPbrFeatureTransmission = 1u << 1;
+static const uint OpenPbrFeatureSubsurface = 1u << 2;
+static const uint OpenPbrFeatureCoat = 1u << 3;
+static const uint OpenPbrFeatureFuzz = 1u << 4;
+static const uint OpenPbrFeatureThinFilm = 1u << 5;
+static const uint OpenPbrFeatureEmission = 1u << 6;
+static const uint OpenPbrFeatureAnisotropy = 1u << 7;
+static const uint OpenPbrFeatureDispersion = 1u << 8;
+static const uint OpenPbrFeatureThinWalled = 1u << 9;
+static const uint OpenPbrFeatureCutout = 1u << 10;
 
 // The decal channels a material takes ( kDecalChannelAll minus those it refuses ).
 uint GetMaterialDecalChannels( uint flags ) {
     return ~( flags >> MaterialDecalRefusedShift ) & MaterialDecalRefusedMask;
 }
 
-// MaterialParameters::mFeatures: the optional sections a record fills, so a shader loads a
-// section only when its feature can contribute ( kMaterialFeature* in MeshMaterialInfo.hh ).
-// Sections read for a shading model ( lobes for clear coat, volume for subsurface ) or behind
-// a valid texture index ( the surface detail for height maps ) need no bit.
-static const uint MaterialFeatureSheen = 1u << 0;
-static const uint MaterialFeatureSpecular = 1u << 1;
-static const uint MaterialFeatureIridescence = 1u << 2;
-static const uint MaterialFeatureLobes = 1u << 3;
-static const uint MaterialFeatureCheckerboard = 1u << 4;
-static const uint MaterialFeatureTextureTransforms = 1u << 5;
-static const uint MaterialFeatureColorGradient = 1u << 6;
-static const uint MaterialFeatureGraph = 1u << 7;
-static const uint MaterialFeatureVideo = 1u << 8;// a video screen's display structure ( Video_Helpers )
+// MaterialParameters::mFeatures: the cold sections a record fills, so a shader loads a section
+// only when its feature can contribute ( kMaterialFeature* in MeshMaterialInfo.hh ). The surface
+// detail behind a valid height map needs no bit.
+static const uint MaterialFeatureLayers = 1u << 0;  // coat, fuzz, thin film, anisotropy
+static const uint MaterialFeatureVolume = 1u << 1;  // transmission, subsurface, measured metal
+static const uint MaterialFeatureRaster = 1u << 2;  // toon and cell looks, screen-space subsurface
+static const uint MaterialFeatureCheckerboard = 1u << 3;
+static const uint MaterialFeatureTextureTransforms = 1u << 4;
+static const uint MaterialFeatureColorGradient = 1u << 5;
+static const uint MaterialFeatureGraph = 1u << 6;
+static const uint MaterialFeatureVideo = 1u << 7;// a video screen's display structure ( Video_Helpers )
 
 // One stored material is the hot block below followed by cold sections, laid out as
 // PackedMaterial. Every pixel loads only MaterialParameters; a section is loaded where its
 // feature is used, so its fields are neither fetched nor kept in registers otherwise.
 // Every block is a multiple of 16 bytes, so the sections follow each other without padding.
 struct MaterialParameters {
-    float4 mBaseColorFactor;
-    float4 mEmissiveFactor;
-    float4 mDiffuseFactor;
-    float4 mSpecularFactor;        // RGB specular factor, W glossiness factor.
-    float4 mSubsurface;            // Screen-space scatter scale, weight, shading model, cell bands.
-    float4 mSurfaceShading;        // Coat weight/roughness, toon threshold/softness. Subsurface.w holds cell bands.
+    float4 mBaseColorWeight;    // base_color, base_weight
+    float4 mSpecularColorWeight;// specular_color, specular_weight
+    float4 mEmission;           // emission radiance in shader units ( colour × luminance × kPhotometricScale ), geometry_opacity
     float4 mUvTransform;
-    uint4 mOpticalProperties;      // Shading model, thin wall, BSSRDF byte offset, Material*Bit flags.
+    float4 mSurface;            // base_metalness, specular_roughness, specular_ior, base_diffuse_roughness
+    uint4 mFlags;               // SurfaceModel*, Material*Bit flags, BSSRDF byte offset, OpenPbrFeature* bits
 
     // This record's address, written by LoadMaterial ( stored as 0 ). The section loaders
     // read from it.
     uint64_t mRecordAddress;
 
-    float mMetallicFactor;
-    float mRoughnessFactor;
-    float mAlphaMask;
-    float mAlphaMaskCutoff;
-    float mEmissiveStrength;
+    float mAlphaCutoff;
+    uint mAlphaMode;// AlphaMode*
     float mNormalScale;
+    float mOcclusionStrength;
+    uint mUvSets;// Bit per MaterialMap*: set when the map reads UV set 1.
 
-    int mWorkflow;
-    int mIsBloomy;
-
-    int mBaseColorTextureSet;
-    int mMetallicRoughnessTextureSet;
-    int mSpecularGlossinessSet;
-    int mNormalTextureSet;
-    int mOcclusionTextureSet;
-    int mEmissiveTextureSet;
-
-    int mAlbedoIndex;
-    int mDiffuseIndex;
-    int mNormalIndex;
-    int mMetallicIndex;
-    int mRoughnessIndex;
-    int mAoIndex;
-    int mEmissiveIndex;
-    int mMetallicRoughnessIndex;
-    int mSpecularGlossinessIndex;
-    int mHeightIndex;
-    uint mHeightUVSet;
+    int mTextures[MaterialTextureMapCount];// Descriptor index per MaterialMap*, or INVALID_TEXTURE_INDEX.
 
     uint mFeatures;    // MaterialFeature* bits
     uint mGraphOutputs;// The graph's connected outputs ( MaterialGraphBinding::mConnectedMask ).
     uint mVideoDisplay[3];// A video screen's pixel grid and viewing angle ( Video_Helpers ).
+    uint mHotPadding[3];
 };
 
-// OpenPBR lobes ( material::LobeSettings ): EON diffuse roughness, anisotropy, its rotation in
-// turns, coat darkening; the clear coat's transmittance tint ( RGB ) and IOR, and its normal map.
-struct MaterialLobes {
-    float4 mLobeShading;
-    float4 mCoatTint;
-    int mClearCoatNormalIndex;
-    int mClearCoatNormalTextureSet;
-    float mClearCoatNormalScale;
-    float mPadding;
+// Coat, fuzz, thin film and anisotropy.
+struct MaterialLayers {
+    float4 mCoatColorWeight;// coat_color, coat_weight
+    float4 mCoat;           // coat_roughness, coat_ior, coat_darkening, coat normal map scale
+    float4 mFuzzColorWeight;// fuzz_color, fuzz_weight
+    float4 mFuzzFilm;       // fuzz_roughness, thin_film_weight, thin_film_thickness ( µm ), thin_film_ior
+    float4 mAnisotropy;     // specular_roughness_anisotropy, its rotation ( turns ), coat_roughness_anisotropy, its rotation
 };
 
-// KHR_materials_sheen: linear RGB/roughness; texture indices/UVs; visibility and albedo lookup.
-struct MaterialSheen {
-    float4 mSheenColorRoughness;
-    int4 mSheenTextureInfo;
-    uint4 mSheenOptions;
-};
-
-// KHR_materials_specular: linear RGB/strength; texture indices/UVs; enabled.
-struct MaterialSpecular {
-    float4 mSpecularColorStrength;
-    int4 mSpecularTextureInfo;
-    uint4 mSpecularOptions;
-};
-
-// KHR_materials_iridescence: factor, IOR, thickness endpoints ( nm ); texture indices/UVs.
-struct MaterialIridescence {
-    float4 mIridescence;
-    int4 mIridescenceTextureInfo;
-};
-
-// Subsurface and transmission. The raster lanes come first; the physical optics are the
-// path tracer's ( raster shading uses the preview lanes ).
+// Transmission, subsurface and a measured metal.
 struct MaterialVolume {
-    float4 mSubsurfaceColorOpacity;// Per-channel scattering weight and suppression; not coverage.
-    float4 mSubsurfaceTransmission;// Precomputed near/far attenuation RGB.
-    float4 mOptical;               // IOR, transmission, artist thickness, dispersion ( 20 / Abbe number ).
-    float4 mAbsorption;            // Inverse world units (conductor: eta); W: phase anisotropy.
-    float4 mScattering;            // Inverse world units (conductor: k).
+    float4 mTransmissionColorWeight;// transmission_color, transmission_weight
+    float4 mTransmission;           // transmission_depth, scatter_anisotropy, dispersion_scale, dispersion_abbe_number
+    float4 mTransmissionScatter;    // transmission_scatter, geometry_thin_walled
+    float4 mSubsurfaceColorWeight;  // subsurface_color, subsurface_weight
+    float4 mSubsurfaceRadius;       // subsurface_radius × radius_scale per channel ( scene units ), scatter_anisotropy
+    float4 mConductorEta;           // measured complex index ( eta ), enabled in W
+    float4 mConductorK;
+};
+
+// The raster looks outside OpenPBR.
+struct MaterialRaster {
+    float4 mStylized;          // toon threshold, toon softness, cell bands, contour width in pixels
+    float4 mContourColor;
+    float4 mScreenSubsurface;  // scatter scale, strength, opacity, depth rejection
+    float4 mScreenTransmission;// precomputed back-lit attenuation RGB, kernel samples
 };
 
 // Height mapping ( scale, midlevel, mode, maximum POM steps ) and the procedural checkerboard.
@@ -166,42 +149,32 @@ struct MaterialSurfaceDetail {
 // The whole stored record, mirrored field for field by MeshMaterialInfo.
 struct PackedMaterial {
     MaterialParameters mParameters;
-    MaterialLobes mLobes;
-    MaterialSheen mSheen;
-    MaterialSpecular mSpecular;
-    MaterialIridescence mIridescence;
+    MaterialLayers mLayers;
     MaterialVolume mVolume;
+    MaterialRaster mRaster;
     MaterialSurfaceDetail mSurfaceDetail;
 
-    // KHR_texture_transform: two affine UV rows per MapType.
+    // KHR_texture_transform: two affine UV rows per MaterialMap*.
     float4 mTextureTransforms[MaterialTextureTransformRowCount];
     ColorGradientSettings mColorGradient;
     MaterialGraphBinding mGraph;
 };
 
 // Byte offsets of the sections, accumulated in PackedMaterial order.
-uint GetMaterialLobesOffset() {
+uint GetMaterialLayersOffset() {
     return sizeof( MaterialParameters );
 }
 
-uint GetMaterialSheenOffset() {
-    return GetMaterialLobesOffset() + sizeof( MaterialLobes );
-}
-
-uint GetMaterialSpecularOffset() {
-    return GetMaterialSheenOffset() + sizeof( MaterialSheen );
-}
-
-uint GetMaterialIridescenceOffset() {
-    return GetMaterialSpecularOffset() + sizeof( MaterialSpecular );
-}
-
 uint GetMaterialVolumeOffset() {
-    return GetMaterialIridescenceOffset() + sizeof( MaterialIridescence );
+    return GetMaterialLayersOffset() + sizeof( MaterialLayers );
+}
+
+uint GetMaterialRasterOffset() {
+    return GetMaterialVolumeOffset() + sizeof( MaterialVolume );
 }
 
 uint GetMaterialSurfaceDetailOffset() {
-    return GetMaterialVolumeOffset() + sizeof( MaterialVolume );
+    return GetMaterialRasterOffset() + sizeof( MaterialRaster );
 }
 
 uint GetMaterialTransformOffset() {
@@ -228,41 +201,50 @@ bool HasMaterialFeature( MaterialParameters material, uint feature ) {
     return ( material.mFeatures & feature ) != 0;
 }
 
-MaterialLobes LoadMaterialLobes( MaterialParameters material ) {
-    return LoadBufferValue<MaterialLobes>( material.mRecordAddress, GetMaterialLobesOffset() );
+bool HasOpenPbrFeature( MaterialParameters material, uint feature ) {
+    return ( material.mFlags.w & feature ) != 0;
 }
 
-// The lobes of a material without the feature: neutral EON/anisotropy and the default coat.
-MaterialLobes GetDefaultMaterialLobes() {
-    MaterialLobes lobes;
-    lobes.mLobeShading = float4( 0.0 );
-    lobes.mCoatTint = float4( 1.0, 1.0, 1.0, 1.5 );
-    lobes.mClearCoatNormalIndex = INVALID_TEXTURE_INDEX;
-    lobes.mClearCoatNormalTextureSet = 0;
-    lobes.mClearCoatNormalScale = 1.0;
-    lobes.mPadding = 0.0;
-    return lobes;
+uint GetSurfaceModel( MaterialParameters material ) {
+    return material.mFlags.x;
 }
 
-// Lobes for shading: loaded for the clear coat ( its tint and IOR ) or when they are not neutral.
-MaterialLobes GetMaterialLobes( MaterialParameters material, bool clearCoat ) {
-    return clearCoat || HasMaterialFeature( material, MaterialFeatureLobes ) ? LoadMaterialLobes( material ) : GetDefaultMaterialLobes();
+// The descriptor index of a map, and the UV set it reads.
+int GetMaterialTexture( MaterialParameters material, uint map ) {
+    return material.mTextures[map];
 }
 
-MaterialSheen LoadMaterialSheen( MaterialParameters material ) {
-    return LoadBufferValue<MaterialSheen>( material.mRecordAddress, GetMaterialSheenOffset() );
+uint GetMaterialUvSet( MaterialParameters material, uint map ) {
+    return ( material.mUvSets >> map ) & 1u;
 }
 
-MaterialSpecular LoadMaterialSpecular( MaterialParameters material ) {
-    return LoadBufferValue<MaterialSpecular>( material.mRecordAddress, GetMaterialSpecularOffset() );
+// The layers; neutral ( no coat, fuzz or film, isotropic ) when the material has none.
+MaterialLayers LoadMaterialLayers( MaterialParameters material ) {
+    if ( !HasMaterialFeature( material, MaterialFeatureLayers ) ) {
+        MaterialLayers layers;
+        layers.mCoatColorWeight = float4( 1.0, 1.0, 1.0, 0.0 );
+        layers.mCoat = float4( 0.0, 1.6, 1.0, 1.0 );
+        layers.mFuzzColorWeight = float4( 1.0, 1.0, 1.0, 0.0 );
+        layers.mFuzzFilm = float4( 0.5, 0.0, 0.5, 1.4 );
+        layers.mAnisotropy = float4( 0.0 );
+        return layers;
+    }
+    return LoadBufferValue<MaterialLayers>( material.mRecordAddress, GetMaterialLayersOffset() );
 }
 
-MaterialIridescence LoadMaterialIridescence( MaterialParameters material ) {
-    return LoadBufferValue<MaterialIridescence>( material.mRecordAddress, GetMaterialIridescenceOffset() );
-}
-
+// The volume; no transmission, subsurface or measured metal when the material has none.
 MaterialVolume LoadMaterialVolume( MaterialParameters material ) {
+    if ( !HasMaterialFeature( material, MaterialFeatureVolume ) ) {
+        MaterialVolume volume = {};
+        volume.mTransmissionColorWeight = float4( 1.0, 1.0, 1.0, 0.0 );
+        volume.mSubsurfaceColorWeight = float4( 0.8, 0.8, 0.8, 0.0 );
+        return volume;
+    }
     return LoadBufferValue<MaterialVolume>( material.mRecordAddress, GetMaterialVolumeOffset() );
+}
+
+MaterialRaster LoadMaterialRaster( MaterialParameters material ) {
+    return LoadBufferValue<MaterialRaster>( material.mRecordAddress, GetMaterialRasterOffset() );
 }
 
 MaterialSurfaceDetail LoadMaterialSurfaceDetail( MaterialParameters material ) {

@@ -83,7 +83,7 @@ namespace mikoto::editor {
     static constexpr core::f32 kCardCodeGlyphScale{ 0.6f };
 
     // Match the Hierarchy panel's selected row and text colors.
-    static constexpr ImVec4 kCardAccent{ 232.0f / 255.0f, 191.0f / 255.0f, 124.0f / 255.0f, 1.0f };
+    static constexpr ImVec4 kCardAccent{ imgui::kSelectionAccent };
     static constexpr ImVec4 kCardBadgeText{ 47.0f / 255.0f, 41.0f / 255.0f, 32.0f / 255.0f, 1.0f };
 
     // MaterialX documents import on double-click.
@@ -509,12 +509,12 @@ namespace mikoto::editor {
             constexpr core::f32 maxThumbnailSize{ 256.0f };
             DrawSettingsSlider( "##ThumbnailSize", MKT_LOC( "content_browser_thumbnail_size" ),
                 mThumbnailSize, minThumbnailSize, maxThumbnailSize, "%.0f px" );
-            imgui::CheckBox( imgui::widget::LocalizedLabel( "content_browser_show_file_types", "Show file types" ).c_str(), mShowFileTypeHint );
-            imgui::CheckBox( imgui::widget::LocalizedLabel( "content_browser_folders_only_in_sidebar", "Folders only in sidebar" ).c_str(), mShowDirectoryOnlyInSideView );
+            imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "content_browser_show_file_types", "Show file types" ).c_str(), mShowFileTypeHint );
+            imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "content_browser_folders_only_in_sidebar", "Folders only in sidebar" ).c_str(), mShowDirectoryOnlyInSideView );
 
             ImGui::Separator();
 
-            imgui::CheckBox( imgui::widget::LocalizedLabel( "content_browser_item_shadows", "Item shadows" ).c_str(), mShowItemShadows );
+            imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "content_browser_item_shadows", "Item shadows" ).c_str(), mShowItemShadows );
             ImGui::BeginDisabled( !mShowItemShadows );
             DrawSettingsSlider( "##ShadowSize", MKT_LOC( "content_browser_shadow_size" ),
                 mItemShadowSize, 0.0f, kThumbnailPadding, "%.1f px" );

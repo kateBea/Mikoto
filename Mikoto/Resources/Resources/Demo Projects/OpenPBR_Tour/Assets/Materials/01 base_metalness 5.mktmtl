@@ -1,0 +1,44 @@
+{
+  "Version": 3,
+  "Type": "SurfaceMaterial",
+  "Name": "01 base_metalness 5",
+  "Material": {
+    "Name": "01 base_metalness 5",
+    "Model": "OpenPBR",
+    "OpenPBR": {
+      "Base": {
+        "Weight": 1.0,
+        "Color": [
+          0.95,
+          0.64,
+          0.54
+        ],
+        "DiffuseRoughness": 0.0,
+        "Metalness": 0.6667
+      },
+      "Specular": {
+        "Weight": 1.0,
+        "Color": [
+          1,
+          1,
+          1
+        ],
+        "Roughness": 0.25,
+        "RoughnessAnisotropy": 0.0,
+        "AnisotropyRotation": 0.0,
+        "IOR": 1.5
+      },
+      "Emission": {
+        "Luminance": 0.0,
+        "Color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "Surface": {
+      "DoubleSided": false
+    }
+  }
+}

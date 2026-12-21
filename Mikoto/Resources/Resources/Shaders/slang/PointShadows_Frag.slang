@@ -33,7 +33,7 @@ float main( ShadowVertexOutput input, bool frontFacing : SV_IsFrontFace ) : SV_D
     // Opaque fragments never fetch material data or sample an alpha texture.
     // BLEND assets can contain fully opaque cloth as well as transparent texels.
     // Match the depth prepass: only opaque coverage casts a depth-map shadow.
-    if ( input.mAlphaMode != PBR_ALPHA_OPAQUE ) {
+    if ( input.mAlphaMode != AlphaModeOpaque ) {
         MaterialParameters material = LoadMaterial( parameters.mMaterials, input.mMaterialIndex );
         float2 graphUV = input.mUv0 * material.mUvTransform.xy + material.mUvTransform.zw;
         MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mWorldPosition,

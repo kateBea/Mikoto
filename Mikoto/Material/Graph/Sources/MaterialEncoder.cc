@@ -28,13 +28,15 @@ namespace mikoto::material::graph {
 
     static constexpr eastl::array<eastl::string_view, kMaterialGraphOutputCount> kFieldNames{
         "Color", "Metallic", "Roughness", "EmissionStrength", "EmissionColor", "Opacity", "Normal", "Density",
-        "CoatWeight", "SheenWeight", "Transmission", "ThinFilmWeight",
+        "CoatWeight", "FuzzWeight", "TransmissionWeight", "ThinFilmWeight", "SpecularWeight", "CoatRoughness", "SubsurfaceWeight", "FuzzColor",
     };
 
-    // Principled surface defaults, as the node library's.
+    // OpenPBR's defaults, as the surface node's pins: what a closure that does not set a field
+    // ( emission, volume ) mixes with.
     static constexpr core::float4 kDefaultColor{ 0.8f, 0.8f, 0.8f, 1.0f };
     static constexpr core::float4 kBlack{ 0.0f, 0.0f, 0.0f, 1.0f };
-    static constexpr core::f32 kDefaultRoughness{ 0.5f };
+    static constexpr core::float4 kWhite{ 1.0f };
+    static constexpr core::f32 kDefaultRoughness{ 0.3f };
 
     // Convert immediates: from width, to width, whether the result is a color.
     static constexpr core::u32 kConvertToShift{ 4 };
@@ -76,9 +78,13 @@ namespace mikoto::material::graph {
             fields[Field( Output::eNormal )] = builder.Input( MaterialInput::eWorldNormal );
             fields[Field( Output::eDensity )] = builder.Constant( Value::Float( 1.0f ) );
             fields[Field( Output::eCoatWeight )] = builder.Constant( Value::Float( 0.0f ) );
-            fields[Field( Output::eSheenWeight )] = builder.Constant( Value::Float( 1.0f ) );
-            fields[Field( Output::eTransmission )] = builder.Constant( Value::Float( 0.0f ) );
+            fields[Field( Output::eFuzzWeight )] = builder.Constant( Value::Float( 0.0f ) );
+            fields[Field( Output::eTransmissionWeight )] = builder.Constant( Value::Float( 0.0f ) );
             fields[Field( Output::eThinFilmWeight )] = builder.Constant( Value::Float( 0.0f ) );
+            fields[Field( Output::eSpecularWeight )] = builder.Constant( Value::Float( 1.0f ) );
+            fields[Field( Output::eCoatRoughness )] = builder.Constant( Value::Float( 0.0f ) );
+            fields[Field( Output::eSubsurfaceWeight )] = builder.Constant( Value::Float( 0.0f ) );
+            fields[Field( Output::eFuzzColor )] = builder.Constant( Value::Color( kWhite ) );
             return fields;
         } };
 
@@ -103,21 +109,18 @@ namespace mikoto::material::graph {
             builder.SetSource( instruction.mSource );
 
             switch ( instruction.mOp ) {
-                case IROp::ePrincipled: {
+                case IROp::eOpenPbr: {
+                    // Arguments, then extras, in the surface node's pin order ( kOpenPbrSurfacePins ).
                     auto fields{ defaults() };
-                    fields[Field( Output::eColor )] = arguments[0];
-                    fields[Field( Output::eMetallic )] = arguments[1];
-                    fields[Field( Output::eRoughness )] = arguments[2];
-                    fields[Field( Output::eNormal )] = arguments[3];
 
-                    // Extras in the Principled node's pin order ( MaterialNodeLibrary ).
-                    constexpr eastl::array kExtraFields{ Output::eEmissionColor, Output::eEmissionStrength, Output::eOpacity,
-                        Output::eCoatWeight, Output::eSheenWeight, Output::eTransmission, Output::eThinFilmWeight };
+                    for ( core::usize pin{}; pin < kOpenPbrSurfaceFixedPins; ++pin ) {
+                        fields[Field( kOpenPbrSurfacePins[pin].mOutput )] = arguments[pin];
+                    }
 
-                    // An extra that failed to evaluate keeps the Principled default.
-                    for ( core::usize extra{}; extra < instruction.mExtra.size() && extra < kExtraFields.size(); ++extra ) {
+                    // An extra that failed to evaluate keeps OpenPBR's default.
+                    for ( core::usize extra{}; extra < instruction.mExtra.size() && kOpenPbrSurfaceFixedPins + extra < kOpenPbrSurfacePins.size(); ++extra ) {
                         if ( const auto value{ mapped( extra ) }; value != kInvalidIRValue ) {
-                            fields[Field( kExtraFields[extra] )] = value;
+                            fields[Field( kOpenPbrSurfacePins[kOpenPbrSurfaceFixedPins + extra].mOutput )] = value;
                         }
                     }
 

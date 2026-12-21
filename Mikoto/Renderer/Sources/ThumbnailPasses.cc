@@ -33,7 +33,6 @@
 #include <Animation/Animator.hh>
 
 #include <Renderer/Passes/ThumbnailPasses.hh>
-#include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 
 namespace mikoto::renderer {
 
@@ -152,8 +151,8 @@ namespace mikoto::renderer {
     }
 
     auto ThumbnailPasses::RegisterUpload( FrameGraph& graph ) -> void {
-        mSheenModule.RegisterPasses( graph );
-        mSheenAlbedo = graph.GetData<SheenModuleInfo>().mAlbedo;
+        mOpenPbrTablesModule.RegisterPasses( graph );
+        mOpenPbrTables = graph.GetData<OpenPbrTablesInfo>();
 
         mPaletteBuffer = graph.Create( FGBufferDescription{}
             .SetName( "Preview.Pose" )
@@ -337,8 +336,11 @@ namespace mikoto::renderer {
             auto task{ FGTask::Raster( "Preview.Materials" ) };
 
             DeclareGeometryReads( task );
-            task.Reads( mSheenAlbedo )
-                .Reads( mPrefilter )
+            for ( const auto table: mOpenPbrTables.mTables ) {
+                task.Reads( table );
+            }
+
+            task.Reads( mPrefilter )
                 .Reads( mShadow )
                 .DepthAttachment( mDepth )
                 .ColorAttachment( mHdr )
@@ -620,6 +622,12 @@ namespace mikoto::renderer {
     }
 
     auto ThumbnailPasses::Upload( TransferContext& context ) -> void {
+        // The stage under the model: a matte grey OpenPBR surface.
+        static constexpr core::float3 kGroundColor{ 0.32f, 0.35f, 0.39f };
+        static constexpr core::f32 kGroundRoughness{ 0.8f };
+        // Previews of non-surface materials shade the sample mesh mid-grey.
+        static constexpr core::float3 kNeutralColor{ 0.5f };
+
         mGraphPayload.Begin();
         for ( core::usize index{}; index < mMeshes.size(); ++index ) {
             auto& mesh{ mMeshes[index] };
@@ -627,7 +635,7 @@ namespace mikoto::renderer {
             auto& material{ physical ? *physical : *mesh.mMaterial };
 
             material.UpdateTextureResidency();
-            
+
             auto& data{ mDrawData[index] };
             data = {};
             data.mModel = mNormalization * mesh.mMesh->GetTransform();
@@ -639,114 +647,56 @@ namespace mikoto::renderer {
             data.mNormal = glm::transpose( glm::inverse( data.mModel ) );
             data.mJointCount = mesh.mJointCount;
             data.mPalette = context.GetAddress( mPaletteBuffer ) + mesh.mPaletteOffset * sizeof( core::float4x4 );
-            data.mBaseColor = material.GetBaseColorFactor();
-            data.mColorGradient = material.GetColorGradient();
-            data.mGraph = mGraphPayload.Append( context, ( mOverride ? mOverride->GetGraph() : material.GetGraph() )->GetProgram() );
-            if ( !mOverride || physical ) {
-                data.mGraph.mConstantMask &= data.mGraph.mConnectedMask;
-            }
-            data.mEmission = core::float4{ material.GetEmissiveFactor(), material.GetEmissiveStrength() };
-            data.mFactors = { material.GetMetallicFactor(), material.GetRoughnessFactor(), material.GetNormalScale(), material.GetOcclusionStrength() * material.GetAoFactor() };
-            
-            if ( material.GetShadingModel() == material::ShadingModel::eConductor ) {
-                data.mBaseColor *= core::float4{ material.GetConductorReflectance(), 1 };
-                data.mFactors.x = 1;
-            }
 
-            data.mFlags = { static_cast<core::f32>( material.GetAlphaMask() ), material.GetAlphaMaskCutoff(), material.IsDoubleSided() ? 1.0f : 0.0f, 0.0f };
-            const auto textureID{ [&]( material::MapType type ) -> core::i32 {
-                if ( !material.IsTextureUsed( type ) ) {
-                    return -1;
-                }
+            // A reflected instance reverses winding even though the source mesh keeps its index
+            // order. Correct front-facing tests in the shaders.
+            data.mMirrored = glm::determinant( core::float3x3{ data.mModel } ) < 0.0f ? 1u : 0u;
 
+            // The same OpenPBR record the scene renderers read.
+            data.mMaterial = PackMaterialInfo( material );
+            PackMaterialTextures( material, data.mMaterial, [&]( material::MapType type ) -> core::i32 {
                 const auto texture{ material.GetTexture( type ) };
-                return texture ? static_cast<core::i32>( context.GetExternalSRV( texture ) ) : -1;
-            } };
+                return texture ? static_cast<core::i32>( context.GetExternalSRV( texture ) ) : kInvalidTextureID;
+            } );
 
-            const auto &iridescence{ material.GetIridescence() };
-            data.mIridescence = { iridescence.mFactor, iridescence.mIOR, iridescence.mThicknessMinimum, iridescence.mThicknessMaximum };
-            data.mIridescenceTextureInfo = { textureID( material::MapType::eIridescence ),
-                textureID( material::MapType::eIridescenceThickness ), iridescence.mFactorTextureSet, iridescence.mThicknessTextureSet };
-
-            const auto &sheen{ material.GetSheen() };
-            data.mSheenColorRoughness = { sheen.mColorFactor, sheen.mRoughnessFactor };
-            data.mSheenTextureInfo = { textureID( material::MapType::eSheenColor ), textureID( material::MapType::eSheenRoughness ),
-                sheen.mColorTextureSet, sheen.mRoughnessTextureSet };
-            data.mSheenOptions.x = sheen.mUseSimplerVisibilityTerm;
-            const auto &customSpecular{ material.GetSpecular() };
-            data.mSpecularColorStrength = { customSpecular.mColorFactor, customSpecular.mFactor };
-            data.mSpecularTextureInfo = { textureID( material::MapType::eSpecularStrength ), textureID( material::MapType::eSpecularColor ),
-                customSpecular.mFactorTextureSet, customSpecular.mColorTextureSet };
-            data.mSpecularOptions.x = customSpecular.mEnabled;
-            data.mSpecularOptions.y = material.GetWorkflow() == material::Workflow::eMetallicRoughness;
-            data.mSheenOptions.w = context.GetSRV( mSheenAlbedo );
-            data.mClearCoatNormalIndex = textureID( material::MapType::eClearCoatNormal );
-            data.mClearCoatNormalTextureSet = material.GetClearCoatNormalTextureSet();
-            data.mClearCoatNormalScale = material.GetClearCoatNormalScale();
-            data.mUvTransform = material.GetUvTransform();
-            
-            for ( core::usize map{}; map < core::as<core::usize>( material::MapType::eCount ); ++map ) {
-                const auto rows{ material.GetTextureTransformRows( core::as<material::MapType>( map ) ) };
-                data.mTextureTransforms[map * 2] = rows[0];
-                data.mTextureTransforms[map * 2 + 1] = rows[1];
+            data.mMaterial.mGraph = mGraphPayload.Append( context, ( mOverride ? mOverride->GetGraph() : material.GetGraph() )->GetProgram() );
+            if ( !mOverride || physical ) {
+                data.mMaterial.mGraph.mConstantMask &= data.mMaterial.mGraph.mConnectedMask;
             }
-
-            data.mTextures0 = { textureID( material::MapType::eBaseColor ), textureID( material::MapType::eNormal ), textureID( material::MapType::eMetallicRoughness ), textureID( material::MapType::eEmissive ) };
-            data.mTextures1 = { textureID( material::MapType::eAmbientOcclusion ), textureID( material::MapType::eMetallic ), textureID( material::MapType::eRoughness ), -1 };
-            data.mUv0 = { material.GetBaseColorTextureSet(), material.GetNormalTextureSet(), material.GetMetallicRoughnessTextureSet(), material.GetEmissiveTextureSet() };
-            
-            // A reflected instance reverses winding even though the source mesh
-            // keeps its index order. Correct front-facing tests in the shaders.
-            data.mUv1 = { material.GetOcclusionTextureSet(), glm::determinant( core::float3x3{ data.mModel } ) < 0.0f ? 1 : 0, 0, 0 };
-            data.mUv1[3] = material.IsBloomy() ? 1 : 0;
-            const auto& shading{ material.GetSurfaceShading() };
-            data.mSurfaceShading = { shading.mCoatWeight, shading.mCoatRoughness, shading.mToonThreshold, shading.mToonSoftness };
-
-            if ( material.GetShadingModel() == material::ShadingModel::eDielectric ) {
-                const auto& dielectric{ material.GetDielectric() };
-                data.mSurfaceShading = { dielectric.mIndexOfRefraction, dielectric.mTransmission, dielectric.mThickness, dielectric.mAttenuationDistance };
-                data.mDielectricAttenuation = { dielectric.mAttenuationColor, dielectric.mAttenuationDistance };
-            }
-
-            data.mShadingModel = { core::as<core::f32>( material.GetShadingModel() ), core::as<core::f32>( shading.mCellBands ), 0, 0 };
 
             if ( mOverride && !physical ) {
                 // Environment and grading previews have explicit shader modes;
                 // neither should inherit textures from the sample mesh.
-                data.mTextures0.fill( -1 );
-                data.mTextures1.fill( -1 );
-                data.mUv0.fill( 0 );
-                data.mUv1[3] = 0;
-                data.mBaseColor = core::float4{ 0.5f, 0.5f, 0.5f, 1.0f };
-                data.mEmission = core::float4{ 0.0f };
-                data.mFactors = { 0.0f, 0.5f, 1.0f, 1.0f };
-                data.mFlags = core::float4{ 0.0f };
+                auto& neutral{ data.mMaterial };
+                const auto graph{ neutral.mGraph };
+                neutral = {};
+                neutral.mGraph = graph;
+                neutral.mBaseColorWeight = { kNeutralColor, 1.0f };
 
                 if ( const auto* sky{ dynamic_cast<const material::SkyboxMaterial*>( mOverride.GetPtr() ) } ) {
                     const bool latLong{ sky->GetType() == material::SkyboxType::eEquirectangular };
-                    data.mUv1[2] = latLong ? 2 : 3;
-                    data.mFactors.x = sky->GetAmbientScale();
+                    data.mPreview = latLong ? PreviewKind::eEquirectangular : PreviewKind::eCubeFaces;
+                    data.mPreviewFactors.x = sky->GetAmbientScale();
                     constexpr material::SkyboxFace faces[]{ material::SkyboxFace::eRight, material::SkyboxFace::eLeft,
                         material::SkyboxFace::eTop, material::SkyboxFace::eBottom, material::SkyboxFace::eBack, material::SkyboxFace::eFront };
 
                     for ( core::u32 face{}; face < ( latLong ? 1u : 6u ); ++face ) {
                         const auto texture{ latLong ? sky->GetEquirectangular() : sky->GetFace( faces[face] ) };
-                        const core::i32 id{ texture ? static_cast<core::i32>( context.GetExternalSRV( texture ) ) : -1 };
-                        ( face < 4 ? data.mTextures0[face] : data.mTextures1[face - 4] ) = id;
+                        data.mSkyFaces[face] = texture ? static_cast<core::i32>( context.GetExternalSRV( texture ) ) : kInvalidTextureID;
 
                         if ( texture && ( texture->GetFormat() == renderer::rhi::Format::eRGBA8_UNORM || texture->GetFormat() == renderer::rhi::Format::eBGRA8_UNORM ) ) {
-                            data.mPadding |= 1u << face;
+                            data.mSkyUnormFaces |= 1u << face;
                         }
                     }
                 }
                 else if ( const auto* post{ dynamic_cast<const material::PostProcessMaterial*>( mOverride.GetPtr() ) } ) {
-                    data.mUv1[2] = 4;
-                    data.mEmission = post->GetTintColor();
-                    data.mFactors.z = post->GetContrast();
-                    data.mFactors.w = post->GetSaturation();
+                    data.mPreview = PreviewKind::ePostProcess;
+                    data.mPreviewTint = post->GetTintColor();
+                    data.mPreviewFactors = { 0.0f, 0.0f, post->GetContrast(), post->GetSaturation() };
                 }
             }
 
+            FinishMaterialInfo( data.mMaterial );
             data.mVertices = context.GetAddress( mesh.mVertices );
             data.mIndices = context.GetAddress( mesh.mIndices );
         }
@@ -754,14 +704,15 @@ namespace mikoto::renderer {
         auto& ground{ mDrawData.back() };
         ground = {};
         ground.mModel = glm::translate( core::float4x4{ 1.0f }, core::float3{ 0, kPreviewStageElevation, 0 } );
-        ground.mBaseColor = { 0.32f, 0.35f, 0.39f, 1.0f };
-        ground.mFactors = { 0.0f, 0.8f, 1.0f, 1.0f };
-        ground.mFlags.w = 1.0f;
+        ground.mPreview = PreviewKind::eGround;
+        ground.mMaterial.mBaseColorWeight = { kGroundColor, 1.0f };
+        ground.mMaterial.mSurface.y = kGroundRoughness;
+        FinishMaterialInfo( ground.mMaterial );
 
         const auto programAddress{ mGraphPayload.Prepare( context, mDrawBuffer, mDrawData.size() * sizeof( DrawData ) ) };
         for ( auto& draw: mDrawData ) {
-            if ( draw.mGraph.mProgram ) {
-                draw.mGraph.mProgram += programAddress - 1;
+            if ( draw.mMaterial.mGraph.mProgram ) {
+                draw.mMaterial.mGraph.mProgram += programAddress - 1;
             }
         }
         context.UploadValue( mSceneBuffer, 0, mSceneData );
@@ -953,6 +904,12 @@ namespace mikoto::renderer {
 
         if ( mode == 0 ) {
             parameters.mShadow = context.GetSRV( mShadow );
+
+            for ( core::usize table{}; table < mOpenPbrTables.mTables.size(); ++table ) {
+                parameters.mOpenPbrTables[table] = context.GetSRV( mOpenPbrTables.mTables[table] );
+            }
+
+            parameters.mOpenPbrSampler = context.GetSampler( mOpenPbrTables.mSampler );
         }
 
         if ( mode == 3 ) {
@@ -983,7 +940,7 @@ namespace mikoto::renderer {
 
         for ( core::u32 index{}; index < mMeshes.size(); ++index ) {
             // Blended meshes draw after the opaque ones, but still cast ( hashed ) shadows.
-            if ( !shadow && mDrawData[index].mFlags.x == static_cast<core::f32>( material::AlphaMode::eBlend ) ) {
+            if ( !shadow && mDrawData[index].mMaterial.mAlphaMode == static_cast<core::u32>( material::AlphaMode::eBlend ) ) {
                 transparent.push_back( index );
                 continue;
             }

@@ -67,6 +67,10 @@ namespace mikoto::renderer::vulkan {
         return mCreationDescription.mIndices;
     }
 
+    auto AccelerationStructure::GetOpacityMicromap() -> OpacityMicromap * {
+        return static_cast<OpacityMicromap *>( mCreationDescription.mOpacityMicromap.GetPtr() );
+    }
+
     auto AccelerationStructure::GetBuildGeometryInfo() const -> const VkAccelerationStructureBuildGeometryInfoKHR& {
         return mBuildGeometryInfo;
     }
@@ -142,6 +146,21 @@ namespace mikoto::renderer::vulkan {
 
             triangleGeometry.indexData.deviceAddress = mCreationDescription.mIndices->GetGpuDeviceAddress() + mCreationDescription.mIndexOffset;
             mBuildRangeInfo.primitiveCount = mCreationDescription.mIndexCount / 3;
+
+            // A micromap decides each micro-triangle's opacity in place of the opaque flag. It
+            // only drops micro-triangles no hit could be accepted on ( OpacityMicromapBaker ), so
+            // the rest stay opaque, as every triangle was before.
+            if ( const auto *micromap{ GetOpacityMicromap() } ) {
+                const auto &usage{ micromap->GetTriangleUsageCounts() };
+                mOpacityMicromapLink = VkAccelerationStructureTrianglesOpacityMicromapEXT{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_TRIANGLES_OPACITY_MICROMAP_EXT };
+                mOpacityMicromapLink.indexType = VK_INDEX_TYPE_UINT32;
+                mOpacityMicromapLink.indexBuffer.deviceAddress = micromap->GetIndexAddress();
+                mOpacityMicromapLink.indexStride = sizeof( core::i32 );
+                mOpacityMicromapLink.usageCountsCount = core::as<core::u32>( usage.size() );
+                mOpacityMicromapLink.pUsageCounts = usage.data();
+                mOpacityMicromapLink.micromap = micromap->GetHandle();
+                triangleGeometry.pNext = &mOpacityMicromapLink;
+            }
         }
     }
 

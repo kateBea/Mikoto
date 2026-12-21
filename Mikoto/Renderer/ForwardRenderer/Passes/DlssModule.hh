@@ -28,6 +28,7 @@ namespace mikoto::scene {
 }
 
 namespace mikoto::renderer {
+    class OidnModule;
     class RayTracingModule;
 
     // Each view owns its feature and output. Transport uses input resolution;
@@ -40,7 +41,12 @@ namespace mikoto::renderer {
 
         auto SetSettings( const DenoiserSettings &settings ) -> void;
         auto Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingModule &rays ) -> void;
-        auto RegisterPasses( FrameGraph &graph ) -> void;
+        /** With handOff, a still view hands off to it ( DenoiserSettings::mHandOffSamples ): this
+         *  module accumulates RR's input, handOff filters that, and the resolve blends it in. */
+        auto RegisterPasses( FrameGraph &graph, OidnModule *handOff ) -> void;
+
+        /** Whether this frame's still view has gathered enough samples to hand off to OIDN. */
+        MKT_NODISCARD auto IsHandingOff() const -> bool;
 
         MKT_NODISCARD auto GetOutput() const -> FGTextureHandle;
         MKT_NODISCARD auto IsActive() const -> bool;

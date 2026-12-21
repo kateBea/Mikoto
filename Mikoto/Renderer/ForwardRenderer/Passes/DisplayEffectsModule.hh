@@ -20,7 +20,6 @@
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/Postprocess/ChromaticAberration.hh>
 
 #include <Scene/Camera.hh>
 
@@ -35,11 +34,6 @@ namespace mikoto::renderer {
     };
 
     struct DisplayEffectsModuleInfo {
-        // Chromatic aberration
-        FGTextureHandle mChromaAbRenderTarget{};
-        FGPipelineHandle mChromaAbPipeline{};
-        bool mChromaticAberrationEnabled{};
-
         // DoF
         FGTextureHandle mDepthOfFieldColor{};
         bool mVisualizeDepthOfField{};
@@ -67,19 +61,14 @@ namespace mikoto::renderer {
         auto RegisterMotionBlurrPass( FrameGraph& graph ) -> void;
         auto RegisterVignetteShapeRenderPass( FrameGraph& graph ) -> void;
         auto RegisterVignetteShapeCompositePass( FrameGraph& graph ) -> void;
-        auto RegisterChromaticAberration( FrameGraph& graph ) -> void;
         auto RegisterDepthOfField( FrameGraph& graph ) -> void;
 
         auto SetDepthOfFieldQuality( DepthOfFieldQuality quality, bool visualize ) -> void;
-        auto SetChromaticAberration( const ChromaticAberrationSettings& settings ) -> void;
 
     private:
         const scene::World* mScene{};
         const scene::Camera* mCamera{};
         rhi::RenderResolution mResolution { rhi::RenderResolution::e1080P };
-        
-        // Chromatic aberration
-        ChromaticAberrationSettings mChromaticAberration{};
         
         // DoF
         bool mVisualizeDepthOfField{};

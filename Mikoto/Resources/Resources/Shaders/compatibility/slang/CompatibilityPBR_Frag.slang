@@ -17,9 +17,6 @@
 #include "base/CompatibilityLighting.slang"
 #include "base/CompatibilityIBL.slang"
 
-#include "../../slang/base/SurfaceShading_Helpers.slang"
-static const float kDielectricF0 = 0.04;
-
 [[vk::binding( 5, 0 )]] Texture2D metallicRoughness : register( t5 );
 [[vk::binding( 6, 0 )]] Texture2D normalMap : register( t6 );
 [[vk::binding( 7, 0 )]] Texture2D occlusion : register( t7 );
@@ -114,7 +111,7 @@ float4 main( SurfaceInput input, bool rasterFrontFace : SV_IsFrontFace ) : SV_Ta
     }
 
     alpha = translucent ? alpha : 1.0;
-    if ( draw.Material.z == SURFACE_UNLIT ) {
+    if ( draw.Material.z == kSurfaceModelUnlit ) {
         return float4( EncodeSceneColor( base.rgb + emission ).rgb, alpha );
     }
 
@@ -122,19 +119,37 @@ float4 main( SurfaceInput input, bool rasterFrontFace : SV_IsFrontFace ) : SV_Ta
     float metallic = saturate( mr.x * draw.Surface.x );
     float roughness = clamp( mr.y * draw.Surface.y, kMinimumRoughness, 1.0 );
     float3 view = normalize( frame.CameraPosition.xyz - input.WorldPosition );
-    float3 diffuse = base.rgb * ( 1.0 - kDielectricF0 ) * ( 1.0 - metallic );
-    float3 specular = lerp( float3( kDielectricF0 ), base.rgb, metallic );
+    // OpenPBR's reduced form: a metal or dielectric GGX base under a coat. The base keeps what the
+    // coat's Fresnel lets through on the view's side, F_c = F0_c + ( 1 - F0_c )( 1 - n.v )^5.
+    float dielectricF0 = draw.Layers.x;
+    float3 albedo = base.rgb * ( 1.0 - metallic );
+    float3 diffuse = albedo * ( 1.0 - dielectricF0 );
+    float3 specular = lerp( float3( dielectricF0 ), base.rgb, metallic );
+    float coatWeight = saturate( draw.Layers.z );
+    float coatRoughness = clamp( draw.Layers.w, kMinimumRoughness, 1.0 );
+    float3 coatF0 = float3( draw.Layers.y );
+    float nDotV = saturate( dot( normal, view ) );
+    float coatCover = 1.0 - coatWeight * ( draw.Layers.y + ( 1.0 - draw.Layers.y ) * pow( 1.0 - nDotV, 5.0 ) );
+    float3 baseCompensation = GetEnergyCompensation( specular, nDotV, roughness );
+    float3 coatCompensation = GetEnergyCompensation( coatF0, nDotV, coatRoughness );
 
     float3 color = 0.0;
     for ( uint i = 0; i < frame.Lighting.x; ++i ) {
         Light light = frame.Lights[i];
         float visibility = i + 1 == frame.Lighting.y ? ShadowVisibility( input.WorldPosition, normal, light.DirectionRadius.xyz ) : 1.0;
-        color += visibility * DirectLight( light, input.WorldPosition, normal, view, diffuse, specular, metallic, roughness );
+        float3 lit = DirectLight( light, input.WorldPosition, normal, view, diffuse, specular, metallic, roughness, baseCompensation ) * coatCover;
+        if ( coatWeight > 0.0 ) {
+            lit += coatWeight * DirectLight( light, input.WorldPosition, normal, view, float3( 0.0 ), coatF0, 0.0, coatRoughness, coatCompensation );
+        }
+        color += visibility * lit;
     }
 
     if ( frame.Environment.x > 0.0 && frame.Environment.w != 0.0 ) {
-        float nDotV = saturate( dot( normal, view ) );
-        float3 lighting = GetCompatibilityIBL( normal, reflect( -view, normal ), nDotV, roughness, diffuse, specular, frame.Environment.w );
+        float3 reflection = reflect( -view, normal );
+        float3 lighting = GetCompatibilityIBL( normal, reflection, nDotV, roughness, albedo, specular, frame.Environment.w ) * coatCover;
+        if ( coatWeight > 0.0 ) {
+            lighting += coatWeight * GetCompatibilityIBL( normal, reflection, nDotV, coatRoughness, float3( 0.0 ), coatF0, frame.Environment.w );
+        }
         color += lighting * lerp( 1.0, ao, draw.Emission.w ) * frame.Environment.x;
     }
 

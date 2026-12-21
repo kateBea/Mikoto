@@ -439,6 +439,13 @@ namespace mikoto::asset {
             material::graph::ResolveGraphPaths( data, file.parent_path() );
             auto document{ material::graph::MaterialDocument::Read( data ) };
 
+            if ( const auto version{ data["Version"].as<core::u32>( 0 ) }; !document && version != material::graph::MaterialDocument::kFormatVersion ) {
+                MKT_CORE_LOGGER_ERROR( "Material function '{}' is graph version {}; this build reads version {}. Migrate it first.",
+                    file.string(), version, material::graph::MaterialDocument::kFormatVersion );
+                mMaterialFunctions.erase( eastl::string{ path } );
+                return nullptr;
+            }
+
             if ( !document || !document->IsFunction() ) {
                 MKT_CORE_LOGGER_ERROR( "'{}' is not a material function.", file.string() );
                 mMaterialFunctions.erase( eastl::string{ path } );

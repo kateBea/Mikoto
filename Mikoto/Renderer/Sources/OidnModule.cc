@@ -28,6 +28,7 @@ namespace mikoto::renderer {
         bool mReady{};
         bool mExecuted{};
         bool mHasResult{};
+        bool mFilterEnabled{ true };
         FGDenoiserHandle mDenoiser{};
         FGTextureHandle mInput{};
         FGTextureHandle mOutput{};
@@ -61,17 +62,21 @@ namespace mikoto::renderer {
         mState->mReady = mSettings.mEnabled && mState->mError.empty() && rays.IsReady();
     }
 
-    auto OidnModule::RegisterPasses( FrameGraph &graph, bool pathTracing ) -> void {
-        if ( !mSettings.mEnabled ) {
-            return;
-        }
+    auto OidnModule::SetFilterEnabled( const bool enabled ) -> void {
+        mState->mFilterEnabled = enabled;
+    }
 
+    auto OidnModule::HasFiltered() const -> bool {
+        return mState->mExecuted;
+    }
+
+    auto OidnModule::RegisterFilterPasses( FrameGraph &graph, const FGTextureHandle input, const bool reconstruction ) -> FGTextureHandle {
         auto &state{ *mState };
         const auto width{ mDimensions.x };
         const auto height{ mDimensions.y };
         state.mWidth = static_cast<core::u32>( width );
         state.mHeight = static_cast<core::u32>( height );
-        state.mInput = pathTracing ? graph.GetData<RayTracingInfo>().mDirect : graph.GetData<RayTracingInfo>().mIndirect;
+        state.mInput = input;
 
         state.mOutput = graph.Create( FGTextureDescription{}
             .SetName( "OIDN_FilteredHDR" )
@@ -104,10 +109,12 @@ namespace mikoto::renderer {
             .Uses( FGPipelineStage::eComputeShader, mState->mDenoiser, FGResourceAccess::eWrite )
             .ReadsStorage( mState->mInput )
             .Writes( mState->mOutput )
-            .Executes( [this]( ComputeContext &context, core::Blackboard &blackboard ) {
+            .Executes( [this, reconstruction]( ComputeContext &context, core::Blackboard &blackboard ) {
                 auto &state{ *mState };
                 state.mExecuted = false;
-                if ( !state.mInitialized || !state.mReady || !blackboard.Get<RayTracingInfo>().mTraceOutputsReady ) {
+                const auto &rays{ blackboard.Get<RayTracingInfo>() };
+                const bool inputReady{ reconstruction ? rays.mReconstructionReady : rays.mTraceOutputsReady };
+                if ( !state.mInitialized || !state.mReady || !state.mFilterEnabled || !inputReady ) {
                     return;
                 }
                 const FGDenoiserDispatch dispatch{
@@ -121,6 +128,17 @@ namespace mikoto::renderer {
                     state.mReady = false;
                 }
             } ) );
+
+        return state.mOutput;
+    }
+
+    auto OidnModule::RegisterPasses( FrameGraph &graph, bool pathTracing ) -> void {
+        if ( !mSettings.mEnabled ) {
+            return;
+        }
+
+        const auto &rays{ graph.GetData<RayTracingInfo>() };
+        RegisterFilterPasses( graph, pathTracing ? rays.mDirect : rays.mIndirect, false );
 
         const auto pipeline{ graph.Create( FGPipelineDescription{}
             .SetName( "OIDN_CompositePipeline" )

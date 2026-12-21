@@ -18,10 +18,8 @@
 
 #pragma once
 
-#include "Iridescence_Helpers.slang"
 #include "LightInfo.slang"
 #include "Math_Helpers.slang"
-#include "Specular_Helpers.slang"
 
 // Raster approximations, evaluated in Mikoto's world space:
 // https://alextardif.com/arealights.html
@@ -194,9 +192,7 @@ struct AreaSurfaceLighting {
 // Iridescent films and custom specular adjust F and the diffuse scale as in the punctual
 // path. Visibility and light texture modulation are applied by the calling surface shader.
 AreaSurfaceLighting EvaluateAreaLight( LightInfo light, float3 position, float3 n, float3 v,
-    float3 diffuseColor, float3 f0, float3 f90, float roughness,
-    bool customSpecular = false, float3 dielectricF0 = float3( 0.04 ), float specularStrength = 1.0,
-    float3 film = float3( 0.0 ), float3 metalF0 = float3( 0.0 ), float metallic = 0.0, float3 baseDiffuseColor = float3( 0.0 ) ) {
+    float3 diffuseColor, float3 f0, float3 f90, float roughness ) {
     AreaSurfaceLighting result = ( AreaSurfaceLighting )0;
     AreaLightSample sample = SampleAreaLight( light, position, n, v, roughness );
     result.mDirection = sample.mSpecularDirection;
@@ -216,10 +212,6 @@ AreaSurfaceLighting EvaluateAreaLight( LightInfo light, float3 position, float3 
     float vh = saturate( dot( v, h ) );
 
     float3 fresnel = f0 + ( f90 - f0 ) * pow( 1.0 - vh, 5.0 );
-    if ( film.x > 0.0 ) {
-        fresnel = lerp( fresnel, GetIridescenceLayerFresnel( dielectricF0 * specularStrength,
-            metalF0, metallic, vh, film ), film.x );
-    }
 
     float distributionDenominator = nh * nh * ( alphaSquared - 1.0 ) + 1.0;
     float distribution = alphaSquared / max( PI_Value * distributionDenominator * distributionDenominator, 1e-10 );
@@ -231,15 +223,8 @@ AreaSurfaceLighting EvaluateAreaLight( LightInfo light, float3 position, float3 
     float diffuseLh = saturate( dot( sample.mDiffuseDirection, diffuseHalf ) );
     float burley90 = 2.0 * diffuseLh * diffuseLh * alpha - 0.5;
     float3 diffuseFresnel = f0 + ( f90 - f0 ) * pow( 1.0 - saturate( dot( v, diffuseHalf ) ), 5.0 );
-    float3 diffuseScale = customSpecular ? float3( GetSpecularDiffuseScale(
-        dielectricF0, specularStrength, dot( v, diffuseHalf ) ) ) : 1.0 - diffuseFresnel;
+    float3 diffuseScale = 1.0 - diffuseFresnel;
     result.mDiffuse = diffuseScale * diffuseColor / PI_Value * sample.mIrradiance * ( 1.0 + burley90 * pow( 1.0 - diffuseNl, 5.0 ) ) * ( 1.0 + burley90 * pow( 1.0 - nv, 5.0 ) );
-
-    if ( film.x > 0.0 ) {
-        float diffuseTransmission = GetIridescenceDiffuseTransmission( dielectricF0 * specularStrength, saturate( dot( v, diffuseHalf ) ), film );
-        float3 filmDiffuse = baseDiffuseColor * diffuseTransmission / PI_Value * sample.mIrradiance * ( 1.0 + burley90 * pow( 1.0 - diffuseNl, 5.0 ) ) * ( 1.0 + burley90 * pow( 1.0 - nv, 5.0 ) );
-        result.mDiffuse = lerp( result.mDiffuse, filmDiffuse, film.x );
-    }
 
     if ( sample.mRectangle ) {
         result.mSpecular = fresnel * sample.mRectangleSpecular * sample.mIrradiance;

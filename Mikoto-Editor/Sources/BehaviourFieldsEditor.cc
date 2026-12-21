@@ -342,7 +342,7 @@ namespace mikoto::editor {
             case BehaviourFieldType::eBool: {
                 bool flag{ value.is_boolean() && value.get<bool>() };
 
-                if ( ImGui::Checkbox( label, &flag ) ) {
+                if ( imgui::ToggleSwitch( label, flag ) ) {
                     value = flag;
                     return true;
                 }

@@ -25,137 +25,82 @@
 
 namespace mikoto::renderer {
 
+    // A subsurface profile scaled beyond this shows no more back-lit transmission.
+    static constexpr core::f32 kTransmissionFullScale{ 10.0f };
+
     /** @brief Beer-Lambert attenuation from the same near/far profile; no shadow-depth approximation. */
     MKT_NODISCARD static auto BuildSubsurfaceTransmission( const material::SubsurfaceSettings &settings ) -> core::float3 {
         // Artist-authored thickness, as in the reference's SSSSTransmission.hlsl.
         // This is independent of mesh dimensions; it is not inferred from shadow maps.
         const core::float3 distance{ glm::mix( settings.mFar, settings.mNear, settings.mNearWeight ) * settings.mScatterScale };
-        core::float3 result{};
-
-        for ( core::i32 channel{}; channel < 3; ++channel ) {
-            result[channel] = glm::exp( -settings.mThickness / glm::max( distance[channel], 0.0001f ) );
-        }
-
-        return result * settings.mTranslucency * glm::clamp( settings.mScatterScale / 10.0f, 0.0f, 1.0f );
+        const core::float3 attenuation{ glm::exp( -settings.mThickness / glm::max( distance, core::float3{ 0.0001f } ) ) };
+        return attenuation * settings.mTranslucency * glm::clamp( settings.mScatterScale / kTransmissionFullScale, 0.0f, 1.0f );
     }
 
-    // Raster lanes reused per shading model: dielectric, subsurface and the stylized
-    // models each repurpose mSurfaceShading / mSubsurfaceColorOpacity.
-    static auto PackRasterShading( const material::SurfaceMaterial &source, MeshMaterialInfo &info ) -> void {
-        const auto model{ source.GetShadingModel() };
+    // OpenPBR's parameters, in the record's OpenPBR lanes.
+    static auto PackOpenPbr( const material::OpenPbrParameters &p, MeshMaterialInfo &info ) -> void {
+        info.mBaseColorWeight = { p.mBase.mColor, p.mBase.mWeight };
+        info.mSpecularColorWeight = { p.mSpecular.mColor, p.mSpecular.mWeight };
+        info.mEmission = { material::GetOpenPbrEmissionRadiance( p ), p.mGeometry.mOpacity };
+        info.mSurface = { p.mBase.mMetalness, p.mSpecular.mRoughness, p.mSpecular.mIor, p.mBase.mDiffuseRoughness };
+
+        info.mCoatColorWeight = { p.mCoat.mColor, p.mCoat.mWeight };
+        info.mCoat.x = p.mCoat.mRoughness;
+        info.mCoat.y = p.mCoat.mIor;
+        info.mCoat.z = p.mCoat.mDarkening;
+        info.mFuzzColorWeight = { p.mFuzz.mColor, p.mFuzz.mWeight };
+        info.mFuzzFilm = { p.mFuzz.mRoughness, p.mThinFilm.mWeight, p.mThinFilm.mThickness, p.mThinFilm.mIor };
+        info.mAnisotropy = { p.mSpecular.mRoughnessAnisotropy, p.mSpecular.mAnisotropyRotation, p.mCoat.mRoughnessAnisotropy,
+            p.mCoat.mAnisotropyRotation };
+
+        info.mTransmissionColorWeight = { p.mTransmission.mColor, p.mTransmission.mWeight };
+        info.mTransmission = { p.mTransmission.mDepth, p.mTransmission.mScatterAnisotropy, p.mTransmission.mDispersionScale,
+            p.mTransmission.mDispersionAbbeNumber };
+        info.mTransmissionScatter = { p.mTransmission.mScatter, p.mGeometry.mThinWalled ? 1.0f : 0.0f };
+        info.mSubsurfaceColorWeight = { p.mSubsurface.mColor, p.mSubsurface.mWeight };
+        info.mSubsurfaceRadius = { p.mSubsurface.mRadius * p.mSubsurface.mRadiusScale, p.mSubsurface.mScatterAnisotropy };
+    }
+
+    // The raster looks: toon and cell shading, the contour, and screen-space subsurface.
+    static auto PackRaster( const material::SurfaceMaterial &source, MeshMaterialInfo &info ) -> void {
+        const auto &shading{ source.GetShading() };
         const auto &subsurface{ source.GetSubsurface() };
-        const auto &shading{ source.GetSurfaceShading() };
 
-        info.mSubsurfaceColorOpacity = { subsurface.mColor, subsurface.mOpacity };
-        info.mSubsurface = {
-            subsurface.mScatterScale, subsurface.mStrength,
-            core::as<core::f32>( model ),
-            core::as<core::f32>( shading.mCellBands )
-        };
-
-        info.mSurfaceShading = {
-            shading.mCoatWeight,
-            shading.mCoatRoughness,
-            shading.mToonThreshold,
-            shading.mToonSoftness
-        };
-
-        if ( model == material::ShadingModel::eDielectric ) {
-            const auto &dielectric{ source.GetDielectric() };
-
-            info.mSurfaceShading = {
-                dielectric.mIndexOfRefraction,
-                dielectric.mTransmission,
-                dielectric.mThickness,
-                dielectric.mAttenuationDistance
-            };
-            info.mSubsurfaceColorOpacity = { dielectric.mAttenuationColor, 1.0f };
-        }
-
-        if ( model == material::ShadingModel::eSubsurfaceScattering ) {
-            info.mSurfaceShading = {
-                subsurface.mTranslucency,
-                subsurface.mDepthRejection,
-                core::as<core::f32>( subsurface.mSamples ),
-                subsurface.mThickness
-            };
-            info.mSubsurfaceTransmission = { BuildSubsurfaceTransmission( subsurface ), 0.0f };
-        }
-
-        // SSS and stylized models are mutually exclusive; reuse this model-specific lane.
-        if ( model == material::ShadingModel::eToonShading || model == material::ShadingModel::eCellShading ) {
-            info.mSubsurfaceColorOpacity = { shading.mContourColor, shading.mContourWidth };
-        }
-    }
-
-    // Path-traced optics in world units:
-    //
-    //   dielectric:  sigma_a = -ln( c ) / d   for attenuation colour c at distance d
-    //   subsurface:  sigma = sigma_mm / units per millimetre
-    //   conductor:   eta + i k, the complex index of refraction
-    static auto PackOptics( const material::SurfaceMaterial &source, MeshMaterialInfo &info ) -> void {
-        const auto model{ source.GetShadingModel() };
-
-        info.mOpticalProperties.x = core::as<core::u32>( model );
-        info.mOpticalProperties.w = source.IsDoubleSided() ? kMaterialDoubleSidedBit : 0u;
-        info.mOpticalProperties.w |= ( material::kDecalChannelsAll & ~source.GetDecalChannels() ) << kMaterialDecalRefusedShift;
-
-        if ( model == material::ShadingModel::eDielectric ) {
-            const auto &optical{ source.GetDielectric() };
-
-            info.mOpticalProperties.y = optical.mThinWalled;
-            info.mOptical = { optical.mIndexOfRefraction, optical.mTransmission, optical.mThickness, source.GetLobes().mDispersion };
-            info.mAbsorption = { -glm::log( optical.mAttenuationColor ) / optical.mAttenuationDistance, optical.mPhaseAnisotropy };
-            info.mScattering = { optical.mScattering, 0.0f };
-        }
-        else if ( model == material::ShadingModel::eSubsurfaceScattering ) {
-            const auto &optical{ source.GetSubsurface() };
-
-            info.mOptical = { optical.mIndexOfRefraction, 1.0f, 0.0f, 0.0f };
-            info.mAbsorption = { optical.mAbsorption / optical.mUnitsPerMillimeter, optical.mAnisotropy };
-            info.mScattering = { optical.mScattering / optical.mUnitsPerMillimeter, 0.0f };
-        }
-        else if ( model == material::ShadingModel::eConductor ) {
-            const auto &optical{ source.GetConductor() };
-
-            info.mAbsorption = { optical.mEta, 0.0f };
-            info.mScattering = { optical.mK, 0.0f };
-        }
+        info.mStylized = { shading.mToonThreshold, shading.mToonSoftness, core::as<core::f32>( shading.mCellBands ), shading.mContourWidth };
+        info.mContourColor = { shading.mContourColor, 0.0f };
+        info.mScreenSubsurface = { subsurface.mScatterScale, subsurface.mStrength, subsurface.mOpacity, subsurface.mDepthRejection };
+        info.mScreenTransmission = { BuildSubsurfaceTransmission( subsurface ), core::as<core::f32>( subsurface.mSamples ) };
     }
 
     auto PackMaterialInfo( const material::SurfaceMaterial &source ) -> MeshMaterialInfo {
         MeshMaterialInfo info{};
 
-        // Factors. Specular is RGB; its spare component carries the glossiness factor.
-        info.mBaseColorFactor = source.GetBaseColorFactor();
-        info.mEmissiveFactor = core::float4{ source.GetEmissiveFactor(), 1.0f };
-        info.mEmissiveStrength = source.GetEmissiveStrength();
-        info.mDiffuseFactor = source.GetDiffuseFactor();
-        info.mSpecularFactor = core::float4{ core::float3{ source.GetSpecularFactor() }, source.GetGlossinessFactor() };
-        info.mWorkflow = core::as<core::i32>( source.GetWorkflow() );
-        info.mMetallicFactor = source.GetMetallicFactor();
-        info.mRoughnessFactor = source.GetRoughnessFactor();
-        info.mAlphaMask = core::as<core::f32>( source.GetAlphaMask() );
-        info.mAlphaMaskCutoff = source.GetAlphaMaskCutoff();
-        info.mIsBloomy = source.IsBloomy();
+        PackOpenPbr( source.GetOpenPbr(), info );
+        PackRaster( source, info );
 
-        // UV sets and transforms
-        info.mBaseColorTextureSet = source.GetBaseColorTextureSet();
-        info.mMetallicRoughnessTextureSet = source.GetMetallicRoughnessTextureSet();
-        info.mSpecularGlossinessSet = source.GetSpecularGlossinessSet();
-        info.mNormalTextureSet = source.GetNormalTextureSet();
-        info.mOcclusionTextureSet = source.GetOcclusionTextureSet();
-        info.mEmissiveTextureSet = source.GetEmissiveTextureSet();
-        info.mClearCoatNormalTextureSet = source.GetClearCoatNormalTextureSet();
-        info.mClearCoatNormalScale = source.GetClearCoatNormalScale();
+        const auto &conductor{ source.GetConductor() };
+        info.mConductorEta = { conductor.mEta, conductor.mEnabled ? 1.0f : 0.0f };
+        info.mConductorK = { conductor.mK, 0.0f };
+
+        info.mFlags.x = core::as<core::u32>( source.GetModel() );
+        info.mFlags.y = ( source.IsDoubleSided() ? kMaterialDoubleSidedBit : 0u ) | ( source.IsBloomy() ? kMaterialBloomBit : 0u ) |
+                        ( material::kDecalChannelsAll & ~source.GetDecalChannels() ) << kMaterialDecalRefusedShift;
+        info.mFlags.w = source.GetFeatures();
+
+        info.mAlphaMode = core::as<core::u32>( source.GetAlphaMode() );
+        info.mAlphaCutoff = source.GetAlphaCutoff();
         info.mNormalScale = source.GetNormalScale();
+        info.mCoat.w = source.GetCoatNormalScale();
+        info.mOcclusionStrength = source.GetOcclusionStrength();
         info.mUvTransform = source.GetUvTransform();
 
-        for ( core::usize map{}; map < core::as<core::usize>( material::MapType::eCount ); ++map ) {
-            const auto rows{ source.GetTextureTransformRows( core::as<material::MapType>( map ) ) };
+        for ( core::usize index{}; index < material::kMapTypeCount; ++index ) {
+            const auto map{ core::as<material::MapType>( index ) };
+            const auto rows{ source.GetTextureTransformRows( map ) };
 
-            info.mTextureTransforms[map * 2] = rows[0];
-            info.mTextureTransforms[map * 2 + 1] = rows[1];
+            info.mTextureTransforms[index * 2] = rows[0];
+            info.mTextureTransforms[index * 2 + 1] = rows[1];
+            info.mUvSets |= source.GetUvSet( map ) != 0 ? 1u << index : 0u;
         }
 
         info.mColorGradient = source.GetColorGradient();
@@ -163,34 +108,11 @@ namespace mikoto::renderer {
         // Height mapping and procedural tint
         const auto &height{ source.GetHeightMapping() };
         info.mHeightMapping = { height.mScale, height.mMidlevel, core::as<core::f32>( height.mMode ), core::as<core::f32>( height.mSteps ) };
-        info.mHeightUVSet = height.mUVSet;
 
         const auto &checker{ source.GetCheckerboard() };
         info.mCheckerboardColorA = { checker.mColorA, checker.mEnabled ? 1.0f : 0.0f };
         info.mCheckerboardColorB = { checker.mColorB, checker.mCellSize };
         info.mCheckerboardOffset = { checker.mOffset, 0.0f };
-
-        // glTF extensions
-        const auto &iridescence{ source.GetIridescence() };
-        info.mIridescence = { iridescence.mFactor, iridescence.mIOR, iridescence.mThicknessMinimum, iridescence.mThicknessMaximum };
-        info.mIridescenceTextureInfo = { kInvalidTextureID, kInvalidTextureID, iridescence.mFactorTextureSet, iridescence.mThicknessTextureSet };
-
-        const auto &sheen{ source.GetSheen() };
-        info.mSheenColorRoughness = { sheen.mColorFactor, sheen.mRoughnessFactor };
-        info.mSheenTextureInfo = { kInvalidTextureID, kInvalidTextureID, sheen.mColorTextureSet, sheen.mRoughnessTextureSet };
-        info.mSheenOptions.x = sheen.mUseSimplerVisibilityTerm;
-
-        const auto &specular{ source.GetSpecular() };
-        info.mSpecularColorStrength = { specular.mColorFactor, specular.mFactor };
-        info.mSpecularTextureInfo = { kInvalidTextureID, kInvalidTextureID, specular.mFactorTextureSet, specular.mColorTextureSet };
-        info.mSpecularOptions.x = specular.mEnabled;
-
-        const auto &lobes{ source.GetLobes() };
-        info.mLobeShading = { lobes.mDiffuseRoughness, lobes.mAnisotropy, lobes.mAnisotropyRotation, lobes.mCoatDarkening };
-        info.mCoatTint = { lobes.mCoatColor, lobes.mCoatIOR };
-
-        PackRasterShading( source, info );
-        PackOptics( source, info );
 
         return info;
     }
@@ -210,19 +132,29 @@ namespace mikoto::renderer {
     }
 
     auto FinishMaterialInfo( MeshMaterialInfo &info ) -> void {
-        const auto output{ []( material::MaterialGraphOutput socket ) -> core::u32 { return 1u << core::as<core::u32>( socket ); } };
+        using material::MaterialGraphOutput;
+        const auto output{ []( MaterialGraphOutput socket ) -> core::u32 { return 1u << core::as<core::u32>( socket ); } };
         const bool graph{ info.mGraph.mProgram != 0 };
         info.mGraphOutputs = graph ? info.mGraph.mConnectedMask : 0u;
 
-        // The graph scales sheen colour ( zero stays zero ) but sets the thin film's weight,
-        // so a connected thin film needs the iridescence section even at factor 0.
-        const bool sheen{ glm::any( glm::greaterThan( core::float3{ info.mSheenColorRoughness }, core::float3{ 0.0f } ) ) };
-        const bool iridescence{ info.mIridescence.x > 0.0f || ( info.mGraphOutputs & output( material::MaterialGraphOutput::eThinFilmWeight ) ) != 0 };
+        // A graph sets a layer's weight per pixel, so a connected weight needs its section even at zero.
+        const auto openPbr{ info.mFlags.w };
+        const bool layers{ ( openPbr & ( material::kOpenPbrFeatureCoat | material::kOpenPbrFeatureFuzz | material::kOpenPbrFeatureThinFilm |
+                                         material::kOpenPbrFeatureAnisotropy ) ) != 0 ||
+                           ( info.mGraphOutputs & ( output( MaterialGraphOutput::eCoatWeight ) | output( MaterialGraphOutput::eCoatRoughness ) |
+                                                    output( MaterialGraphOutput::eFuzzWeight ) | output( MaterialGraphOutput::eFuzzColor ) |
+                                                    output( MaterialGraphOutput::eThinFilmWeight ) ) ) != 0 };
+        const bool volume{ ( openPbr & ( material::kOpenPbrFeatureTransmission | material::kOpenPbrFeatureSubsurface |
+                                         material::kOpenPbrFeatureDispersion | material::kOpenPbrFeatureThinWalled ) ) != 0 ||
+                           ( info.mGraphOutputs & ( output( MaterialGraphOutput::eTransmissionWeight ) | output( MaterialGraphOutput::eSubsurfaceWeight ) ) ) != 0 ||
+                           info.mConductorEta.w != 0.0f };
+        const auto model{ core::as<material::SurfaceModel>( info.mFlags.x ) };
+        const bool raster{ model == material::SurfaceModel::eToon || model == material::SurfaceModel::eCell ||
+                           ( openPbr & material::kOpenPbrFeatureSubsurface ) != 0 };
 
-        info.mFeatures = ( sheen ? kMaterialFeatureSheen : 0u ) |
-                         ( info.mSpecularOptions.x != 0 ? kMaterialFeatureSpecular : 0u ) |
-                         ( iridescence ? kMaterialFeatureIridescence : 0u ) |
-                         ( info.mLobeShading != core::float4{ 0.0f } ? kMaterialFeatureLobes : 0u ) |
+        info.mFeatures = ( layers ? kMaterialFeatureLayers : 0u ) |
+                         ( volume ? kMaterialFeatureVolume : 0u ) |
+                         ( raster ? kMaterialFeatureRaster : 0u ) |
                          ( info.mCheckerboardColorA.w != 0.0f ? kMaterialFeatureCheckerboard : 0u ) |
                          ( HasTextureTransforms( info ) ? kMaterialFeatureTextureTransforms : 0u ) |
                          ( info.mColorGradient.mOptions.x != 0 ? kMaterialFeatureColorGradient : 0u ) |
@@ -231,6 +163,7 @@ namespace mikoto::renderer {
     }
 
     auto ApplyVideoMaterial( MeshMaterialInfo &info, const VideoMaterialPacking &video ) -> void {
+        using material::MapType;
         using material::VideoDisplayLook;
         using material::VideoOffState;
         using material::VideoOutputMode;
@@ -241,29 +174,24 @@ namespace mikoto::renderer {
         const bool frame{ video.mTexture != kInvalidTextureID };
         const bool offColor{ material.mOffState == VideoOffState::eOffColor };
         const core::float3 white{ 1.0f };
+        const auto firstSet{ []( MeshMaterialInfo &record, MapType type ) { record.mUvSets &= ~( 1u << core::as<core::u32>( type ) ); } };
 
-        // Full white emits the material's luminance: factor x strength of 1 is 1 / kPhotometricScale nits.
+        // Full white emits the material's luminance in nits, in shader units.
         if ( emissive ) {
-            info.mEmissiveIndex = frame ? video.mTexture : kInvalidTextureID;
-            info.mEmissiveTextureSet = 0;
-            info.mEmissiveFactor = core::float4{ frame ? white : ( offColor ? material.mOffColor : core::float3{ 0.0f } ), 1.0f };
-            info.mEmissiveStrength = glm::max( material.mLuminance, 0.0f ) * kPhotometricScale * ( frame ? video.mFade : 1.0f );
-            info.mIsBloomy = MKT_SHADER_TRUE;
+            const core::float3 color{ frame ? white : ( offColor ? material.mOffColor : core::float3{ 0.0f } ) };
+
+            GetMaterialTexture( info, MapType::eEmission ) = frame ? video.mTexture : kInvalidTextureID;
+            firstSet( info, MapType::eEmission );
+            info.mEmission = { color * LuminanceToShader( glm::max( material.mLuminance, 0.0f ) ) * ( frame ? video.mFade : 1.0f ), info.mEmission.w };
+            info.mFlags.y |= kMaterialBloomBit;
+            info.mFlags.w |= material::kOpenPbrFeatureEmission;
         }
 
         // The picture replaces the base colour, so the surface's own lighting shades it.
         if ( baseColor && ( frame || offColor ) ) {
-            const bool specular{ info.mWorkflow == core::as<core::i32>( material::Workflow::eSpecularGlossiness ) };
-            const auto color{ frame ? white : material.mOffColor };
-
-            info.mAlbedoIndex = frame ? video.mTexture : kInvalidTextureID;
-            info.mBaseColorTextureSet = 0;
-            info.mBaseColorFactor = core::float4{ color, info.mBaseColorFactor.a };
-
-            if ( specular ) {
-                info.mDiffuseIndex = info.mAlbedoIndex;
-                info.mDiffuseFactor = core::float4{ color, info.mDiffuseFactor.a };
-            }
+            GetMaterialTexture( info, MapType::eBaseColor ) = frame ? video.mTexture : kInvalidTextureID;
+            firstSet( info, MapType::eBaseColor );
+            info.mBaseColorWeight = { frame ? white : material.mOffColor, info.mBaseColorWeight.w };
         }
 
         // The pixel grid and the viewing angle are added where the screen is shaded.

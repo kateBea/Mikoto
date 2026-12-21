@@ -67,7 +67,7 @@ VisibilityVertexOutput GetVisibilityVertex( uint vertexIndex, GeometryInstance m
 
     // Opaque meshes only need positions; coverage meshes fetch what their
     // opacity graph reads, exactly as the shadow and depth passes do.
-    VertexDescription vertex = mesh.mAlphaMode != PBR_ALPHA_OPAQUE ?
+    VertexDescription vertex = mesh.mAlphaMode != AlphaModeOpaque ?
         PullCoverageVertex( mesh, vertexIndex ) :
         PullDepthVertex( mesh, vertexIndex );
     float4 world = ApplySkinningPosition( vertex, mesh );

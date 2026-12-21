@@ -40,8 +40,6 @@ namespace mikoto::editor {
     static constexpr core::f32 kMaxAngle{ 180.0f };
     static constexpr core::f32 kMaxDistance{ 100'000.0f };
     static constexpr core::i32 kSortOrderSpeed{ 1 };
-    // Layer checkboxes per row.
-    static constexpr core::u32 kLayersPerRow{ 4 };
 
     struct DecalChannelOption {
         core::u32 mBit{};
@@ -72,24 +70,48 @@ namespace mikoto::editor {
 
     static constexpr eastl::array<const char *, scene::kDecalTextureCount> kTextureKeys{ "decal_base_color", "decal_normal", "decal_orm", "decal_emission" };
 
-    // One checkbox per decal channel, three to a row.
-    static auto DrawChannelCheckboxes( core::u32 &channels ) -> bool {
+    // Switches as a striped list, one to a row: the label left, the switch right, as the mesh's
+    // Geometry tables lay out their rows.
+    static auto BeginSwitchTable( const char *id ) -> bool {
+        if ( !ImGui::BeginTable( id, 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_NoSavedSettings ) ) {
+            return false;
+        }
+
+        ImGui::TableSetupColumn( "##Label", ImGuiTableColumnFlags_WidthStretch );
+        ImGui::TableSetupColumn( "##Switch", ImGuiTableColumnFlags_WidthFixed, imgui::GetToggleSwitchWidth() );
+        return true;
+    }
+
+    static auto DrawSwitchRow( eastl::string_view label, bool &value ) -> bool {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted( label.data(), label.data() + label.size() );
+        ImGui::TableNextColumn();
+        ImGui::PushID( label.data(), label.data() + label.size() );
+        const bool changed{ imgui::ToggleSwitch( "##Switch", value ) };
+        ImGui::PopID();
+        return changed;
+    }
+
+    // One switch per decal channel.
+    static auto DrawChannelSwitches( core::u32 &channels ) -> bool {
         bool changed{};
 
-        for ( core::usize index{}; index < kChannels.size(); ++index ) {
-            const auto &channel{ kChannels[index] };
+        if ( !BeginSwitchTable( "##Channels" ) ) {
+            return false;
+        }
+
+        for ( const auto &channel: kChannels ) {
             bool enabled{ ( channels & channel.mBit ) != 0 };
 
-            if ( index % 3 != 0 ) {
-                ImGui::SameLine();
-            }
-
-            if ( imgui::CheckBox( MKT_LOC( channel.mKey ), enabled ) ) {
+            if ( DrawSwitchRow( MKT_LOC( channel.mKey ), enabled ) ) {
                 channels = enabled ? channels | channel.mBit : channels & ~channel.mBit;
                 changed = true;
             }
         }
 
+        ImGui::EndTable();
         return changed;
     }
 
@@ -131,18 +153,18 @@ namespace mikoto::editor {
         bool changed{};
         ImGui::PushID( id );
 
-        for ( core::u32 layer{}; layer < scene::kDecalLayerCount; ++layer ) {
-            bool enabled{ ( layers & ( 1u << layer ) ) != 0 };
-            const auto label{ string::Format( fmt::runtime( MKT_LOC( "decal_layer" ).c_str() ), layer + 1 ) };
+        if ( BeginSwitchTable( "##Layers" ) ) {
+            for ( core::u32 layer{}; layer < scene::kDecalLayerCount; ++layer ) {
+                bool enabled{ ( layers & ( 1u << layer ) ) != 0 };
+                const auto label{ string::Format( fmt::runtime( MKT_LOC( "decal_layer" ).c_str() ), layer + 1 ) };
 
-            if ( layer % kLayersPerRow != 0 ) {
-                ImGui::SameLine();
+                if ( DrawSwitchRow( label, enabled ) ) {
+                    layers = enabled ? layers | ( 1u << layer ) : layers & ~( 1u << layer );
+                    changed = true;
+                }
             }
 
-            if ( imgui::CheckBox( label, enabled ) ) {
-                layers = enabled ? layers | ( 1u << layer ) : layers & ~( 1u << layer );
-                changed = true;
-            }
+            ImGui::EndTable();
         }
 
         ImGui::PopID();
@@ -215,7 +237,7 @@ namespace mikoto::editor {
 
             if ( frames.mFrameCount > 1 ) {
                 changed |= ImGui::SliderFloat( MKT_LOC( "decal_frames_per_second" ).c_str(), &frames.mFramesPerSecond, 0.0f, kMaxFramesPerSecond );
-                changed |= imgui::CheckBox( MKT_LOC( "decal_frame_loop" ), frames.mLoop );
+                changed |= imgui::ToggleSwitch( MKT_LOC( "decal_frame_loop" ), frames.mLoop );
             }
         }
 
@@ -247,7 +269,7 @@ namespace mikoto::editor {
 
         ImGui::TextUnformatted( MKT_LOC( "decal_channels" ).c_str() );
 
-        changed |= DrawChannelCheckboxes( settings.mChannels );
+        changed |= DrawChannelSwitches( settings.mChannels );
 
         changed |= ImGui::SliderFloat( MKT_LOC( "decal_angle_fade_start" ).c_str(), &settings.mAngleFadeStart, 0.0f, kMaxAngle, "%.0f°" );
         changed |= ImGui::SliderFloat( MKT_LOC( "decal_angle_fade_end" ).c_str(), &settings.mAngleFadeEnd, 0.0f, kMaxAngle, "%.0f°" );
@@ -256,7 +278,7 @@ namespace mikoto::editor {
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_depth_fade_help" ).c_str() );
         changed |= ImGui::DragFloat2( MKT_LOC( "decal_tiling" ).c_str(), &settings.mTiling.x, kUvSpeed );
         changed |= ImGui::DragFloat2( MKT_LOC( "decal_offset" ).c_str(), &settings.mOffset.x, kUvSpeed );
-        changed |= imgui::CheckBox( MKT_LOC( "decal_affects_transparent" ), settings.mAffectsTransparent );
+        changed |= imgui::ToggleSwitch( MKT_LOC( "decal_affects_transparent" ), settings.mAffectsTransparent );
         changed |= DrawFrames( settings.mFrames );
 
         return changed;
@@ -333,15 +355,32 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto DecalInspector::DrawDecalResponse( core::u32 &channels ) -> bool {
+    auto DecalInspector::DrawDecalResponse( core::u32 &channels, const bool header ) -> bool {
         bool changed{};
         ImGui::PushID( "DecalResponse" );
+
+        // Its own group, open when the material takes fewer than every channel.
+        if ( header ) {
+            const bool open{ ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "decal_response", "DecalResponse" ).c_str(),
+                channels != scene::kDecalChannelAll ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None ) };
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_response_help" ).c_str() );
+
+            if ( !open ) {
+                ImGui::PopID();
+                return false;
+            }
+        }
 
         const auto *current{ eastl::find_if( kResponsePresets.begin(), kResponsePresets.end(),
             [&]( const DecalResponsePreset &preset ) { return preset.mChannels == channels; } ) };
         const auto preview{ current != kResponsePresets.end() ? MKT_LOC( current->mKey ) : MKT_LOC( "decal_response_custom" ) };
 
-        if ( ImGui::BeginCombo( MKT_LOC( "decal_response" ).c_str(), preview.c_str() ) ) {
+        // Inside a table row the row names it; under the header it is the preset.
+        if ( !header ) {
+            ImGui::SetNextItemWidth( -1.0f );
+        }
+
+        if ( ImGui::BeginCombo( header ? imgui::widget::LocalizedLabel( "decal_response_preset", "Preset" ).c_str() : "##Preset", preview.c_str() ) ) {
             for ( const auto &preset: kResponsePresets ) {
                 if ( ImGui::Selectable( MKT_LOC( preset.mKey ).c_str(), preset.mChannels == channels ) ) {
                     changed = preset.mChannels != channels;
@@ -353,7 +392,7 @@ namespace mikoto::editor {
         }
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_response_help" ).c_str() );
-        changed |= DrawChannelCheckboxes( channels );
+        changed |= DrawChannelSwitches( channels );
 
         ImGui::PopID();
         return changed;
@@ -386,7 +425,7 @@ namespace mikoto::editor {
         if ( mesh.GetDecalMeshMode() == scene::MeshComponent::DecalMeshMode::eBuffer ) {
             auto channels{ mesh.GetDecalMeshChannels() };
 
-            if ( DrawChannelCheckboxes( channels ) ) {
+            if ( DrawChannelSwitches( channels ) ) {
                 mesh.SetDecalMeshChannels( channels );
                 changed = true;
             }
@@ -401,7 +440,7 @@ namespace mikoto::editor {
         const bool automatic{ mesh.GetDecalLayers() == scene::MeshComponent::kDecalLayersAutomatic };
         bool chooseLayers{ !automatic };
 
-        if ( imgui::CheckBox( MKT_LOC( "mesh_decal_layers" ), chooseLayers ) ) {
+        if ( imgui::ToggleSwitch( MKT_LOC( "mesh_decal_layers" ), chooseLayers ) ) {
             mesh.SetDecalLayers( chooseLayers ? ( mesh.IsSkinned() ? 0u : scene::kDecalLayerDefault ) : scene::MeshComponent::kDecalLayersAutomatic );
             changed = true;
         }

@@ -103,7 +103,7 @@ namespace mikoto::renderer {
 
         // Selection outlines, armatures and the overlays below; off for game views and previews.
         bool mEditorOverlays{};
-        bool mInfoOverlay{};
+        bool mInfoOverlay{};// rebuilds the graph: its passes exist only while it is shown
         InfoOverlayCorner mInfoOverlayCorner{ InfoOverlayCorner::eBottomRight };
         bool mInfiniteGrid{};
 
@@ -123,6 +123,7 @@ namespace mikoto::renderer {
 
     struct SceneRenderSettings {
         RayTracingConfiguration mRayTracing{};
+        DisplayOutputSettings mDisplay{};// SDR, or HDR10 with its paper white and peak
         DenoiserSettings mDenoiser{};
         ScreenSpaceReflectionSettings mScreenSpaceReflections{};
         TransparencySettings mTransparency{};
@@ -205,6 +206,10 @@ namespace mikoto::renderer {
         // Draw only actors marked Static ( TagComponent::IsStatic ): baked reflection probe captures.
         bool mStaticActorsOnly{};
 
+        // Camera motion blur for path-traced sequence renders: the camera where the shutter opens.
+        // Each camera sample is taken at a random time between it and mCamera; null for none.
+        const scene::Camera *mShutterOpen{};
+
         // Game UI documents drawn over the image ( ui::kScreenTarget for the game's own view );
         // editor and preview views draw none.
         ui::UiTargetId mUiTarget{ ui::kNoUiTarget };
@@ -213,7 +218,7 @@ namespace mikoto::renderer {
     /** What a renderer takes from the world each frame; the world owns these values. */
     struct SceneEnvironment {
         material::MaterialHandle mSkybox{};
-        ToneMapper mToneMapper{ ToneMapper::eAces };
+        ToneMapper mToneMapper{ ToneMapper::eAgX };
         core::f32 mIntensity{ 1.0f };
         bool mLightingEnabled{ true };
     };
@@ -286,8 +291,8 @@ namespace mikoto::renderer {
         /** Size the path tracer renders at, which DLSS can make smaller than the output. */
         MKT_NODISCARD virtual auto GetTraceDimensions() const -> core::uint2 = 0;
 
-        /** The renderer info overlay's text for the last frame; empty where the renderer has none. */
-        MKT_NODISCARD virtual auto GetStatisticsReport() const -> eastl::string { return {}; }
+        /** The renderer info overlay's rows for the last frame; empty where the renderer has none. */
+        MKT_NODISCARD virtual auto GetStatisticsRows() const -> eastl::vector<InfoOverlayRow> { return {}; }
 
         virtual ~ISceneDiagnostics() = default;
     };
@@ -313,6 +318,30 @@ namespace mikoto::renderer {
      * ( scene::CameraLook ); everything else comes from SceneRenderSettings. Picking,
      * diagnostics and graph inspection are optional capabilities, null when unsupported.
      */
+    // Colour channels of a ReferenceImage pixel.
+    inline constexpr core::u32 kReferenceChannels{ 3 };
+
+    /**
+     * The path tracer's accumulated radiance, read back for a reference render.
+     * @details Linear RGB in the renderer's working space, the running mean of every sample per
+     * pixel before denoising, exposure and tone mapping. Rows run from the top.
+     */
+    struct ReferenceImage {
+        core::u32 mWidth{};
+        core::u32 mHeight{};
+        eastl::vector<core::f32> mRgb{};// kReferenceChannels floats per pixel
+
+        // A path-traced capture's first-hit AOVs ( PathAovs ), empty otherwise. Diffuse and specular
+        // albedo ( the denoisers' guides ) and the unit world normal have kReferenceChannels floats per
+        // pixel; the mean hit distance along the camera ray ( infinity where no sample hit ) and the
+        // share of samples that hit a surface have one.
+        eastl::vector<core::f32> mAlbedo{};
+        eastl::vector<core::f32> mSpecularAlbedo{};
+        eastl::vector<core::f32> mNormal{};
+        eastl::vector<core::f32> mDepth{};
+        eastl::vector<core::f32> mCoverage{};
+    };
+
     class ISceneCapture {
     public:
         /**
@@ -322,6 +351,17 @@ namespace mikoto::renderer {
          * @return False while an earlier capture is still in flight.
          */
         MKT_NODISCARD virtual auto RequestCapture( const filesystem::Path &file ) -> bool = 0;
+
+        /**
+         * Reads the view's scene-linear radiance back after the next rendered frame: the path
+         * tracer's accumulation, or raster's HDR colour before post effects and tone mapping.
+         *
+         * @return False while an earlier reference capture is still in flight.
+         */
+        MKT_NODISCARD virtual auto RequestReferenceCapture() -> bool = 0;
+
+        /** The finished reference capture, once; empty until it has been read back. */
+        MKT_NODISCARD virtual auto TakeReferenceCapture() -> eastl::optional<ReferenceImage> = 0;
 
         virtual ~ISceneCapture() = default;
     };

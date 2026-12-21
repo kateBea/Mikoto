@@ -28,8 +28,6 @@
 
 #include <Math/Math.hh>
 
-#include <Material/PostProcessMaterial.hh>
-
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
@@ -44,24 +42,6 @@ namespace mikoto::renderer {
 
     using namespace mikoto::core;
     using namespace mikoto::renderer::rhi;
-
-    static auto HasChromaticAberrationMaterial( const scene::World* scene ) -> bool {
-        if ( !scene ) {
-            return false;
-        }
-
-        for ( const auto [entity, tag, component]:
-            scene->GetRegistry().view<scene::TagComponent, scene::PostProcessMaterialComponent>().each() ) {
-            const auto handle{ component.GetMaterial() };
-            const auto* material{ dynamic_cast<const material::PostProcessMaterial*>( handle.GetPtr() ) };
-
-            if ( tag.IsActive() && material && material->IsChromaticAberrationEnabled() ) {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     // Shared push-constant layout.
     // Keep scalar/array offsets identical to DepthOfField_Helpers.slang.
@@ -380,98 +360,6 @@ namespace mikoto::renderer {
         mVisualizeDepthOfField = visualize;
     }
 
-    auto DisplayEffectsModule::SetChromaticAberration( const ChromaticAberrationSettings& settings ) -> void {
-        mChromaticAberration = settings;
-    }
-
-    auto DisplayEffectsModule::RegisterChromaticAberration( FrameGraph& graph ) -> void {
-        MKT_BEGIN_PROFILER_NAMED();
-
-        auto& info{ graph.GetOrCreate<DisplayEffectsModuleInfo>() };
-
-        const auto dimensions{ InferDimensions( mResolution ) };
-
-        auto colorImage{ FGTextureDescription{}
-            .SetName( "ChromaticAberration_ColorImage01" )
-            .SetWidth( core::as<core::i32>( dimensions.first ) )
-            .SetHeight( core::as<core::i32>( dimensions.second ) )
-            .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
-            .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
-            .SetUsage( renderer::rhi::TextureUsageFlagsBits::RenderTarget |
-                           renderer::rhi::TextureUsageFlagsBits::ShaderResource )
-            .SetFormat( renderer::rhi::Format::eRGBA8_UNORM ) };
-        info.mChromaAbRenderTarget = graph.Create( colorImage );
-
-        auto pipelineBuilder{ FGPipelineDescription{}
-            .SetName( "ChromaticAberration_Pipeline" )
-            .SetPipelineType( renderer::rhi::PipelineType::eGraphics )
-            .SetTopology( renderer::rhi::PrimitiveTopology::eTriangleList )
-            .SetDepthTest( false )
-            .SetDepthWrite( false )
-            .SetBlendEnable( false )
-            .AddColorFormat( renderer::rhi::Format::eRGBA8_UNORM )
-            .SetCullMode( renderer::rhi::CullMode::eNone )
-            .PushShader( "ChromaticAberration_Vert.slang", FGStageType::eVertex )
-            .PushShader( "ChromaticAberration_Frag.slang", FGStageType::ePixel ) };
-        info.mChromaAbPipeline = graph.Create( pipelineBuilder );
-
-        const auto sampler{ graph.Create( FGSamplerDescription{}
-            .SetFilter( renderer::rhi::SamplerFilter::eLinear )
-            .SetWrap( renderer::rhi::SamplerWrapMode::eClampToEdge ) ) };
-
-        {
-            const auto& displayEffectsData{ graph.GetData<DisplayEffectsModuleInfo>() };
-
-            graph.AddTask( FGTask::Raster( "ChromaticAberration" )
-                .Reads( graph.GetData<GeomShadingModuleInfo>().mTonemapColor )
-                .ColorAttachment( displayEffectsData.mChromaAbRenderTarget )
-                .Executes( [this, sampler]( RasterContext& ctx, core::Blackboard& blackboard ) {
-                    auto& displayEffectsData{ blackboard.Get<DisplayEffectsModuleInfo>() };
-                    // Older projects keep their renderer-wide effect until an active material supplies it.
-                    displayEffectsData.mChromaticAberrationEnabled = mChromaticAberration.mEnabled &&
-                        mChromaticAberration.mIntensity > 0.0f && !displayEffectsData.mVisualizeDepthOfField &&
-                        !HasChromaticAberrationMaterial( mScene );
-
-                    if ( !displayEffectsData.mChromaticAberrationEnabled ) {
-                        return;
-                    }
-
-                    const auto [width, height]{ InferDimensions( mResolution ) };
-                    struct DrawParams {
-                        core::u32 mSamplerID{};
-                        core::u32 mTonemapImageID{};
-                        core::float2 mTexelSize{};
-                        core::f32 mIntensity{};
-                        core::f32 mDirection{};
-                    } params{
-                        .mSamplerID = ctx.GetSampler( sampler ),
-                        .mTonemapImageID = ctx.GetSRV( blackboard.Get<GeomShadingModuleInfo>().mTonemapColor ),
-                        .mTexelSize = { 1.0f / width, 1.0f / height },
-                        .mIntensity = mChromaticAberration.mIntensity,
-                        .mDirection = glm::radians( mChromaticAberration.mDirection )
-                    };
-
-                    ctx.SetParameters( params );
-
-                    const auto dimensions{ InferDimensions( mResolution ) };
-                    const auto graphicsState{ RenderBeginDescription{}
-                        .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
-                        .AddRenderTarget( displayEffectsData.mChromaAbRenderTarget, renderer::rhi::kColorCyan, renderer::rhi::LoadOp::eClear ) };
-                    ctx.BeginRender( graphicsState );
-
-                    ctx.SetViewport( renderer::rhi::ViewportState{}
-                        .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ),
-                                core::as<core::f32>( dimensions.second ) ) ) );
-
-                    ctx.Bind( displayEffectsData.mChromaAbPipeline );
-
-                    ctx.Draw( 3 );
-
-                    ctx.EndRender();
-                } ) );
-        }
-    }
-
     auto DisplayEffectsModule::RegisterLensDirtPass( FrameGraph& graph ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -640,8 +528,6 @@ namespace mikoto::renderer {
             graph.AddTask( FGTask::Raster( "Vignette_Composite" )
                 .Reads( effects.mVignetteShapeTarget )
                 .Reads( graph.GetData<GeomShadingModuleInfo>().mTonemapColor )
-                // The source is selected at execution time, so declare both possible readers.
-                .Reads( effects.mChromaAbRenderTarget )
                 .ColorAttachment( effects.mVignetteCompositeTarget )
                 .Executes( [this, sampler]( RasterContext& ctx, core::Blackboard& blackboard ) {
                     auto& effects{ blackboard.Get<DisplayEffectsModuleInfo>() };
@@ -665,9 +551,7 @@ namespace mikoto::renderer {
                         core::float3 mColor{};
                         core::f32 mPadding{};
                     } params{
-                        .mSceneImage = ctx.GetSRV( effects.mChromaticAberrationEnabled
-                            ? effects.mChromaAbRenderTarget
-                            : blackboard.Get<GeomShadingModuleInfo>().mTonemapColor ),
+                        .mSceneImage = ctx.GetSRV( blackboard.Get<GeomShadingModuleInfo>().mTonemapColor ),
                         .mMaskImage = ctx.GetSRV( effects.mVignetteShapeTarget ),
                         .mSampler = ctx.GetSampler( sampler ),
                         .mStrength = settings.mStrength,

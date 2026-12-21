@@ -29,8 +29,7 @@
 #include "Scattering.slang"
 
 // glTF's coloured interface reflectance ( see DielectricReflectance ).
-#include "../base/Specular_Helpers.slang"
-#include "../base/Iridescence_Helpers.slang"
+#include "../openpbr/OpenPbr_ThinFilm.slang"
 #include "../base/EonDiffuse_Helpers.slang"
 
 // BxDFFlags ( 9.1.2 ).
@@ -97,60 +96,6 @@ float AverageRgb( float3 value ) {
     return ( value.x + value.y + value.z ) * kRgbAverageWeight;
 }
 
-/** KHR_materials_iridescence's thin film over a substrate of normal reflectance F0 ( Belcour and
- *  Barla 2017 ), at each wavelength of the path. The Airy sum of the film's reflections is
- *
- *    R( lambda ) = R12 + T121^2 R23 / ( 1 - R12 R23 ) + sum_m 2 C_m cos( m ( 2 pi OPD / lambda + phi ) ),
- *    C_m = ( T121^2 R23 / ( 1 - R12 R23 ) - T121 ) ( R12 R23 )^( m / 2 ),   OPD = 2 eta_film d cos theta_film
- *
- *  with the interfaces, phase shifts phi and interference orders of EvaluateThinFilmFresnel, whose
- *  RGB version integrates the same cosines against the colour matching functions. RGB rendering
- *  ( lambda = 0 ) uses that version. */
-SampledSpectrum EvaluateThinFilm( float3 film, float cosine, SampledSpectrum baseF0, float4 lambda ) {
-    if ( lambda.x <= 0.0 ) {
-        return RgbLanes( EvaluateThinFilmFresnel( 1.0, film.y, cosine, film.z, baseF0.xyz ) );
-    }
-
-    float outsideIOR = 1.0;
-    float thickness = film.z;
-    float filmIOR = lerp( outsideIOR, film.y, smoothstep( 0.0, kIridescenceVanishingFilmThickness, thickness ) );
-    float indexRatio = outsideIOR / filmIOR;
-    float cosineFilmSquared = 1.0 - indexRatio * indexRatio * ( 1.0 - cosine * cosine );
-
-    if ( cosineFilmSquared < 0.0 ) {
-        return SampledSpectrum( 1.0 );
-    }
-
-    float cosineFilm = sqrt( cosineFilmSquared );
-    float interfaceRatio = ( filmIOR - outsideIOR ) / ( filmIOR + outsideIOR );
-    float interfaceF0 = interfaceRatio * interfaceRatio;
-    float firstReflection = interfaceF0 + ( 1.0 - interfaceF0 ) * pow( 1.0 - cosine, 5.0 );
-    float transmission = 1.0 - firstReflection;
-    float returningPhase = filmIOR < outsideIOR ? 0.0 : kPi;
-
-    // The substrate's index from its F0 at each wavelength, as the RGB version does per channel.
-    SampledSpectrum rootF0 = sqrt( clamp( baseF0, 0.0, kIridescenceMaximumF0 ) );
-    SampledSpectrum substrateIOR = ( 1.0 + rootF0 ) / ( 1.0 - rootF0 );
-    SampledSpectrum substrateRatio = ( substrateIOR - filmIOR ) / ( substrateIOR + filmIOR );
-    SampledSpectrum substrateF0 = substrateRatio * substrateRatio;
-    SampledSpectrum secondReflection = substrateF0 + ( 1.0 - substrateF0 ) * pow( 1.0 - cosineFilm, 5.0 );
-    SampledSpectrum phaseShift = returningPhase + select( substrateIOR < filmIOR, SampledSpectrum( kPi ), SampledSpectrum( 0.0 ) );
-    float opticalPathDifference = 2.0 * filmIOR * thickness * cosineFilm;
-    SampledSpectrum phase = kTwoPi * opticalPathDifference / lambda + phaseShift;
-
-    SampledSpectrum interfaceProduct = clamp( firstReflection * secondReflection, kIridescenceMinimumInterfaceProduct, kIridescenceMaximumF0 );
-    SampledSpectrum rootProduct = sqrt( interfaceProduct );
-    SampledSpectrum multipleReflection = transmission * transmission * secondReflection / ( 1.0 - interfaceProduct );
-    SampledSpectrum reflectance = firstReflection + multipleReflection;
-    SampledSpectrum amplitude = multipleReflection - transmission;
-
-    for ( uint order = 1; order <= kIridescenceInterferenceOrders; ++order ) {
-        amplitude *= rootProduct;
-        reflectance += 2.0 * amplitude * cos( float( order ) * phase );
-    }
-
-    return max( reflectance, 0.0 );
-}
 
 /** Reflectance R of a dielectric interface and the fraction T it transmits. PBRT's dielectric
  *  ( 9.3 ) reflects the exact Fresnel term and transmits T = 1 - R. glTF extensions colour R:

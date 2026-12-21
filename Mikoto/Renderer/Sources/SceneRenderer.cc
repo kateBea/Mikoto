@@ -208,8 +208,7 @@ namespace mikoto::renderer {
         SanitizeAmbientOcclusion( mAmbientOcclusion );
 
         mShadowDistance = glm::clamp( mShadowDistance, 200.0f, 1000.0f );
-        mChromaticAberration.mIntensity = glm::clamp( mChromaticAberration.mIntensity, 0.0f, 32.0f );
-        mChromaticAberration.mDirection = glm::clamp( mChromaticAberration.mDirection, -180.0f, 180.0f );
+        mChromaticAberration = mChromaticAberration.Clamped();
         mSelectionOutlineWidth = glm::clamp( mSelectionOutlineWidth, 1.0f, OutlineModule::kMaxOutlineWidth );
 
         for ( int axis{}; axis < 4; ++axis ) {

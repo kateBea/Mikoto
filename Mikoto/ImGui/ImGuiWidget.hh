@@ -28,6 +28,9 @@
 
 namespace mikoto::imgui {
 
+    /** The editor's selection accent ( gold ): selected rows and cards, check marks, switches that are on. */
+    inline constexpr ImVec4 kSelectionAccent{ 232.0f / 255.0f, 191.0f / 255.0f, 124.0f / 255.0f, 1.0f };
+
     /**
      * @brief Draws an image button with an explicit interaction identifier.
      * @param textureId Identifier used to distinguish this image button.
@@ -53,6 +56,18 @@ namespace mikoto::imgui {
      * @returns True when the value changes.
      */
     auto CheckBox( eastl::string_view label, bool &value ) -> bool;
+
+    /**
+     * @brief Draws an on/off switch: a pill whose track fills with kSelectionAccent when on and
+     * whose knob slides across. Same behaviour as CheckBox; a visible label follows the switch.
+     * @param label Visible widget label and interaction identifier.
+     * @param value Value to inspect or edit.
+     * @returns True when the value changes.
+     */
+    auto ToggleSwitch( eastl::string_view label, bool &value ) -> bool;
+
+    /** The width a ToggleSwitch's pill takes at the current frame height, without its label. */
+    MKT_NODISCARD auto GetToggleSwitchWidth() -> float;
 
     /**
      * @brief Draws draggable controls for four scalar components.

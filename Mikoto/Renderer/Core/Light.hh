@@ -17,6 +17,7 @@
 
 #include <cmath>
 
+#include <EASTL/shared_ptr.h>
 #include <EASTL/utility.h>
 
 #include <glm/glm.hpp>
@@ -26,6 +27,9 @@
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
 
+#include <Filesystem/Path.hh>
+
+#include <Renderer/Core/IesProfile.hh>
 #include <Renderer/Core/LightUnits.hh>
 
 namespace mikoto::renderer {
@@ -61,6 +65,16 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetIntensity() const -> float;
         MKT_NODISCARD auto IsShadowCaster() const -> bool;
 
+        /**
+         * An IES profile ( IesProfile.hh ) shaping a point or spot light at its own power; an empty path
+         * removes it. A file that cannot be read is logged and leaves the light unshaped.
+         */
+        auto SetIesProfile( const filesystem::Path &path ) -> void;
+        MKT_NODISCARD auto GetIesProfilePath() const -> const filesystem::Path &;
+        MKT_NODISCARD auto GetIesProfile() const -> const IesProfile *;
+        /** The profile's texture for raster lighting, created on first use; empty without a profile or a GPU. */
+        MKT_NODISCARD auto GetIesTexture() const -> rhi::TextureHandle;
+
     protected:
         // Invalid and zero-length directions consistently fall back to world down.
         MKT_NODISCARD static auto NormalizeDirection( core::float3 direction ) -> core::float3;
@@ -75,6 +89,10 @@ namespace mikoto::renderer {
         float mIntensity{ 1.0f };
 
         bool mIsShadowCaster{};
+
+        filesystem::Path mIesPath{};
+        eastl::shared_ptr<const IesProfile> mIesProfile{};
+        mutable rhi::TextureHandle mIesTexture{};
     };
 
     /** Intensity: luminous power in lumens. */

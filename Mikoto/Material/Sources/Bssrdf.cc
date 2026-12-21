@@ -101,24 +101,80 @@ namespace mikoto::material {
         return result / 100;
     }
 
-    auto BuildBssrdfProfile( const SubsurfaceSettings& settings ) -> BssrdfProfile {
+    // Radii of the tabulated profile in optical units ( mean free paths ): zero, then a geometric
+    // series from the first step, long enough to hold all but a vanishing tail of the diffusion.
+    static constexpr f32 kFirstOpticalRadius{ .0025f };
+    static constexpr f32 kOpticalRadiusGrowth{ 1.2f };
+
+    // An albedo of one makes the diffusion coefficient infinite; this keeps a tiny absorption.
+    static constexpr f32 kMaximumAlbedo{ 1.0f - 1e-6f };
+
+    // Bisection steps that invert the effective albedo: 2⁻¹⁶ is below any colour's precision.
+    static constexpr u32 kAlbedoInversionSteps{ 16 };
+
+    MKT_NODISCARD static auto GetOpticalRadius( const u32 index, const f32 previous ) -> f32 {
+        return index == 0 ? 0.0f : index == 1 ? kFirstOpticalRadius : previous * kOpticalRadiusGrowth;
+    }
+
+    // The radial profile 2πr·S_r( r ) of single-scattering albedo rho at an optical radius, in a
+    // medium of unit extinction ( PBRT's BSSRDFTable ).
+    MKT_NODISCARD static auto EvaluateProfile( const f32 rho, const f32 g, const f32 eta, const f32 radius ) -> f32 {
+        const f32 scattering{ glm::min( rho, kMaximumAlbedo ) };
+        const f32 absorption{ 1.0f - scattering };
+        const f32 value{ BeamDiffusionSS( scattering, absorption, g, eta, radius ) + BeamDiffusionMS( scattering, absorption, g, eta, radius ) };
+        return glm::max( 0.0f, 2.0f * kPi * radius * value );
+    }
+
+    // The effective ( multiple-scattering ) albedo of rho: the profile's integral over the surface,
+    // rho_eff = ∫ 2πr·S_r( r ) dr, by the trapezoid rule on the profile's radii.
+    MKT_NODISCARD static auto GetEffectiveAlbedo( const f32 rho, const f32 g, const f32 eta ) -> f32 {
+        f32 radius{};
+        f32 previousRadius{};
+        f32 previousValue{};
+        f32 integral{};
+
+        for ( u32 i{}; i < kBssrdfRadiusSamples; ++i ) {
+            radius = GetOpticalRadius( i, radius );
+            const f32 value{ EvaluateProfile( rho, g, eta, radius ) };
+            integral += i > 0 ? 0.5f * ( radius - previousRadius ) * ( value + previousValue ) : 0.0f;
+            previousRadius = radius;
+            previousValue = value;
+        }
+
+        return integral;
+    }
+
+    auto GetSingleScatteringAlbedo( const float3& albedo, const f32 g, const f32 eta ) -> float3 {
+        float3 result{};
+
+        // rho_eff grows monotonically with rho, so bisection finds the rho that reaches the colour.
+        for ( u32 c{}; c < 3; ++c ) {
+            const f32 target{ glm::clamp( albedo[c], 0.0f, 1.0f ) };
+            f32 low{};
+            f32 high{ kMaximumAlbedo };
+
+            for ( u32 step{}; step < kAlbedoInversionSteps; ++step ) {
+                const f32 middle{ 0.5f * ( low + high ) };
+                ( GetEffectiveAlbedo( middle, g, eta ) < target ? low : high ) = middle;
+            }
+
+            result[c] = 0.5f * ( low + high );
+        }
+
+        return result;
+    }
+
+    auto BuildBssrdfProfile( const float3& rho, const f32 g, const f32 eta ) -> BssrdfProfile {
         BssrdfProfile result{};
         f32 radius{};
 
         for ( u32 i{}; i < kBssrdfRadiusSamples; ++i ) {
-            radius = i == 0 ? 0 : i == 1 ? .0025f : radius * 1.2f;
+            radius = GetOpticalRadius( i, radius );
             auto& profile{ result.mProfile[i] };
             profile.x = radius;
 
             for ( u32 c{}; c < 3; ++c ) {
-                const f32 extinction{ settings.mAbsorption[c] + settings.mScattering[c] };
-                const f32 rho{ extinction > 0 ? settings.mScattering[c] / extinction : 0 };
-                // Zero absorption is evaluated with a tiny positive extinction fraction to
-                // keep the diffusion coefficient finite, as the table approaches rho = 1.
-                const f32 s{ glm::min( rho, 1.f - 1e-6f ) }, a{ 1 - s };
-                const f32 value{ BeamDiffusionSS( s, a, settings.mAnisotropy, settings.mIndexOfRefraction, radius ) +
-                                 BeamDiffusionMS( s, a, settings.mAnisotropy, settings.mIndexOfRefraction, radius ) };
-                profile[c + 1] = glm::max( 0.f, 2 * kPi * radius * value );
+                profile[c + 1] = EvaluateProfile( rho[c], g, eta, radius );
 
                 if ( i > 0 ) {
                     result.mCDF[i][c + 1] = result.mCDF[i - 1][c + 1] +
@@ -127,5 +183,34 @@ namespace mikoto::material {
             }
         }
         return result;
+    }
+
+    // PBRT's spacing of the table's albedos ( BSSRDFTable's rhoSamples ).
+    static constexpr f32 kAlbedoSpacing{ 8.0f };
+
+    auto BuildSpectralBssrdfTable( const f32 g, const f32 eta ) -> SpectralBssrdfTable {
+        SpectralBssrdfTable table{};
+        const f32 normalization{ 1.0f - std::exp( -kAlbedoSpacing ) };
+
+        for ( u32 row{}; row < kBssrdfAlbedoSamples; ++row ) {
+            const f32 rho{ ( 1.0f - std::exp( -kAlbedoSpacing * static_cast<f32>( row ) / static_cast<f32>( kBssrdfAlbedoSamples - 1 ) ) ) / normalization };
+            f32 radius{};
+            f32 previousRadius{};
+
+            for ( u32 i{}; i < kBssrdfRadiusSamples; ++i ) {
+                radius = GetOpticalRadius( i, radius );
+                auto &entry{ table.mProfile[row * kBssrdfRadiusSamples + i] };
+                entry.x = EvaluateProfile( rho, g, eta, radius );
+                entry.y = i > 0 ? table.mProfile[row * kBssrdfRadiusSamples + i - 1].y +
+                                      0.5f * ( radius - previousRadius ) * ( entry.x + table.mProfile[row * kBssrdfRadiusSamples + i - 1].x )
+                                : 0.0f;
+                previousRadius = radius;
+            }
+
+            // The profile's integral is the albedo the surface shows ( GetEffectiveAlbedo ).
+            table.mEffectiveAlbedo[row] = table.mProfile[row * kBssrdfRadiusSamples + kBssrdfRadiusSamples - 1].y;
+        }
+
+        return table;
     }
 }

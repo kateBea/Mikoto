@@ -280,7 +280,7 @@ namespace mikoto::editor {
         if ( ImGui::CollapsingHeader( MKT_LOC( "terrain_brush_settings" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) &&
             ImGui::BeginTable( "##TerrainBrushSettings", 2, ImGuiTableFlags_SizingStretchSame ) ) {
             TerrainRow( MKT_LOC( "terrain_brush_active" ).c_str() );
-            imgui::CheckBox( "##TerrainBrushActive", tool.mEnabled );
+            imgui::ToggleSwitch( "##TerrainBrushActive", tool.mEnabled );
             floatProperty( "terrain_brush_radius", tool.mBrush.mRadius, { 0.1f, 500.0f }, "%.2f m" );
             floatProperty( "terrain_brush_falloff", tool.mBrush.mFalloff, { 0.01f, 1.0f } );
             ImGui::EndTable();
@@ -319,9 +319,9 @@ namespace mikoto::editor {
                 ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch, .42f );
                 ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch, .58f );
                 TerrainRow( MKT_LOC( "terrain_grass_enabled" ).c_str() );
-                changed |= imgui::CheckBox( "##GrassEnabled", grass.mEnabled );
+                changed |= imgui::ToggleSwitch( "##GrassEnabled", grass.mEnabled );
                 TerrainRow( MKT_LOC( "terrain_grass_mesh_mode" ).c_str() );
-                changed |= imgui::CheckBox( "##GrassCustomMesh", grass.mUseCustomMesh );
+                changed |= imgui::ToggleSwitch( "##GrassCustomMesh", grass.mUseCustomMesh );
                 if ( grass.mUseCustomMesh ) {
                     TerrainRow( MKT_LOC( "terrain_grass_mesh" ).c_str() );
                     const auto label{ grass.mMesh.GetPath().IsEmpty() ? MKT_LOC( "terrain_grass_choose_mesh" ) : eastl::string{ grass.mMesh.GetPath().GetStem() } };
@@ -365,7 +365,7 @@ namespace mikoto::editor {
                     changed |= DrawFloatProperty( "##GrassMeshWeight", &grass.mMeshWeight, { 0.0f, 10.0f }, "%.3f", false );
                 }
                 TerrainRow( MKT_LOC( "terrain_grass_occlusion" ).c_str() );
-                changed |= imgui::CheckBox( "##GrassOcclusion", grass.mOcclusionEnabled );
+                changed |= imgui::ToggleSwitch( "##GrassOcclusion", grass.mOcclusionEnabled );
                 TerrainRow( MKT_LOC( "terrain_grass_layer" ).c_str() );
                 if ( ImGui::BeginCombo( "##GrassLayer", surface.mLayers[grass.mLayer].mName.c_str() ) ) {
                     for ( core::u32 layer{}; layer < renderer::kTerrainSurfaceLayerCount; ++layer ) {
@@ -409,9 +409,9 @@ namespace mikoto::editor {
                 TerrainRow( MKT_LOC( "terrain_grass_ao" ).c_str() );
                 changed |= DrawFloatProperty( "##GrassAO", &grass.mAmbientOcclusion, { 0, 1 }, "%.2f", false );
                 TerrainRow( MKT_LOC( "terrain_grass_cast_shadows" ).c_str() );
-                changed |= imgui::CheckBox( "##GrassCastShadows", grass.mCastShadows );
+                changed |= imgui::ToggleSwitch( "##GrassCastShadows", grass.mCastShadows );
                 TerrainRow( MKT_LOC( "terrain_grass_contact_shadows" ).c_str() );
-                changed |= imgui::CheckBox( "##GrassContactShadows", grass.mContactShadows );
+                changed |= imgui::ToggleSwitch( "##GrassContactShadows", grass.mContactShadows );
                 TerrainRow( MKT_LOC( "terrain_grass_shadow_density" ).c_str() );
                 changed |= DrawFloatProperty( "##GrassShadowDensity", &grass.mShadowDensity, { 0, 2 }, "%.2f", false );
                 TerrainRow( MKT_LOC( "terrain_grass_self_shadow" ).c_str() );
@@ -826,7 +826,7 @@ namespace mikoto::editor {
             TerrainRow( "Enable Edit Layers" );
             ImGui::BeginDisabled();
             bool layers{ world.mEnableEditLayers };
-            imgui::CheckBox( "##EditLayers", layers );
+            imgui::ToggleSwitch( "##EditLayers", layers );
             ImGui::EndDisabled();
 
             if ( ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) ) {

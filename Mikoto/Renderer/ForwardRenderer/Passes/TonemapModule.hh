@@ -18,35 +18,92 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <EASTL/array.h>
+#include <EASTL/vector.h>
+
+#include <Filesystem/Path.hh>
+
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Postprocess/ChromaticAberration.hh>
 
 namespace mikoto::renderer {
 
+    /** Output transforms ( Tonemap_Helpers.slang ); saved scenes store the number, so new ones go last. */
     enum class ToneMapper : core::i32 {
-        eAces,
+        eAces,// ACES 2.0, baked into LUTs by OpenColorIO ( ToneMapping/Aces2Luts.bin )
         eLinear,
         eReinhard,
         eUncharted2,
         eKhronos_Neutral,
+        eAgX,// Blender's default view; the default for new scenes
         eCount,
     };
+
+    /** How the tone-mapped image is encoded for the display. */
+    enum class DisplayEncoding : core::u32 {
+        eSrgb,// SDR: the sRGB transfer function
+        ePq,  // HDR10: PQ in Rec.2020 on an HDR swapchain
+    };
+
+    // ITU-R BT.2408's HDR reference white and a common HDR10 mastering peak.
+    inline constexpr core::f32 kDefaultPaperWhiteNits{ 203.0f };
+    inline constexpr core::f32 kDefaultPeakNits{ 1000.0f };
+
+    struct DisplayOutputSettings {
+        DisplayEncoding mEncoding{ DisplayEncoding::eSrgb };
+        core::f32 mPaperWhite{ kDefaultPaperWhiteNits };// nits of display-referred white in HDR10
+        core::f32 mPeak{ kDefaultPeakNits };            // the display's peak luminance, nits
+
+        MKT_NODISCARD auto operator==( const DisplayOutputSettings & ) const -> bool = default;
+    };
+
+    /** ACES 2.0's output transforms baked by OpenColorIO; see LoadToneMapLuts. */
+    struct ToneMapLuts {
+        core::u32 mSize{};// entries per axis
+        core::f32 mLogMin{};// the log2 shaper's range of exposed scene-linear values
+        core::f32 mLogMax{};
+        eastl::vector<core::f32> mValues{};// mSize³ RGB per LUT: SDR ( sRGB ), then HDR ( PQ )
+    };
+
+    inline constexpr core::u32 kToneMapLutCount{ 2 };
+    inline constexpr core::cstr kToneMapLutsPath{ "Resources/ToneMapping/Aces2Luts.bin" };
+
+    /** Reads Aces2Luts.bin ( its README gives the format ). @throws RuntimeException when missing or malformed. */
+    MKT_NODISCARD auto LoadToneMapLuts( const filesystem::Path &path = filesystem::Path{ kToneMapLutsPath } ) -> ToneMapLuts;
 
     class TonemapModule {
     public:
         explicit TonemapModule( rhi::RenderResolution resolution );
 
         auto RegisterColorGradientPass( FrameGraph& graph ) -> void;
-        auto RegisterTonemapPass( FrameGraph& graph ) -> void;
+        /** The display output's encoding decides the target's format, so it is fixed per graph. */
+        auto RegisterTonemapPass( FrameGraph& graph, DisplayEncoding encoding = DisplayEncoding::eSrgb ) -> void;
 
         auto SetToneMapping( ToneMapper type ) -> void;
         auto SetExposure( core::f32 exposure ) -> void;
-        auto SetGamma( core::f32 gamma ) -> void;
+        auto SetDisplayOutput( const DisplayOutputSettings &settings ) -> void;
+        /** The lens's chromatic aberration, applied to HDR colour as it is tone mapped. */
+        auto SetChromaticAberration( const ChromaticAberrationSettings &settings ) -> void;
 
     private:
-        ToneMapper mToneMapType{ ToneMapper::eAces };
+        auto RegisterLuts( FrameGraph &graph ) -> void;
+
+    private:
+        ToneMapper mToneMapType{ ToneMapper::eAgX };
         core::f32 mExposure{ 1.0f };
-        core::f32 mGamma{ 1.0f };
+        DisplayOutputSettings mDisplay{};
+        DisplayEncoding mEncoding{ DisplayEncoding::eSrgb };
+        ChromaticAberrationSettings mChromaticAberration{};
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
+
+        // ACES 2.0's LUTs; empty when the file is missing, and ACES then falls back to AgX.
+        eastl::array<FGTextureHandle, kToneMapLutCount> mLuts{};
+        FGBufferHandle mLutSource{};
+        FGSamplerHandle mLutSampler{};
+        FGPipelineHandle mLutPipeline{};
+        core::u32 mLutSize{};
+        core::f32 mLutLogMin{};
+        core::f32 mLutLogMax{};
     };
 
 }// namespace mikoto::renderer

@@ -1,0 +1,44 @@
+# Reference_White_Furnace demo project: the path tracer's energy test.
+
+{
+  "Version": 1,
+  "Project": "Reference_White_Furnace",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Reference_White_Furnace.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 0,
+    "Samples": 1,
+    "PathTracing": true,
+    "PathSamplesPerFrame": 4,
+    "PathMaxBounces": 64,
+    "PathMaxSamples": 4096,
+    "BloomEnabled": false,
+    "SsaoEnabled": false
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0,
+      0,
+      4.5
+    ],
+    "Direction": [
+      0,
+      0,
+      -1
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 60,
+    "NearPlane": 0.01,
+    "FarPlane": 100,
+    "MovementSpeed": 1.0,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

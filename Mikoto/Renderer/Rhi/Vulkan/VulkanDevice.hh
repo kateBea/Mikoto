@@ -68,6 +68,7 @@
 #include <Renderer/Rhi/Vulkan/VulkanMemoryAllocator.hh>
 
 namespace mikoto::renderer::vulkan {
+    class OpacityMicromap;
 
     class Fence final : public rhi::IFence {
     public:
@@ -339,6 +340,7 @@ namespace mikoto::renderer::vulkan {
         ~CommandList() override;
 
     private:
+        auto BuildOpacityMicromap( OpacityMicromap& micromap ) -> void;
         auto SetBarrier( const rhi::BufferBarrierDescription& ) -> void;
         auto SetBarrier( const rhi::TextureBarrierDescription& ) -> void;
 
@@ -801,6 +803,8 @@ namespace mikoto::renderer::vulkan {
 
         MKT_NODISCARD auto CreateShaderTable( const rhi::ShaderTableDescription& description ) -> rhi::ShaderTableHandle override;
         MKT_NODISCARD auto CreateAccelStructure( const rhi::AccelStructureCreateDescription& description ) -> rhi::AccelStructureHandle override;
+        MKT_NODISCARD auto CreateOpacityMicromap( const rhi::OpacityMicromapCreateDescription& description ) -> rhi::OpacityMicromapHandle override;
+        MKT_NODISCARD auto AreOpacityMicromapsEnabled() const -> bool;
 
         MKT_NODISCARD auto CreateCommandList( rhi::QueueType type ) -> rhi::CommandListHandle override;
         MKT_NODISCARD auto CreateCommandList( const rhi::CommandListCreateDescription& desc ) -> rhi::CommandListHandle override;
@@ -976,6 +980,7 @@ namespace mikoto::renderer::vulkan {
         VkPhysicalDeviceVulkan11Features mEnabled11Features{};
         VkPhysicalDeviceVulkan12Features mEnabled12Features{};
         VkPhysicalDeviceVulkan13Features mEnabled13Features{};
+        bool mOpacityMicromapsEnabled{};// VK_EXT_opacity_micromap was enabled ( InitLogicalDevice ).
     };
 }// namespace mikoto::renderer::vulkan
 

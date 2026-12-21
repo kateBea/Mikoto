@@ -365,16 +365,12 @@ namespace mikoto::material {
         return mBloom;
     }
 
-    auto PostProcessMaterial::SetChromaticAberrationSettings( renderer::ChromaticAberrationSettings settings ) -> void {
-        settings.mIntensity = glm::clamp( settings.mIntensity, 0.0f, renderer::ChromaticAberrationSettings::kMaxIntensity );
-        settings.mDirection = glm::clamp( settings.mDirection, -renderer::ChromaticAberrationSettings::kMaxDirection,
-            renderer::ChromaticAberrationSettings::kMaxDirection );
-        mChromaticAberration = settings;
+    auto PostProcessMaterial::SetChromaticAberrationSettings( const renderer::ChromaticAberrationSettings settings ) -> void {
+        mChromaticAberration = settings.Clamped();
     }
 
     auto PostProcessMaterial::IsChromaticAberrationEnabled() const -> bool {
-        return mChromaticAberration.mEnabled &&
-               mChromaticAberration.mIntensity > 0.0f;
+        return mChromaticAberration.IsActive();
     }
 
     auto PostProcessMaterial::GetChromaticAberrationSettings() const -> const renderer::ChromaticAberrationSettings& {
@@ -433,7 +429,7 @@ namespace mikoto::material {
         auto chromaticAberration{ data["ChromaticAberration"] };
         chromaticAberration["Enabled"] = mChromaticAberration.mEnabled;
         chromaticAberration["Intensity"] = mChromaticAberration.mIntensity;
-        chromaticAberration["Direction"] = mChromaticAberration.mDirection;
+        chromaticAberration["StartOffset"] = mChromaticAberration.mStartOffset;
 
         if ( includeGraph && GetGraph()->IsAuthored() ) {
             data["Graph"] = GetGraph()->Serialize();
@@ -470,7 +466,7 @@ namespace mikoto::material {
             SetChromaticAberrationSettings( renderer::ChromaticAberrationSettings{
                 .mEnabled = chromaticAberration["Enabled"].as<bool>( mChromaticAberration.mEnabled ),
                 .mIntensity = chromaticAberration["Intensity"].as<core::f32>( mChromaticAberration.mIntensity ),
-                .mDirection = chromaticAberration["Direction"].as<core::f32>( mChromaticAberration.mDirection )
+                .mStartOffset = chromaticAberration["StartOffset"].as<core::f32>( mChromaticAberration.mStartOffset ),
             } );
         }
 

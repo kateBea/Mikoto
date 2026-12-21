@@ -95,11 +95,12 @@ namespace mikoto::editor {
                 // Each test shape owns its material so its optical response is isolated.
                 auto material{ asset::AssetRegistryService::Get()->CreateMaterial( material::SurfaceMaterialDescription{} ) };
                 auto physical{ material.As<material::SurfaceMaterial>() };
-                physical->SetBaseColorFactor( core::float4{ color, 1.0f } );
-                physical->SetMetallicFactor( metal );
-                physical->SetRoughnessFactor( rough );
-                physical->SetEmissiveFactor( color * emission );
-                physical->SetEmissiveStrength( 1.0f );
+                auto parameters{ physical->GetOpenPbr() };
+                parameters.mBase.mColor = color;
+                parameters.mBase.mMetalness = metal;
+                parameters.mSpecular.mRoughness = rough;
+                material::SetOpenPbrEmissionRadiance( parameters, color * emission );
+                physical->SetOpenPbr( parameters );
                 entity->GetComponent<scene::MaterialComponent>().SetMaterial( material );
             } };
 

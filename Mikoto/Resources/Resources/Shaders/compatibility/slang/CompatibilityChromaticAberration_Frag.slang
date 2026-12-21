@@ -13,31 +13,33 @@
 // limitations under the License.
 
 
+// The compatibility renderer's lens: the same spectral chromatic aberration as the forward
+// renderer ( ../../slang/base/ChromaticAberration_Helpers.slang ), read from the tone-mapped image,
+// since this renderer tone-maps in its scene pass.
+
+#include "../../slang/base/ChromaticAberration_Helpers.slang"
+
 struct ChromaticAberrationParameters {
     float2 TexelSize;
-    float Intensity;
-    float Direction;
+    float Width;      // the fringe's width at a corner, percent of the half-diagonal
+    float StartOffset;// field height the fringe starts at ( 0 centre, 1 corner )
 };
 
 [[vk::binding( 0, 0 )]] ConstantBuffer<ChromaticAberrationParameters> parameters : register( b0 );
 [[vk::binding( 1, 0 )]] Texture2D<float4> toneMapped : register( t1 );
 [[vk::binding( 2, 0 )]] SamplerState linearClamp : register( s2 );
 
-// Adapted from Mikoto's ForwardRenderer shader at ../../slang/ChromaticAberration_Frag.slang.
-// Original effect by moonlightoctopus, https://www.shadertoy.com/view/tcKGWw
+struct ToneMappedSource : IChromaticAberrationSource {
+    float3 Sample( float2 uv ) {
+        return toneMapped.SampleLevel( linearClamp, uv, 0 ).rgb;
+    }
+};
+
 [shader( "fragment" )]
 float4 main( float4 position : SV_Position ) : SV_Target0 {
     float2 uv = position.xy * parameters.TexelSize;
-    float2 direction = float2( cos( parameters.Direction ), sin( parameters.Direction ) );
-    direction /= max( abs( direction.x ), abs( direction.y ) );
-
-    float2 offset = parameters.TexelSize * parameters.Intensity * direction;
-    float2 lower = parameters.TexelSize * 0.5;
-    float2 upper = 1.0 - lower;
-
-    float4 red = toneMapped.SampleLevel( linearClamp, clamp( uv, lower, upper ), 0 );
-    float green = toneMapped.SampleLevel( linearClamp, clamp( uv - offset, lower, upper ), 0 ).g;
-    float blue = toneMapped.SampleLevel( linearClamp, clamp( uv - 2.0 * offset, lower, upper ), 0 ).b;
-
-    return float4( red.r, green, blue, red.a );
+    float4 color = toneMapped.SampleLevel( linearClamp, uv, 0 );
+    ToneMappedSource source;
+    color.rgb = SampleChromaticAberration( source, uv, 1.0 / parameters.TexelSize, parameters.Width, parameters.StartOffset );
+    return color;
 }

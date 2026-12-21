@@ -909,11 +909,21 @@ namespace mikoto::editor {
     }
 
     auto EditorChrome::DrawUtilityBar() -> void {
+        // The buttons ( all a frame tall ) sit in the middle of the bar below its top line: the
+        // padding above them is the line plus half of what the bar has to spare, and the panels start right at the bar's bottom edge,
+        // with no item spacing below it, so the bar you see is exactly the one they are centred in.
+        static constexpr ImVec2 kUtilityFramePadding{ 10.0f, 5.0f };
+        static constexpr float kUtilityHorizontalPadding{ 12.0f };
+        static constexpr float kUtilityTopBorder{ 1.0f };// The line along the bar's top edge.
+
         const float height{ UtilityBarHeight() };
+        const float frameHeight{ ImGui::GetFontSize() + kUtilityFramePadding.y * 2.0f };
+        const float verticalPadding{ glm::max( 0.0f, ( height + kUtilityTopBorder - frameHeight ) * 0.5f ) };
+        const float barBottom{ ImGui::GetCursorScreenPos().y + height };
 
         const bool compact{ ImGui::GetContentRegionAvail().x < 900.0f };
-        ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, { 12.0f, 6.0f } );
-        ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, { 10.0f, 5.0f } );
+        ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, { kUtilityHorizontalPadding, verticalPadding } );
+        ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, kUtilityFramePadding );
         ImGui::PushStyleVar( ImGuiStyleVar_FrameRounding, 3.0f );
         ImGui::PushStyleVar( ImGuiStyleVar_ItemSpacing, { 3.0f, 4.0f } );
         ImGui::PushStyleColor( ImGuiCol_ChildBg, ImGui::GetStyleColorVec4( ImGuiCol_WindowBg ) );
@@ -1007,6 +1017,7 @@ namespace mikoto::editor {
         }
 
         ImGui::EndChild();
+        ImGui::SetCursorScreenPos( { ImGui::GetCursorScreenPos().x, barBottom } );
         ImGui::PopStyleColor();
         ImGui::PopStyleVar( 4 );
     }

@@ -519,6 +519,11 @@ namespace mikoto::renderer::vulkan {
         pipelineInfo.maxPipelineRayRecursionDepth = mDescription.mRecursionDepth;
         pipelineInfo.layout = mDescription.mPipelineLayout->GetNativeHandle( rhi::ObjectType::Vk_PipelineLayout );
 
+        // Bottom levels may carry opacity micromaps ( RayTracingModule ): the pipeline must say it traces them.
+        if ( device->AreOpacityMicromapsEnabled() ) {
+            pipelineInfo.flags |= VK_PIPELINE_CREATE_RAY_TRACING_OPACITY_MICROMAP_BIT_EXT;
+        }
+
         const auto result{ vkCreateRayTracingPipelinesKHR( device->GetDevice(), VK_NULL_HANDLE, mPipelineCache, 1, &pipelineInfo, nullptr, &mPipeline ) };
         device->ReportDeviceFault( result, "vkCreateRayTracingPipelinesKHR" );
         MKT_VK_CHECK( result );

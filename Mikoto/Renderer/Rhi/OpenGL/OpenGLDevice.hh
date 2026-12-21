@@ -430,6 +430,7 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto CreateShaderTable( const rhi::ShaderTableDescription& description ) -> rhi::ShaderTableHandle override;
 
         MKT_NODISCARD auto CreateAccelStructure( const renderer::rhi::AccelStructureCreateDescription &description ) -> renderer::rhi::AccelStructureHandle override;
+        MKT_NODISCARD auto CreateOpacityMicromap( const renderer::rhi::OpacityMicromapCreateDescription &description ) -> renderer::rhi::OpacityMicromapHandle override;
 
         MKT_NODISCARD auto CreateCommandList( renderer::rhi::QueueType queue ) -> renderer::rhi::CommandListHandle override;
         MKT_NODISCARD auto CreateCommandList( const renderer::rhi::CommandListCreateDescription &desc ) -> renderer::rhi::CommandListHandle override;

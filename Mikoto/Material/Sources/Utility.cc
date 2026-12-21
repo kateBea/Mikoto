@@ -41,7 +41,12 @@ namespace mikoto::material {
         }
 
         // The factory chooses the concrete type; that object owns deserialization.
+        // Name the file when it is not a material: an empty or truncated file otherwise only reports a missing key.
         const auto root{ YAML::Load( file->GetContentsString().c_str() ) };
+        if ( !root.IsMap() || !root["Type"] || !root["Type"].IsScalar() ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Material file '{}' is empty or has no material type.", file->GetPath().GetPath() ) );
+        }
+
         const auto type{ root["Type"].as<std::string>() };
         MaterialHandle material{};
 
@@ -70,7 +75,7 @@ namespace mikoto::material {
             material = core::Ref<VideoMaterial>::New();
         }
         else {
-            MKT_THROW_RUNTIME_ERROR( "Unsupported material type." );
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Material file '{}' has unsupported type '{}'.", file->GetPath().GetPath(), type ) );
         }
 
         material->Deserialize( file );

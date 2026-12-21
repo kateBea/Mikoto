@@ -89,7 +89,7 @@ namespace mikoto::renderer {
         return GraphKey{
             .mSize = { width, height },
             .mShadowResolution = CompatibilityShadowModule::GetResolution( mSettings.mShadowQuality ),
-            .mAberration = mSettings.mChromaticAberration.mEnabled,
+            .mAberration = mSettings.mChromaticAberration.IsActive(),
             .mOverlays = mSettings.mView.mEditorOverlays,
         };
     }
@@ -245,7 +245,7 @@ namespace mikoto::renderer {
             .mGamma = look.mGamma,
             .mToneMapper = core::as<core::i32>( mEnvironment.mToneMapper ),
             .mAberrationIntensity = aberration.mIntensity,
-            .mAberrationDirection = aberration.mDirection,
+            .mAberrationStartOffset = aberration.mStartOffset,
             .mOutputForPreview = view.mOutputForPreview,
         } );
 

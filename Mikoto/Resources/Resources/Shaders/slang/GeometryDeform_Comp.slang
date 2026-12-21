@@ -99,13 +99,14 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     if ( parameters.mMaterial != 0 ) {
         MaterialParameters material = LoadMaterial( scene.mMaterials, parameters.mMaterial - 1 );
 
-        float4 heightMapping = material.mHeightIndex >= 0 ? LoadMaterialSurfaceDetail( material ).mHeightMapping : float4( 0.0 );
-        if ( material.mHeightIndex >= 0 && uint( heightMapping.z ) == kDisplacementMode ) {
-            uint uvOffset = material.mHeightUVSet == 0 ? mesh.mUv0Offset : mesh.mUv1Offset;
+        int heightTexture = GetMaterialTexture( material, MaterialMapHeight );
+        float4 heightMapping = heightTexture >= 0 ? LoadMaterialSurfaceDetail( material ).mHeightMapping : float4( 0.0 );
+        if ( heightTexture >= 0 && uint( heightMapping.z ) == kDisplacementMode ) {
+            uint uvOffset = GetMaterialUvSet( material, MaterialMapHeight ) == 0 ? mesh.mUv0Offset : mesh.mUv1Offset;
             float2 uv = LoadBufferValue<float2>( scene.mAttributes + uvOffset, vertex * sizeof( float2 ) );
             uv = uv * material.mUvTransform.xy + material.mUvTransform.zw;
 
-            float height = textures[NonUniformResourceIndex( material.mHeightIndex )].SampleLevel( samplers[parameters.mSampler], uv, 0 ).r;
+            float height = textures[NonUniformResourceIndex( heightTexture )].SampleLevel( samplers[parameters.mSampler], uv, 0 ).r;
             position += normalize( normal ) * ( height - heightMapping.y ) * heightMapping.x;
         }
     }

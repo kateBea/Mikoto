@@ -504,6 +504,10 @@ namespace mikoto::renderer::rhi {
         // Task and mesh shader invocation counters in pipeline-statistics queries: the
         // meshShaderQueries feature of VK_EXT_mesh_shader. Used only with MeshShaders.
         static constexpr GpuFeatureSupportFlags MeshShaderQueries{ BIT_SET(16) };
+
+        // Opacity micromaps on bottom-level structures: VK_EXT_opacity_micromap on Vulkan, DXR 1.2
+        // ( raytracing tier 1.2 ) on D3D12. Requires RayTracingPipelines or RayQueries.
+        static constexpr GpuFeatureSupportFlags OpacityMicromaps{ BIT_SET(17) };
     };
 
     enum class GpuDeviceType : core::i32 {
@@ -545,6 +549,10 @@ namespace mikoto::renderer::rhi {
         static constexpr BufferUsageFlags AccelStructureScratch{ BIT_SET(10) };
         static constexpr BufferUsageFlags ShaderBindingTable{ BIT_SET(11) };
         static constexpr BufferUsageFlags VideoDecodeSource{ BIT_SET(12) };
+        // Opacity micromap build inputs ( states, triangles ) and built storage, where the API
+        // tells them apart from acceleration structures ( Vulkan ).
+        static constexpr BufferUsageFlags MicromapBuildInput{ BIT_SET(13) };
+        static constexpr BufferUsageFlags MicromapStorage{ BIT_SET(14) };
     };
 
     // Texture usage flags

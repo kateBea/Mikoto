@@ -25,6 +25,7 @@
 #include <glm/gtx/common.hpp>
 
 #include <Application/MaterialProperties.hh>
+#include <Application/OpenPbrProperties.hh>
 #include <Application/ParticleProperties.hh>
 #include <Application/ThumbnailCache.hh>
 #include <Application/VideoMaterialProperties.hh>
@@ -69,6 +70,8 @@ namespace mikoto::editor {
     // Initial split of the graph column when the generated code is shown beside the canvas.
     static constexpr core::f32 kGraphColumnWeight{ 0.6f };
     static constexpr core::f32 kCodeColumnWeight{ 0.4f };
+    // A new surface material's specular_roughness: halfway between polished and matte.
+    static constexpr core::f32 kNewSurfaceRoughness{ 0.5f };
 
     struct MaterialEditorPanel::ModelLoad {
         std::mutex mMutex{};
@@ -447,37 +450,10 @@ namespace mikoto::editor {
             core::cstr surfaceLabel{};
 
             if ( mMaterial ) {
-                switch ( mMaterial->GetShadingModel() ) {
-                    case material::ShadingModel::eDefaultPbr:
-                        surfaceLabel = MKT_LOC( "material_editor_standard_surface" ).c_str();
-                        break;
-                    case material::ShadingModel::eClearCoat:
-                        surfaceLabel = MKT_LOC( "material_editor_clear_coat" ).c_str();
-                        break;
-                    case material::ShadingModel::eToonShading:
-                        surfaceLabel = MKT_LOC( "material_editor_toon_shading" ).c_str();
-                        break;
-                    case material::ShadingModel::eFlatShading:
-                        surfaceLabel = MKT_LOC( "material_editor_flat_shading" ).c_str();
-                        break;
-                    case material::ShadingModel::eCellShading:
-                        surfaceLabel = MKT_LOC( "material_editor_cell_shading" ).c_str();
-                        break;
-                    case material::ShadingModel::eSubsurfaceScattering:
-                        surfaceLabel = MKT_LOC( "material_editor_subsurface_scattering" ).c_str();
-                        break;
-                    case material::ShadingModel::eDielectric:
-                        surfaceLabel = MKT_LOC( "material_dielectric" ).c_str();
-                        break;
-                    case material::ShadingModel::eConductor:
-                        surfaceLabel = MKT_LOC( "material_conductor" ).c_str();
-                        break;
-                    case material::ShadingModel::eUnlit:
-                        surfaceLabel = MKT_LOC( "material_unlit" ).c_str();
-                        break;
-                    default:
-                        break;
-                }
+                // The graph's surface node names the material's shading model.
+                static constexpr core::cstr kModelLabels[]{ "openpbr_model_openpbr", "openpbr_model_toon", "openpbr_model_flat",
+                    "openpbr_model_cell", "openpbr_model_unlit" };
+                surfaceLabel = MKT_LOC( kModelLabels[static_cast<core::usize>( mMaterial->GetModel() )] ).c_str();
             }
 
             const auto revision{ graph->GetRevision() };
@@ -607,8 +583,9 @@ namespace mikoto::editor {
         if ( ImGui::BeginPopup( imgui::widget::LocalizedLabel( "material_editor_new_material_type", "New material type" ).c_str() ) ) {
             if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "material_editor_surface_material", "Surface material" ).c_str() ) ) {
                 SetMaterial( core::Ref<material::SurfaceMaterial>::New( "New Material" ) );
-                mMaterial->SetMetallicFactor( 0.0f );
-                mMaterial->SetRoughnessFactor( 0.5f );
+                auto parameters{ mMaterial->GetOpenPbr() };
+                parameters.mSpecular.mRoughness = kNewSurfaceRoughness;
+                mMaterial->SetOpenPbr( parameters );
                 mUnsaved = true;
             }
 
@@ -791,7 +768,7 @@ namespace mikoto::editor {
             }
 
             ImGui::SameLine();
-            imgui::CheckBox( imgui::widget::LocalizedLabel( "material_editor_orbit", "Orbit" ).c_str(), mAutoRotate );
+            imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_orbit", "Orbit" ).c_str(), mAutoRotate );
             ImGui::TextDisabled( MKT_LOC( "material_editor_drag_to_orbit_scroll_to_zoom" ).c_str() );
 
             if ( mAutoRotate ) {
@@ -958,7 +935,7 @@ namespace mikoto::editor {
 
         bool use{ mMaterial->IsTextureUsed( type ) };
 
-        if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_use_texture", "UseTexture" ).c_str(), use ) ) {
+        if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_use_texture", "UseTexture" ).c_str(), use ) ) {
             mMaterial->UseTexture( type, use );
             mPreviewDirty = mUnsaved = true;
         }
@@ -1087,16 +1064,6 @@ namespace mikoto::editor {
         if ( ImGui::IsItemHovered() ) {
             mikoto::imgui::widget::ItemTooltip( MKT_LOC( "material_editor_each_domain_has_its_own_settings_and_graph_only_the" ).c_str() );
         }
-
-        if ( mMaterial ) {
-            core::i32 model{ static_cast<core::i32>( mMaterial->GetShadingModel() ) };
-
-            if ( ImGui::Combo( imgui::widget::LocalizedLabel( "material_editor_shading_model", "Shading model" ).c_str(), &model, MKT_LOC( "material_editor_default_pbr_clear_coat_toon_shading_flat_shading_cell_shading" ).c_str() ) ) {
-                mMaterial->SetShadingModel( static_cast<material::ShadingModel>( model ) );
-                mUnsaved = true;
-                mPreviewDirty = true;
-            }
-        }
     }
 
     auto MaterialEditorPanel::DrawMaterial() -> void {
@@ -1121,214 +1088,27 @@ namespace mikoto::editor {
             return;
         }
 
-        bool changed{};
-        auto scalar{ [this, &changed]( core::cstr label, auto getter, auto setter, core::f32 minimum, core::f32 maximum ) {
-            core::f32 value{ ( mMaterial.GetPtr()->*getter )() };
+        bool changed{ DrawSurfaceModel( *mMaterial ) };
 
-            if ( imgui::widget::CircleSlider( label, &value, minimum, maximum, "%.2f" ) ) {
-                ( mMaterial.GetPtr()->*setter )( value );
+        // Each texture slot carries its UV set.
+        changed |= DrawOpenPbrProperties( *mMaterial, [this, &changed]( material::MapType type, core::cstr label ) {
+            DrawTexture( type, label );
+            core::i32 set{ mMaterial->GetUvSet( type ) };
+
+            if ( ImGui::Combo( imgui::widget::LocalizedLabel( "inspector_uv_set" ).c_str(), &set, "UV 0\0UV 1\0" ) ) {
+                mMaterial->SetUvSet( type, set );
                 changed = true;
             }
-        } };
+        } );
 
-        {
-            auto settings{ mMaterial->GetSurfaceShading() };
-            const auto model{ mMaterial->GetShadingModel() };
-            bool edited{};
+        auto decalChannels{ mMaterial->GetDecalChannels() };
 
-            if ( model == material::ShadingModel::eClearCoat ) {
-                edited |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_coat_weight", "Coat weight" ).c_str(), &settings.mCoatWeight, 0.0f, 1.0f, "%.2f" );
-                edited |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_coat_roughness", "Coat roughness" ).c_str(), &settings.mCoatRoughness, 0.045f, 1., "%.2f" );
-            }
-            else if ( model == material::ShadingModel::eToonShading ) {
-                edited |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_lighting_threshold", "Lighting threshold" ).c_str(), &settings.mToonThreshold, 0.0f, 1.0f, "%.2f" );
-                edited |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_threshold_softness", "Threshold softness" ).c_str(), &settings.mToonSoftness, 0.001f, 1.0f, "%.2f" );
-            }
-            else if ( model == material::ShadingModel::eCellShading ) {
-                edited |= imgui::widget::CircleInt( imgui::widget::LocalizedLabel( "material_editor_lighting_bands", "Lighting bands" ).c_str(), &settings.mCellBands, 2, 16 );
-            }
-            else if ( model == material::ShadingModel::eFlatShading ) {
-                ImGui::TextWrapped( "%s", MKT_LOC( "material_editor_uses_triangle_normals_normal_maps_are_ignored" ).c_str() );
-            }
-
-            if ( model == material::ShadingModel::eToonShading || model == material::ShadingModel::eCellShading ) {
-                edited |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_contour_width_px", "Contour width (px)" ).c_str(), &settings.mContourWidth, 0.0f, 12.0f );
-
-                if ( ImGui::IsItemHovered() ) {
-                    mikoto::imgui::widget::ItemTooltip( MKT_LOC( "material_editor_opaque_scene_silhouettes_zero_disables_contours_not_used_by_material" ).c_str() );
-                }
-
-                edited |= ImGui::ColorEdit3( imgui::widget::LocalizedLabel( "material_editor_contour_color", "Contour color" ).c_str(), &settings.mContourColor.x );
-            }
-
-            if ( edited ) {
-                mMaterial->SetSurfaceShading( settings );
-                changed = true;
-            }
+        if ( DecalInspector::DrawDecalResponse( decalChannels ) ) {
+            mMaterial->SetDecalChannels( decalChannels );
+            changed = true;
         }
 
-        changed |= DrawMaterialOptics( *mMaterial );
-
-        if ( mMaterial->GetShadingModel() == material::ShadingModel::eSubsurfaceScattering &&
-             ImGui::CollapsingHeader( MKT_LOC( "material_raster_diffusion" ).c_str() ) ) {
-            auto settings{ mMaterial->GetSubsurface() };
-            bool edited{ imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_scatter_scale", "Scatter scale" ).c_str(), &settings.mScatterScale, 0.0f, 10.0f ) };
-
-            if ( ImGui::IsItemHovered() ) {
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "material_editor_screen_space_sigma_rgb_profile_width_x_scatter_scale_x" ).c_str() );
-            }
-
-            edited |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_subsurface_weight", "Subsurface weight" ).c_str(), &settings.mStrength, 0.0f, 1.0f );
-            edited |= ImGui::DragFloat3( imgui::widget::LocalizedLabel( "material_editor_near_sigma_rgb", "Near sigma RGB" ).c_str(), &settings.mNear.x, 0.005f, 0.001f, 10.0f );
-            edited |= ImGui::DragFloat3( imgui::widget::LocalizedLabel( "material_editor_far_sigma_rgb", "Far sigma RGB" ).c_str(), &settings.mFar.x, 0.005f, 0.001f, 10.0f );
-            edited |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_near_far_balance", "Near / far balance" ).c_str(), &settings.mNearWeight, 0.0f, 1.0f );
-
-            if ( ImGui::IsItemHovered() ) {
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "material_editor_0_wide_far_profile_1_tight_near_profile" ).c_str() );
-            }
-
-            int radius{ ( settings.mSamples - 1 ) / 2 };
-
-            if ( ImGui::SliderInt( imgui::widget::LocalizedLabel( "material_editor_sample_radius_px", "Sample radius (px)" ).c_str(), &radius, 3, 32 ) ) {
-                settings.mSamples = radius * 2 + 1;
-                edited = true;
-            }
-
-            ImGui::TextDisabled( MKT_LOC( "material_editor_taps_per_axis" ).c_str(), settings.mSamples );
-            edited |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_depth_edge_threshold", "Depth edge threshold" ).c_str(), &settings.mDepthRejection, 0.0f, 0.2f );
-
-            if ( ImGui::IsItemHovered() ) {
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "material_editor_relative_view_depth_change_before_rejecting_blur_samples_zero_disables" ).c_str() );
-            }
-
-            edited |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_transmission_weight", "Transmission weight" ).c_str(), &settings.mTranslucency, 0.0f, 1.0f );
-            edited |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "material_editor_transmission_thickness", "Transmission thickness" ).c_str(), &settings.mThickness, 0.01f, 0.0f, 100.0f );
-
-            if ( ImGui::IsItemHovered() ) {
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "material_editor_artist_authored_thickness_in_profile_units_larger_values_absorb_more" ).c_str() );
-            }
-
-            edited |= ImGui::ColorEdit3( imgui::widget::LocalizedLabel( "material_editor_scattering_weight_rgb", "Scattering weight RGB" ).c_str(), &settings.mColor.x, ImGuiColorEditFlags_Float );
-            edited |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_scattering_suppression", "Scattering suppression" ).c_str(), &settings.mOpacity, 0.0f, 1.0f );
-
-            if ( ImGui::IsItemHovered() ) {
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "material_editor_0_full_scattering_influence_1_ordinary_surface_lighting_does_not" ).c_str() );
-            }
-
-            if ( ImGui::Button( imgui::widget::LocalizedLabel( "material_editor_reset_scattering", "Reset scattering" ).c_str() ) ) {
-                settings = material::SubsurfaceSettings{};
-                edited = true;
-            }
-
-            ImGui::TextWrapped( "%s", MKT_LOC( "material_editor_diffuse_only_horizontal_and_vertical_blur_specular_ambient_and_emission" ).c_str() );
-
-            if ( edited ) {
-                mMaterial->SetSubsurface( settings );
-                changed = true;
-            }
-
-            ImGui::TextWrapped( "%s", MKT_LOC( "material_editor_scene_raster_rendering_including_msaa_this_preview_still_uses_ordinary" ).c_str() );
-        }
-
-        if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "material_editor_surface", "Surface" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-            auto color{ mMaterial->GetBaseColorFactor() };
-
-            if ( ImGui::ColorEdit4( imgui::widget::LocalizedLabel( "material_editor_base_color", "Base color" ).c_str(), &color.x, ImGuiColorEditFlags_Float ) ) {
-                mMaterial->SetBaseColorFactor( color );
-                changed = true;
-            }
-
-            const auto model{ mMaterial->GetShadingModel() };
-            if ( model != material::ShadingModel::eDielectric && model != material::ShadingModel::eConductor && model != material::ShadingModel::eUnlit ) {
-                scalar( MKT_LOC( "material_editor_metallic" ).c_str(), &material::SurfaceMaterial::GetMetallicFactor, &material::SurfaceMaterial::SetMetallicFactor, 0, 1 );
-            }
-
-            if ( model != material::ShadingModel::eDielectric && model != material::ShadingModel::eUnlit ) {
-                scalar( MKT_LOC( "material_editor_roughness" ).c_str(), &material::SurfaceMaterial::GetRoughnessFactor, &material::SurfaceMaterial::SetRoughnessFactor, 0, 1 );
-            }
-            if ( model != material::ShadingModel::eUnlit ) {
-                scalar( MKT_LOC( "material_editor_normal_scale" ).c_str(), &material::SurfaceMaterial::GetNormalScale, &material::SurfaceMaterial::SetNormalScale, 0, 3 );
-                scalar( MKT_LOC( "material_editor_occlusion" ).c_str(), &material::SurfaceMaterial::GetOcclusionStrength, &material::SurfaceMaterial::SetOcclusionStrength, 0, 1 );
-            }
-
-            if ( mMaterial->GetWorkflow() != material::Workflow::eMetallicRoughness ) {
-                ImGui::TextWrapped( "%s", MKT_LOC( "material_editor_preview_uses_metallic_roughness_pbr_other_saved_shading_settings_are" ).c_str() );
-            }
-        }
-
-        if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "material_editor_emission", "Emission" ).c_str() ) ) {
-            auto emission{ mMaterial->GetEmissiveFactor() };
-
-            if ( ImGui::ColorEdit3( imgui::widget::LocalizedLabel( "material_editor_emission", "Emission" ).c_str(), &emission.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR ) ) {
-                mMaterial->SetEmissiveFactor( emission );
-                changed = true;
-            }
-
-            scalar( MKT_LOC( "material_editor_emission_strength" ).c_str(), &material::SurfaceMaterial::GetEmissiveStrength, &material::SurfaceMaterial::SetEmissiveStrength, 0, 20 );
-            imgui::widget::TooltipText( MKT_LOC( "emission_strength_help" ) );
-            bool bloomy{ mMaterial->IsBloomy() };
-
-            if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "material_editor_bloom_emission", "Bloom emission" ).c_str(), bloomy ) ) {
-                mMaterial->EnableBloom( bloomy );
-                changed = true;
-            }
-        }
-
-        if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "material_editor_transparency_and_culling", "Transparency and culling" ).c_str() ) ) {
-            core::i32 alpha{ static_cast<core::i32>( mMaterial->GetAlphaMask() ) };
-
-            if ( ImGui::Combo( imgui::widget::LocalizedLabel( "material_editor_alpha_mode", "Alpha mode" ).c_str(), &alpha, MKT_LOC( "material_editor_opaque_masked_blend" ).c_str() ) ) {
-                mMaterial->SetAlphaMask( static_cast<material::AlphaMode>( alpha ) );
-                changed = true;
-            }
-
-            if ( mMaterial->GetAlphaMask() == material::AlphaMode::eMask ) {
-                scalar( MKT_LOC( "material_editor_alpha_cutoff" ).c_str(), &material::SurfaceMaterial::GetAlphaMaskCutoff, &material::SurfaceMaterial::SetAlphaMaskCutoff, 0, 1 );
-            }
-
-            bool doubleSided{ mMaterial->IsDoubleSided() };
-
-            if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "material_editor_double_sided", "Double sided" ).c_str(), doubleSided ) ) {
-                mMaterial->SetIsDoubleSided( doubleSided );
-                changed = true;
-            }
-
-            auto decalChannels{ mMaterial->GetDecalChannels() };
-
-            if ( DecalInspector::DrawDecalResponse( decalChannels ) ) {
-                mMaterial->SetDecalChannels( decalChannels );
-                changed = true;
-            }
-        }
-
-        if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "material_editor_textures_and_uv_sets", "Textures and UV sets" ).c_str() ) ) {
-            DrawTexture( material::MapType::eBaseColor, MKT_LOC( "material_editor_base_color_srgb" ).c_str() );
-            DrawTexture( material::MapType::eNormal, MKT_LOC( "material_editor_normal_linear" ).c_str() );
-            DrawTexture( material::MapType::eMetallicRoughness, MKT_LOC( "material_editor_metallic_roughness_b_g" ).c_str() );
-
-            if ( mMaterial->GetShadingModel() != material::ShadingModel::eDielectric ) {
-                DrawTexture( material::MapType::eMetallic, MKT_LOC( "material_editor_metallic_r" ).c_str() );
-            }
-
-            DrawTexture( material::MapType::eRoughness, MKT_LOC( "material_editor_roughness_r" ).c_str() );
-            DrawTexture( material::MapType::eAmbientOcclusion, MKT_LOC( "material_editor_occlusion_r" ).c_str() );
-            DrawTexture( material::MapType::eEmissive, MKT_LOC( "material_editor_emission_srgb" ).c_str() );
-
-            auto uv{ [this, &changed]( core::cstr label, auto getter, auto setter ) {
-                core::i32 value{ ( mMaterial.GetPtr()->*getter )() };
-
-                if ( ImGui::Combo( label, &value, "UV 0\0UV 1\0" ) ) {
-                    ( mMaterial.GetPtr()->*setter )( value );
-                    changed = true;
-                }
-            } };
-
-            uv( MKT_LOC( "material_editor_base_color_uv" ).c_str(), &material::SurfaceMaterial::GetBaseColorTextureSet, &material::SurfaceMaterial::SetBaseColorTextureSet );
-            uv( MKT_LOC( "material_editor_normal_uv" ).c_str(), &material::SurfaceMaterial::GetNormalTextureSet, &material::SurfaceMaterial::SetNormalTextureSet );
-            uv( MKT_LOC( "material_editor_metal_rough_uv" ).c_str(), &material::SurfaceMaterial::GetMetallicRoughnessTextureSet, &material::SurfaceMaterial::SetMetallicRoughnessTextureSet );
-            uv( MKT_LOC( "material_editor_occlusion_uv" ).c_str(), &material::SurfaceMaterial::GetOcclusionTextureSet, &material::SurfaceMaterial::SetOcclusionTextureSet );
-            uv( MKT_LOC( "material_editor_emission_uv" ).c_str(), &material::SurfaceMaterial::GetEmissiveTextureSet, &material::SurfaceMaterial::SetEmissiveTextureSet );
-        }
+        changed |= DrawSurfaceDetail( *mMaterial );
 
         mPreviewDirty |= changed;
         mUnsaved |= changed;
@@ -1353,10 +1133,10 @@ namespace mikoto::editor {
         mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_light_intensity", "Light intensity" ).c_str(), &mPreview.mLightIntensity, 0.0f, 10.0f, "%.2f" );
         mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_light_yaw", "Light yaw" ).c_str(), &mPreview.mLightYaw, -180.0f, 180.0f, "%.2f" );
         mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_light_elevation", "Light elevation" ).c_str(), &mPreview.mLightElevation, 5.0f, 85.0f, "%.2f" );
-        mPreviewDirty |= imgui::CheckBox( imgui::widget::LocalizedLabel( "material_editor_ground", "Ground" ).c_str(), mPreview.mGround );
-        mPreviewDirty |= imgui::CheckBox( imgui::widget::LocalizedLabel( "material_editor_infinite_grid", "Infinite grid" ).c_str(), mPreview.mInfiniteGrid );
-        mPreviewDirty |= imgui::CheckBox( imgui::widget::LocalizedLabel( "material_editor_shadows", "Shadows" ).c_str(), mPreview.mShadows );
-        mPreviewDirty |= imgui::CheckBox( imgui::widget::LocalizedLabel( "material_editor_bloom", "Bloom" ).c_str(), mPreview.mBloom.mEnabled );
+        mPreviewDirty |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_ground", "Ground" ).c_str(), mPreview.mGround );
+        mPreviewDirty |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_infinite_grid", "Infinite grid" ).c_str(), mPreview.mInfiniteGrid );
+        mPreviewDirty |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_shadows", "Shadows" ).c_str(), mPreview.mShadows );
+        mPreviewDirty |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_bloom", "Bloom" ).c_str(), mPreview.mBloom.mEnabled );
         mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_bloom_intensity", "Bloom intensity" ).c_str(), &mPreview.mBloom.mIntensity, 0.0f, 2.0f, "%.2f" );
 
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "material_editor_choose_hdr_environment", "Choose HDR environment..." ).c_str() ) ) {

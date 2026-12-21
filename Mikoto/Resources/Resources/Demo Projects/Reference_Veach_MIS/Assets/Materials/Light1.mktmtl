@@ -1,0 +1,44 @@
+{
+  "Version": 3,
+  "Type": "SurfaceMaterial",
+  "Name": "Light1",
+  "Material": {
+    "Name": "Light1",
+    "Model": "OpenPBR",
+    "OpenPBR": {
+      "Base": {
+        "Weight": 1.0,
+        "Color": [
+          0,
+          0,
+          0
+        ],
+        "DiffuseRoughness": 0.0,
+        "Metalness": 0.0
+      },
+      "Specular": {
+        "Weight": 0.0,
+        "Color": [
+          1,
+          1,
+          1
+        ],
+        "Roughness": 1.0,
+        "RoughnessAnisotropy": 0.0,
+        "AnisotropyRotation": 0.0,
+        "IOR": 1.5
+      },
+      "Emission": {
+        "Luminance": 8000000.0,
+        "Color": [
+          1.0,
+          0.45,
+          0.45
+        ]
+      }
+    },
+    "Surface": {
+      "DoubleSided": false
+    }
+  }
+}

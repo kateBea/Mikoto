@@ -25,8 +25,10 @@
 #include "SurfaceShading_Helpers.slang"
 
 #include "MaterialParameters.slang"
+#include "../openpbr/OpenPbr_Parameters.slang"
 
-static const float MIN_ROUGHNESS = 0.04;
+// The material maps, aliasing the shared texture heap ( MaterialGraph_Helpers does the same ).
+MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) materialTextures;
 
 // Surface gradients tint albedo only. Coverage stays with authored material/
 // texture alpha, preserving identical depth, shadow, picking and shaded coverage.
@@ -47,8 +49,75 @@ float2 GetMaterialTextureGradient( MaterialParameters material, uint map, float2
     return GetTextureTransformGradient( LoadMaterialTextureTransform( material, map ), gradient );
 }
 
-uint GetMaterialBaseMap( MaterialParameters material ) {
-    return material.mWorkflow == PBR_WORKFLOW_SPECULAR_GLOSSINESS ? MaterialMapDiffuse : MaterialMapBaseColor;
+// A material's texture roles in raster: each role reads its own UV set through its transform, with
+// that set's screen derivatives carried through the transform for mip and anisotropy selection.
+struct RasterMaterialTextures : IMaterialTextures {
+    MaterialParameters mMaterial;
+    SamplerState mSampler;
+    float2 mUv0;
+    float2 mUv1;
+    float2 mUv0Dx;
+    float2 mUv0Dy;
+    float2 mUv1Dx;
+    float2 mUv1Dy;
+
+    float4 Sample( uint map, int texture ) {
+        if ( texture < 0 ) {
+            return float4( 1.0 );
+        }
+        bool second = GetMaterialUvSet( mMaterial, map ) != 0;
+        TextureTransformRows transform = LoadMaterialTextureTransform( mMaterial, map );
+        return materialTextures[NonUniformResourceIndex( texture )].SampleGrad( mSampler,
+            GetTextureTransformUV( transform, second ? mUv1 : mUv0 ),
+            GetTextureTransformGradient( transform, second ? mUv1Dx : mUv0Dx ),
+            GetTextureTransformGradient( transform, second ? mUv1Dy : mUv0Dy ) );
+    }
+
+    // A role's UV ( after its transform ) and its derivatives, for passes that sample on their own.
+    float2 GetUv( uint map ) {
+        return GetMaterialTextureUV( mMaterial, map, GetMaterialUvSet( mMaterial, map ) != 0 ? mUv1 : mUv0 );
+    }
+
+    float2 GetUvDx( uint map ) {
+        return GetMaterialTextureGradient( mMaterial, map, GetMaterialUvSet( mMaterial, map ) != 0 ? mUv1Dx : mUv0Dx );
+    }
+
+    float2 GetUvDy( uint map ) {
+        return GetMaterialTextureGradient( mMaterial, map, GetMaterialUvSet( mMaterial, map ) != 0 ? mUv1Dy : mUv0Dy );
+    }
+};
+
+/** uv0 and uv1 are the mesh's sets with the material's UV transform applied, their derivatives too. */
+RasterMaterialTextures MakeRasterMaterialTextures( MaterialParameters material, SamplerState sampler, float2 uv0, float2 uv1,
+    float2 uv0Dx, float2 uv0Dy, float2 uv1Dx, float2 uv1Dy ) {
+    RasterMaterialTextures textures;
+    textures.mMaterial = material;
+    textures.mSampler = sampler;
+    textures.mUv0 = uv0;
+    textures.mUv1 = uv1;
+    textures.mUv0Dx = uv0Dx;
+    textures.mUv0Dy = uv0Dy;
+    textures.mUv1Dx = uv1Dx;
+    textures.mUv1Dy = uv1Dy;
+    return textures;
+}
+
+/** OpenPBR's parameters at a raster sample: the record through its texture roles and the vertex
+ *  colour, the checkerboard and gradient over the base colour, then the graph's outputs. */
+OpenPbrPoint ResolveRasterOpenPbr( MaterialParameters material, RasterMaterialTextures textures, float4 vertexColor,
+    float3 position, float3 positionFootprint, float3 faceNormal, MaterialGraphResult graph ) {
+    OpenPbrPoint p = ResolveOpenPbrPoint( material, LoadMaterialLayers( material ), LoadMaterialVolume( material ), textures, vertexColor );
+    if ( HasMaterialFeature( material, MaterialFeatureCheckerboard ) ) {
+        MaterialSurfaceDetail detail = LoadMaterialSurfaceDetail( material );
+        if ( detail.mCheckerboardColorA.w != 0.0 ) {
+            p.mBaseColor *= CheckerboardColor( position, positionFootprint, faceNormal, detail.mCheckerboardColorA.rgb,
+                detail.mCheckerboardColorB, detail.mCheckerboardOffset.xyz );
+        }
+    }
+    p.mBaseColor *= GetSurfaceGradientTint( material, textures.mUv0, position );
+    graph.mMask &= material.mGraphOutputs;
+    ApplyOpenPbrGraph( p, graph );
+    return p;
 }
 
 bool GetMaterialTextureTransformsEqual( MaterialParameters material, uint first, uint second ) {
@@ -117,58 +186,26 @@ bool MaterialBackfaceDiscard( uint faceFlags, bool rasterFrontFacing ) {
 // Opacity stays linear and uses the same texture, UV set, factor, and vertex alpha
 // in the depth, selection, and color passes.
 
-// Graph results replace authored factors. A connected socket owns the whole
-// property, including its texture lookup; do not multiply its value a second time.
+// The screen-space subsurface pass blurs OpenPBR's subsurface ( SubsurfaceLighting ): opaque OpenPBR
+// surfaces with subsurface ( their raster section holds the kernel's settings ).
+bool UsesScreenSubsurface( MaterialParameters material ) {
+    return GetSurfaceModel( material ) == SurfaceModelOpenPbr && HasOpenPbrFeature( material, OpenPbrFeatureSubsurface ) &&
+           HasMaterialFeature( material, MaterialFeatureRaster ) && material.mAlphaMode != AlphaModeBlend;
+}
+
+// How much of the blurred light replaces the sharp one: subsurface_color times subsurface_weight,
+// scaled by the kernel's strength and what its opacity leaves through.
+float3 GetScreenSubsurfaceWeight( MaterialParameters material ) {
+    MaterialVolume volume = LoadMaterialVolume( material );
+    float4 kernel = LoadMaterialRaster( material ).mScreenSubsurface;
+    return saturate( volume.mSubsurfaceColorWeight.rgb * volume.mSubsurfaceColorWeight.w ) * saturate( kernel.y * ( 1.0 - kernel.z ) );
+}
+
+// Coverage passes take only the graph's opacity: it replaces geometry_opacity, texture included
+// ( MaterialAlpha ).
 void ApplySurfaceGraphFactors( inout MaterialParameters material, MaterialGraphResult graph ) {
-    if ( ( graph.mMask & GraphColor ) != 0 ) {
-        material.mBaseColorFactor.rgb = graph.mColorOpacity.rgb;
-        material.mDiffuseFactor.rgb = graph.mColorOpacity.rgb;
-    }
-    if ( ( graph.mMask & GraphOpacity ) != 0 ) {
-        material.mBaseColorFactor.a = saturate( graph.mColorOpacity.a );
-        material.mDiffuseFactor.a = material.mBaseColorFactor.a;
-    }
-    if ( ( graph.mMask & GraphMetallic ) != 0 ) {
-        material.mMetallicFactor = saturate( graph.mSurface.x );
-    }
-    if ( ( graph.mMask & GraphRoughness ) != 0 ) {
-        material.mRoughnessFactor = saturate( graph.mSurface.y );
-    }
-    if ( ( graph.mMask & GraphEmissionStrength ) != 0 ) {
-        material.mEmissiveStrength = max( graph.mSurface.z, 0 );
-    }
-    if ( ( graph.mMask & GraphEmissionColor ) != 0 ) {
-        material.mEmissiveFactor.rgb = graph.mEmission.rgb;
-    }
-    if ( ( material.mGraphOutputs & GraphEmissionColor ) != 0 ) {
-        material.mEmissiveIndex = INVALID_TEXTURE_INDEX;
-    }
-
-    // Layer weights replace the lobe's own weight in the lane its model reads: the
-    // clear coat's weight and the dielectric's transmission share mSurfaceShading with other
-    // models ( MeshMaterialInfo's PackRasterShading ). Sheen and thin film live in sections
-    // loaded later, which take their weights there ( ApplySheenGraphWeight,
-    // ApplyIridescenceGraphWeight ).
-    uint model = uint( material.mSubsurface.z );
-    if ( ( graph.mMask & GraphCoatWeight ) != 0 && model == SURFACE_CLEAR_COAT ) {
-        material.mSurfaceShading.x = saturate( graph.mLayers.x );
-    }
-    if ( ( graph.mMask & GraphTransmission ) != 0 && model == SURFACE_DIELECTRIC ) {
-        material.mSurfaceShading.y = saturate( graph.mLayers.z );
-    }
-}
-
-// The graph's sheen weight scales the sheen colour.
-void ApplySheenGraphWeight( inout MaterialSheen sheen, MaterialGraphResult graph ) {
-    if ( ( graph.mMask & GraphSheenWeight ) != 0 ) {
-        sheen.mSheenColorRoughness.rgb *= saturate( graph.mLayers.y );
-    }
-}
-
-// The graph's thin-film weight replaces the iridescence factor.
-void ApplyIridescenceGraphWeight( inout MaterialIridescence film, MaterialGraphResult graph ) {
-    if ( ( graph.mMask & GraphThinFilmWeight ) != 0 ) {
-        film.mIridescence.x = saturate( graph.mLayers.w );
+    if ( ( graph.mMask & material.mGraphOutputs & GraphOpacity ) != 0 ) {
+        material.mEmission.w = saturate( graph.mColorOpacity.a );
     }
 }
 
@@ -207,20 +244,18 @@ MaterialGraphInputs GetSurfaceGraphInputsGrad( float2 uv, float3 position, float
     return input;
 }
 
+// Coverage is geometry_opacity times the base colour's alpha and the vertex alpha, in every pass.
 int MaterialAlphaTexture( MaterialParameters material ) {
-    return material.mWorkflow == PBR_WORKFLOW_SPECULAR_GLOSSINESS ? material.mDiffuseIndex : material.mAlbedoIndex;
+    return GetMaterialTexture( material, MaterialMapBaseColor );
 }
 
 float2 MaterialAlphaUV( MaterialParameters material, float2 uv0, float2 uv1 ) {
-    float2 uv = ( material.mBaseColorTextureSet == 0 ? uv0 : uv1 ) * material.mUvTransform.xy + material.mUvTransform.zw;
-    return GetMaterialTextureUV( material, GetMaterialBaseMap( material ), uv );
+    float2 uv = ( GetMaterialUvSet( material, MaterialMapBaseColor ) == 0 ? uv0 : uv1 ) * material.mUvTransform.xy + material.mUvTransform.zw;
+    return GetMaterialTextureUV( material, MaterialMapBaseColor, uv );
 }
 
-// Combine material alpha factors, the selected UV set and the texture sample. Centralizing this
-// query keeps depth/shadow coverage compatible with shaded surfaces.
 float MaterialAlpha( MaterialParameters material, float textureAlpha, float vertexAlpha ) {
-    float factor = material.mWorkflow == PBR_WORKFLOW_SPECULAR_GLOSSINESS ? material.mDiffuseFactor.a
-                                                                         : material.mBaseColorFactor.a;
+    float factor = material.mEmission.w;
     if ( ( material.mGraphOutputs & GraphOpacity ) != 0 ) {
         return saturate( factor );
     }
@@ -228,8 +263,8 @@ float MaterialAlpha( MaterialParameters material, float textureAlpha, float vert
 }
 
 bool MaterialAlphaDiscard( MaterialParameters material, float alpha ) {
-    return ( material.mAlphaMask == PBR_ALPHA_MASK && alpha < material.mAlphaMaskCutoff ) ||
-           ( material.mAlphaMask == PBR_ALPHA_BLEND && alpha <= 0.0f );
+    return ( material.mAlphaMode == AlphaModeMask && alpha < material.mAlphaCutoff ) ||
+           ( material.mAlphaMode == AlphaModeBlend && alpha <= 0.0f );
 }
 
 // Match the packed PBR pass flag in GeometryShadingModule. Keep the low bits
@@ -249,25 +284,8 @@ bool MaterialSurfaceDiscard( MaterialParameters material, float alpha, bool tran
     // An exact comparison lets depth and color disagree, producing pinholes.
     // Share the same tiny rounding band in both passes; it is far smaller than
     // one 8/16-bit texture-alpha step. Fractional glass remains translucent.
-    bool translucent = IsTranslucentBlend( alpha, material.mAlphaMask == PBR_ALPHA_BLEND );
+    bool translucent = IsTranslucentBlend( alpha, material.mAlphaMode == AlphaModeBlend );
     return translucent != transparentPass;
-}
-
-// Gets metallic factor from specular glossiness workflow inputs
-float ConvertMetallic( float3 diffuse, float3 specular, float maxSpecular ) {
-    float perceivedDiffuse =
-        sqrt( 0.299 * diffuse.r * diffuse.r + 0.587 * diffuse.g * diffuse.g + 0.114 * diffuse.b * diffuse.b );
-    float perceivedSpecular =
-        sqrt( 0.299 * specular.r * specular.r + 0.587 * specular.g * specular.g + 0.114 * specular.b * specular.b );
-    if ( perceivedSpecular < MIN_ROUGHNESS ) {
-        return 0.0;
-    }
-    float a = MIN_ROUGHNESS;
-    float b = perceivedDiffuse * ( 1.0 - maxSpecular ) / ( 1.0 - MIN_ROUGHNESS ) + perceivedSpecular -
-              2.0 * MIN_ROUGHNESS;
-    float c = MIN_ROUGHNESS - perceivedSpecular;
-    float D = max( b * b - 4.0 * a * c, 0.0 );
-    return clamp( ( -b + sqrt( D ) ) / ( 2.0 * a ), 0.0, 1.0 );
 }
 
 // Inverse square attenuation for point lights (more expensive)

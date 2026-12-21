@@ -17,12 +17,18 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/DlssModule.hh>
+#include <Renderer/ForwardRenderer/Passes/OidnModule.hh>
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
 
 #include <Scene/Camera.hh>
 
 namespace mikoto::renderer {
     using namespace rhi;
+
+    // The hand-off to OIDN blends the filtered image in over this many frames, so the switch
+    // from RR's output does not pop.
+    static constexpr core::u32 kHandOffBlendFrames{ 8 };
+    static constexpr core::u32 kImageGroupSide{ 8 };
 
     struct DlssModule::State final {
         FGDenoiserHandle mDenoiser{};
@@ -42,6 +48,16 @@ namespace mikoto::renderer {
         bool mHistoryValid{};
         bool mExecuted{};
         bool mReady{};
+
+        // The hand-off to OIDN: RR's input accumulated while the view holds still, its weight this
+        // frame ( this frame's samples over all since the view changed ), and the blend's progress.
+        OidnModule *mHandOff{};
+        FGTextureHandle mHandOffAccumulation{};
+        FGTextureHandle mHandOffFiltered{};
+        core::f32 mAccumulationWeight{ 1.0f };
+        core::u32 mHandOffFrames{};
+        bool mHandingOff{};
+
         eastl::string mError{};
         std::chrono::steady_clock::time_point mLastPreparation{};
     };
@@ -66,6 +82,10 @@ namespace mikoto::renderer {
 
     auto DlssModule::IsActive() const -> bool {
         return mSettings.mEnabled && mState->mExecuted;
+    }
+
+    auto DlssModule::IsHandingOff() const -> bool {
+        return mState->mHandingOff;
     }
 
     auto DlssModule::GetError() const -> const eastl::string & {
@@ -109,9 +129,17 @@ namespace mikoto::renderer {
             ? initialFrameTimeMilliseconds : std::chrono::duration<float, std::milli>( now - state.mLastPreparation ).count();
         state.mLastPreparation = now;
         state.mReady = mSettings.mEnabled && rays.IsReady();
+
+        // The still view's samples, this frame's included: the accumulation restarts when the view
+        // changes ( RayTracingModule::ResetAccumulation ), and the hand-off follows the count.
+        const core::u32 active{ glm::max( rays.GetActivePathSamples(), 1u ) };
+        const core::u32 total{ rays.GetStillPathSamples() + active };
+        state.mAccumulationWeight = static_cast<core::f32>( active ) / static_cast<core::f32>( total );
+        state.mHandingOff = mSettings.mHandOffSamples > 0 && total >= mSettings.mHandOffSamples;
+        state.mHandOffFrames = state.mHandingOff ? glm::min( state.mHandOffFrames + 1, kHandOffBlendFrames ) : 0;
     }
 
-    auto DlssModule::RegisterPasses( FrameGraph &graph ) -> void {
+    auto DlssModule::RegisterPasses( FrameGraph &graph, OidnModule *handOff ) -> void {
         if ( !mSettings.mEnabled ) {
             return;
         }
@@ -208,6 +236,53 @@ namespace mikoto::renderer {
             } ) );
         }
 
+        // The hand-off: RR's input accumulated at its own size, then filtered by OIDN while handing off.
+        state.mHandOff = handOff;
+        state.mHandOffFiltered = {};
+
+        if ( handOff ) {
+            state.mHandOffAccumulation = graph.Create( FGTextureDescription{}
+                .SetName( "DLSS_HandOffAccumulation" )
+                .SetWidth( inputWidth )
+                .SetHeight( inputHeight )
+                .SetFormat( Format::eRGBA32_FLOAT )
+                .SetUsage( TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess ) );
+
+            const auto accumulate{ graph.Create( FGPipelineDescription{}
+                .SetName( "DLSS_HandOffPipeline" )
+                .SetPipelineType( PipelineType::eCompute )
+                .PushShader( "Dlss_HandOff.slang", FGStageType::eCompute ) ) };
+
+            graph.AddTask( FGTask::Compute( "DLSS_HandOffAccumulate" )
+                .Reads( mState->mInputs.mNoisyColor )
+                .Writes( mState->mHandOffAccumulation )
+                .Executes( [this, accumulate]( ComputeContext &context, core::Blackboard &blackboard ) {
+                    if ( !blackboard.Get<RayTracingInfo>().mReconstructionReady ) {
+                        return;
+                    }
+
+                    struct Parameters {
+                        core::u32 mSource{};
+                        core::u32 mAccumulation{};
+                        core::u32 mWidth{};
+                        core::u32 mHeight{};
+                        core::f32 mWeight{};
+                    } parameters{
+                        .mSource = context.GetSRV( mState->mInputs.mNoisyColor ),
+                        .mAccumulation = context.GetUAV( mState->mHandOffAccumulation ),
+                        .mWidth = mState->mInputSize.x,
+                        .mHeight = mState->mInputSize.y,
+                        .mWeight = mState->mAccumulationWeight,
+                    };
+                    context.Bind( accumulate );
+                    context.SetParameters( parameters );
+                    context.Dispatch( ( parameters.mWidth + kImageGroupSide - 1 ) / kImageGroupSide,
+                        ( parameters.mHeight + kImageGroupSide - 1 ) / kImageGroupSide, 1 );
+                } ) );
+
+            state.mHandOffFiltered = handOff->RegisterFilterPasses( graph, state.mHandOffAccumulation, true );
+        }
+
         const auto sampler{ graph.Create( FGSamplerDescription{}
             .SetName( "DLSS_ResolveSampler" )
             .SetFilter( SamplerFilter::eLinear )
@@ -220,29 +295,42 @@ namespace mikoto::renderer {
 
         // A busy/unsupported SDK still produces a defined viewport image. This
         // pass also restores Mikoto's pipeline/table bindings after the RHI denoiser dispatch.
-        graph.AddTask( FGTask::Compute( "DLSS_Resolve" )
-            .Reads( mState->mInputs.mNoisyColor )
+        auto resolve{ FGTask::Compute( "DLSS_Resolve" ) };
+        resolve.Reads( mState->mInputs.mNoisyColor )
             .Reads( mState->mReconstructed )
-            .Writes( mState->mOutput )
-            .Executes( [this, sampler, pipeline]( ComputeContext &context, core::Blackboard & ) {
-                struct Parameters {
-                    core::u32 mSource{};
-                    core::u32 mOutput{};
-                    core::u32 mSampler{};
-                    core::u32 mWidth{};
-                    core::u32 mHeight{};
-                } parameters{
-                    .mSource = context.GetSRV( mState->mExecuted ? mState->mReconstructed : mState->mInputs.mNoisyColor ),
-                    .mOutput = context.GetUAV( mState->mOutput ),
-                    .mSampler = context.GetSampler( sampler ),
-                    .mWidth = mState->mOutputSize.x,
-                    .mHeight = mState->mOutputSize.y,
-                };
-                context.Bind( pipeline );
-                context.SetParameters( parameters );
-                constexpr core::u32 groupSide{ 8 };
-                context.Dispatch( ( parameters.mWidth + groupSide - 1 ) / groupSide,
-                    ( parameters.mHeight + groupSide - 1 ) / groupSide, 1 );
-            } ) );
+            .Writes( mState->mOutput );
+
+        if ( state.mHandOffFiltered.mHandle ) {
+            resolve.Reads( state.mHandOffFiltered );
+        }
+
+        graph.AddTask( resolve.Executes( [this, sampler, pipeline]( ComputeContext &context, core::Blackboard & ) {
+            auto &state{ *mState };
+
+            // OIDN's image weighs in only on frames it filtered, ramping up over kHandOffBlendFrames.
+            const bool filtered{ state.mHandOff && state.mHandOffFiltered.mHandle && state.mHandOff->HasFiltered() };
+
+            struct Parameters {
+                core::u32 mSource{};
+                core::u32 mOutput{};
+                core::u32 mSampler{};
+                core::u32 mWidth{};
+                core::u32 mHeight{};
+                core::u32 mHandOff{};
+                core::f32 mHandOffWeight{};
+            } parameters{
+                .mSource = context.GetSRV( state.mExecuted ? state.mReconstructed : state.mInputs.mNoisyColor ),
+                .mOutput = context.GetUAV( state.mOutput ),
+                .mSampler = context.GetSampler( sampler ),
+                .mWidth = state.mOutputSize.x,
+                .mHeight = state.mOutputSize.y,
+                .mHandOff = filtered ? context.GetSRV( state.mHandOffFiltered ) : 0u,
+                .mHandOffWeight = filtered ? static_cast<core::f32>( state.mHandOffFrames ) / static_cast<core::f32>( kHandOffBlendFrames ) : 0.0f,
+            };
+            context.Bind( pipeline );
+            context.SetParameters( parameters );
+            context.Dispatch( ( parameters.mWidth + kImageGroupSide - 1 ) / kImageGroupSide,
+                ( parameters.mHeight + kImageGroupSide - 1 ) / kImageGroupSide, 1 );
+        } ) );
     }
 }

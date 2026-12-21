@@ -947,6 +947,13 @@ namespace mikoto::scene {
                 item["OuterConeAngle"] = light.GetOuterConeAngle();
             }
 
+            // Point and spot lights may carry an IES profile ( renderer::IesProfile ).
+            if constexpr ( requires { light.GetInnerConeAngle(); } || requires { light.GetSourceRadius(); } ) {
+                if ( !light.GetIesProfilePath().IsEmpty() ) {
+                    item["IesProfile"] = light.GetIesProfilePath().GetC_Str();
+                }
+            }
+
             if constexpr ( requires { light.GetSize(); light.IsTwoSided(); } ) {
                 item["Shape"] = static_cast<int>( light.GetShape() );
                 item["Size"].push_back( light.GetSize().x );
@@ -1042,6 +1049,12 @@ namespace mikoto::scene {
                 const float inner{ item["InnerConeAngle"] ? scalar( item["InnerConeAngle"] ) :
                     glm::max( 0.0f, legacyOuter - legacySoftness ) };
                 light.SetConeAngles( inner, outer );
+            }
+
+            if constexpr ( requires { light.GetInnerConeAngle(); } || requires { light.GetSourceRadius(); } ) {
+                if ( item["IesProfile"] ) {
+                    light.SetIesProfile( filesystem::Path{ item["IesProfile"].as<std::string>().c_str() } );
+                }
             }
 
             if constexpr ( requires { light.GetSize(); light.IsTwoSided(); } ) {
@@ -3694,7 +3707,7 @@ namespace mikoto::scene {
             eastl::optional<DepthOfFieldSettings> mCameraDepthOfField{};
             eastl::optional<VignetteSettings> mCameraVignette{};
             FilmGrainSettings mCameraFilmGrain{};
-            AutoExposureSettings mCameraAutoExposure{};
+            AutoExposureSettings mCameraAutoExposure{ kCameraAutoExposure };
             eastl::optional<PostProcessVolumeSettings> mPostProcessVolume{};
             material::MaterialHandle mVolumeMaterial{};
             core::u64 mVolumeSceneMaterialID{};
@@ -4019,7 +4032,8 @@ namespace mikoto::scene {
                         record.mCameraFilmGrain = material::DeserializeFilmGrain( grain );
                     }
 
-                    record.mCameraAutoExposure = DeserializeAutoExposure( cameraNode["AutoExposure"] );
+                    // A camera saved before auto exposure was the default meters as new cameras do.
+                    record.mCameraAutoExposure = cameraNode["AutoExposure"] ? DeserializeAutoExposure( cameraNode["AutoExposure"] ) : kCameraAutoExposure;
 
                     if ( const auto depthOfField{ cameraNode["DepthOfField"] } ) {
                         settings.mEnabled = depthOfField["Enabled"].as<bool>( settings.mEnabled );

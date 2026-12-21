@@ -1565,6 +1565,10 @@ namespace mikoto::renderer::d3d11 {
         return renderer::rhi::AccelStructureHandle::CreateEmpty();
     }
 
+    auto Device::CreateOpacityMicromap( const renderer::rhi::OpacityMicromapCreateDescription & ) -> renderer::rhi::OpacityMicromapHandle {
+        return renderer::rhi::OpacityMicromapHandle::CreateEmpty();
+    }
+
     auto Device::CreateCommandList( renderer::rhi::QueueType type ) -> renderer::rhi::CommandListHandle {
         MKT_BEGIN_PROFILER();
         renderer::rhi::CommandListHandle cmd{ core::Ref<CommandList>::New( type ) };

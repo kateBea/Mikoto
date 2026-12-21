@@ -1,0 +1,49 @@
+{
+  "Version": 3,
+  "Type": "SurfaceMaterial",
+  "Name": "18 thin_film_thickness 4",
+  "Material": {
+    "Name": "18 thin_film_thickness 4",
+    "Model": "OpenPBR",
+    "OpenPBR": {
+      "Base": {
+        "Weight": 1.0,
+        "Color": [
+          0.91,
+          0.92,
+          0.92
+        ],
+        "DiffuseRoughness": 0.0,
+        "Metalness": 1.0
+      },
+      "Specular": {
+        "Weight": 1.0,
+        "Color": [
+          1,
+          1,
+          1
+        ],
+        "Roughness": 0.2,
+        "RoughnessAnisotropy": 0.0,
+        "AnisotropyRotation": 0.0,
+        "IOR": 1.5
+      },
+      "Emission": {
+        "Luminance": 0.0,
+        "Color": [
+          1,
+          1,
+          1
+        ]
+      },
+      "ThinFilm": {
+        "Weight": 1.0,
+        "Thickness": 0.55,
+        "IOR": 1.4
+      }
+    },
+    "Surface": {
+      "DoubleSided": false
+    }
+  }
+}

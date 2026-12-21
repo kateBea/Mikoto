@@ -88,6 +88,26 @@ float3 GetNormalFromMap( Texture2D normalMap, SamplerState normalMapSampler, flo
 
 // GetNormalFromMap with explicit derivatives (SampleGrad and an analytic
 // cotangent frame), for passes without helper lanes such as compute resolves.
+// The anisotropic lobe's frame: t along dP/du of the texture coordinates, made perpendicular to n
+// and turned by @p rotation turns around it; b = n x t. Without a UV gradient t is any tangent.
+//
+//   dP/du = ( dP/dx dv/dy - dP/dy dv/dx ) / ( du/dx dv/dy - du/dy dv/dx )
+void GetAnisotropicFrame( float3 n, float3 dPdx, float3 dPdy, float2 uvDx, float2 uvDy, float rotation,
+    out float3 tangent, out float3 bitangent ) {
+    float determinant = uvDx.x * uvDy.y - uvDy.x * uvDx.y;
+    tangent = abs( determinant ) > 1e-12 ? ( dPdx * uvDy.y - dPdy * uvDx.y ) / determinant : float3( 0.0 );
+    tangent -= n * dot( n, tangent );
+
+    if ( dot( tangent, tangent ) < 1e-12 ) {
+        tangent = abs( n.y ) < 0.99 ? cross( float3( 0, 1, 0 ), n ) : cross( float3( 1, 0, 0 ), n );
+    }
+
+    tangent = normalize( tangent );
+    float angle = 2.0 * PI_Value * rotation;
+    tangent = cos( angle ) * tangent + sin( angle ) * cross( n, tangent );
+    bitangent = cross( n, tangent );
+}
+
 float3 GetNormalFromMapGrad( Texture2D normalMap, SamplerState normalMapSampler, float2 uv, float2 uvDx, float2 uvDy,
                              float3 inNormal, float3 positionDx, float3 positionDy, float normalScale = 1.0 ) {
     float3 tangentNormal = normalMap.SampleGrad( normalMapSampler, uv, uvDx, uvDy ).xyz * 2.0 - 1.0;

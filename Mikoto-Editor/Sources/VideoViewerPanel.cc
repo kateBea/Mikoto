@@ -266,9 +266,9 @@ namespace mikoto::editor {
             auto settings{ video->GetPlaybackSettings() };
             bool changed{};
             ImGui::SameLine();
-            changed |= imgui::CheckBox( MKT_LOC( "inspector_loop" ).c_str(), settings.mLooping );
+            changed |= imgui::ToggleSwitch( MKT_LOC( "inspector_loop" ).c_str(), settings.mLooping );
             ImGui::SameLine();
-            changed |= imgui::CheckBox( MKT_LOC( "video_viewer_sound" ).c_str(), settings.mAudioEnabled );
+            changed |= imgui::ToggleSwitch( MKT_LOC( "video_viewer_sound" ).c_str(), settings.mAudioEnabled );
 
             if ( settings.mAudioEnabled ) {
                 ImGui::SameLine();

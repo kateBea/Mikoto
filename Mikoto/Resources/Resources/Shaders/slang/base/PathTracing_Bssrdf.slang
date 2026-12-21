@@ -13,16 +13,81 @@
 // https://pbr-book.org/3ed-2018/Light_Transport_II_Volume_Rendering/Sampling_Subsurface_Reflection_Functions
 static const uint BSSRDF_SAMPLES = 64;
 
+// The profile's tables are in optical units of OpenPBR's mean free path, subsurface_radius times
+// its scale ( Bssrdf.cc's BuildBssrdfProfile ): the extinction a radius scales by is its inverse.
 float4 GetBssrdfTableEntry( Surface surface, uint index, bool isCumulativeDistribution = false ) {
     return LoadBufferValue<float4>( Parameters.mData, surface.mProfile + ( index + ( isCumulativeDistribution ? BSSRDF_SAMPLES : 0 ) ) * sizeof( float4 ) );
 }
 
+// The radius of a table entry, the same in every table: zero, then a geometric series.
+float GetBssrdfRadius( Surface surface, uint index ) {
+    return GetBssrdfTableEntry( surface, index ).x;
+}
+
+// The spectral table follows the RGB profile and its CDF ( material::SpectralBssrdfTable ): the rows'
+// effective albedos, then ( profile, CDF ) pairs, row after row, each row a single-scattering albedo.
+static const uint kBssrdfAlbedoSamples = 32;
+static const uint kSpectralBssrdfOffset = 2 * BSSRDF_SAMPLES * 16;
+static const uint kSpectralBssrdfRowsOffset = kSpectralBssrdfOffset + kBssrdfAlbedoSamples * 4;
+
+// One channel of the diffusion profile. RGB rendering uses the material's own profile, tabulated at
+// its exact albedos, one channel per colour. Spectral rendering follows PBRT ( 11.4.3 ): each
+// wavelength's albedo falls between two rows of the spectral table, blended linearly.
+struct BssrdfChannel {
+    uint mRgb;        // RGB: the colour channel
+    uint mRow;        // spectral: the lower row
+    float mRowBlend;  // spectral: the weight of the row above
+    float mExtinction;// the inverse mean free path
+    bool mIsSpectral;
+};
+
+float GetSpectralEffectiveAlbedo( Surface surface, uint row ) {
+    return LoadBufferValue<float>( Parameters.mData, surface.mProfile + kSpectralBssrdfOffset + row * sizeof( float ) );
+}
+
+BssrdfChannel MakeBssrdfChannel( Surface surface, uint channel, SampledWavelengths lambda ) {
+    BssrdfChannel result = ( BssrdfChannel )0;
+    result.mIsSpectral = lambda.IsSpectral();
+    float radius = result.mIsSpectral ? lambda.Unbounded( surface.mOpenPbr.mSubsurfaceRadius )[channel] : surface.mOpenPbr.mSubsurfaceRadius[channel];
+    result.mExtinction = radius > 0.0 ? 1.0 / radius : 0.0;
+
+    if ( !result.mIsSpectral ) {
+        result.mRgb = channel;
+        return result;
+    }
+
+    // The wavelength's effective albedo ( the colour the surface shows ), and the last row at or
+    // below it: effective albedo grows with the rows.
+    float albedo = saturate( lambda.Albedo( surface.mOpenPbr.mSubsurfaceColor )[channel] );
+    uint row = 0;
+    while ( row + 2 < kBssrdfAlbedoSamples && GetSpectralEffectiveAlbedo( surface, row + 1 ) <= albedo ) {
+        ++row;
+    }
+
+    float low = GetSpectralEffectiveAlbedo( surface, row );
+    float high = GetSpectralEffectiveAlbedo( surface, row + 1 );
+    result.mRow = row;
+    result.mRowBlend = high > low ? saturate( ( albedo - low ) / ( high - low ) ) : 0.0;
+    return result;
+}
+
+// The channel's ( profile 2πr·S_r, CDF ) at a table entry.
+float2 GetBssrdfEntry( Surface surface, BssrdfChannel channel, uint index ) {
+    if ( !channel.mIsSpectral ) {
+        return float2( GetBssrdfTableEntry( surface, index )[channel.mRgb + 1], GetBssrdfTableEntry( surface, index, true )[channel.mRgb + 1] );
+    }
+
+    uint rows = surface.mProfile + kSpectralBssrdfRowsOffset;
+    float2 low = LoadBufferValue<float2>( Parameters.mData, rows + ( channel.mRow * BSSRDF_SAMPLES + index ) * sizeof( float2 ) );
+    float2 high = LoadBufferValue<float2>( Parameters.mData, rows + ( ( channel.mRow + 1 ) * BSSRDF_SAMPLES + index ) * sizeof( float2 ) );
+    return lerp( low, high, channel.mRowBlend );
+}
+
 // Sample a diffusion-profile radius from the uploaded table. The returned radius determines
 // where to probe for a possible subsurface exit.
-float SampleTabulatedBssrdfRadius( Surface surface, uint channel, float sample ) {
-    float extinction = surface.mAbsorption[channel] + surface.mScattering[channel];
-    float total = GetBssrdfTableEntry( surface, BSSRDF_SAMPLES - 1, true )[channel + 1];
-    if ( extinction <= 0.0 || total <= 0.0 ) {
+float SampleTabulatedBssrdfRadius( Surface surface, BssrdfChannel channel, float sample ) {
+    float total = GetBssrdfEntry( surface, channel, BSSRDF_SAMPLES - 1 ).y;
+    if ( channel.mExtinction <= 0.0 || total <= 0.0 ) {
         return 0.0;
     }
     float target = sample * total;
@@ -30,7 +95,7 @@ float SampleTabulatedBssrdfRadius( Surface surface, uint channel, float sample )
     uint high = BSSRDF_SAMPLES - 2;
     while ( low < high ) {
         uint mid = ( low + high + 1 ) / 2;
-        if ( GetBssrdfTableEntry( surface, mid, true )[channel + 1] <= target ) {
+        if ( GetBssrdfEntry( surface, channel, mid ).y <= target ) {
             low = mid;
         }
         else {
@@ -38,40 +103,44 @@ float SampleTabulatedBssrdfRadius( Surface surface, uint channel, float sample )
         }
     }
 
-    float4 a = GetBssrdfTableEntry( surface, low );
-    float4 b = GetBssrdfTableEntry( surface, low + 1 );
-    float area = ( target - GetBssrdfTableEntry( surface, low, true )[channel + 1] ) / ( b.x - a.x );
-    float start = a[channel + 1];
-    float slope = b[channel + 1] - start;
+    float2 a = GetBssrdfEntry( surface, channel, low );
+    float2 b = GetBssrdfEntry( surface, channel, low + 1 );
+    float radiusA = GetBssrdfRadius( surface, low );
+    float radiusB = GetBssrdfRadius( surface, low + 1 );
+    float area = ( target - a.y ) / ( radiusB - radiusA );
+    float start = a.x;
+    float slope = b.x - start;
     float denominator = start + sqrt( max( 0.0, start * start + 2.0 * slope * area ) );
     float t = denominator > 0.0 ? 2.0 * area / denominator : 0.0;
-    return lerp( a.x, b.x, saturate( t ) ) / extinction;
+    return lerp( radiusA, radiusB, saturate( t ) ) / channel.mExtinction;
 }
 
-float EvaluateTabulatedBssrdfProfile( Surface surface, uint channel, float radius, bool shouldNormalizeAsPDF ) {
-    float extinction = surface.mAbsorption[channel] + surface.mScattering[channel];
+float EvaluateTabulatedBssrdfProfile( Surface surface, BssrdfChannel channel, float radius, bool shouldNormalizeAsPDF ) {
+    float extinction = channel.mExtinction;
     float optical = radius * extinction;
-    if ( extinction <= 0.0 || optical > GetBssrdfTableEntry( surface, BSSRDF_SAMPLES - 1 ).x ) {
+    if ( extinction <= 0.0 || optical > GetBssrdfRadius( surface, BSSRDF_SAMPLES - 1 ) ) {
         return 0.0;
     }
     uint low = 0;
     uint high = BSSRDF_SAMPLES - 2;
     while ( low < high ) {
         uint mid = ( low + high + 1 ) / 2;
-        if ( GetBssrdfTableEntry( surface, mid ).x <= optical ) {
+        if ( GetBssrdfRadius( surface, mid ) <= optical ) {
             low = mid;
         }
         else {
             high = mid - 1;
         }
     }
-    float4 a = GetBssrdfTableEntry( surface, low );
-    float4 b = GetBssrdfTableEntry( surface, low + 1 );
-    float value = lerp( a[channel + 1], b[channel + 1], ( optical - a.x ) / ( b.x - a.x ) );
+    float radiusA = GetBssrdfRadius( surface, low );
+    float radiusB = GetBssrdfRadius( surface, low + 1 );
+    float2 a = GetBssrdfEntry( surface, channel, low );
+    float2 b = GetBssrdfEntry( surface, channel, low + 1 );
+    float value = lerp( a.x, b.x, ( optical - radiusA ) / ( radiusB - radiusA ) );
     // The first interval has profile(0)=0, so its area density has this finite limit.
-    value = optical > 0.0 ? value / ( 2.0 * PI * optical ) : b[channel + 1] / ( 2.0 * PI * b.x );
+    value = optical > 0.0 ? value / ( 2.0 * PI * optical ) : b.x / ( 2.0 * PI * radiusB );
     if ( shouldNormalizeAsPDF ) {
-        float total = GetBssrdfTableEntry( surface, BSSRDF_SAMPLES - 1, true )[channel + 1];
+        float total = GetBssrdfEntry( surface, channel, BSSRDF_SAMPLES - 1 ).y;
         value = total > 0.0 ? value / total : 0.0;
     }
     return value * extinction * extinction;
@@ -99,13 +168,15 @@ static const uint64_t kBssrdfReservoirSequence = 0x6273737264ull;
 //
 // and transport resumes from the exit with the normalized Fresnel exit lobe.
 //
-// The diffusion profiles are tabulated per RGB channel ( one albedo each ), so the probe and its
-// weight are RGB; spectral rendering carries that weight on as an unbounded spectrum. PBRT
-// instead evaluates its BSSRDFTable at each wavelength's albedo ( 11.4.3 ).
+// RGB rendering probes one of the three colour channels of the material's profile; spectral rendering
+// one of its wavelengths, each at its own albedo ( BssrdfChannel ), as PBRT's BSSRDFTable does
+// ( 11.4.3 ). The pdf averages over the channels the probe could have used.
 bool SampleBssrdf( Surface entry, inout PathSampler random, SampledWavelengths lambda, out Surface exit, out SampledSpectrum weight ) {
     exit = ( Surface )0;
     weight = SampledSpectrum( 0 );
-    uint channel = min( uint( random.Get1D() * float( kRgbChannelCount ) ), kRgbChannelCount - 1u );
+    bool isSpectral = lambda.IsSpectral();
+    uint channelCount = isSpectral ? kSpectrumSamples : kRgbChannelCount;
+    BssrdfChannel channel = MakeBssrdfChannel( entry, min( uint( random.Get1D() * float( channelCount ) ), channelCount - 1u ), lambda );
     float choose = random.Get1D();
     float3 tangent = Tangent( entry.mNormal );
     float3 bitangent = cross( entry.mNormal, tangent );
@@ -129,7 +200,11 @@ bool SampleBssrdf( Surface entry, inout PathSampler random, SampledWavelengths l
     for ( uint crossing = 0; crossing < kBssrdfProbeCrossingLimit; ++crossing ) {
         Hit hit = ( Hit )0;
         hit.mDistance = -1.0;
+#if defined( MKT_PATH_COMPUTE )
+        TraceInlineRay( ray, hit );
+#else
         TraceRay( LoadRayScene( Parameters.mSceneIndex ), RAY_FLAG_NONE, RAY_ALL_INSTANCES, kSurfaceHitGroupOffset, kGeometryHitGroupStride, kSurfaceMissShaderIndex, ray, hit );
+#endif
         if ( hit.mDistance < 0.0 ) {
             break;
         }
@@ -160,19 +235,21 @@ bool SampleBssrdf( Surface entry, inout PathSampler random, SampledWavelengths l
     float3 normal = abs( ToLocal( exit.mGeometricNormal, entry.mNormal ) );
     float3 projected = sqrt( max( float3( 0 ), dot( local, local ) - local * local ) );
     float pdf = 0.0;
-    float3 profile = float3( 0 );
-    for ( uint c = 0; c < kRgbChannelCount; ++c ) {
-        if ( distance <= SampleTabulatedBssrdfRadius( entry, c, kBssrdfProbeQuantile ) ) {
-            pdf += ( kBssrdfTangentAxisProbability * normal.x * EvaluateTabulatedBssrdfProfile( entry, c, projected.x, true ) +
-                     kBssrdfTangentAxisProbability * normal.y * EvaluateTabulatedBssrdfProfile( entry, c, projected.y, true ) +
-                     kBssrdfNormalAxisProbability * normal.z * EvaluateTabulatedBssrdfProfile( entry, c, projected.z, true ) ) / float( kRgbChannelCount );
+    SampledSpectrum profile = SampledSpectrum( 0 );
+    for ( uint c = 0; c < channelCount; ++c ) {
+        BssrdfChannel candidate = MakeBssrdfChannel( entry, c, lambda );
+        if ( distance <= SampleTabulatedBssrdfRadius( entry, candidate, kBssrdfProbeQuantile ) ) {
+            pdf += ( kBssrdfTangentAxisProbability * normal.x * EvaluateTabulatedBssrdfProfile( entry, candidate, projected.x, true ) +
+                     kBssrdfTangentAxisProbability * normal.y * EvaluateTabulatedBssrdfProfile( entry, candidate, projected.y, true ) +
+                     kBssrdfNormalAxisProbability * normal.z * EvaluateTabulatedBssrdfProfile( entry, candidate, projected.z, true ) ) / float( channelCount );
         }
-        profile[c] = EvaluateTabulatedBssrdfProfile( entry, c, distance, false );
+        profile[c] = EvaluateTabulatedBssrdfProfile( entry, candidate, distance, false );
     }
     if ( pdf <= 0.0 ) {
         return false;
     }
-    weight = lambda.Unbounded( profile * float( count ) / pdf );
+    // Spectral lanes carry their own wavelengths' profiles; RGB channels become a spectrum as colours do.
+    weight = isSpectral ? profile * float( count ) / pdf : lambda.Unbounded( profile.xyz * float( count ) / pdf );
     exit.mIsSubsurfaceExit = true;
     return true;
 }

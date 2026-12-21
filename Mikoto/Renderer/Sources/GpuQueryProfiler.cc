@@ -32,6 +32,14 @@ namespace mikoto::renderer {
         mFrameTimingEnabled = enabled;
     }
 
+    auto GpuQueryProfiler::SetPassSampling( const core::u32 interval ) -> void {
+        mPassSamplingInterval = interval;
+    }
+
+    auto GpuQueryProfiler::CapturesPasses() const -> bool {
+        return mEnabled || mPassSamplingInterval != 0;
+    }
+
     auto GpuQueryProfiler::IsEnabled() const -> bool {
         return mEnabled;
     }
@@ -49,7 +57,7 @@ namespace mikoto::renderer {
     }
 
     auto GpuQueryProfiler::InitializeSlot( Slot& slot ) -> void {
-        const core::u32 timestampCount{ mEnabled ? 2 + kMaxPasses * 2 : 2 };
+        const core::u32 timestampCount{ CapturesPasses() ? 2 + kMaxPasses * 2 : 2 };
         if ( ( !slot.mTimestamps || slot.mTimestamps->GetDescription().mCount < timestampCount ) && mDevice->GetQueryCapabilities( renderer::rhi::QueryType::eTimestamp, renderer::rhi::QueueType::eGraphics ).mSupported ) {
             slot.mTimestamps = mDevice->CreateQueryPool( { .mType = renderer::rhi::QueryType::eTimestamp, .mCount = timestampCount } );
         }
@@ -109,6 +117,11 @@ namespace mikoto::renderer {
                 continue;
             }
 
+            // A frame between pass samples keeps the last sampled list.
+            if ( !slot.mCaptureDetails && mPassSamplingInterval != 0 ) {
+                snapshot.mPasses = mSnapshot.mPasses;
+            }
+
             if ( snapshot.mSubmission > mSnapshot.mSubmission ) {
                 mSnapshot = eastl::move( snapshot );
             }
@@ -144,7 +157,9 @@ namespace mikoto::renderer {
         try {
             Collect();
 
-            if ( !mEnabled && !mFrameTimingEnabled ) {
+            const bool samplesPasses{ mPassSamplingInterval != 0 && mFrameCount++ % mPassSamplingInterval == 0 };
+
+            if ( !mEnabled && !mFrameTimingEnabled && !samplesPasses ) {
                 return;
             }
 
@@ -169,7 +184,7 @@ namespace mikoto::renderer {
                 slot.mFence = completion;
                 slot.mPassNames.clear();
                 slot.mPassActive = false;
-                slot.mCaptureDetails = mEnabled;
+                slot.mCaptureDetails = mEnabled || samplesPasses;
                 slot.mStatisticsActive = mEnabled && slot.mStatistics;
                 slot.mStatisticsOpen = false;
                 slot.mStatisticsRanges = 0;

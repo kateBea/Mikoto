@@ -19,6 +19,7 @@
 
 #include <Application/SceneViewer.hh>
 #include <Application/StartScreen.hh>
+#include <Application/StarterWorld.hh>
 #include <Layers/EditorContext.hh>
 
 namespace mikoto::editor {
@@ -135,7 +136,7 @@ namespace mikoto::editor {
         auto MatchEditorCameraToScene() -> void;
 
         // Sandbox showcase and new-project starter scene.
-        auto CreateStarterScene( const project::Project &project ) -> scene::World *;
+        auto CreateStarterScene( const project::Project &project, StarterTemplate type = StarterTemplate::ePlayground ) -> scene::World *;
 
     private:
         /** Opens the dialog's file in a new temporary project, read-only. */

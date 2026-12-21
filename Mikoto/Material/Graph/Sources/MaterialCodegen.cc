@@ -483,7 +483,7 @@ namespace mikoto::material::graph {
                     expression += "." + GetComponents( glm::max( width, 1u ) );
                     break;
                 }
-                case IROp::ePrincipled: {
+                case IROp::eOpenPbr: {
                     eastl::string arguments{};
 
                     for ( const auto value: instruction.mArguments ) {
@@ -494,7 +494,7 @@ namespace mikoto::material::graph {
                         arguments += ", " + names[value];
                     }
 
-                    expression = "MaterialPrincipled( " + arguments + " )";
+                    expression = "MaterialOpenPbr( " + arguments + " )";
                     break;
                 }
                 case IROp::eEmission: expression = Call( "MaterialEmission", { a, b } ); break;

@@ -554,12 +554,10 @@ namespace mikoto::editor {
         const ImVec4 normalText{ ImGui::GetStyleColorVec4( ImGuiCol_Text ) };
 
         if ( thisEntityIsSelected ) {
-            constexpr ImVec4 selection{ 232.0f / 255.0f, 191.0f / 255.0f, 124.0f / 255.0f, 1.0f };
-
             // SpanAllColumns paints one gold selection across the complete entity row.
-            ImGui::PushStyleColor( ImGuiCol_Header, selection );
-            ImGui::PushStyleColor( ImGuiCol_HeaderHovered, selection );
-            ImGui::PushStyleColor( ImGuiCol_HeaderActive, selection );
+            ImGui::PushStyleColor( ImGuiCol_Header, imgui::kSelectionAccent );
+            ImGui::PushStyleColor( ImGuiCol_HeaderHovered, imgui::kSelectionAccent );
+            ImGui::PushStyleColor( ImGuiCol_HeaderActive, imgui::kSelectionAccent );
             ImGui::PushStyleColor( ImGuiCol_Text, ImVec4{ 47.0f / 255.0f, 41.0f / 255.0f, 32.0f / 255.0f, 1.0f } );
         }
 

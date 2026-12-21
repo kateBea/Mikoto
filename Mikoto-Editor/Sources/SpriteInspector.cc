@@ -156,9 +156,9 @@ namespace mikoto::editor {
         changed |= ImGui::DragFloat( MKT_LOC( "sprite_pixels_per_unit" ).c_str(), &sprite.mPixelsPerUnit, kPixelsPerUnitSpeed, 1.0f, 4096.0f );
         changed |= ImGui::DragFloat2( MKT_LOC( "sprite_pivot" ).c_str(), &sprite.mPivot.x, kPivotSpeed, 0.0f, 1.0f );
         changed |= ImGui::DragInt( MKT_LOC( "sprite_sorting_order" ).c_str(), &sprite.mSortingOrder );
-        changed |= ImGui::Checkbox( MKT_LOC( "sprite_flip_x" ).c_str(), &sprite.mFlipX );
+        changed |= imgui::ToggleSwitch( MKT_LOC( "sprite_flip_x" ).c_str(), sprite.mFlipX );
         ImGui::SameLine();
-        changed |= ImGui::Checkbox( MKT_LOC( "sprite_flip_y" ).c_str(), &sprite.mFlipY );
+        changed |= imgui::ToggleSwitch( MKT_LOC( "sprite_flip_y" ).c_str(), sprite.mFlipY );
 
         std::string defaultAnimation{ sprite.mDefaultAnimation.c_str() };
 

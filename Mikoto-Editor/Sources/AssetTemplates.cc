@@ -94,8 +94,9 @@ namespace mikoto::editor {
         switch ( type ) {
             case NewAssetType::eSurfaceMaterial: {
                 material::SurfaceMaterial asset{ path.GetStem() };
-                asset.SetMetallicFactor( 0.0f );
-                asset.SetRoughnessFactor( kDefaultRoughness );
+                auto parameters{ asset.GetOpenPbr() };
+                parameters.mSpecular.mRoughness = kDefaultRoughness;
+                asset.SetOpenPbr( parameters );
                 asset.Serialize( path );
                 break;
             }

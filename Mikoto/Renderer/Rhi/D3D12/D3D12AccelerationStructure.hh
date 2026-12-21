@@ -24,6 +24,48 @@
 
 namespace mikoto::renderer::d3d12 {
 
+    /**
+     * An opacity micromap array ( DXR 1.2 ): an acceleration structure of its own type, built from
+     * the uploaded states and descriptions by the command list, before the first bottom level
+     * that links it.
+     * https://microsoft.github.io/DirectX-Specs/d3d/Raytracing.html#opacity-micromaps
+     */
+    class OpacityMicromap final : public rhi::IOpacityMicromap {
+    public:
+        explicit OpacityMicromap( const rhi::OpacityMicromapCreateDescription& description );
+        ~OpacityMicromap() override;
+
+        auto SetBuildRecorded( bool isBuildRecorded ) -> void;
+        MKT_NODISCARD auto IsBuildRecorded() const -> bool;
+
+        // Zero when every triangle takes a special index: nothing to build.
+        MKT_NODISCARD auto GetArrayAddress() const -> D3D12_GPU_VIRTUAL_ADDRESS;
+        MKT_NODISCARD auto GetIndexAddress() const -> D3D12_GPU_VIRTUAL_ADDRESS;
+        MKT_NODISCARD auto GetStorageBuffer() const -> rhi::BufferHandle;
+        MKT_NODISCARD auto GetBuildDescription() const -> const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC&;
+
+    private:
+        auto Initialize() -> void override;
+        auto Destroy() -> void override;
+
+        auto Upload( eastl::string_view name, const void* data, core::usize size, rhi::BufferUsageFlags usage ) -> rhi::BufferHandle;
+
+        rhi::OpacityMicromapCreateDescription mCreationDescription{};
+
+        rhi::BufferHandle mStateBuffer{};
+        rhi::BufferHandle mDescriptionBuffer{};
+        rhi::BufferHandle mIndexBuffer{};
+        rhi::BufferHandle mStorageBuffer{};
+        rhi::BufferHandle mBuildScratchBuffer{};
+
+        eastl::vector<D3D12_RAYTRACING_OPACITY_MICROMAP_HISTOGRAM_ENTRY> mHistogram{};
+        D3D12_RAYTRACING_OPACITY_MICROMAP_ARRAY_DESC mArrayDescription{};
+        D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC mBuildDescription{};
+        D3D12_GPU_VIRTUAL_ADDRESS mArrayAddress{};
+        D3D12_GPU_VIRTUAL_ADDRESS mIndexAddress{};
+        bool mIsBuildRecorded{};
+    };
+
     class AccelerationStructure final : public rhi::IAccelerationStructure {
     public:
         explicit AccelerationStructure( const rhi::AccelStructureCreateDescription& description );
@@ -37,6 +79,8 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetInstanceDescriptions() const -> const eastl::vector<rhi::RayTracingInstance>&;
         MKT_NODISCARD auto GetVertexBuffer() const -> rhi::BufferHandle;
         MKT_NODISCARD auto GetIndexBuffer() const -> rhi::BufferHandle;
+        // The bottom level's micromap, built before it; null when it has none.
+        MKT_NODISCARD auto GetOpacityMicromap() -> OpacityMicromap*;
 
         MKT_NODISCARD auto GetAccelerationStructureBuffer() const -> rhi::BufferHandle;
         MKT_NODISCARD auto GetBuildDescription() const -> const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC&;
@@ -55,6 +99,9 @@ namespace mikoto::renderer::d3d12 {
         rhi::BufferHandle mAccelerationStructureBuffer{};
 
         D3D12_RAYTRACING_GEOMETRY_DESC mGeometryDescription{};
+        // With a micromap the triangles and the micromap link live apart, pointed to by the geometry.
+        D3D12_RAYTRACING_GEOMETRY_TRIANGLES_DESC mMicromapTriangles{};
+        D3D12_RAYTRACING_GEOMETRY_OMM_LINKAGE_DESC mMicromapLink{};
         D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC mBuildDescription{};
 
         renderer::rhi::AccelStructureCreateDescription mCreationDescription{};

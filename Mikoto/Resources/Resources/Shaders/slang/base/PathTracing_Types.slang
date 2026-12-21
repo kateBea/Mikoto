@@ -19,46 +19,24 @@
 
 #include "PathTracing_Constants.slang"
 #include "../pbrt/Spectrum.slang"
+#include "../openpbr/OpenPbr_Parameters.slang"
 
+// A hit or a medium event, as transport sees it. A surface carries OpenPBR's parameters at the hit
+// ( openpbr/OpenPbr_Parameters.slang ), already through its textures, graph and decals.
 struct Surface {
-    // Weighted F0/F90 also feed the denoiser guides; keep the unweighted
-    // dielectric interface for the scalar diffuse-energy subtraction.
-    float mF90;
-    float3 mDielectricF0;
-    float mSpecularStrength;
-    bool mHasCustomSpecular;
-
-    // Sampled strength, film IOR and thickness (nm); zero strength bypasses it.
-    float3 mIridescence;
-
-    // KHR_materials_sheen, sampled independently from the base GGX lobe.
-    float3 mSheenColor;
-    float mSheenRoughness;
-    bool mUseSimplerVisibilityTerm;
-    float mSheenAlbedo;
-
-    // KHR_materials_clearcoat ( the clear coat shading model ): weight and perceptual roughness;
-    // OpenPBR's coat tint ( transmittance squared ), index and darkening ( Coat_Helpers.slang ).
-    float mCoatWeight;
-    float mCoatRoughness;
-    float3 mCoatColor;
-    float mCoatIOR;
-    float mCoatDarkening;
-
-    // OpenPBR lobes: EON diffuse roughness; specular anisotropy along mTangent;
-    // dispersion ( 20 / Abbe number ) of dielectrics, for the spectral path tracer.
-    float mDiffuseRoughness;
-    float mSpecularAnisotropy;
-    float mDispersion;
     float3 mPosition;
     float3 mPositionError;
     float3 mNormal;
     float3 mGeometricNormal;
-    float3 mBase;
-    float3 mEmission;
-    float3 mF0;
-    float mRoughness;
-    float mMetallic;
+    // The direction anisotropic lobes stretch along, perpendicular to mNormal. Hair keeps the fibre's
+    // direction here.
+    float3 mTangent;
+    float3 mCoatNormal;// geometry_coat_normal; zero where the coat follows mNormal
+    bool mIsFrontFace;
+
+    OpenPbrPoint mOpenPbr;
+    float3 mEmission;// radiance in shader units ( an area emitter's light, or the material's emission )
+
     float mAlpha;
     float mCutoff;
     uint mAlphaMode;
@@ -66,23 +44,32 @@ struct Surface {
     bool mIsAreaLight;
     bool mIsEmissionTwoSided;
     bool mIsEmissionOnly;
-    uint mModel;
+    uint mModel;   // SurfaceModel*, MATERIAL_HAIR or MATERIAL_MEDIUM
     uint mMaterial;
-    uint mProfile;
-    float mIOR;
-    float mTransmission;
-    float mThickness;
-    float mAnisotropy;              // the medium's Henyey-Greenstein g, not the specular lobe's
-    float3 mAbsorption;
-    float3 mScattering;
-    bool mIsFrontFace;
-    bool mIsThinWalled;
+    uint mProfile; // the subsurface profile's byte offset in the scene data
     bool mIsSubsurfaceExit;
 
-    // Hair ( MATERIAL_HAIR ): the fibre's direction, and h across its width, beta_m, beta_n and the
-    // cuticle tilt. mNormal is then the viewer's side of the fibre's normal plane. Anisotropic
-    // surfaces keep the direction their lobe stretches along here, perpendicular to mNormal.
-    float3 mTangent;
+    // specular_ior, and the index of the medium on the outward side ( the integrator's medium stack;
+    // 1 for air ).
+    float mIOR;
+    float mExteriorIor;
+
+    // A measured metal's complex index ( MaterialVolume::mConductorEta, mConductorK ), which the BSDF
+    // turns into OpenPBR's F82-tint metal.
+    bool mHasMeasuredConductor;
+    float3 mConductorEta;
+    float3 mConductorK;
+
+    // The medium a transmissive surface encloses ( GetOpenPbrMedium ), or a medium event's own, with
+    // its Henyey-Greenstein g; per scene unit.
+    float3 mAbsorption;
+    float3 mScattering;
+    float mAnisotropy;
+    // A medium event's second phase lobe: g, weight, and Draine's alpha ( 0 for Henyey-Greenstein ).
+    // A zero weight leaves the one lobe above ( MediumPhase in PathTracing_Media ).
+    float4 mPhaseLobe;
+
+    // Hair ( MATERIAL_HAIR ): h across the fibre, beta_m, beta_n and the cuticle tilt.
     float4 mHair;
 };
 
@@ -93,6 +80,7 @@ struct BSDFSample {
     float mEta;
     bool mIsDelta;
     bool mIsTransmitted;
+    bool mIsSubsurface;// a transmission into OpenPBR's subsurface: the BSSRDF walk takes over
 };
 
 struct PreviousVertex {
@@ -100,6 +88,7 @@ struct PreviousVertex {
     float3 mNormal;// zero in media; the light sampler's context for MIS at emitter hits
     float mBSDFPDF;
     uint mLightCount;
+    bool mSkipsLight;// ReSTIR DI counted this bounce's direct light ( Restir_Surface ): its emitter and sky hits add nothing
 };
 
 struct MediumStack {

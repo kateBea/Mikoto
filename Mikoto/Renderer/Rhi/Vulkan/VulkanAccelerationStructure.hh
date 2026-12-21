@@ -19,6 +19,7 @@
 
 #include <Renderer/Rhi/AccelerationStructure.hh>
 #include <Renderer/Rhi/Vulkan/VulkanMemoryAllocator.hh>
+#include <Renderer/Rhi/Vulkan/VulkanOpacityMicromap.hh>
 
 // https://docs.vulkan.org/tutorial/latest/courses/18_Ray_tracing/02_Acceleration_structures.html
 
@@ -42,6 +43,8 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetInstanceDescriptions() const -> const eastl::vector<rhi::RayTracingInstance>&;
         MKT_NODISCARD auto GetVertexBuffer() const -> rhi::BufferHandle;
         MKT_NODISCARD auto GetIndexBuffer() const -> rhi::BufferHandle;
+        // The bottom level's micromap, built before it; null when it has none.
+        MKT_NODISCARD auto GetOpacityMicromap() -> OpacityMicromap *;
 
         MKT_NODISCARD auto GetBuildGeometryInfo() const -> const VkAccelerationStructureBuildGeometryInfoKHR&;
         MKT_NODISCARD auto GetBuildRangeInfo() const -> const VkAccelerationStructureBuildRangeInfoKHR&;
@@ -74,6 +77,7 @@ namespace mikoto::renderer::vulkan {
 
         // Build description consumed when the command list records Build().
         VkAccelerationStructureGeometryKHR mGeometryDescription{};
+        VkAccelerationStructureTrianglesOpacityMicromapEXT mOpacityMicromapLink{};
         VkAccelerationStructureBuildGeometryInfoKHR mBuildGeometryInfo{};
         VkAccelerationStructureBuildRangeInfoKHR mBuildRangeInfo{};
 

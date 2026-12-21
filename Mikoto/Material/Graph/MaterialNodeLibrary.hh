@@ -14,6 +14,7 @@
 #ifndef MIKOTO_MATERIAL_GRAPH_MATERIAL_NODE_LIBRARY_HH
 #define MIKOTO_MATERIAL_GRAPH_MATERIAL_NODE_LIBRARY_HH
 
+#include <EASTL/array.h>
 #include <EASTL/fixed_vector.h>
 #include <EASTL/optional.h>
 #include <EASTL/span.h>
@@ -26,6 +27,7 @@
 
 #include <Material/Graph/MaterialIR.hh>
 #include <Material/Graph/MaterialValue.hh>
+#include <Material/MaterialGraphRuntime.hh>
 
 namespace mikoto::material::graph {
     /** What a material renders as. Each domain has one output node and allows a subset of inputs. */
@@ -45,6 +47,54 @@ namespace mikoto::material::graph {
     // The Video Output node's pins: settings a video material's graph replaces ( VideoMaterial ).
     inline constexpr eastl::string_view kVideoTintOutput{ "Tint" };
     inline constexpr eastl::string_view kVideoLuminanceOutput{ "Luminance" };
+
+    // The OpenPBR Surface node: the OpenPBR parameters a graph drives per pixel, named as the spec
+    // names them. A linked pin replaces the material's own value; the material decides the rest.
+    // https://academysoftwarefoundation.github.io/OpenPBR/
+    inline constexpr eastl::string_view kOpenPbrSurfaceNode{ "Shader.OpenPbr" };
+    inline constexpr eastl::string_view kOpenPbrSurfaceOutput{ "BSDF" };
+    inline constexpr eastl::string_view kOpenPbrBaseColorPin{ "Base Color" };
+    inline constexpr eastl::string_view kOpenPbrBaseMetalnessPin{ "Base Metalness" };
+    inline constexpr eastl::string_view kOpenPbrSpecularRoughnessPin{ "Specular Roughness" };
+    inline constexpr eastl::string_view kOpenPbrGeometryNormalPin{ "Geometry Normal" };
+    inline constexpr eastl::string_view kOpenPbrEmissionColorPin{ "Emission Color" };
+    inline constexpr eastl::string_view kOpenPbrEmissionLuminancePin{ "Emission Luminance" };// nits
+    inline constexpr eastl::string_view kOpenPbrGeometryOpacityPin{ "Geometry Opacity" };
+    inline constexpr eastl::string_view kOpenPbrSpecularWeightPin{ "Specular Weight" };
+    inline constexpr eastl::string_view kOpenPbrCoatWeightPin{ "Coat Weight" };
+    inline constexpr eastl::string_view kOpenPbrCoatRoughnessPin{ "Coat Roughness" };
+    inline constexpr eastl::string_view kOpenPbrFuzzWeightPin{ "Fuzz Weight" };
+    inline constexpr eastl::string_view kOpenPbrFuzzColorPin{ "Fuzz Color" };
+    inline constexpr eastl::string_view kOpenPbrTransmissionWeightPin{ "Transmission Weight" };
+    inline constexpr eastl::string_view kOpenPbrSubsurfaceWeightPin{ "Subsurface Weight" };
+    inline constexpr eastl::string_view kOpenPbrThinFilmWeightPin{ "Thin Film Weight" };
+
+    struct OpenPbrSurfacePin {
+        eastl::string_view mName{};
+        MaterialGraphOutput mOutput{};
+    };
+
+    // The first pins are the closure's fixed arguments ( IROp::eOpenPbr ), the rest its extras.
+    inline constexpr core::usize kOpenPbrSurfaceFixedPins{ 4 };
+
+    /** The node's pins in order, with the graph output each drives. */
+    inline constexpr eastl::array<OpenPbrSurfacePin, 15> kOpenPbrSurfacePins{ {
+        { kOpenPbrBaseColorPin, MaterialGraphOutput::eColor },
+        { kOpenPbrBaseMetalnessPin, MaterialGraphOutput::eMetallic },
+        { kOpenPbrSpecularRoughnessPin, MaterialGraphOutput::eRoughness },
+        { kOpenPbrGeometryNormalPin, MaterialGraphOutput::eNormal },
+        { kOpenPbrEmissionColorPin, MaterialGraphOutput::eEmissionColor },
+        { kOpenPbrEmissionLuminancePin, MaterialGraphOutput::eEmissionStrength },
+        { kOpenPbrGeometryOpacityPin, MaterialGraphOutput::eOpacity },
+        { kOpenPbrSpecularWeightPin, MaterialGraphOutput::eSpecularWeight },
+        { kOpenPbrCoatWeightPin, MaterialGraphOutput::eCoatWeight },
+        { kOpenPbrCoatRoughnessPin, MaterialGraphOutput::eCoatRoughness },
+        { kOpenPbrFuzzWeightPin, MaterialGraphOutput::eFuzzWeight },
+        { kOpenPbrFuzzColorPin, MaterialGraphOutput::eFuzzColor },
+        { kOpenPbrTransmissionWeightPin, MaterialGraphOutput::eTransmissionWeight },
+        { kOpenPbrSubsurfaceWeightPin, MaterialGraphOutput::eSubsurfaceWeight },
+        { kOpenPbrThinFilmWeightPin, MaterialGraphOutput::eThinFilmWeight },
+    } };
 
     using DomainMask = core::u32;
 

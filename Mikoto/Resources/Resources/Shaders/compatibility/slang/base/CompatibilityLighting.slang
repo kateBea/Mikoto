@@ -16,14 +16,15 @@
 
 #include "CompatibilityFrame.slang"
 
-#include "../../../slang/base/MetallicRoughnessBRDF.slang"
 
 static const float kEpsilon = 0.0001;
 static const float kMinimumRoughness = 0.04;
 static const float kGrazingReflectanceScale = 25.0;
+static const float kPi = 3.14159265358979;
 
+// energyCompensation scales the specular lobe for the light single scattering loses ( GetEnergyCompensation ).
 float3 DirectLight( Light light, float3 position, float3 normal, float3 view, float3 diffuse, float3 specular,
-    float metallic, float roughness ) {
+    float metallic, float roughness, float3 energyCompensation = float3( 1.0 ) ) {
     float3 incoming = -light.DirectionRadius.xyz;
     float attenuation = 1.0;
 
@@ -50,28 +51,28 @@ float3 DirectLight( Light light, float3 position, float3 normal, float3 view, fl
         return 0.0;
     }
 
+    // GGX with height-correlated Smith visibility and Schlick's Fresnel over a Lambertian body that
+    // keeps what the interface lets through:
+    //
+    //   f = ( 1 - F ) diffuse / pi + F D V,   D = a^2 / ( pi ( ( n.h )^2 ( a^2 - 1 ) + 1 )^2 )
+    //   V = 0.5 / ( n.l sqrt( n.v^2 ( 1 - a^2 ) + a^2 ) + n.v sqrt( n.l^2 ( 1 - a^2 ) + a^2 ) )
+    //
+    // F90 falls to zero under 2% reflectance, so a black surface has no rim.
     float3 sum = incoming + view;
     float3 halfVector = sum * rsqrt( max( dot( sum, sum ), kEpsilon ) );
     float nDotV = max( abs( dot( normal, view ) ), kEpsilon );
+    float nDotH = saturate( dot( normal, halfVector ) );
+    float vDotH = saturate( dot( view, halfVector ) );
     float reflectance90 = saturate( max( max( specular.r, specular.g ), specular.b ) * kGrazingReflectanceScale );
 
-    PBRInfo inputs;
-    inputs.NdotL = nDotL;
-    inputs.NdotV = nDotV;
-    inputs.NdotH = saturate( dot( normal, halfVector ) );
-    inputs.LdotH = saturate( dot( incoming, halfVector ) );
-    inputs.VdotH = saturate( dot( view, halfVector ) );
-    inputs.perceptualRoughness = roughness;
-    inputs.metalness = metallic;
-    inputs.reflectance0 = specular;
-    inputs.reflectance90 = float3( reflectance90 );
-    inputs.alphaRoughness = roughness * roughness;
-    inputs.diffuseColor = diffuse;
-    inputs.specularColor = specular;
-
-    float3 fresnel = SpecularReflection( inputs );
-    float3 diffuseBRDF = ( 1.0 - fresnel ) * DiffuseBurley( inputs );
-    float3 specularBRDF = fresnel * GeometricOcclusion( inputs ) * MicrofacetDistribution( inputs )
-        / ( 4.0 * nDotL * nDotV );
+    float alpha = roughness * roughness;
+    float alpha2 = alpha * alpha;
+    float denominator = nDotH * nDotH * ( alpha2 - 1.0 ) + 1.0;
+    float distribution = alpha2 / max( kPi * denominator * denominator, kEpsilon );
+    float visibility = 0.5 / max( nDotL * sqrt( nDotV * nDotV * ( 1.0 - alpha2 ) + alpha2 ) +
+                                  nDotV * sqrt( nDotL * nDotL * ( 1.0 - alpha2 ) + alpha2 ), kEpsilon );
+    float3 fresnel = specular + ( reflectance90 - specular ) * pow( 1.0 - vDotH, 5.0 );
+    float3 diffuseBRDF = ( 1.0 - fresnel ) * diffuse / kPi;
+    float3 specularBRDF = fresnel * distribution * visibility * energyCompensation;
     return ( diffuseBRDF + specularBRDF ) * light.Radiance.rgb * ( attenuation * nDotL );
 }

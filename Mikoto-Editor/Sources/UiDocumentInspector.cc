@@ -173,7 +173,7 @@ namespace mikoto::editor {
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "ui_document_resolution_help" ).c_str() );
 
-        changed |= imgui::CheckBox( MKT_LOC( "ui_document_interactive" ).c_str(), document.mInteractive );
+        changed |= imgui::ToggleSwitch( MKT_LOC( "ui_document_interactive" ).c_str(), document.mInteractive );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "ui_document_interactive_help" ).c_str() );
         return changed;
     }
@@ -208,7 +208,7 @@ namespace mikoto::editor {
 
         auto inspecting{ service->IsDebuggerVisible() };
 
-        if ( imgui::CheckBox( MKT_LOC( "ui_document_inspect" ).c_str(), inspecting ) ) {
+        if ( imgui::ToggleSwitch( MKT_LOC( "ui_document_inspect" ).c_str(), inspecting ) ) {
             service->SetDebuggerVisible( inspecting );
         }
 
@@ -221,7 +221,7 @@ namespace mikoto::editor {
         ImGui::PushID( "UiDocument" );
 
         changed |= DrawFile( document.mPath );
-        changed |= imgui::CheckBox( MKT_LOC( "ui_document_visible" ).c_str(), document.mVisible );
+        changed |= imgui::ToggleSwitch( MKT_LOC( "ui_document_visible" ).c_str(), document.mVisible );
         changed |= ImGui::DragInt( MKT_LOC( "ui_document_order" ).c_str(), &document.mOrder, 1.0f, -kMaxOrder, kMaxOrder );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "ui_document_order_help" ).c_str() );
 

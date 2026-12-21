@@ -18,6 +18,7 @@
 #include "Material_Helpers.slang"
 #include "Memory_Helpers.slang"
 #include "InfiniteGrid_Helpers.slang"
+#include "../openpbr/OpenPbr_Tables.slang"
 
 // Layouts mirror ThumbnailPasses::SceneData / DrawData.
 struct PreviewScene {
@@ -31,44 +32,32 @@ struct PreviewScene {
     float4 mBloom;
     float4 mPreviewOptions;
 };
+// How ThumbnailMaterial_Frag shades a draw ( ThumbnailPasses::PreviewKind ).
+static const uint kPreviewSurface = 0;        // the draw's OpenPBR material
+static const uint kPreviewGround = 1;         // the stage under the model
+static const uint kPreviewEquirectangular = 2;// a skybox material's lat-long image
+static const uint kPreviewCubeFaces = 3;      // a skybox material's six faces
+static const uint kPreviewPostProcess = 4;    // a post-process material's tint, contrast and saturation
+
 struct PreviewDraw {
     float4x4 mModel;
     float4x4 mNormal;
-    float4 mBaseColor;
-    float4 mEmission;
-    float4 mFactors;
-    float4 mFlags;
-    int4 mTextures0;
-    int4 mTextures1;
-    int4 mUv0;
-    int4 mUv1;
     Pointer mVertices;
     Pointer mIndices;
     Pointer mPalette;
     uint mJointCount;
-    uint mPadding;
-    float4 mSurfaceShading;
-    float4 mShadingModel;
-    int mClearCoatNormalIndex;
-    int mClearCoatNormalTextureSet;
-    float mClearCoatNormalScale;
-    float mCoatPadding;
-    float4 mUvTransform;
-    float4 mDielectricAttenuation;
-    float4 mSheenColorRoughness;
-    int4 mSheenTextureInfo;
-    uint4 mSheenOptions;
-    // KHR_materials_specular: linear RGB/strength; texture indices/UVs; enabled.
-    float4 mSpecularColorStrength;
-    int4 mSpecularTextureInfo;
-    uint4 mSpecularOptions;
-    // KHR_materials_iridescence: synchronized with the corresponding CPU record.
-    float4 mIridescence;
-    int4 mIridescenceTextureInfo;
-    // KHR_texture_transform: two affine UV rows per MapType.
-    float4 mTextureTransforms[MaterialTextureTransformRowCount];
-    ColorGradientSettings mColorGradient;
-    MaterialGraphBinding mGraph;
+    uint mPreview;// kPreview*
+    // A skybox preview's faces ( +X, -X, +Y, -Y, +Z, -Z, or the lat-long image first ), and a bit per
+    // face stored as 8-bit UNORM, whose colour is gamma-encoded.
+    int mSkyFaces[6];
+    uint mSkyUnormFaces;
+    uint mMirrored;// the instance reflects, so front faces wind the other way
+    // Skybox: ambient scale in X. Post process: tint ( RGB, its strength in W ), then contrast and saturation.
+    float4 mPreviewTint;
+    float4 mPreviewFactors;
+    // The same OpenPBR record the scene renderers read ( MeshMaterialInfo ); last, so its address is the
+    // draw's end minus its size.
+    PackedMaterial mMaterial;
 };
 struct PreviewParameters {
     Pointer mScene;
@@ -83,6 +72,7 @@ struct PreviewParameters {
     uint mBloom;
     uint mPrefilter;
     uint mPrefilterMipCount;
+    OpenPbrTableBindings mOpenPbrTables;
 };
 struct PreviewVertex {
     float4 mPosition : SV_Position;
@@ -97,38 +87,34 @@ MKT_DECLARE_TEXTURE_SRV( Texture2D ) previewTextures;
 MKT_DECLARE_TEXTURE_SRV( TextureCube ) previewCubes;
 MKT_DECLARE_SAMPLERS previewSamplers;
 
-float2 PreviewUv( PreviewDraw draw, PreviewVertex vertex, int set, uint map ) {
-    float2 uv = ( set == 1 ? vertex.mUv1 : vertex.mUv0 ) * draw.mUvTransform.xy + draw.mUvTransform.zw;
-    return GetTextureTransformUV( draw.mTextureTransforms, map, uv );
+// The draw's material record, with its address so its sections load.
+MaterialParameters LoadPreviewMaterial( uint drawIndex ) {
+    uint64_t record = preview.mDraws + uint64_t( drawIndex + 1 ) * sizeof( PreviewDraw ) - sizeof( PackedMaterial );
+    MaterialParameters material = LoadBufferValue<MaterialParameters>( record, 0 );
+    material.mRecordAddress = record;
+    return material;
 }
-float4 PreviewTexture( int id, float2 uv, float4 fallback ) {
-    if ( id < 0 ) {
-        return fallback;
-    }
-    return previewTextures[id].Sample( previewSamplers[preview.mSampler], uv );
+
+// The material's texture roles at a preview fragment, with the hardware's derivatives.
+RasterMaterialTextures MakePreviewMaterialTextures( MaterialParameters material, PreviewVertex vertex ) {
+    float2 uv0 = vertex.mUv0 * material.mUvTransform.xy + material.mUvTransform.zw;
+    float2 uv1 = vertex.mUv1 * material.mUvTransform.xy + material.mUvTransform.zw;
+    return MakeRasterMaterialTextures( material, previewSamplers[preview.mSampler], uv0, uv1, ddx( uv0 ), ddy( uv0 ), ddx( uv1 ), ddy( uv1 ) );
 }
-float4 PreviewBaseColor( PreviewDraw draw, PreviewVertex vertex ) {
-    if ( draw.mUv1.z == 2 || draw.mUv1.z == 3 ) {
-        return float4( 1 );
-    }
-    float4 texel = PreviewTexture( draw.mTextures0.x, PreviewUv( draw, vertex, draw.mUv0.x, MaterialMapBaseColor ), float4( 1 ) );
-    // Model color textures are uploaded as UNORM; decode color only. Normal,
-    // roughness and metallic channels remain linear data.
-    texel.rgb = pow( max( texel.rgb, 0.0 ), float3( 2.2 ) );
-    float4 color = draw.mBaseColor * texel * vertex.mColor;
-    if ( draw.mColorGradient.mOptions.x != 0 ) {
-        float2 uv = vertex.mUv0 * draw.mUvTransform.xy + draw.mUvTransform.zw;
-        float coordinate = GetColorGradientCoordinate( draw.mColorGradient, uv, vertex.mWorld, 0.0, 0.0, 0.0, 0.0 );
-        color.rgb *= lerp( float3( 1.0 ), EvaluateColorGradient( draw.mColorGradient, coordinate ).rgb, draw.mColorGradient.mRange.z );
-    }
-    return color;
+
+// Coverage, as every scene pass has it ( MaterialAlpha ): geometry_opacity times the base colour's
+// alpha and the vertex alpha, or the graph's opacity.
+float PreviewOpacity( MaterialParameters material, PreviewVertex vertex, MaterialGraphResult graph ) {
+    RasterMaterialTextures maps = MakePreviewMaterialTextures( material, vertex );
+    ApplySurfaceGraphFactors( material, graph );
+    return MaterialAlpha( material, maps.Sample( MaterialMapBaseColor, GetMaterialTexture( material, MaterialMapBaseColor ) ).a, vertex.mColor.a );
 }
 
 float3 PreviewSkyColor( PreviewDraw draw, float3 direction ) {
     direction = normalize( direction );
     uint face = 0;
     float2 uv;
-    if ( draw.mUv1.z == 2 ) {
+    if ( draw.mPreview == kPreviewEquirectangular ) {
         uv = float2( atan2( direction.z, direction.x ) / ( 2.0 * 3.14159265 ) + 0.5,
                      acos( clamp( direction.y, -1.0, 1.0 ) ) / 3.14159265 );
     } else {
@@ -145,17 +131,17 @@ float3 PreviewSkyColor( PreviewDraw draw, float3 direction ) {
         }
         uv = uv * 0.5 + 0.5;
     }
-    int id = face < 4 ? draw.mTextures0[face] : draw.mTextures1[face - 4];
+    int id = draw.mSkyFaces[face];
     if ( id < 0 ) {
         return float3( 0.18 );
     }
     float3 color = previewTextures[id]
-                           .Sample( previewSamplers[draw.mUv1.z == 2 ? preview.mSampler : preview.mClampSampler], uv )
+                           .Sample( previewSamplers[draw.mPreview == kPreviewEquirectangular ? preview.mSampler : preview.mClampSampler], uv )
                            .rgb;
-    if ( ( draw.mPadding & ( 1u << face ) ) != 0 ) {
-        color = pow( max( color, 0.0 ), float3( 2.2 ) );
+    if ( ( draw.mSkyUnormFaces & ( 1u << face ) ) != 0 ) {
+        color = DecodeMaterialColor( max( color, 0.0 ) );
     }
-    return color * draw.mFactors.x;
+    return color * draw.mPreviewFactors.x;
 }
 float3 PreviewEnvironment( float3 direction, float lod = 0.0 ) {
     direction = normalize( direction );

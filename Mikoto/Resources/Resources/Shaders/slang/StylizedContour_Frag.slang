@@ -92,15 +92,14 @@ FSOutput main( FSInput input ) {
         discard;
     }
 
-    uint shadingModel = uint( material.mSubsurface.z );
-    if ( !SurfaceStylized( shadingModel ) || material.mAlphaMask != PBR_ALPHA_OPAQUE ) {
+    if ( !SurfaceStylized( GetSurfaceModel( material ) ) || material.mAlphaMode != AlphaModeOpaque ) {
         discard;
     }
-    // Stylized models keep the contour colour and width in the volume section's subsurface lane.
-    float4 contour = LoadMaterialVolume( material ).mSubsurfaceColorOpacity;
-    if ( contour.a <= 0 ) {
+    // The contour's colour and width in pixels ( the raster section ).
+    MaterialRaster raster = LoadMaterialRaster( material );
+    if ( raster.mStylized.w <= 0 ) {
         discard;
     }
-    output.mColor = float4( contour.rgb, 1 );
+    output.mColor = float4( raster.mContourColor.rgb, 1 );
     return output;
 }

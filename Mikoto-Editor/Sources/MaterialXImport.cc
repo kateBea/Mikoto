@@ -34,7 +34,10 @@
 
 #include <Material/Graph/MaterialDocument.hh>
 #include <Material/Graph/MaterialNodeLibrary.hh>
+#include <Material/OpenPbr.hh>
 #include <Material/SurfaceMaterial.hh>
+
+#include <Renderer/Core/LightUnits.hh>
 
 #include <Application/MaterialFunctionFile.hh>
 #include <Application/MaterialXImport.hh>
@@ -54,12 +57,12 @@ namespace mikoto::editor {
     static constexpr core::f32 kColumnWidth{ 280.0f };
     static constexpr core::f32 kRowHeight{ 170.0f };
 
-    // OpenPBR's emission is a luminance in nits; Mikoto's emission strength is a multiplier,
-    // as Standard Surface's emission weight. 1000 nits make a strength of 1.
-    static constexpr core::f32 kOpenPbrNitsPerStrength{ 1000.0f };
+    // Standard Surface's emission and glTF's emissive_strength of one are radiance one in the shaders:
+    // 10,000 nits ( LightUnits.hh ). OpenPBR's emission_luminance, and the surface node's pin, are nits.
+    static constexpr core::f32 kNitsPerEmissionStrength{ renderer::ShaderToLuminance( 1.0f ) };
 
-    // OpenPBR authors thin-film thickness in micrometres, Mikoto's iridescence in nanometres.
-    static constexpr core::f32 kNanometresPerMicrometre{ 1000.0f };
+    // Standard Surface's thin-film thickness is in nanometres, OpenPBR's in micrometres.
+    static constexpr core::f32 kMicrometresPerNanometre{ 0.001f };
 
     // glTF PBR's alpha_mode: opaque, mask, blend.
     static constexpr core::i32 kGltfAlphaMask{ 1 };
@@ -69,18 +72,15 @@ namespace mikoto::editor {
     static constexpr core::f32 kDefaultIOR{ 1.5f };
     static constexpr core::f32 kStandardSurfaceCoatRoughness{ 0.1f };
     static constexpr core::f32 kStandardSurfaceSheenRoughness{ 0.3f };
-    static constexpr core::f32 kOpenPbrCoatIOR{ 1.6f };
-    static constexpr core::f32 kOpenPbrFuzzRoughness{ 0.5f };
-    static constexpr core::f32 kOpenPbrFilmThickness{ 0.5f };// micrometres
-    static constexpr core::f32 kOpenPbrFilmIOR{ 1.4f };
-    static constexpr core::float4 kOpenPbrRadiusScale{ 1.0f, 0.5f, 0.25f, 0.0f };
+    static constexpr core::f32 kStandardSurfaceThinFilmIOR{ 1.5f };
+    static constexpr core::f32 kUsdCoatRoughness{ 0.01f };
     static constexpr core::f32 kGltfAlphaCutoff{ 0.5f };
     static constexpr core::f32 kGltfFilmThickness{ 100.0f };// nanometres
     static constexpr core::f32 kGltfFilmIOR{ 1.3f };
 
     // Disney's principled BRDF ( MapDisneyPrincipled ): its defaults, its quarter-strength coat
     // and the coat's alpha range, the anisotropic stretch ( alpha_y / alpha_x = 1 - 0.9 a ),
-    // the luminance weights of its tint and the sheen roughness Mikoto's Charlie lobe stands in with.
+    // the luminance weights of its tint and the fuzz roughness its sheen is read with.
     static constexpr core::f32 kDisneySpecular{ 0.5f };
     static constexpr core::f32 kDisneySheenTint{ 0.5f };
     static constexpr core::float4 kDisneyBaseColor{ 0.16f, 0.16f, 0.16f, 1.0f };
@@ -91,42 +91,14 @@ namespace mikoto::editor {
     static constexpr core::float3 kDisneyLuminance{ 0.3f, 0.6f, 0.1f };
     static constexpr core::f32 kDisneySheenRoughness{ 0.5f };
 
-    // KHR_materials_dispersion's dispersion is 20 / V_d, as Mikoto's is; Standard Surface and
-    // OpenPBR author the Abbe number V_d.
-    static constexpr core::f32 kDispersionAbbeScale{ 20.0f };
-
-    // glTF anisotropy under a roughness texture is matched at this perceptual roughness; alpha's
-    // floor keeps the ratio finite on a mirror.
+    // glTF anisotropy under a roughness texture is matched at this perceptual roughness.
     static constexpr core::f32 kGltfTexturedRoughness{ 0.5f };
-    static constexpr core::f32 kMinAnisotropicAlpha{ 1.0e-4f };
-
-    // A subsurface mean free path below this ( scene units ) keeps the extinction finite.
-    static constexpr core::float3 kMinMeanFreePath{ 1.0e-6f };
 
     // The data library's definitions become material functions in this folder beside the document.
     static constexpr core::cstr kLibraryFunctionFolder{ "MaterialX_Library" };
 
     // Material parameters are nodes of these types ( Parameter.Scalar, Parameter.Vector, ... ).
     static constexpr core::cstr kParameterPrefix{ "Parameter." };
-
-    // Van de Hulst's inversion of a volume's multiple-scattering albedo C to its single-scattering
-    // albedo, as OpenPBR's subsurface derives its interior from subsurface_color:
-    //
-    //   s = 4.09712 + 4.20863 C - sqrt( 9.59217 + 41.6808 C + 17.7126 C^2 ),   alpha = ( 1 - s^2 ) / ( 1 - g s^2 )
-    //
-    // C = 0 gives s = 1 ( alpha 0 ); C = 1 gives s near 0 ( alpha near 1 ).
-    // https://academysoftwarefoundation.github.io/OpenPBR/#model/subsurface
-    static constexpr core::f32 kHulstOffset{ 4.09712f };
-    static constexpr core::f32 kHulstLinear{ 4.20863f };
-    static constexpr core::f32 kHulstRootConstant{ 9.59217f };
-    static constexpr core::f32 kHulstRootLinear{ 41.6808f };
-    static constexpr core::f32 kHulstRootSquare{ 17.7126f };
-
-    static auto GetSingleScatteringAlbedo( const core::float3 &color, core::f32 anisotropy ) -> core::float3 {
-        const auto c{ glm::clamp( color, 0.0f, 1.0f ) };
-        const auto s{ kHulstOffset + kHulstLinear * c - glm::sqrt( kHulstRootConstant + kHulstRootLinear * c + kHulstRootSquare * c * c ) };
-        return ( 1.0f - s * s ) / ( 1.0f - anisotropy * s * s );
-    }
 
     // =================================================
     // Colour spaces
@@ -244,43 +216,12 @@ namespace mikoto::editor {
     // Surface properties Mikoto keeps on the material rather than in the graph.
     struct SurfaceProperties {
         material::SurfaceMaterialDescription mDescription{};
-        std::optional<material::SubsurfaceSettings> mSubsurface{};
     };
-
-    // The layers that pick a material's one shading model, in precedence order.
-    enum class SurfaceLayer : core::u32 {
-        eTransmission,
-        eSubsurface,
-        eCoat,
-        eNone,
-    };
-
-    static constexpr core::u32 kSurfaceLayerCount{ static_cast<core::u32>( SurfaceLayer::eNone ) };
 
     // A layer's weight; a driven one is on at full weight, the graph scaling it per pixel.
     struct SurfaceLayerWeight {
         core::f32 mWeight{};
         bool mIsDriven{};
-    };
-
-    using SurfaceLayerWeights = eastl::array<SurfaceLayerWeight, kSurfaceLayerCount>;
-    using SurfaceLayerNames = eastl::array<core::cstr, kSurfaceLayerCount>;
-
-    // A transmissive interior's inputs ( OpenPBR and Standard Surface share the names ).
-    struct VolumeInputs {
-        core::cstr mColor{};
-        core::cstr mDepth{};
-        core::cstr mScatter{};
-        core::cstr mAnisotropy{};
-    };
-
-    // Subsurface inputs: Standard Surface's radius is a colour and its scale a float, OpenPBR's the other way round.
-    struct SubsurfaceInputs {
-        core::cstr mColor{};
-        core::cstr mRadius{};
-        core::cstr mScale{};
-        core::cstr mAnisotropy{};
-        bool mIsRadiusColor{};
     };
 
     // A material function written for a node definition of the document.
@@ -304,7 +245,7 @@ namespace mikoto::editor {
         }
 
         auto MapSurface( const mx::NodePtr &shader, SurfaceProperties &properties ) -> void;
-        auto MirrorUnlinkedSurface( NodeID principled, material::SurfaceMaterialDescription &description ) const -> void;
+        auto MirrorUnlinkedSurface( NodeID surface, material::SurfaceMaterialDescription &description ) const -> void;
         auto Layout() -> void;
 
         /** A value as the parameter node of its type stores it; nullopt for types with no parameter node. */
@@ -345,22 +286,18 @@ namespace mikoto::editor {
         // to their value; anything else stays linked.
         auto Uniform( const mx::NodePtr &node, const std::string &name, const Scope &scope ) -> Operand;
 
-        // Shared by the surface shaders ( phases 34f, 34i and 34j ).
-        auto LayerWeight( const mx::NodePtr &shader, const std::string &name, NodeID principled, eastl::string_view pin ) -> SurfaceLayerWeight;
-        auto PickLayer( const mx::NodePtr &shader, const SurfaceLayerWeights &weights, const SurfaceLayerNames &names ) -> SurfaceLayer;
+        // Shared by the surface shaders.
+        auto LayerWeight( const mx::NodePtr &shader, const std::string &name, NodeID surface, eastl::string_view pin ) -> SurfaceLayerWeight;
         auto ReportDropped( const mx::NodePtr &shader, std::initializer_list<core::cstr> names ) -> void;
-        auto MapVolume( const mx::NodePtr &shader, const VolumeInputs &names, material::DielectricSettings &dielectric ) -> std::optional<core::float3>;
-        auto MapSubsurface( const mx::NodePtr &shader, const SubsurfaceInputs &names, core::f32 weight, material::SubsurfaceSettings &settings ) -> void;
-        auto GetTransmissionBase( const mx::NodePtr &shader, const SurfaceLayerWeight &weight, const std::optional<core::float3> &tint, const Operand &base ) -> Operand;
-        auto ApplyOpacity( const mx::NodePtr &shader, const std::string &name, NodeID principled, material::SurfaceMaterialDescription &description ) -> void;
+        auto ApplyOpacity( const mx::NodePtr &shader, const std::string &name, NodeID surface, material::SurfaceMaterialDescription &description ) -> void;
         auto GetImageAddressing( const mx::NodePtr &node, const Scope &scope ) -> core::u32;
         auto GetString( const mx::NodePtr &node, const std::string &name, const Scope &scope ) -> std::string;
 
-        auto MapStandardSurface( const mx::NodePtr &shader, NodeID principled, SurfaceProperties &properties ) -> void;
-        auto MapOpenPbr( const mx::NodePtr &shader, NodeID principled, SurfaceProperties &properties ) -> void;
-        auto MapGltf( const mx::NodePtr &shader, NodeID principled, SurfaceProperties &properties ) -> void;
-        auto MapUsdPreview( const mx::NodePtr &shader, NodeID principled, SurfaceProperties &properties ) -> void;
-        auto MapDisneyPrincipled( const mx::NodePtr &shader, NodeID principled, SurfaceProperties &properties ) -> void;
+        auto MapStandardSurface( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void;
+        auto MapOpenPbr( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void;
+        auto MapGltf( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void;
+        auto MapUsdPreview( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void;
+        auto MapDisneyPrincipled( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void;
 
     private:
         MaterialDocument &mDocument;
@@ -1318,38 +1255,17 @@ namespace mikoto::editor {
         return operand;
     }
 
-    // A layer's weight. A graph drives Principled's weight pin, and the layer is on at full weight
+    // A layer's weight. A graph drives the surface node's weight pin, and the layer is on at full weight
     // for the graph to scale per pixel; otherwise the weight is a constant.
-    auto MaterialXTranslator::LayerWeight( const mx::NodePtr &shader, const std::string &name, NodeID principled, eastl::string_view pin ) -> SurfaceLayerWeight {
+    auto MaterialXTranslator::LayerWeight( const mx::NodePtr &shader, const std::string &name, NodeID surface, eastl::string_view pin ) -> SurfaceLayerWeight {
         const auto operand{ Input( shader, name, mRoot ) };
 
         if ( operand.IsLinked() ) {
-            Apply( principled, pin, operand );
+            Apply( surface, pin, operand );
             return { .mWeight = 1.0f, .mIsDriven = true };
         }
 
         return { .mWeight = operand.HasValue() ? operand.mValue.AsFloat4().x : 0.0f };
-    }
-
-    // A material has one shading model: the first layer on wins, and the others are reported.
-    auto MaterialXTranslator::PickLayer( const mx::NodePtr &shader, const SurfaceLayerWeights &weights, const SurfaceLayerNames &names ) -> SurfaceLayer {
-        auto picked{ SurfaceLayer::eNone };
-
-        for ( core::u32 index{}; index < weights.size(); ++index ) {
-            if ( weights[index].mWeight <= 0.0f ) {
-                continue;
-            }
-
-            if ( picked == SurfaceLayer::eNone ) {
-                picked = static_cast<SurfaceLayer>( index );
-                continue;
-            }
-
-            Report( shader, string::Format( "'{}' is dropped: a material has one shading model, and '{}' takes precedence",
-                                names[index], names[static_cast<core::u32>( picked )] ) );
-        }
-
-        return picked;
     }
 
     // Inputs with no Mikoto lobe, reported when authored: linked, or set to other than the default.
@@ -1374,66 +1290,9 @@ namespace mikoto::editor {
         }
     }
 
-    // Transmission's interior ( OpenPBR and Standard Surface ): transmission_color is the colour
-    // light keeps after transmission_depth inside, Beer-Lambert's mu_a = -ln( T ) / depth, which is
-    // glTF's attenuation colour and distance; the interior also scatters mu_s = scatter / depth.
-    // A depth of zero makes the colour a tint at the surface instead, returned for the base colour.
-    // https://academysoftwarefoundation.github.io/OpenPBR/#model/transmission
-    auto MaterialXTranslator::MapVolume( const mx::NodePtr &shader, const VolumeInputs &names, material::DielectricSettings &dielectric ) -> std::optional<core::float3> {
-        const auto color{ core::float3{ Constant( shader, names.mColor, mRoot ).value_or( core::float4{ 1.0f } ) } };
-        const auto depth{ Constant( shader, names.mDepth, mRoot ).value_or( core::float4{ 0.0f } ).x };
-
-        if ( depth <= 0.0f ) {
-            return color;
-        }
-
-        dielectric.mAttenuationColor = color;
-        dielectric.mAttenuationDistance = depth;
-        dielectric.mScattering = core::float3{ Constant( shader, names.mScatter, mRoot ).value_or( core::float4{ 0.0f } ) } / depth;
-        dielectric.mPhaseAnisotropy = Constant( shader, names.mAnisotropy, mRoot ).value_or( core::float4{ 0.0f } ).x;
-        return std::nullopt;
-    }
-
-    // Subsurface as OpenPBR defines it: radius x radius scale is the mean free path in scene units,
-    // so mu_t = 1 / mfp, and subsurface_color is the volume's multiple-scattering albedo, inverted
-    // to the single-scattering one ( GetSingleScatteringAlbedo ): mu_s = alpha mu_t, mu_a = ( 1 - alpha ) mu_t.
-    // SubsurfaceSettings keeps coefficients per millimetre, converted by its scene units per millimetre.
-    auto MaterialXTranslator::MapSubsurface( const mx::NodePtr &shader, const SubsurfaceInputs &names, core::f32 weight, material::SubsurfaceSettings &settings ) -> void {
-        const auto color{ core::float3{ Constant( shader, names.mColor, mRoot ).value_or( core::float4{ 1.0f } ) } };
-        const auto radius{ Constant( shader, names.mRadius, mRoot ).value_or( core::float4{ 1.0f } ) };
-        const auto scale{ Constant( shader, names.mScale, mRoot ) };
-        const auto anisotropy{ Constant( shader, names.mAnisotropy, mRoot ).value_or( core::float4{ 0.0f } ).x };
-
-        const auto colorRadius{ names.mIsRadiusColor ? core::float3{ radius } : core::float3{ radius.x } };
-        const auto colorScale{ names.mIsRadiusColor ? core::float3{ scale.value_or( core::float4{ 1.0f } ).x } : core::float3{ scale.value_or( kOpenPbrRadiusScale ) } };
-        const auto extinction{ 1.0f / glm::max( colorRadius * colorScale, kMinMeanFreePath ) };
-        const auto albedo{ GetSingleScatteringAlbedo( color, anisotropy ) };
-
-        settings.mStrength = weight;
-        settings.mColor = color;
-        settings.mAnisotropy = anisotropy;
-        settings.mScattering = albedo * extinction * settings.mUnitsPerMillimeter;
-        settings.mAbsorption = ( 1.0f - albedo ) * extinction * settings.mUnitsPerMillimeter;
-    }
-
-    // At full transmission the base colour of OpenPBR and Standard Surface has no effect, but
-    // Mikoto's dielectric tints by it as glTF's does: it becomes a zero depth's surface tint, or
-    // white under a volume's colour. Below full transmission the base colour stays.
-    auto MaterialXTranslator::GetTransmissionBase( const mx::NodePtr &shader, const SurfaceLayerWeight &weight, const std::optional<core::float3> &tint, const Operand &base ) -> Operand {
-        if ( weight.mIsDriven || weight.mWeight < 1.0f ) {
-            if ( tint && *tint != core::float3{ 1.0f } ) {
-                Report( shader, "a transmission tint below full transmission is dropped; the base colour tints instead" );
-            }
-
-            return base;
-        }
-
-        return { .mValue = Value::Color( core::float4{ tint.value_or( core::float3{ 1.0f } ), 1.0f } ) };
-    }
-
     // MaterialX has no alpha cutoff: an opacity of ifgreatereq( alpha, cutoff, 1, 0 ), the way
     // MaterialXExport writes alpha masking, reads back as a mask on alpha.
-    auto MaterialXTranslator::ApplyOpacity( const mx::NodePtr &shader, const std::string &name, NodeID principled, material::SurfaceMaterialDescription &description ) -> void {
+    auto MaterialXTranslator::ApplyOpacity( const mx::NodePtr &shader, const std::string &name, NodeID surface, material::SurfaceMaterialDescription &description ) -> void {
         const auto input{ shader->getInput( name ) };
         const auto output{ input ? input->getConnectedOutput() : mx::OutputPtr{} };
         const auto node{ output ? output->getConnectedNode() : input ? input->getConnectedNode() : mx::NodePtr{} };
@@ -1450,17 +1309,20 @@ namespace mikoto::editor {
 
         if ( node && node->getCategory() == "ifgreatereq" && constant( "in1" ) == 1.0f && constant( "in2" ) == 0.0f ) {
             if ( const auto cutoff{ constant( "value2" ) } ) {
-                description.mAlphaMask = material::AlphaMode::eMask;
-                description.AlphaMaskCutoff = *cutoff;
-                Apply( principled, "Opacity", Input( node, "value1", mRoot ) );
+                description.mAlphaMode = material::AlphaMode::eMask;
+                description.mAlphaCutoff = *cutoff;
+                Apply( surface, kOpenPbrGeometryOpacityPin, Input( node, "value1", mRoot ) );
                 return;
             }
         }
 
-        Apply( principled, "Opacity", Input( shader, name, mRoot ) );
+        Apply( surface, kOpenPbrGeometryOpacityPin, Input( shader, name, mRoot ) );
     }
 
-    auto MaterialXTranslator::MapStandardSurface( const mx::NodePtr &shader, NodeID principled, SurfaceProperties &properties ) -> void {
+    // Standard Surface is OpenPBR's ancestor: most inputs map by name, with its radius a colour
+    // and its scale a float, its film thickness in nanometres and its dispersion the Abbe number.
+    // https://autodesk.github.io/standard-surface/
+    auto MaterialXTranslator::MapStandardSurface( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void {
         const auto in{ [&]( const std::string &name ) {
             return Input( shader, name, mRoot );
         } };
@@ -1468,172 +1330,155 @@ namespace mikoto::editor {
             return Constant( shader, name, mRoot ).value_or( core::float4{ fallback } );
         } };
 
-        auto &description{ properties.mDescription };
-        auto &lobes{ description.mLobes };
+        auto &p{ properties.mDescription.mOpenPbr };
 
-        // One shading model: transmission, then subsurface, then coat ( reported when several are on ).
-        // Subsurface has no weight pin: a constant.
-        const SurfaceLayerWeights weights{ LayerWeight( shader, "transmission", principled, "Transmission" ),
-            SurfaceLayerWeight{ .mWeight = value( "subsurface" ).x }, LayerWeight( shader, "coat", principled, "Coat Weight" ) };
-        const auto layer{ PickLayer( shader, weights, { "transmission", "subsurface", "coat" } ) };
-        Operand baseColor{ Multiply( in( "base_color" ), in( "base" ) ) };
-
-        if ( layer == SurfaceLayer::eTransmission ) {
-            description.mShadingModel = material::ShadingModel::eDielectric;
-            description.mDielectric.mTransmission = weights[0].mWeight;
-            description.mDielectric.mIndexOfRefraction = value( "specular_IOR", kDefaultIOR ).x;
-            description.mDielectric.mThinWalled = value( "thin_walled" ).x != 0.0f;
-
-            // Standard Surface's transmission_dispersion is the Abbe number itself; zero disperses nothing.
-            if ( const auto abbe{ value( "transmission_dispersion" ).x }; abbe > 0.0f ) {
-                lobes.mDispersion = kDispersionAbbeScale / abbe;
-            }
-
-            const auto tint{ MapVolume( shader, { "transmission_color", "transmission_depth", "transmission_scatter", "transmission_scatter_anisotropy" }, description.mDielectric ) };
-            baseColor = GetTransmissionBase( shader, weights[0], tint, baseColor );
-        }
-        else if ( layer == SurfaceLayer::eSubsurface ) {
-            description.mShadingModel = material::ShadingModel::eSubsurfaceScattering;
-            properties.mSubsurface = material::SubsurfaceSettings{};
-            MapSubsurface( shader, { "subsurface_color", "subsurface_radius", "subsurface_scale", "subsurface_anisotropy", true }, weights[1].mWeight, *properties.mSubsurface );
-        }
-        else if ( layer == SurfaceLayer::eCoat ) {
-            description.mShadingModel = material::ShadingModel::eClearCoat;
-            description.mSurfaceShading.mCoatWeight = weights[2].mWeight;
-            description.mSurfaceShading.mCoatRoughness = value( "coat_roughness", kStandardSurfaceCoatRoughness ).x;
-            lobes.mCoatColor = core::float3{ value( "coat_color", 1.0f ) };
-            lobes.mCoatIOR = value( "coat_IOR", kDefaultIOR ).x;
-        }
-
-        Apply( principled, "Base Color", baseColor );
-        Apply( principled, "Metallic", in( "metalness" ) );
-        Apply( principled, "Roughness", in( "specular_roughness" ) );
-        Apply( principled, "Emission", in( "emission_color" ) );
-        Apply( principled, "Emission Strength", in( "emission" ) );
-        ApplyOpacity( shader, "opacity", principled, description );
+        // The base weight multiplies the colour on the surface node's pin.
+        Apply( surface, kOpenPbrBaseColorPin, Multiply( in( "base_color" ), in( "base" ) ) );
+        Apply( surface, kOpenPbrBaseMetalnessPin, in( "metalness" ) );
+        Apply( surface, kOpenPbrSpecularRoughnessPin, in( "specular_roughness" ) );
+        Apply( surface, kOpenPbrEmissionColorPin, in( "emission_color" ) );
+        Apply( surface, kOpenPbrEmissionLuminancePin, Multiply( in( "emission" ), Operand{ .mValue = Value::Float( kNitsPerEmissionStrength ) } ) );
+        ApplyOpacity( shader, "opacity", surface, properties.mDescription );
 
         if ( const auto normal{ in( "normal" ) }; normal.IsLinked() ) {
-            Apply( principled, "Normal", normal );
+            Apply( surface, kOpenPbrGeometryNormalPin, normal );
         }
 
-        if ( const auto sheen{ LayerWeight( shader, "sheen", principled, "Sheen Weight" ) }; sheen.mWeight > 0.0f ) {
-            description.mSheen.mColorFactor = core::float3{ value( "sheen_color", 1.0f ) } * ( sheen.mIsDriven ? 1.0f : sheen.mWeight );
-            description.mSheen.mRoughnessFactor = value( "sheen_roughness", kStandardSurfaceSheenRoughness ).x;
+        p.mBase.mDiffuseRoughness = value( "diffuse_roughness" ).x;
+        p.mSpecular.mWeight = value( "specular", 1.0f ).x;
+        p.mSpecular.mColor = core::float3{ value( "specular_color", 1.0f ) };
+        p.mSpecular.mIor = value( "specular_IOR", kDefaultIOR ).x;
+        p.mSpecular.mRoughnessAnisotropy = value( "specular_anisotropy" ).x;
+        p.mSpecular.mAnisotropyRotation = value( "specular_rotation" ).x;
+
+        p.mTransmission.mWeight = LayerWeight( shader, "transmission", surface, kOpenPbrTransmissionWeightPin ).mWeight;
+        p.mTransmission.mColor = core::float3{ value( "transmission_color", 1.0f ) };
+        p.mTransmission.mDepth = value( "transmission_depth" ).x;
+        p.mTransmission.mScatter = core::float3{ value( "transmission_scatter" ) };
+        p.mTransmission.mScatterAnisotropy = value( "transmission_scatter_anisotropy" ).x;
+
+        // The Abbe number itself; zero disperses nothing.
+        if ( const auto abbe{ value( "transmission_dispersion" ).x }; abbe > 0.0f ) {
+            p.mTransmission.mDispersionScale = 1.0f;
+            p.mTransmission.mDispersionAbbeNumber = abbe;
         }
 
-        // Standard Surface's film has no weight: a thickness turns it on.
+        // A colour radius times a float scale: OpenPBR's radius is the longest channel.
+        const auto radius{ core::float3{ value( "subsurface_radius", 1.0f ) } * value( "subsurface_scale", 1.0f ).x };
+        const auto longest{ glm::max( radius.x, glm::max( radius.y, radius.z ) ) };
+        p.mSubsurface.mWeight = value( "subsurface" ).x;
+        p.mSubsurface.mColor = core::float3{ value( "subsurface_color", 1.0f ) };
+        p.mSubsurface.mRadius = longest;
+        p.mSubsurface.mRadiusScale = longest > 0.0f ? radius / longest : core::float3{ 1.0f };
+        p.mSubsurface.mScatterAnisotropy = value( "subsurface_anisotropy" ).x;
+
+        p.mCoat.mWeight = LayerWeight( shader, "coat", surface, kOpenPbrCoatWeightPin ).mWeight;
+        p.mCoat.mColor = core::float3{ value( "coat_color", 1.0f ) };
+        p.mCoat.mRoughness = value( "coat_roughness", kStandardSurfaceCoatRoughness ).x;
+        p.mCoat.mRoughnessAnisotropy = value( "coat_anisotropy" ).x;
+        p.mCoat.mAnisotropyRotation = value( "coat_rotation" ).x;
+        p.mCoat.mIor = value( "coat_IOR", kDefaultIOR ).x;
+
+        // Sheen is OpenPBR's fuzz.
+        p.mFuzz.mWeight = LayerWeight( shader, "sheen", surface, kOpenPbrFuzzWeightPin ).mWeight;
+        p.mFuzz.mColor = core::float3{ value( "sheen_color", 1.0f ) };
+        p.mFuzz.mRoughness = value( "sheen_roughness", kStandardSurfaceSheenRoughness ).x;
+
+        // The film has no weight: a thickness turns it on.
         if ( const auto thickness{ value( "thin_film_thickness" ).x }; thickness > 0.0f ) {
-            description.mIridescence.mFactor = 1.0f;
-            description.mIridescence.mIOR = value( "thin_film_IOR", kDefaultIOR ).x;
-            description.mIridescence.mThicknessMinimum = thickness;
-            description.mIridescence.mThicknessMaximum = thickness;
+            p.mThinFilm.mWeight = 1.0f;
+            p.mThinFilm.mThickness = thickness * kMicrometresPerNanometre;
+            p.mThinFilm.mIor = value( "thin_film_IOR", kStandardSurfaceThinFilmIOR ).x;
         }
 
-        lobes.mDiffuseRoughness = value( "diffuse_roughness" ).x;
-        lobes.mAnisotropy = value( "specular_anisotropy" ).x;
-        lobes.mAnisotropyRotation = value( "specular_rotation" ).x;
+        p.mGeometry.mThinWalled = value( "thin_walled" ).x != 0.0f;
 
-        description.mSpecular.mEnabled = true;
-        description.mSpecular.mFactor = value( "specular", 1.0f ).x;
-        description.mSpecular.mColorFactor = core::float3{ value( "specular_color", 1.0f ) };
-
-        ReportDropped( shader, { "transmission_extra_roughness", "coat_anisotropy", "coat_rotation", "coat_affect_color",
-                                   "coat_affect_roughness", "coat_normal", "tangent" } );
-
-        if ( layer == SurfaceLayer::eSubsurface && value( "thin_walled" ).x != 0.0f ) {
-            Report( shader, "thin-walled subsurface has no diffuse transmission in Mikoto; it scatters as a solid volume" );
-        }
+        ReportDropped( shader, { "transmission_extra_roughness", "coat_affect_color", "coat_affect_roughness", "coat_normal", "tangent" } );
     }
 
-    auto MaterialXTranslator::MapOpenPbr( const mx::NodePtr &shader, NodeID principled, SurfaceProperties &properties ) -> void {
+    // OpenPBR is Mikoto's surface model: every parameter maps as it is.
+    // https://academysoftwarefoundation.github.io/OpenPBR/
+    auto MaterialXTranslator::MapOpenPbr( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void {
         const auto in{ [&]( const std::string &name ) {
             return Input( shader, name, mRoot );
         } };
         const auto value{ [&]( const std::string &name, core::f32 fallback = 0.0f ) {
             return Constant( shader, name, mRoot ).value_or( core::float4{ fallback } );
         } };
+        const auto color{ [&]( const std::string &name, const core::float3 &fallback ) {
+            return core::float3{ Constant( shader, name, mRoot ).value_or( core::float4{ fallback, 0.0f } ) };
+        } };
 
-        auto &description{ properties.mDescription };
-        auto &lobes{ description.mLobes };
+        auto &p{ properties.mDescription.mOpenPbr };
+        const material::OpenPbrParameters defaults{};
 
-        const SurfaceLayerWeights weights{ LayerWeight( shader, "transmission_weight", principled, "Transmission" ),
-            SurfaceLayerWeight{ .mWeight = value( "subsurface_weight" ).x }, LayerWeight( shader, "coat_weight", principled, "Coat Weight" ) };
-        const auto layer{ PickLayer( shader, weights, { "transmission_weight", "subsurface_weight", "coat_weight" } ) };
-        Operand baseColor{ Multiply( in( "base_color" ), in( "base_weight" ) ) };
-
-        if ( layer == SurfaceLayer::eTransmission ) {
-            description.mShadingModel = material::ShadingModel::eDielectric;
-            description.mDielectric.mTransmission = weights[0].mWeight;
-            description.mDielectric.mIndexOfRefraction = value( "specular_ior", kDefaultIOR ).x;
-            description.mDielectric.mThinWalled = value( "geometry_thin_walled" ).x != 0.0f;
-
-            // OpenPBR scales its Abbe number: V = abbe / scale, so 20 / V = 20 scale / abbe.
-            const auto scale{ value( "transmission_dispersion_scale" ).x };
-            const auto abbe{ value( "transmission_dispersion_abbe_number", kDispersionAbbeScale ).x };
-
-            if ( scale > 0.0f && abbe > 0.0f ) {
-                lobes.mDispersion = kDispersionAbbeScale * scale / abbe;
-            }
-
-            const auto tint{ MapVolume( shader, { "transmission_color", "transmission_depth", "transmission_scatter", "transmission_scatter_anisotropy" }, description.mDielectric ) };
-            baseColor = GetTransmissionBase( shader, weights[0], tint, baseColor );
-        }
-        else if ( layer == SurfaceLayer::eSubsurface ) {
-            description.mShadingModel = material::ShadingModel::eSubsurfaceScattering;
-            properties.mSubsurface = material::SubsurfaceSettings{};
-            MapSubsurface( shader, { "subsurface_color", "subsurface_radius", "subsurface_radius_scale", "subsurface_scatter_anisotropy", false }, weights[1].mWeight, *properties.mSubsurface );
-        }
-        else if ( layer == SurfaceLayer::eCoat ) {
-            description.mShadingModel = material::ShadingModel::eClearCoat;
-            description.mSurfaceShading.mCoatWeight = weights[2].mWeight;
-            description.mSurfaceShading.mCoatRoughness = value( "coat_roughness" ).x;
-            lobes.mCoatColor = core::float3{ value( "coat_color", 1.0f ) };
-            lobes.mCoatIOR = value( "coat_ior", kOpenPbrCoatIOR ).x;
-            lobes.mCoatDarkening = value( "coat_darkening", 1.0f ).x;
-        }
-
-        Apply( principled, "Base Color", baseColor );
-        Apply( principled, "Metallic", in( "base_metalness" ) );
-        Apply( principled, "Roughness", in( "specular_roughness" ) );
-        Apply( principled, "Emission", in( "emission_color" ) );
-        Apply( principled, "Emission Strength", Multiply( in( "emission_luminance" ), Operand{ .mValue = Value::Float( 1.0f / kOpenPbrNitsPerStrength ) } ) );
-        ApplyOpacity( shader, "geometry_opacity", principled, description );
+        Apply( surface, kOpenPbrBaseColorPin, Multiply( in( "base_color" ), in( "base_weight" ) ) );
+        Apply( surface, kOpenPbrBaseMetalnessPin, in( "base_metalness" ) );
+        Apply( surface, kOpenPbrSpecularRoughnessPin, in( "specular_roughness" ) );
+        Apply( surface, kOpenPbrEmissionColorPin, in( "emission_color" ) );
+        Apply( surface, kOpenPbrEmissionLuminancePin, in( "emission_luminance" ) );
+        ApplyOpacity( shader, "geometry_opacity", surface, properties.mDescription );
 
         if ( const auto normal{ in( "geometry_normal" ) }; normal.IsLinked() ) {
-            Apply( principled, "Normal", normal );
+            Apply( surface, kOpenPbrGeometryNormalPin, normal );
         }
 
-        // Fuzz is OpenPBR's sheen.
-        if ( const auto fuzz{ LayerWeight( shader, "fuzz_weight", principled, "Sheen Weight" ) }; fuzz.mWeight > 0.0f ) {
-            description.mSheen.mColorFactor = core::float3{ value( "fuzz_color", 1.0f ) } * ( fuzz.mIsDriven ? 1.0f : fuzz.mWeight );
-            description.mSheen.mRoughnessFactor = value( "fuzz_roughness", kOpenPbrFuzzRoughness ).x;
-        }
+        // The pins past the layer weights, driven where the document links them.
+        const auto drive{ [&]( const std::string &name, eastl::string_view pin ) {
+            if ( const auto operand{ in( name ) }; operand.IsLinked() ) {
+                Apply( surface, pin, operand );
+            }
+        } };
 
-        if ( const auto film{ LayerWeight( shader, "thin_film_weight", principled, "Thin Film Weight" ) }; film.mWeight > 0.0f ) {
-            const auto thickness{ value( "thin_film_thickness", kOpenPbrFilmThickness ).x * kNanometresPerMicrometre };
+        drive( "specular_weight", kOpenPbrSpecularWeightPin );
+        drive( "coat_roughness", kOpenPbrCoatRoughnessPin );
+        drive( "fuzz_color", kOpenPbrFuzzColorPin );
+        drive( "subsurface_weight", kOpenPbrSubsurfaceWeightPin );
 
-            description.mIridescence.mFactor = film.mWeight;
-            description.mIridescence.mIOR = value( "thin_film_ior", kOpenPbrFilmIOR ).x;
-            description.mIridescence.mThicknessMinimum = thickness;
-            description.mIridescence.mThicknessMaximum = thickness;
-        }
+        p.mBase.mDiffuseRoughness = value( "base_diffuse_roughness" ).x;
 
-        // OpenPBR turns the anisotropy by the tangent itself; Mikoto's follows the first UV set.
-        lobes.mDiffuseRoughness = value( "base_diffuse_roughness" ).x;
-        lobes.mAnisotropy = value( "specular_roughness_anisotropy" ).x;
+        p.mSpecular.mWeight = value( "specular_weight", defaults.mSpecular.mWeight ).x;
+        p.mSpecular.mColor = color( "specular_color", defaults.mSpecular.mColor );
+        p.mSpecular.mIor = value( "specular_ior", defaults.mSpecular.mIor ).x;
+        p.mSpecular.mRoughnessAnisotropy = value( "specular_roughness_anisotropy" ).x;
 
-        description.mSpecular.mEnabled = true;
-        description.mSpecular.mFactor = value( "specular_weight", 1.0f ).x;
-        description.mSpecular.mColorFactor = core::float3{ value( "specular_color", 1.0f ) };
+        p.mTransmission.mWeight = LayerWeight( shader, "transmission_weight", surface, kOpenPbrTransmissionWeightPin ).mWeight;
+        p.mTransmission.mColor = color( "transmission_color", defaults.mTransmission.mColor );
+        p.mTransmission.mDepth = value( "transmission_depth" ).x;
+        p.mTransmission.mScatter = color( "transmission_scatter", defaults.mTransmission.mScatter );
+        p.mTransmission.mScatterAnisotropy = value( "transmission_scatter_anisotropy" ).x;
+        p.mTransmission.mDispersionScale = value( "transmission_dispersion_scale" ).x;
+        p.mTransmission.mDispersionAbbeNumber = value( "transmission_dispersion_abbe_number", defaults.mTransmission.mDispersionAbbeNumber ).x;
 
-        ReportDropped( shader, { "coat_roughness_anisotropy", "geometry_coat_normal", "geometry_coat_tangent", "geometry_tangent" } );
+        p.mSubsurface.mWeight = value( "subsurface_weight" ).x;
+        p.mSubsurface.mColor = color( "subsurface_color", defaults.mSubsurface.mColor );
+        p.mSubsurface.mRadius = value( "subsurface_radius", defaults.mSubsurface.mRadius ).x;
+        p.mSubsurface.mRadiusScale = color( "subsurface_radius_scale", defaults.mSubsurface.mRadiusScale );
+        p.mSubsurface.mScatterAnisotropy = value( "subsurface_scatter_anisotropy" ).x;
 
-        if ( layer == SurfaceLayer::eSubsurface && value( "geometry_thin_walled" ).x != 0.0f ) {
-            Report( shader, "thin-walled subsurface has no diffuse transmission in Mikoto; it scatters as a solid volume" );
-        }
+        p.mCoat.mWeight = LayerWeight( shader, "coat_weight", surface, kOpenPbrCoatWeightPin ).mWeight;
+        p.mCoat.mColor = color( "coat_color", defaults.mCoat.mColor );
+        p.mCoat.mRoughness = value( "coat_roughness" ).x;
+        p.mCoat.mRoughnessAnisotropy = value( "coat_roughness_anisotropy" ).x;
+        p.mCoat.mIor = value( "coat_ior", defaults.mCoat.mIor ).x;
+        p.mCoat.mDarkening = value( "coat_darkening", defaults.mCoat.mDarkening ).x;
+
+        p.mFuzz.mWeight = LayerWeight( shader, "fuzz_weight", surface, kOpenPbrFuzzWeightPin ).mWeight;
+        p.mFuzz.mColor = color( "fuzz_color", defaults.mFuzz.mColor );
+        p.mFuzz.mRoughness = value( "fuzz_roughness", defaults.mFuzz.mRoughness ).x;
+
+        p.mThinFilm.mWeight = LayerWeight( shader, "thin_film_weight", surface, kOpenPbrThinFilmWeightPin ).mWeight;
+        p.mThinFilm.mThickness = value( "thin_film_thickness", defaults.mThinFilm.mThickness ).x;
+        p.mThinFilm.mIor = value( "thin_film_ior", defaults.mThinFilm.mIor ).x;
+
+        p.mGeometry.mThinWalled = value( "geometry_thin_walled" ).x != 0.0f;
+
+        // OpenPBR turns anisotropy by a tangent field; Mikoto's follows the first UV set and an angle.
+        ReportDropped( shader, { "geometry_coat_normal", "geometry_coat_tangent", "geometry_tangent" } );
     }
 
-    auto MaterialXTranslator::MapGltf( const mx::NodePtr &shader, NodeID principled, SurfaceProperties &properties ) -> void {
+    // glTF PBR goes through the Khronos glTF to OpenPBR table ( MapGltfToOpenPbr ), as glTF files do.
+    auto MaterialXTranslator::MapGltf( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void {
         const auto in{ [&]( const std::string &name ) {
             return Input( shader, name, mRoot );
         } };
@@ -1641,130 +1486,103 @@ namespace mikoto::editor {
             return Constant( shader, name, mRoot ).value_or( core::float4{ fallback } );
         } };
 
-        Apply( principled, "Base Color", in( "base_color" ) );
-        Apply( principled, "Metallic", in( "metallic" ) );
-        Apply( principled, "Roughness", in( "roughness" ) );
-        Apply( principled, "Emission", in( "emissive" ) );
-        Apply( principled, "Emission Strength", in( "emissive_strength" ) );
-        Apply( principled, "Opacity", in( "alpha" ) );
+        Apply( surface, kOpenPbrBaseColorPin, in( "base_color" ) );
+        Apply( surface, kOpenPbrBaseMetalnessPin, in( "metallic" ) );
+        Apply( surface, kOpenPbrSpecularRoughnessPin, in( "roughness" ) );
+        Apply( surface, kOpenPbrEmissionColorPin, in( "emissive" ) );
+        Apply( surface, kOpenPbrEmissionLuminancePin, Multiply( in( "emissive_strength" ), Operand{ .mValue = Value::Float( kNitsPerEmissionStrength ) } ) );
+        Apply( surface, kOpenPbrGeometryOpacityPin, in( "alpha" ) );
 
         if ( const auto normal{ in( "normal" ) }; normal.IsLinked() ) {
-            Apply( principled, "Normal", normal );
+            Apply( surface, kOpenPbrGeometryNormalPin, normal );
         }
 
         auto &description{ properties.mDescription };
-        auto &lobes{ description.mLobes };
         const auto mode{ static_cast<core::i32>( value( "alpha_mode" ).x ) };
 
         if ( mode == kGltfAlphaMask ) {
-            description.mAlphaMask = material::AlphaMode::eMask;
-            description.AlphaMaskCutoff = value( "alpha_cutoff", kGltfAlphaCutoff ).x;
+            description.mAlphaMode = material::AlphaMode::eMask;
+            description.mAlphaCutoff = value( "alpha_cutoff", kGltfAlphaCutoff ).x;
         }
         else if ( mode == kGltfAlphaBlend ) {
-            description.mAlphaMask = material::AlphaMode::eBlend;
+            description.mAlphaMode = material::AlphaMode::eBlend;
         }
 
-        const SurfaceLayerWeights weights{ LayerWeight( shader, "transmission", principled, "Transmission" ), SurfaceLayerWeight{},
-            LayerWeight( shader, "clearcoat", principled, "Coat Weight" ) };
-        const auto layer{ PickLayer( shader, weights, { "transmission", "", "clearcoat" } ) };
+        // A roughness texture leaves anisotropy's match at a typical roughness.
+        const auto roughness{ Uniform( shader, "roughness", mRoot ) };
 
-        // glTF's transmission is tinted by the base colour, as Mikoto's is; KHR_materials_volume
-        // gives the interior's attenuation colour and distance ( unset: infinite, no absorption ).
-        if ( layer == SurfaceLayer::eTransmission ) {
-            description.mShadingModel = material::ShadingModel::eDielectric;
-            description.mDielectric.mTransmission = weights[0].mWeight;
-            description.mDielectric.mIndexOfRefraction = value( "ior", kDefaultIOR ).x;
-            description.mDielectric.mThickness = value( "thickness" ).x;
-            lobes.mDispersion = value( "dispersion" ).x;
+        material::GltfPbrInputs inputs{
+            .mRoughness = roughness.IsLinked() || !roughness.HasValue() ? kGltfTexturedRoughness : roughness.mValue.AsFloat4().x,
+            .mIor = value( "ior", kDefaultIOR ).x,
+            .mSpecular = value( "specular", 1.0f ).x,
+            .mSpecularColor = core::float3{ value( "specular_color", 1.0f ) },
+            .mClearcoat = LayerWeight( shader, "clearcoat", surface, kOpenPbrCoatWeightPin ).mWeight,
+            .mClearcoatRoughness = value( "clearcoat_roughness" ).x,
+            .mSheenColor = core::float3{ value( "sheen_color" ) },
+            .mSheenRoughness = value( "sheen_roughness" ).x,
+            .mTransmission = LayerWeight( shader, "transmission", surface, kOpenPbrTransmissionWeightPin ).mWeight,
+            .mHasVolume = value( "thickness" ).x > 0.0f,
+            .mThickness = value( "thickness" ).x,
+            .mAttenuationColor = core::float3{ value( "attenuation_color", 1.0f ) },
+            .mAttenuationDistance = value( "attenuation_distance" ).x,
+            .mIridescence = LayerWeight( shader, "iridescence", surface, kOpenPbrThinFilmWeightPin ).mWeight,
+            .mIridescenceIor = value( "iridescence_ior", kGltfFilmIOR ).x,
+            .mIridescenceThicknessMaximum = value( "iridescence_thickness", kGltfFilmThickness ).x,
+            .mAnisotropyStrength = value( "anisotropy_strength" ).x,
+            .mAnisotropyRotation = value( "anisotropy_rotation" ).x,
+            .mDispersion = value( "dispersion" ).x,
+        };
 
-            if ( const auto distance{ value( "attenuation_distance" ).x }; distance > 0.0f ) {
-                description.mDielectric.mAttenuationColor = core::float3{ value( "attenuation_color", 1.0f ) };
-                description.mDielectric.mAttenuationDistance = distance;
-            }
-        }
-        else if ( layer == SurfaceLayer::eCoat ) {
-            description.mShadingModel = material::ShadingModel::eClearCoat;
-            description.mSurfaceShading.mCoatWeight = weights[2].mWeight;
-            description.mSurfaceShading.mCoatRoughness = value( "clearcoat_roughness" ).x;
-        }
-
-        description.mSheen.mColorFactor = core::float3{ value( "sheen_color" ) };
-        description.mSheen.mRoughnessFactor = value( "sheen_roughness" ).x;
-
-        if ( const auto iridescence{ LayerWeight( shader, "iridescence", principled, "Thin Film Weight" ) }; iridescence.mWeight > 0.0f ) {
-            const auto thickness{ value( "iridescence_thickness", kGltfFilmThickness ).x };
-
-            description.mIridescence.mFactor = iridescence.mWeight;
-            description.mIridescence.mIOR = value( "iridescence_ior", kGltfFilmIOR ).x;
-            description.mIridescence.mThicknessMinimum = thickness;
-            description.mIridescence.mThicknessMaximum = thickness;
-        }
-
-        // KHR_materials_anisotropy stretches the tangent's roughness, alpha_t = mix( alpha, 1, s^2 ),
-        // alpha_b = alpha; OpenPBR's anisotropy a keeps alpha_b / alpha_t = 1 - a, matched here at the
-        // material's roughness ( a texture's reads the default ). Its rotation is in radians.
-        // https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_anisotropy
-        if ( const auto strength{ value( "anisotropy_strength" ).x }; strength > 0.0f ) {
-            const auto roughness{ Uniform( shader, "roughness", mRoot ) };
-            const auto perceptual{ roughness.IsLinked() || !roughness.HasValue() ? kGltfTexturedRoughness : roughness.mValue.AsFloat4().x };
-            const auto alpha{ glm::max( perceptual * perceptual, kMinAnisotropicAlpha ) };
-
-            lobes.mAnisotropy = 1.0f - alpha / glm::mix( alpha, 1.0f, strength * strength );
-            lobes.mAnisotropyRotation = glm::fract( value( "anisotropy_rotation" ).x / glm::two_pi<core::f32>() );
-        }
-
-        description.mSpecular.mEnabled = true;
-        description.mSpecular.mFactor = value( "specular", 1.0f ).x;
-        description.mSpecular.mColorFactor = core::float3{ value( "specular_color", 1.0f ) };
+        // The pins carry the base, metal, roughness and emission; the table fills the rest.
+        description.mOpenPbr = material::MapGltfToOpenPbr( inputs, kNitsPerEmissionStrength );
 
         ReportDropped( shader, { "tangent" } );
     }
 
-    auto MaterialXTranslator::MapUsdPreview( const mx::NodePtr &shader, NodeID principled, SurfaceProperties &properties ) -> void {
+    auto MaterialXTranslator::MapUsdPreview( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void {
         const auto in{ [&]( const std::string &name ) {
             return Input( shader, name, mRoot );
         } };
-        const auto value{ [&]( const std::string &name ) {
-            return Constant( shader, name, mRoot ).value_or( core::float4{ 0.0f } );
+        const auto value{ [&]( const std::string &name, core::f32 fallback = 0.0f ) {
+            return Constant( shader, name, mRoot ).value_or( core::float4{ fallback } );
         } };
 
-        Apply( principled, "Base Color", in( "diffuseColor" ) );
-        Apply( principled, "Metallic", in( "metallic" ) );
-        Apply( principled, "Roughness", in( "roughness" ) );
-        Apply( principled, "Emission", in( "emissiveColor" ) );
-        Apply( principled, "Opacity", in( "opacity" ) );
+        Apply( surface, kOpenPbrBaseColorPin, in( "diffuseColor" ) );
+        Apply( surface, kOpenPbrBaseMetalnessPin, in( "metallic" ) );
+        Apply( surface, kOpenPbrSpecularRoughnessPin, in( "roughness" ) );
+        Apply( surface, kOpenPbrEmissionColorPin, in( "emissiveColor" ) );
+        Apply( surface, kOpenPbrGeometryOpacityPin, in( "opacity" ) );
 
         // A tangent-space normal in [-1, 1]; the Normal Map node takes it encoded in [0, 1].
         if ( const auto normal{ in( "normal" ) }; normal.IsLinked() ) {
             const auto half{ Operand{ .mValue = Value::Float( 0.5f ) } };
             const auto encoded{ Op( "Math.Add", { { "A", Multiply( normal, half ) }, { "B", half } }, "Result" ) };
-            Apply( principled, "Normal", Op( "Vector.NormalMap", { { "Color", encoded } }, "Normal" ) );
+            Apply( surface, kOpenPbrGeometryNormalPin, Op( "Vector.NormalMap", { { "Color", encoded } }, "Normal" ) );
         }
 
         auto &description{ properties.mDescription };
 
         if ( const auto threshold{ value( "opacityThreshold" ).x }; threshold > 0.0f ) {
-            description.mAlphaMask = material::AlphaMode::eMask;
-            description.AlphaMaskCutoff = threshold;
+            description.mAlphaMode = material::AlphaMode::eMask;
+            description.mAlphaCutoff = threshold;
         }
 
-        if ( const auto coat{ value( "clearcoat" ).x }; coat > 0.0f ) {
-            description.mShadingModel = material::ShadingModel::eClearCoat;
-            description.mSurfaceShading.mCoatWeight = coat;
-            description.mSurfaceShading.mCoatRoughness = Constant( shader, "clearcoatRoughness", mRoot ).value_or( core::float4{ 0.01f } ).x;
-        }
+        description.mOpenPbr.mSpecular.mIor = value( "ior", kDefaultIOR ).x;
+        description.mOpenPbr.mCoat.mWeight = value( "clearcoat" ).x;
+        description.mOpenPbr.mCoat.mRoughness = value( "clearcoatRoughness", kUsdCoatRoughness ).x;
 
         if ( value( "useSpecularWorkflow" ).x != 0.0f ) {
             Report( shader, "the specular workflow is read as metallic-roughness" );
         }
     }
 
-    // Disney's principled BRDF ( Burley 2012 ) onto Mikoto's model. Exact where the models agree:
-    // the specular amount ( 0.5 is F0 0.04 ), anisotropy's stretch ( Disney's alpha_y / alpha_x =
+    // Disney's principled BRDF ( Burley 2012 ) onto OpenPBR. Exact where the models agree: the
+    // specular amount ( 0.5 is F0 0.04 ), anisotropy's stretch ( Disney's alpha_y / alpha_x =
     // 1 - 0.9 a, OpenPBR's 1 - a ) and the coat ( a quarter-strength layer, alpha = mix( 0.1, 0.001, gloss ) ).
-    // Its sheen and its diffuse subsurface flattening are approximations, and reported.
+    // Its sheen ( as fuzz ) and its subsurface ( a volume of subsurfaceDistance's mean free path )
+    // are approximations, and reported.
     // https://media.disneyanimation.com/uploads/production/publication_asset/48/asset/s2012_pbs_disney_brdf_notes_v3.pdf
-    auto MaterialXTranslator::MapDisneyPrincipled( const mx::NodePtr &shader, NodeID principled, SurfaceProperties &properties ) -> void {
+    auto MaterialXTranslator::MapDisneyPrincipled( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void {
         const auto in{ [&]( const std::string &name ) {
             return Input( shader, name, mRoot );
         } };
@@ -1772,138 +1590,130 @@ namespace mikoto::editor {
             return Constant( shader, name, mRoot ).value_or( core::float4{ fallback } );
         } };
 
-        auto &description{ properties.mDescription };
-        auto &lobes{ description.mLobes };
+        auto &p{ properties.mDescription.mOpenPbr };
 
-        Apply( principled, "Base Color", in( "baseColor" ) );
-        Apply( principled, "Metallic", in( "metallic" ) );
-        Apply( principled, "Roughness", in( "roughness" ) );
-
-        const SurfaceLayerWeights weights{ LayerWeight( shader, "specTrans", principled, "Transmission" ),
-            SurfaceLayerWeight{ .mWeight = value( "subsurface" ).x }, SurfaceLayerWeight{ .mWeight = value( "clearcoat" ).x } };
-        const auto layer{ PickLayer( shader, weights, { "specTrans", "subsurface", "clearcoat" } ) };
-
-        if ( layer == SurfaceLayer::eTransmission ) {
-            description.mShadingModel = material::ShadingModel::eDielectric;
-            description.mDielectric.mTransmission = weights[0].mWeight;
-            description.mDielectric.mIndexOfRefraction = value( "ior", kDefaultIOR ).x;
-        }
-        else if ( layer == SurfaceLayer::eSubsurface ) {
-            description.mShadingModel = material::ShadingModel::eSubsurfaceScattering;
-            properties.mSubsurface = material::SubsurfaceSettings{};
-            MapSubsurface( shader, { "baseColor", "subsurfaceDistance", "", "", true }, weights[1].mWeight, *properties.mSubsurface );
-            Report( shader, "Disney's subsurface flattens the diffuse lobe; it is read as a volume with subsurfaceDistance as its mean free path" );
-        }
-        else if ( layer == SurfaceLayer::eCoat ) {
-            const auto alpha{ glm::mix( kDisneyCoatAlphaRough, kDisneyCoatAlphaGlossy, value( "clearcoatGloss", 1.0f ).x ) };
-
-            description.mShadingModel = material::ShadingModel::eClearCoat;
-            description.mSurfaceShading.mCoatWeight = kDisneyCoatStrength * weights[2].mWeight;
-            description.mSurfaceShading.mCoatRoughness = glm::sqrt( alpha );
-        }
+        Apply( surface, kOpenPbrBaseColorPin, in( "baseColor" ) );
+        Apply( surface, kOpenPbrBaseMetalnessPin, in( "metallic" ) );
+        Apply( surface, kOpenPbrSpecularRoughnessPin, in( "roughness" ) );
 
         // The base colour's hue, luminance normalized, tints specular and sheen.
         const auto base{ core::float3{ Constant( shader, "baseColor", mRoot ).value_or( kDisneyBaseColor ) } };
         const auto luminance{ glm::dot( base, kDisneyLuminance ) };
         const auto hue{ luminance > 0.0f ? base / luminance : core::float3{ 1.0f } };
 
-        description.mSpecular.mEnabled = true;
-        description.mSpecular.mFactor = value( "specular", kDisneySpecular ).x / kDisneySpecular;
-        description.mSpecular.mColorFactor = glm::mix( core::float3{ 1.0f }, hue, value( "specularTint" ).x );
+        p.mSpecular.mWeight = value( "specular", kDisneySpecular ).x / kDisneySpecular;
+        p.mSpecular.mColor = glm::mix( core::float3{ 1.0f }, hue, value( "specularTint" ).x );
+        p.mSpecular.mIor = value( "ior", kDefaultIOR ).x;
+        p.mSpecular.mRoughnessAnisotropy = kDisneyAnisotropyStretch * value( "anisotropic" ).x;
 
-        if ( const auto sheen{ value( "sheen" ).x }; sheen > 0.0f ) {
-            description.mSheen.mColorFactor = glm::mix( core::float3{ 1.0f }, hue, value( "sheenTint", kDisneySheenTint ).x ) * sheen;
-            description.mSheen.mRoughnessFactor = kDisneySheenRoughness;
-            Report( shader, "Disney's Schlick sheen is read as Mikoto's Charlie sheen" );
+        p.mTransmission.mWeight = LayerWeight( shader, "specTrans", surface, kOpenPbrTransmissionWeightPin ).mWeight;
+
+        if ( const auto subsurface{ value( "subsurface" ).x }; subsurface > 0.0f ) {
+            p.mSubsurface.mWeight = subsurface;
+            p.mSubsurface.mColor = base;
+            p.mSubsurface.mRadius = value( "subsurfaceDistance", 1.0f ).x;
+            p.mSubsurface.mRadiusScale = core::float3{ 1.0f };
+            Report( shader, "Disney's subsurface flattens the diffuse lobe; it is read as a volume with subsurfaceDistance as its mean free path" );
         }
 
-        lobes.mAnisotropy = kDisneyAnisotropyStretch * value( "anisotropic" ).x;
+        if ( const auto coat{ value( "clearcoat" ).x }; coat > 0.0f ) {
+            const auto alpha{ glm::mix( kDisneyCoatAlphaRough, kDisneyCoatAlphaGlossy, value( "clearcoatGloss", 1.0f ).x ) };
+            p.mCoat.mWeight = kDisneyCoatStrength * coat;
+            p.mCoat.mRoughness = glm::sqrt( alpha );
+        }
+
+        if ( const auto sheen{ value( "sheen" ).x }; sheen > 0.0f ) {
+            p.mFuzz.mWeight = sheen;
+            p.mFuzz.mColor = glm::mix( core::float3{ 1.0f }, hue, value( "sheenTint", kDisneySheenTint ).x );
+            p.mFuzz.mRoughness = kDisneySheenRoughness;
+            Report( shader, "Disney's Schlick sheen is read as OpenPBR's fuzz" );
+        }
     }
 
-    // The renderer takes only linked Principled pins from the graph; the others fall back to the
+    // The renderer takes only linked surface pins from the graph; the others fall back to the
     // material's own settings ( MaterialGraphState::GetConnectedOutputs ). A document's constants
     // land on unlinked pins, so they become those settings too: a constant-only document such
     // as physicallybased.info's set would otherwise render with white defaults.
-    auto MaterialXTranslator::MirrorUnlinkedSurface( const NodeID principled, material::SurfaceMaterialDescription &description ) const -> void {
-        const auto *node{ mDocument.FindNode( principled ) };
+    auto MaterialXTranslator::MirrorUnlinkedSurface( const NodeID surface, material::SurfaceMaterialDescription &description ) const -> void {
+        const auto *node{ mDocument.FindNode( surface ) };
 
         if ( !node ) {
             return;
         }
 
+        auto &p{ description.mOpenPbr };
+
         for ( const auto &pin: mDocument.GetInputs( *node ) ) {
-            if ( mDocument.FindLinkTo( principled, pin.mName ) ) {
+            if ( mDocument.FindLinkTo( surface, pin.mName ) ) {
                 continue;
             }
 
             const auto value{ mDocument.GetInputValue( *node, pin ).AsFloat4() };
 
-            if ( pin.mName == "Base Color" ) {
-                description.BaseColorFactor = core::float4{ core::float3{ value }, description.BaseColorFactor.a };
-                description.DiffuseFactor = core::float4{ core::float3{ value }, description.DiffuseFactor.a };
+            if ( pin.mName == kOpenPbrBaseColorPin ) {
+                p.mBase.mColor = core::float3{ value };
             }
-            else if ( pin.mName == "Opacity" ) {
-                description.BaseColorFactor.a = value.x;
-                description.DiffuseFactor.a = value.x;
+            else if ( pin.mName == kOpenPbrGeometryOpacityPin ) {
+                p.mGeometry.mOpacity = value.x;
             }
-            else if ( pin.mName == "Metallic" ) {
-                description.MetallicFactor = value.x;
+            else if ( pin.mName == kOpenPbrBaseMetalnessPin ) {
+                p.mBase.mMetalness = value.x;
             }
-            else if ( pin.mName == "Roughness" ) {
-                description.RoughnessFactor = value.x;
+            else if ( pin.mName == kOpenPbrSpecularRoughnessPin ) {
+                p.mSpecular.mRoughness = value.x;
             }
-            else if ( pin.mName == "Emission" ) {
-                description.EmissiveFactor = core::float3{ value };
+            else if ( pin.mName == kOpenPbrEmissionColorPin ) {
+                p.mEmission.mColor = core::float3{ value };
             }
-            else if ( pin.mName == "Emission Strength" ) {
-                description.EmissiveStrength = value.x;
+            else if ( pin.mName == kOpenPbrEmissionLuminancePin ) {
+                p.mEmission.mLuminance = value.x;
             }
         }
     }
 
     auto MaterialXTranslator::MapSurface( const mx::NodePtr &shader, SurfaceProperties &properties ) -> void {
-        const auto principled{ Add( "Shader.Principled" ) };
+        const auto surface{ Add( kOpenPbrSurfaceNode ) };
         const auto *output{ mDocument.FindOutputNode() };
-        mDocument.Connect( principled, "BSDF", output->mID, "Surface" );
+        mDocument.Connect( surface, kOpenPbrSurfaceOutput, output->mID, "Surface" );
 
         const auto &category{ shader->getCategory() };
 
         if ( category == "standard_surface" ) {
-            MapStandardSurface( shader, principled, properties );
+            MapStandardSurface( shader, surface, properties );
         }
         else if ( category == "open_pbr_surface" ) {
-            MapOpenPbr( shader, principled, properties );
+            MapOpenPbr( shader, surface, properties );
         }
         else if ( category == "gltf_pbr" ) {
-            MapGltf( shader, principled, properties );
+            MapGltf( shader, surface, properties );
         }
         else if ( category == "disney_principled" ) {
-            MapDisneyPrincipled( shader, principled, properties );
+            MapDisneyPrincipled( shader, surface, properties );
         }
         else if ( category == "UsdPreviewSurface" ) {
-            MapUsdPreview( shader, principled, properties );
+            MapUsdPreview( shader, surface, properties );
         }
         else {
-            Report( shader, string::Format( "surface shader '{}' is not supported; the material keeps Principled defaults", category.c_str() ) );
+            Report( shader, string::Format( "surface shader '{}' is not supported; the material keeps OpenPBR defaults", category.c_str() ) );
         }
 
-        MirrorUnlinkedSurface( principled, properties.mDescription );
+        MirrorUnlinkedSurface( surface, properties.mDescription );
 
         // Anything below full opacity needs blending.
-        if ( const auto *link{ mDocument.FindLinkTo( principled, "Opacity" ) } ) {
+        if ( const auto *link{ mDocument.FindLinkTo( surface, kOpenPbrGeometryOpacityPin ) } ) {
             ( void )link;
 
-            if ( properties.mDescription.mAlphaMask == material::AlphaMode::eOpaque ) {
-                properties.mDescription.mAlphaMask = material::AlphaMode::eBlend;
+            if ( properties.mDescription.mAlphaMode == material::AlphaMode::eOpaque ) {
+                properties.mDescription.mAlphaMode = material::AlphaMode::eBlend;
             }
         }
         else {
-            const auto *node{ mDocument.FindNode( principled ) };
+            const auto *node{ mDocument.FindNode( surface ) };
 
             for ( const auto &pin: mDocument.GetInputs( *node ) ) {
-                if ( pin.mName == "Opacity" && mDocument.GetInputValue( *node, pin ).AsFloat4().x < 1.0f &&
-                     properties.mDescription.mAlphaMask == material::AlphaMode::eOpaque ) {
-                    properties.mDescription.mAlphaMask = material::AlphaMode::eBlend;
+                if ( pin.mName == kOpenPbrGeometryOpacityPin && mDocument.GetInputValue( *node, pin ).AsFloat4().x < 1.0f &&
+                     properties.mDescription.mAlphaMode == material::AlphaMode::eOpaque ) {
+                    properties.mDescription.mAlphaMode = material::AlphaMode::eBlend;
                 }
             }
         }
@@ -2229,10 +2039,6 @@ namespace mikoto::editor {
                 material.ApplyGraph();
             } catch ( const std::exception &error ) {
                 result.mMessages.push_back( string::Format( "{}: the graph does not compile: {}", name.c_str(), error.what() ) );
-            }
-
-            if ( properties.mSubsurface ) {
-                material.SetSubsurface( *properties.mSubsurface );
             }
 
             const auto target{ directory / ( source.stem().string() + "_" + ToFileName( name ) + ".mktmtl" ) };

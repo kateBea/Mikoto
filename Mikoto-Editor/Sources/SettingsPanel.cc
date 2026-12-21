@@ -163,14 +163,14 @@ namespace mikoto::editor {
             Property( MKT_LOC( "settings_pitch_x" ).c_str() );
             auto pitchEnabled{ camera.WantsXAxisRotation() };
 
-            if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "settings_allow_up_down", "Allow up / down" ).c_str(), pitchEnabled ) ) {
+            if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "settings_allow_up_down", "Allow up / down" ).c_str(), pitchEnabled ) ) {
                 camera.WantRotation( pitchEnabled, camera.WantsYAxisRotation() );
             }
 
             Property( MKT_LOC( "settings_yaw_y" ).c_str() );
             auto yawEnabled{ camera.WantsYAxisRotation() };
 
-            if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "settings_allow_left_right", "Allow left / right" ).c_str(), yawEnabled ) ) {
+            if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "settings_allow_left_right", "Allow left / right" ).c_str(), yawEnabled ) ) {
                 camera.WantRotation( camera.WantsXAxisRotation(), yawEnabled );
             }
 
@@ -315,7 +315,7 @@ namespace mikoto::editor {
 
         bool vsync{ context->IsRefreshType( renderer::rhi::RefreshRate::eSync ) };
 
-        if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "settings_vertical_sync", "Vertical sync" ).c_str(), vsync ) ) {
+        if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "settings_vertical_sync", "Vertical sync" ).c_str(), vsync ) ) {
             context->SetRefreshRate( vsync ? renderer::rhi::RefreshRate::eSync : renderer::rhi::RefreshRate::eUnlimited );
         }
 

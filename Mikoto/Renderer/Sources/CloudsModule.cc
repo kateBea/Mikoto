@@ -136,6 +136,7 @@ namespace mikoto::renderer {
             mFrame.mCloudCount = 0;
             mFrame.mShadow.mEnabled = 0;
             mHistoryValid = false;
+            UpdateDensityHash();
 
             return;
         }
@@ -154,6 +155,37 @@ namespace mikoto::renderer {
         PrepareLocalLighting();
         PrepareInteractions();
         PrepareShadowMap();
+        UpdateDensityHash();
+    }
+
+    auto CloudsModule::HasDensityChanged() const -> bool {
+        return mDensityChanged;
+    }
+
+    // Everything Clouds_Density.slang reads: the records ( placement, material, wind ), the fields,
+    // grids and density graphs, the interaction shapes, the detail strength, and the time when wind
+    // moves the noise. Lightning only lights the clouds, so its flashes are left out.
+    auto CloudsModule::UpdateDensityHash() -> void {
+        u64 hash{ CombineHash( mHashes.mGrid, mHashes.mGraphDensity ) };
+        hash = CombineHash( hash, mInteractionHash );
+        hash = HashBytes( mFieldHashes.data(), mFieldHashes.size() * sizeof( u64 ), hash );
+        hash = HashValue( mFrame.mDetailStrength, HashValue( mFrame.mFieldSize, hash ) );
+        bool windy{};
+
+        for ( const auto &source: mClouds ) {
+            auto record{ source.mRecord };
+            record.mLightningPositionRadius = {};
+            record.mLightningColorIntensity = {};
+            hash = HashValue( record, hash );
+            windy |= record.mWind.x != 0.0f || record.mWind.y != 0.0f || record.mWind.z != 0.0f;
+        }
+
+        if ( windy ) {
+            hash = HashValue( mFrame.mTime, hash );
+        }
+
+        mDensityChanged = hash != mDensityHash;
+        mDensityHash = hash;
     }
 
     // Every active cloud, in GUID order so records keep their slots between frames.

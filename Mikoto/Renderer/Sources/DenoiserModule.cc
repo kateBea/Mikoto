@@ -56,6 +56,7 @@ namespace mikoto::renderer {
         mAtrousIterations = glm::clamp( mAtrousIterations, 2u, 8u );
         mDisocclusionThreshold = glm::clamp( mDisocclusionThreshold, .001f, .1f );
         mSplitScreen = glm::clamp( mSplitScreen, 0.0f, 1.0f );
+        mHandOffSamples = glm::min( mHandOffSamples, kMaxHandOffSamples );
     }
 
     struct DenoiserModule::State {
@@ -229,7 +230,7 @@ namespace mikoto::renderer {
         mOutput = pathTracing ? rays.mDirect : rays.mIndirect;
         if ( mSettings.mBackend == DenoiserBackend::eDlss ) {
             if ( pathTracing ) {
-                mDlss->RegisterPasses( graph );
+                mDlss->RegisterPasses( graph, mSettings.mHandOffSamples > 0 ? mOidn.get() : nullptr );
             }
             return;
         }
@@ -495,6 +496,12 @@ namespace mikoto::renderer {
     auto DenoiserModule::Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingModule &rays ) -> void {
         if ( mSettings.mBackend == DenoiserBackend::eDlss ) {
             mDlss->Prepare( scene, camera, rays );
+
+            // The hand-off's OIDN filters only once the still view has gathered enough samples.
+            if ( mSettings.mHandOffSamples > 0 ) {
+                mOidn->Prepare( rays );
+                mOidn->SetFilterEnabled( mDlss->IsHandingOff() );
+            }
             return;
         }
         if ( mSettings.mBackend == DenoiserBackend::eOidn ) {

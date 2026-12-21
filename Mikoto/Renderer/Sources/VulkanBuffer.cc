@@ -110,6 +110,15 @@ namespace mikoto::renderer::vulkan {
             mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
         }
 
+        // https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdBuildMicromapsEXT.html
+        if ( mUsage.Has( renderer::rhi::BufferUsageFlagsBits::MicromapBuildInput ) ) {
+            mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_MICROMAP_BUILD_INPUT_READ_ONLY_BIT_EXT;
+        }
+
+        if ( mUsage.Has( renderer::rhi::BufferUsageFlagsBits::MicromapStorage ) ) {
+            mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_MICROMAP_STORAGE_BIT_EXT;
+        }
+
         if ( mUsage.Has( renderer::rhi::BufferUsageFlagsBits::ShaderBindingTable ) ) {
             mAllocation.mBufferCreateInfo.usage |= VK_BUFFER_USAGE_SHADER_BINDING_TABLE_BIT_KHR;
         }

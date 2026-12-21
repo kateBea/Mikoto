@@ -1,0 +1,44 @@
+{
+  "Version": 3,
+  "Type": "SurfaceMaterial",
+  "Name": "Red",
+  "Material": {
+    "Name": "Red",
+    "Model": "OpenPBR",
+    "OpenPBR": {
+      "Base": {
+        "Weight": 1.0,
+        "Color": [
+          0.63,
+          0.065,
+          0.05
+        ],
+        "DiffuseRoughness": 0.0,
+        "Metalness": 0.0
+      },
+      "Specular": {
+        "Weight": 0.0,
+        "Color": [
+          1,
+          1,
+          1
+        ],
+        "Roughness": 1.0,
+        "RoughnessAnisotropy": 0.0,
+        "AnisotropyRotation": 0.0,
+        "IOR": 1.5
+      },
+      "Emission": {
+        "Luminance": 0.0,
+        "Color": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "Surface": {
+      "DoubleSided": false
+    }
+  }
+}

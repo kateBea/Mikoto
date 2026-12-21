@@ -20,6 +20,8 @@
 #include <Material/Graph/MaterialGraphState.hh>
 #include <Material/Graph/MaterialParameterCollection.hh>
 
+#include <Logging/Logger.hh>
+
 namespace mikoto::material::graph {
     using Output = MaterialGraphOutput;
 
@@ -119,24 +121,11 @@ namespace mikoto::material::graph {
             return 0;
         }
 
-        if ( shader->mType == "Shader.Principled" ) {
-            constexpr eastl::array<eastl::pair<eastl::string_view, Output>, 11> kPins{ {
-                { "Base Color", Output::eColor },
-                { "Metallic", Output::eMetallic },
-                { "Roughness", Output::eRoughness },
-                { "Normal", Output::eNormal },
-                { "Emission", Output::eEmissionColor },
-                { "Emission Strength", Output::eEmissionStrength },
-                { "Opacity", Output::eOpacity },
-                { "Coat Weight", Output::eCoatWeight },
-                { "Sheen Weight", Output::eSheenWeight },
-                { "Transmission", Output::eTransmission },
-                { "Thin Film Weight", Output::eThinFilmWeight },
-            } };
+        if ( shader->mType == kOpenPbrSurfaceNode ) {
             core::u32 mask{};
 
-            for ( const auto &[pin, field]: kPins ) {
-                mask |= linked( shader->mID, pin ) ? Bit( field ) : 0u;
+            for ( const auto &pin: kOpenPbrSurfacePins ) {
+                mask |= linked( shader->mID, pin.mName ) ? Bit( pin.mOutput ) : 0u;
             }
 
             return mask;
@@ -398,6 +387,12 @@ namespace mikoto::material::graph {
             ReadOverrides( data );
         }
         else {
+            // An older graph format is read as an empty graph: say so, or the material just renders plain.
+            if ( const auto version{ data["Version"].as<core::u32>( 0 ) }; version != MaterialDocument::kFormatVersion ) {
+                MKT_CORE_LOGGER_ERROR( "A material graph of version {} was replaced by an empty one; this build reads version {}. Migrate it first.",
+                    version, MaterialDocument::kFormatVersion );
+            }
+
             mDocument = MaterialDocument::CreateDefault( domain );
         }
 

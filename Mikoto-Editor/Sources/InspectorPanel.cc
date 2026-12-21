@@ -37,6 +37,7 @@
 #include <Animation/SkinnedAnimation.hh>
 
 #include <Application/MaterialProperties.hh>
+#include <Application/OpenPbrProperties.hh>
 #include <Application/ParticleProperties.hh>
 #include <Application/PropertyWidgets.hh>
 #include <Application/VideoMaterialProperties.hh>
@@ -350,34 +351,6 @@ namespace mikoto::editor {
         }
     }
 
-    static auto DisplayTextureEditTreeNode( const eastl::string_view title, material::SurfaceMaterial &standardMat, const eastl::function<void( material::SurfaceMaterial &standardMat )> &func ) -> void {
-        MKT_BEGIN_PROFILER();
-        constexpr ImGuiTreeNodeFlags treeNodeFlags{
-            ImGuiTreeNodeFlags_DefaultOpen |
-            ImGuiTreeNodeFlags_Framed |
-            ImGuiTreeNodeFlags_SpanAvailWidth |
-            ImGuiTreeNodeFlags_FramePadding | ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_AllowOverlap
-        };
-
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-
-        const eastl::string nodeLabel{ string::Format( "##{}:{}", "DisplayTextureEditTreeNode", title.data() ) };
-
-        if ( ImGui::TreeNodeEx( nodeLabel.c_str(), treeNodeFlags, "%s", title.data() ) ) {
-            // The header uses NoTreePushOnOpen, so explicitly scope its contents.
-            // TreePop must only undo this matching TreePush.
-            ImGui::TreePush( "##Body" );
-            func( standardMat );
-            ImGui::TreePop();
-        }
-
-        if ( ImGui::IsItemHovered() ) {
-            ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
-        }
-    }
-
     static auto DrawMaterialTextureSlot( material::SurfaceMaterial &material, material::MapType type, const char *label ) -> void {
         ImGui::PushID( core::as<core::i32>( type ) );
         ImGui::TextUnformatted( label );
@@ -436,7 +409,7 @@ namespace mikoto::editor {
 
             bool use{ material.IsTextureUsed( type ) };
 
-            if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_use_texture", "UseTexture" ).c_str(), use ) ) {
+            if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_use_texture", "UseTexture" ).c_str(), use ) ) {
                 material.UseTexture( type, use );
             }
 
@@ -460,379 +433,6 @@ namespace mikoto::editor {
         ImGui::PopID();
     }
 
-    static auto DrawMaterialFactor( const char *key, float &value, float maximum = 1.0f ) -> bool {
-        return DrawFloatProperty( MKT_LOC( key ), &value, { 0.0f, maximum }, "%.2f", false );
-    }
-
-    static auto EditDiffuseProperties( material::SurfaceMaterial &material ) -> void {
-        DrawMaterialTextureSlot( material, material::MapType::eDiffuse, MKT_LOC( "inspector_diffuse" ).c_str() );
-        ImGui::TextUnformatted( MKT_LOC( "inspector_diffuse_factor" ).c_str() );
-        auto color{ material.GetDiffuseFactor() };
-        ImGui::SetNextItemWidth( -1.0f );
-
-        if ( ImGui::ColorEdit4( "##DiffuseFactor", glm::value_ptr( color ), ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreview ) ) {
-            material.SetDiffuseFactor( color );
-        }
-    }
-
-    static auto EditBaseColorProperties( material::SurfaceMaterial &material ) -> void {
-        DrawMaterialTextureSlot( material, material::MapType::eBaseColor, MKT_LOC( "inspector_albedo" ).c_str() );
-        ImGui::TextUnformatted( MKT_LOC( "inspector_color" ).c_str() );
-        auto color{ material.GetBaseColorFactor() };
-        ImGui::SetNextItemWidth( -1.0f );
-
-        if ( ImGui::ColorEdit4( "##BaseColorFactor", glm::value_ptr( color ), ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreview ) ) {
-            material.SetBaseColorFactor( color );
-        }
-
-        float cutOff{ material.GetAlphaMaskCutoff() };
-
-        if ( DrawMaterialFactor( "inspector_alpha_cut_off", cutOff ) ) {
-            material.SetAlphaMaskCutoff( cutOff );
-        }
-
-        const auto alpha{ material.GetAlphaMask() };
-        std::array<std::string, core::as<core::usize>( material::AlphaMode::eCount )> alphaChoices{
-            MKT_LOC( "inspector_opaque" ).c_str(),
-            MKT_LOC( "inspector_mask" ).c_str(),
-            MKT_LOC( "inspector_blend" ).c_str()
-        };
-        ImGui::PushID( "AlphaMode" );
-        ImGui::SetNextItemWidth( -1.0f );
-        const auto newAlpha{ imgui::Combo( alphaChoices, alpha ) };
-
-        if ( newAlpha != alpha ) {
-            material.SetAlphaMask( newAlpha );
-        }
-
-        ImGui::PopID();
-
-        const auto workflow{ material.GetWorkflow() };
-        std::array<std::string, core::as<core::usize>( material::Workflow::eCount )> workflowChoices{
-            MKT_LOC( "inspector_metallic_roughness" ).c_str(),
-            MKT_LOC( "inspector_specular_glossiness" ).c_str()
-        };
-        ImGui::PushID( "Workflow" );
-        ImGui::SetNextItemWidth( -1.0f );
-        const auto newWorkflow{ imgui::Combo( workflowChoices, workflow ) };
-
-        if ( newWorkflow != workflow ) {
-            material.SetWorkflow( newWorkflow );
-        }
-
-        ImGui::PopID();
-
-        ImGui::Spacing();
-        EditDiffuseProperties( material );
-
-        if ( material.GetWorkflow() == material::Workflow::eSpecularGlossiness ) {
-            DrawMaterialTextureSlot( material, material::MapType::eSpecularGlossiness, MKT_LOC( "inspector_specular_glossiness" ).c_str() );
-        }
-    }
-
-    static auto EditMetallicProperties( material::SurfaceMaterial &material ) -> void {
-        DrawMaterialTextureSlot( material, material::MapType::eMetallic, MKT_LOC( "inspector_metallic" ).c_str() );
-        float factor{ material.GetMetallicFactor() };
-
-        if ( DrawMaterialFactor( "inspector_metal_factor", factor ) ) {
-            material.SetMetallicFactor( factor );
-        }
-
-        ImGui::Spacing();
-        DrawMaterialTextureSlot( material, material::MapType::eMetallicRoughness, MKT_LOC( "inspector_metallic_roughness" ).c_str() );
-    }
-
-    static auto EditNormalTexture( material::SurfaceMaterial &material, material::MapType type, const char *label ) -> void {
-        DrawMaterialTextureSlot( material, type, label );
-    }
-
-    static auto EditNormalsProperties( material::SurfaceMaterial &material ) -> void {
-        float strength{ material.GetNormalScale() };
-
-        if ( DrawFloatProperty( "Normal strength", &strength, { 0.0f, 10.0f }, "%.3f", false ) ) {
-            material.SetNormalScale( strength );
-        }
-
-        ImGui::PushID( "BaseNormal" );
-        EditNormalTexture( material, material::MapType::eNormal, MKT_LOC( "inspector_normal" ).c_str() );
-        ImGui::PopID();
-
-        if ( material.GetShadingModel() == material::ShadingModel::eClearCoat ) {
-            ImGui::Separator();
-            ImGui::PushID( "ClearCoatNormal" );
-            EditNormalTexture( material, material::MapType::eClearCoatNormal, MKT_LOC( "inspector_clear_coat_normal" ).c_str() );
-            float scale{ material.GetClearCoatNormalScale() };
-
-            if ( DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_normal_scale", "Normal scale" ).c_str(), &scale, { -10.0f, 10.0f }, "%.3f", false ) ) {
-                material.SetClearCoatNormalScale( scale );
-            }
-
-            int uv{ material.GetClearCoatNormalTextureSet() };
-
-            if ( ImGui::Combo( imgui::widget::LocalizedLabel( "inspector_uv_set", "UV set" ).c_str(), &uv, "UV0\0UV1\0" ) ) {
-                material.SetClearCoatNormalTextureSet( uv );
-            }
-
-            ImGui::PopID();
-        }
-    }
-
-    static auto EditSpecularProperties( material::SurfaceMaterial &material ) -> void {
-        // KHR_materials_specular: these controls decorate metallic/roughness.
-        DrawMaterialTextureSlot( material, material::MapType::eSpecularColor, MKT_LOC( "inspector_specular_color_texture" ).c_str() );
-        DrawMaterialTextureSlot( material, material::MapType::eSpecularStrength, MKT_LOC( "inspector_specular_strength_texture" ).c_str() );
-        auto settings{ material.GetSpecular() };
-        bool edited{};
-
-        if ( ImGui::BeginTable( "##SpecularProperties", 2,
-                 ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoSavedSettings ) ) {
-            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthFixed );
-            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch );
-            const auto property{ []( const char *key ) {
-                ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex( 0 );
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted( MKT_LOC( key ).c_str() );
-                ImGui::TableSetColumnIndex( 1 );
-                ImGui::SetNextItemWidth( -1.0f );
-            } };
-
-            property( "inspector_specular_enabled" );
-            edited |= imgui::CheckBox( "##SpecularEnabled", settings.mEnabled );
-
-            property( "inspector_specular_color_factor" );
-            edited |= ImGui::ColorEdit3( "##SpecularColor", glm::value_ptr( settings.mColorFactor ), ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
-
-            property( "inspector_specular_strength_factor" );
-            edited |= DrawFloatProperty( "##SpecularStrength", &settings.mFactor, { 0.0f, 1.0f }, "%.3f", false );
-
-            property( "inspector_specular_color_uv" );
-            edited |= ImGui::Combo( "##SpecularColorUV", &settings.mColorTextureSet, "UV0\0UV1\0" );
-
-            property( "inspector_specular_strength_uv" );
-            edited |= ImGui::Combo( "##SpecularStrengthUV", &settings.mFactorTextureSet, "UV0\0UV1\0" );
-
-            ImGui::EndTable();
-        }
-
-        if ( edited ) {
-            material.SetSpecular( settings );
-        }
-    }
-
-    static auto EditIridescenceProperties( material::SurfaceMaterial &material ) -> void {
-        DrawMaterialTextureSlot( material, material::MapType::eIridescence, MKT_LOC( "inspector_iridescence_factor_texture" ).c_str() );
-        DrawMaterialTextureSlot( material, material::MapType::eIridescenceThickness, MKT_LOC( "inspector_iridescence_thickness_texture" ).c_str() );
-        auto settings{ material.GetIridescence() };
-        bool edited{};
-
-        if ( ImGui::BeginTable( "##IridescenceProperties", 2,
-                 ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoSavedSettings ) ) {
-            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthFixed );
-            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch );
-            const auto property{ []( const char *key ) {
-                ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex( 0 );
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted( MKT_LOC( key ).c_str() );
-                ImGui::TableSetColumnIndex( 1 );
-                ImGui::SetNextItemWidth( -1.0f );
-            } };
-
-            property( "inspector_iridescence_factor" );
-            edited |= DrawFloatProperty( "##IridescenceFactor", &settings.mFactor, { 0.0f, 1.0f }, "%.3f", false );
-
-            property( "inspector_iridescence_ior" );
-            edited |= DrawFloatProperty( "##IridescenceIOR", &settings.mIOR, { 1.0f, 3.0f }, "%.3f", false );
-
-            property( "inspector_iridescence_thickness_minimum" );
-            edited |= DrawFloatProperty( "##IridescenceThicknessMinimum", &settings.mThicknessMinimum, { 0.0f, 2000.0f }, "%.1f nm", false );
-
-            property( "inspector_iridescence_thickness_maximum" );
-            edited |= DrawFloatProperty( "##IridescenceThicknessMaximum", &settings.mThicknessMaximum, { 0.0f, 2000.0f }, "%.1f nm", false );
-
-            property( "inspector_iridescence_factor_uv" );
-            edited |= ImGui::Combo( "##IridescenceFactorUV", &settings.mFactorTextureSet, "UV0\0UV1\0" );
-
-            property( "inspector_iridescence_thickness_uv" );
-            edited |= ImGui::Combo( "##IridescenceThicknessUV", &settings.mThicknessTextureSet, "UV0\0UV1\0" );
-            ImGui::EndTable();
-        }
-
-        if ( edited ) {
-            material.SetIridescence( settings );
-        }
-    }
-
-    // OpenPBR's lobes past glTF, each shown for the models that shade it:
-    // https://academysoftwarefoundation.github.io/OpenPBR/
-    static auto EditLobeProperties( material::SurfaceMaterial &material ) -> void {
-        static constexpr core::f32 kMaxCoatIOR{ 3.0f };
-        static constexpr core::f32 kMaxDispersion{ 20.0f };
-
-        const auto model{ material.GetShadingModel() };
-        const bool diffuse{ model == material::ShadingModel::eDefaultPbr || model == material::ShadingModel::eClearCoat };
-        auto settings{ material.GetLobes() };
-        bool edited{};
-
-        if ( ImGui::BeginTable( "##LobeProperties", 2,
-                 ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoSavedSettings ) ) {
-            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthFixed );
-            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch );
-            const auto property{ []( const char *key ) {
-                ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex( 0 );
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted( MKT_LOC( key ).c_str() );
-                ImGui::TableSetColumnIndex( 1 );
-                ImGui::SetNextItemWidth( -1.0f );
-            } };
-
-            if ( diffuse ) {
-                property( "inspector_lobes_diffuse_roughness" );
-                edited |= DrawFloatProperty( "##DiffuseRoughness", &settings.mDiffuseRoughness, { 0.0f, 1.0f }, "%.3f", false );
-            }
-
-            property( "inspector_lobes_anisotropy" );
-            edited |= DrawFloatProperty( "##SpecularAnisotropy", &settings.mAnisotropy, { 0.0f, 1.0f }, "%.3f", false );
-
-            property( "inspector_lobes_anisotropy_rotation" );
-            edited |= DrawFloatProperty( "##AnisotropyRotation", &settings.mAnisotropyRotation, { 0.0f, 1.0f }, "%.3f", false );
-
-            if ( model == material::ShadingModel::eClearCoat ) {
-                property( "inspector_lobes_coat_color" );
-                edited |= ImGui::ColorEdit3( "##CoatColor", glm::value_ptr( settings.mCoatColor ) );
-
-                property( "inspector_lobes_coat_ior" );
-                edited |= DrawFloatProperty( "##CoatIOR", &settings.mCoatIOR, { 1.0f, kMaxCoatIOR }, "%.3f", false );
-
-                property( "inspector_lobes_coat_darkening" );
-                edited |= DrawFloatProperty( "##CoatDarkening", &settings.mCoatDarkening, { 0.0f, 1.0f }, "%.3f", false );
-            }
-
-            if ( model == material::ShadingModel::eDielectric ) {
-                property( "inspector_lobes_dispersion" );
-                edited |= DrawFloatProperty( "##Dispersion", &settings.mDispersion, { 0.0f, kMaxDispersion }, "%.2f", false );
-
-                if ( ImGui::IsItemHovered() ) {
-                    imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_lobes_dispersion_hint" ).c_str() );
-                }
-            }
-
-            ImGui::EndTable();
-        }
-
-        if ( edited ) {
-            material.SetLobes( settings );
-        }
-    }
-
-    static auto EditSheenProperties( material::SurfaceMaterial &material ) -> void {
-        // KHR_materials_sheen: independent authoring controls for the surface layer.
-        DrawMaterialTextureSlot( material, material::MapType::eSheenColor, MKT_LOC( "inspector_sheen_color_texture" ).c_str() );
-        DrawMaterialTextureSlot( material, material::MapType::eSheenRoughness, MKT_LOC( "inspector_sheen_roughness_texture" ).c_str() );
-        auto settings{ material.GetSheen() };
-        bool edited{};
-
-        if ( ImGui::BeginTable( "##SheenProperties", 2,
-                 ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoSavedSettings ) ) {
-            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthFixed );
-            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch );
-            const auto property{ []( const char *key ) {
-                ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex( 0 );
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted( MKT_LOC( key ).c_str() );
-                ImGui::TableSetColumnIndex( 1 );
-                ImGui::SetNextItemWidth( -1.0f );
-            } };
-
-            property( "inspector_sheen_color_factor" );
-            edited |= ImGui::ColorEdit3( "##SheenColor", glm::value_ptr( settings.mColorFactor ) );
-
-            property( "inspector_sheen_roughness_factor" );
-            edited |= DrawFloatProperty( "##SheenRoughness", &settings.mRoughnessFactor, { 0.0f, 1.0f }, "%.3f", false );
-
-            property( "inspector_sheen_color_uv" );
-            edited |= ImGui::Combo( "##SheenColorUV", &settings.mColorTextureSet, "UV0\0UV1\0" );
-
-            property( "inspector_sheen_roughness_uv" );
-            edited |= ImGui::Combo( "##SheenRoughnessUV", &settings.mRoughnessTextureSet, "UV0\0UV1\0" );
-
-            property( "inspector_sheen_simpler_visibility" );
-            edited |= imgui::CheckBox( "##UseSimplerVisibilityTerm", settings.mUseSimplerVisibilityTerm );
-            if ( ImGui::IsItemHovered() ) {
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_sheen_simpler_visibility_hint" ).c_str() );
-            }
-            ImGui::EndTable();
-        }
-
-        if ( edited ) {
-            material.SetSheen( settings );
-        }
-    }
-
-    static auto EditEmissionProperties( material::SurfaceMaterial &material ) -> void {
-        DrawMaterialTextureSlot( material, material::MapType::eEmissive, MKT_LOC( "inspector_emission" ).c_str() );
-
-        if ( ImGui::BeginTable( "##EmissionProperties", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoSavedSettings ) ) {
-            ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthFixed );
-            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch );
-
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex( 0 );
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted( MKT_LOC( "inspector_factors" ).c_str() );
-            ImGui::TableSetColumnIndex( 1 );
-            auto factors{ material.GetEmissiveFactor() };
-            ImGui::SetNextItemWidth( -1.0f );
-
-            if ( ImGui::ColorEdit3( "##EmissiveFactor", glm::value_ptr( factors ) ) ) {
-                material.SetEmissiveFactor( factors );
-            }
-
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex( 0 );
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted( MKT_LOC( "inspector_strength" ).c_str() );
-            ImGui::SameLine();
-            imgui::widget::MakeHelpPopUp( MKT_LOC( "emission_strength_help" ).c_str() );
-            ImGui::TableSetColumnIndex( 1 );
-            float strength{ material.GetEmissiveStrength() };
-            ImGui::SetNextItemWidth( -1.0f );
-
-            if ( DrawFloatProperty( "##EmissiveStrength", &strength, { 0.0f, 10.0f }, "%.2f", false ) ) {
-                material.SetEmissiveStrength( strength );
-            }
-
-            ImGui::EndTable();
-        }
-
-        bool bloom{ material.IsBloomy() };
-
-        if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_enable_bloom", "Bloom" ).c_str(), bloom ) ) {
-            material.EnableBloom( bloom );
-        }
-    }
-
-    static auto EditRoughnessProperties( material::SurfaceMaterial &material ) -> void {
-        DrawMaterialTextureSlot( material, material::MapType::eRoughness, MKT_LOC( "inspector_roughness" ).c_str() );
-        float factor{ material.GetRoughnessFactor() };
-
-        if ( DrawMaterialFactor( "inspector_roughness", factor ) ) {
-            material.SetRoughnessFactor( factor );
-        }
-    }
-
-    static auto EditAmbientOcclusionProperties( material::SurfaceMaterial &material ) -> void {
-        DrawMaterialTextureSlot( material, material::MapType::eAmbientOcclusion, MKT_LOC( "inspector_ambient_occlusion" ).c_str() );
-        float factor{ material.GetAoFactor() };
-
-        if ( DrawMaterialFactor( "inspector_ao_factor", factor, 10.0f ) ) {
-            material.SetAoFactor( factor );
-        }
-    }
-
     static auto EditMaterial( EditorState &state, core::u64 actor, scene::MaterialComponent &component, bool sandbox ) -> void {
         MKT_BEGIN_PROFILER_NAMED();
 
@@ -849,12 +449,10 @@ namespace mikoto::editor {
         const ImVec2 cellPadding{ style.ItemSpacing.x * 0.5f, style.CellPadding.y };
         float labelWidth{};
 
-        for ( const char *label: { MKT_LOC( "inspector_material_name" ).c_str(), MKT_LOC( "inspector_shading_model" ).c_str(), "UV tiling", "UV offset" } ) {
+        for ( const char *label: { MKT_LOC( "inspector_material_name" ).c_str(), "UV tiling", "UV offset" } ) {
             labelWidth = glm::max( labelWidth, ImGui::CalcTextSize( label ).x );
         }
 
-        const material::ShadingModel currentShadingModel{ material->GetShadingModel() };
-        auto newShadingModel{ currentShadingModel };
         ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, cellPadding );
 
         if ( ImGui::BeginTable( "##MaterialHeader", 2,
@@ -905,71 +503,13 @@ namespace mikoto::editor {
             ImGui::EndDisabled();
             imgui::widget::TooltipText( MKT_LOC( "inspector_save_material" ) );
 
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted( MKT_LOC( "inspector_shading_model" ).c_str() );
-
-            ImGui::TableNextColumn();
-            ImGui::SetNextItemWidth( -1.0f );
-            eastl::array<std::string, core::as<core::usize>( material::ShadingModel::eCount )> choices{
-                MKT_LOC( "inspector_default_pbr" ).c_str(),
-                MKT_LOC( "inspector_clear_coat" ).c_str(),
-                MKT_LOC( "inspector_toon_shading" ).c_str(),
-                MKT_LOC( "inspector_flat_shading" ).c_str(),
-                MKT_LOC( "inspector_cell_shading" ).c_str(),
-                MKT_LOC( "inspector_subsurface_scattering" ).c_str(),
-                MKT_LOC( "material_dielectric" ).c_str(),
-                MKT_LOC( "material_conductor" ).c_str(),
-                MKT_LOC( "material_unlit" ).c_str()
-            };
-            newShadingModel = Combo( choices, currentShadingModel );
-
             ImGui::EndTable();
         }
 
         ImGui::PopStyleVar();
 
-        if ( newShadingModel != currentShadingModel ) {
-            material->SetShadingModel( newShadingModel );
-        }
-
-        ImGui::SeparatorText( MKT_LOC( "inspector_properties" ).c_str() );
-
-        {
-            auto settings{ material->GetSurfaceShading() };
-            const auto model{ material->GetShadingModel() };
-            bool edited{};
-
-            if ( model == material::ShadingModel::eClearCoat ) {
-                edited |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_coat_weight", "Coat weight" ).c_str(), &settings.mCoatWeight, { 0.0f, 1.0f }, "%.3f", false );
-                edited |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_coat_roughness", "Coat roughness" ).c_str(), &settings.mCoatRoughness, { 0.045f, 1.0f }, "%.3f", false );
-            }
-            else if ( model == material::ShadingModel::eToonShading ) {
-                edited |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_lighting_threshold", "Lighting threshold" ).c_str(), &settings.mToonThreshold, { 0.0f, 1.0f }, "%.3f", false );
-                edited |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_threshold_softness", "Threshold softness" ).c_str(), &settings.mToonSoftness, { 0.001f, 1.0f }, "%.3f", false );
-            }
-            else if ( model == material::ShadingModel::eCellShading ) {
-                edited |= ImGui::SliderInt( imgui::widget::LocalizedLabel( "inspector_lighting_bands", "Lighting bands" ).c_str(), &settings.mCellBands, 2, 16 );
-            }
-            else if ( model == material::ShadingModel::eFlatShading ) {
-                ImGui::TextWrapped( MKT_LOC( "inspector_uses_triangle_normals_normal_maps_are_ignored" ).c_str() );
-            }
-
-            if ( model == material::ShadingModel::eToonShading || model == material::ShadingModel::eCellShading ) {
-                edited |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_contour_width_px", "Contour width (px)" ).c_str(), &settings.mContourWidth, { 0.0f, 12.0f }, "%.3f", false );
-
-                if ( ImGui::IsItemHovered() ) {
-                    mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_opaque_scene_silhouettes_zero_disables_contours_not_used_by_material" ).c_str() );
-                }
-
-                edited |= ImGui::ColorEdit3( imgui::widget::LocalizedLabel( "inspector_contour_color", "Contour color" ).c_str(), &settings.mContourColor.x );
-            }
-
-            if ( edited ) {
-                material->SetSurfaceShading( settings );
-            }
-        }
+        // The shading model and UV transform sit straight under the name, without a heading.
+        DrawSurfaceModel( *material );
 
         auto uvTransform{ material->GetUvTransform() };
         bool uvChanged{};
@@ -1006,118 +546,16 @@ namespace mikoto::editor {
             material->SetUvTransform( uvTransform );
         }
 
-        bool doubleSided{ material->IsDoubleSided() };
-
-        if ( imgui::CheckBox( "Double sided", doubleSided ) ) {
-            material->SetIsDoubleSided( doubleSided );
-        }
-
         auto decalChannels{ material->GetDecalChannels() };
 
         if ( DecalInspector::DrawDecalResponse( decalChannels ) ) {
             material->SetDecalChannels( decalChannels );
         }
 
-        DrawMaterialOptics( *material );
-
-        if ( newShadingModel == material::ShadingModel::eSubsurfaceScattering &&
-             ImGui::CollapsingHeader( MKT_LOC( "material_raster_diffusion" ).c_str() ) ) {
-            auto settings{ material->GetSubsurface() };
-            bool changed{ DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_scatter_scale", "Scatter scale" ).c_str(), &settings.mScatterScale, { 0.0f, 10.0f }, "%.3f", false ) };
-
-            if ( ImGui::IsItemHovered() ) {
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_screen_space_sigma_rgb_profile_width_x_scatter_scale_x" ).c_str() );
-            }
-
-            changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_subsurface_weight", "Subsurface weight" ).c_str(), &settings.mStrength, { 0.0f, 1.0f }, "%.3f", false );
-            changed |= DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "inspector_near_sigma_rgb", "Near sigma RGB" ).c_str(), &settings.mNear.x, 3, { 0.001f, 10.0f }, "%.3f", false );
-            changed |= DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "inspector_far_sigma_rgb", "Far sigma RGB" ).c_str(), &settings.mFar.x, 3, { 0.001f, 10.0f }, "%.3f", false );
-            changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_near_far_balance", "Near / far balance" ).c_str(), &settings.mNearWeight, { 0.0f, 1.0f }, "%.3f", false );
-
-            if ( ImGui::IsItemHovered() ) {
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_0_wide_far_profile_1_tight_near_profile" ).c_str() );
-            }
-
-            int radius{ ( settings.mSamples - 1 ) / 2 };
-
-            if ( ImGui::SliderInt( imgui::widget::LocalizedLabel( "inspector_sample_radius_px", "Sample radius (px)" ).c_str(), &radius, 3, 32 ) ) {
-                settings.mSamples = radius * 2 + 1;
-                changed = true;
-            }
-
-            ImGui::TextDisabled( MKT_LOC( "inspector_taps_per_axis" ).c_str(), settings.mSamples );
-            changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_depth_edge_threshold", "Depth edge threshold" ).c_str(), &settings.mDepthRejection, { 0.0f, 0.2f }, "%.3f", false );
-
-            if ( ImGui::IsItemHovered() ) {
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_relative_view_depth_change_before_rejecting_blur_samples_zero_disables" ).c_str() );
-            }
-
-            changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_transmission_weight", "Transmission weight" ).c_str(), &settings.mTranslucency, { 0.0f, 1.0f }, "%.3f", false );
-            changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_transmission_thickness", "Transmission thickness" ).c_str(), &settings.mThickness, { 0.0f, 100.0f }, "%.3f", false );
-
-            if ( ImGui::IsItemHovered() ) {
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_artist_authored_thickness_in_profile_units_larger_values_absorb_more" ).c_str() );
-            }
-
-            changed |= ImGui::ColorEdit3( imgui::widget::LocalizedLabel( "inspector_scattering_weight_rgb", "Scattering weight RGB" ).c_str(), &settings.mColor.x, ImGuiColorEditFlags_Float );
-            changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_scattering_suppression", "Scattering suppression" ).c_str(), &settings.mOpacity, { 0.0f, 1.0f }, "%.3f", false );
-
-            if ( ImGui::IsItemHovered() ) {
-                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_0_full_scattering_influence_1_ordinary_surface_lighting_does_not" ).c_str() );
-            }
-
-            if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_reset_scattering", "Reset scattering" ).c_str() ) ) {
-                settings = material::SubsurfaceSettings{};
-                changed = true;
-            }
-
-            ImGui::TextWrapped( MKT_LOC( "inspector_diffuse_only_horizontal_and_vertical_blur_specular_ambient_and_emission" ).c_str() );
-
-            if ( changed ) {
-                material->SetSubsurface( settings );
-            }
-
-            ImGui::TextWrapped( MKT_LOC( "inspector_raster_opaque_masked_surfaces_including_msaa_path_tracing_uses_its" ).c_str() );
-        }
-
-        switch ( newShadingModel ) {
-            case material::ShadingModel::eDielectric:
-            case material::ShadingModel::eConductor:
-            case material::ShadingModel::eUnlit:
-            case material::ShadingModel::eSubsurfaceScattering:
-            case material::ShadingModel::eDefaultPbr:
-            case material::ShadingModel::eClearCoat:
-            case material::ShadingModel::eToonShading:
-            case material::ShadingModel::eFlatShading:
-            case material::ShadingModel::eCellShading:
-                DisplayTextureEditTreeNode( MKT_LOC( "inspector_base_color" ).c_str(), *material, EditBaseColorProperties );
-
-                if ( newShadingModel != material::ShadingModel::eDielectric && newShadingModel != material::ShadingModel::eConductor && newShadingModel != material::ShadingModel::eUnlit ) {
-                    DisplayTextureEditTreeNode( MKT_LOC( "inspector_metal_ness" ).c_str(), *material, EditMetallicProperties );
-                }
-
-                if ( newShadingModel != material::ShadingModel::eUnlit ) {
-                    DisplayTextureEditTreeNode( MKT_LOC( "inspector_roughness" ).c_str(), *material, EditRoughnessProperties );
-                    DisplayTextureEditTreeNode( MKT_LOC( "inspector_ambient_occlusion" ).c_str(), *material, EditAmbientOcclusionProperties );
-                    DisplayTextureEditTreeNode( MKT_LOC( "inspector_normals" ).c_str(), *material, EditNormalsProperties );
-                }
-                if ( newShadingModel == material::ShadingModel::eDefaultPbr || newShadingModel == material::ShadingModel::eClearCoat ) {
-                    DisplayTextureEditTreeNode( MKT_LOC( "inspector_iridescence" ).c_str(), *material, EditIridescenceProperties );
-                    DisplayTextureEditTreeNode( MKT_LOC( "inspector_sheen" ).c_str(), *material, EditSheenProperties );
-                }
-                if ( material->GetWorkflow() == material::Workflow::eMetallicRoughness &&
-                     ( newShadingModel == material::ShadingModel::eDefaultPbr || newShadingModel == material::ShadingModel::eClearCoat ||
-                       newShadingModel == material::ShadingModel::eDielectric ) ) {
-                    DisplayTextureEditTreeNode( MKT_LOC( "inspector_specular" ).c_str(), *material, EditSpecularProperties );
-                }
-                if ( newShadingModel == material::ShadingModel::eDefaultPbr || newShadingModel == material::ShadingModel::eClearCoat ||
-                     newShadingModel == material::ShadingModel::eDielectric || newShadingModel == material::ShadingModel::eConductor ) {
-                    DisplayTextureEditTreeNode( MKT_LOC( "inspector_lobes" ).c_str(), *material, EditLobeProperties );
-                }
-                DisplayTextureEditTreeNode( MKT_LOC( "inspector_emission" ).c_str(), *material, EditEmissionProperties );
-                break;
-            default:;
-        }
+        DrawOpenPbrProperties( *material, [material]( material::MapType type, core::cstr label ) {
+            DrawMaterialTextureSlot( *material, type, label );
+        } );
+        DrawSurfaceDetail( *material );
     }
 
     static auto DrawComponentButton( EditorState &state, scene::Actor *entity ) -> void {
@@ -1143,10 +581,12 @@ namespace mikoto::editor {
         }
     }
 
-    static auto MeshInfoRow( core::cstr labelKey, const eastl::string &value ) -> void {
+    // A label, the explanation shown when the label is hovered, and the value right-aligned.
+    static auto MeshInfoRow( core::cstr labelKey, core::cstr tooltipKey, const eastl::string &value ) -> void {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::TextWrapped( "%s", MKT_LOC( labelKey ).c_str() );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( tooltipKey ).c_str() );
 
         ImGui::TableNextColumn();
         const core::f32 width{ ImGui::CalcTextSize( value.c_str() ).x };
@@ -1159,6 +599,13 @@ namespace mikoto::editor {
         else {
             ImGui::TextWrapped( "%s", value.c_str() );
         }
+    }
+
+    // A collapsing section whose header explains itself when hovered.
+    static auto MeshInfoHeader( core::cstr labelKey, core::cstr id, core::cstr tooltipKey ) -> bool {
+        const bool open{ ImGui::TreeNodeEx( imgui::widget::LocalizedLabel( labelKey, id ).c_str() ) };
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( tooltipKey ).c_str() );
+        return open;
     }
 
     static auto BeginMeshInfoTable( core::cstr id ) -> bool {
@@ -1255,7 +702,7 @@ namespace mikoto::editor {
 
         bool isActive{ tagComponent.IsActive() };
 
-        if ( imgui::CheckBox( "##TagCompCheckbox", isActive ) ) {
+        if ( imgui::ToggleSwitch( "##TagCompCheckbox", isActive ) ) {
             tagComponent.SetActive( isActive );
         }
     }
@@ -1266,17 +713,17 @@ namespace mikoto::editor {
         auto &tagComponent{ entity->GetComponent<scene::TagComponent>() };
         bool isStatic{ tagComponent.IsStatic() };
 
-        if ( imgui::CheckBox( MKT_LOC( "inspector_static" ).c_str(), isStatic ) ) {
+        if ( imgui::ToggleSwitch( MKT_LOC( "inspector_static" ).c_str(), isStatic ) ) {
             tagComponent.SetStatic( isStatic );
         }
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_static_help" ).c_str() );
     }
 
-    // The width the Static checkbox takes after the name: its box, its label and the gap before it.
+    // The width the Static switch takes after the name: its pill, its label and the gap before it.
     MKT_NODISCARD static auto GetStaticCheckBoxWidth() -> core::f32 {
         const auto &style{ ImGui::GetStyle() };
-        return ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize( MKT_LOC( "inspector_static" ).c_str() ).x + style.ItemSpacing.x;
+        return imgui::GetToggleSwitchWidth() + style.ItemInnerSpacing.x + ImGui::CalcTextSize( MKT_LOC( "inspector_static" ).c_str() ).x + style.ItemSpacing.x;
     }
 
     static auto BeginLightPropertiesTable( core::cstr id ) -> bool {
@@ -1305,6 +752,33 @@ namespace mikoto::editor {
 
         ImGui::TableSetColumnIndex( 1 );
         ImGui::SetNextItemWidth( -1.0f );
+    }
+
+    // A point or spot light's IES profile: the file's name to pick another, and a button to clear it.
+    static auto DrawIesProfileRow( core::cstr id, renderer::LightObject &light ) -> void {
+        LightPropertyRow( "inspector_ies_profile", "inspector_ies_profile_help" );
+        ImGui::PushID( id );
+
+        const auto &path{ light.GetIesProfilePath() };
+        const eastl::string caption{ path.IsEmpty() ? MKT_LOC( "inspector_ies_profile_none" ) : eastl::string{ path.GetFilename() } };
+
+        if ( ImGui::Button( caption.c_str() ) ) {
+            if ( const auto selected{ filesystem::OpenFileDialog( { { "IES profile", "ies" } } ) }; !selected.IsEmpty() ) {
+                light.SetIesProfile( selected );
+            }
+        }
+
+        if ( !path.IsEmpty() ) {
+            ImGui::SameLine();
+            if ( ImGui::Button( MKT_LOC( "inspector_ies_profile_clear" ).c_str() ) ) {
+                light.SetIesProfile( {} );
+            }
+            if ( !light.GetIesProfile() ) {
+                ImGui::TextDisabled( "%s", MKT_LOC( "inspector_ies_profile_unreadable" ).c_str() );
+            }
+        }
+
+        ImGui::PopID();
     }
 
     // A light's intensity in its unit ( LightUnits.hh ): a logarithmic track up to the type's editor
@@ -1344,6 +818,8 @@ namespace mikoto::editor {
                 pointLightData.SetSourceRadius( sourceRadius );
             }
 
+            DrawIesProfileRow( "PointLightIes", pointLightData );
+
             LightPropertyRow( "inspector_radius" );
             float radius{ pointLightData.GetRadius() };
 
@@ -1358,7 +834,7 @@ namespace mikoto::editor {
             LightPropertyRow( "inspector_cast_shadows" );
             bool castShadows{ pointLightData.IsShadowCaster() };
 
-            if ( imgui::CheckBox( "##PointLightShadows", castShadows ) ) {
+            if ( imgui::ToggleSwitch( "##PointLightShadows", castShadows ) ) {
                 pointLightData.SetIsShadowCaster( castShadows );
             }
 
@@ -1420,10 +896,12 @@ namespace mikoto::editor {
                 spotLightData.SetOuterConeAngle( outerAngle );
             }
 
+            DrawIesProfileRow( "SpotLightIes", spotLightData );
+
             LightPropertyRow( "inspector_cast_shadows" );
             bool castShadows{ spotLightData.IsShadowCaster() };
 
-            if ( imgui::CheckBox( "##SpotLightShadows", castShadows ) ) {
+            if ( imgui::ToggleSwitch( "##SpotLightShadows", castShadows ) ) {
                 spotLightData.SetIsShadowCaster( castShadows );
             }
 
@@ -1474,7 +952,7 @@ namespace mikoto::editor {
             LightPropertyRow( "inspector_cast_shadows" );
             bool castShadows{ direLightData.IsShadowCaster() };
 
-            if ( imgui::CheckBox( "##DirectionalLightShadows", castShadows ) ) {
+            if ( imgui::ToggleSwitch( "##DirectionalLightShadows", castShadows ) ) {
                 direLightData.SetIsShadowCaster( castShadows );
             }
 
@@ -1482,7 +960,7 @@ namespace mikoto::editor {
             LightPropertyRow( "inspector_use_as_sun", "inspector_use_as_sun_help" );
             bool chosen{ role == SunRole::eChosen };
 
-            if ( imgui::CheckBox( "##DirectionalLightSun", chosen ) ) {
+            if ( imgui::ToggleSwitch( "##DirectionalLightSun", chosen ) ) {
                 useAsSun = chosen;
             }
 
@@ -1671,7 +1149,7 @@ namespace mikoto::editor {
 
         bool playing{ animator.IsPlaying() };
 
-        if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "animator_inspector_play_selected_animation", "Play selected animation" ).c_str(), playing ) ) {
+        if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "animator_inspector_play_selected_animation", "Play selected animation" ).c_str(), playing ) ) {
             if ( playing ) {
                 animator.PlayCurrentAnimation();
             }
@@ -1765,7 +1243,7 @@ namespace mikoto::editor {
             bool remove{};
 
             if ( ImGui::TreeNodeEx( "##Chain", ImGuiTreeNodeFlags_DefaultOpen, MKT_LOC( "animator_inspector_two_bone_chain" ).c_str(), static_cast<core::i32>( i + 1 ) ) ) {
-                imgui::CheckBox( imgui::widget::LocalizedLabel( "animator_inspector_enabled", "Enabled" ).c_str(), chain.mEnabled );
+                imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "animator_inspector_enabled", "Enabled" ).c_str(), chain.mEnabled );
                 DrawJointPicker( MKT_LOC( "animator_inspector_start" ).c_str(), chain.mStart, skeleton );
                 DrawJointPicker( MKT_LOC( "animator_inspector_middle" ).c_str(), chain.mMiddle, skeleton );
                 DrawJointPicker( MKT_LOC( "animator_inspector_end" ).c_str(), chain.mEnd, skeleton );
@@ -1802,7 +1280,7 @@ namespace mikoto::editor {
             bool remove{};
 
             if ( ImGui::TreeNodeEx( "##Aim", ImGuiTreeNodeFlags_DefaultOpen, MKT_LOC( "animator_inspector_aim_constraint" ).c_str(), static_cast<core::i32>( i + 1 ) ) ) {
-                imgui::CheckBox( imgui::widget::LocalizedLabel( "animator_inspector_enabled", "Enabled" ).c_str(), aim.mEnabled );
+                imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "animator_inspector_enabled", "Enabled" ).c_str(), aim.mEnabled );
                 DrawJointPicker( MKT_LOC( "animator_inspector_joint" ).c_str(), aim.mJoint, skeleton );
                 DrawIKCommon( aim.mTarget, aim.mPole, aim.mWeight, aim.mTwist );
                 DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "animator_inspector_forward_local", "Forward (local)" ).c_str(), &aim.mForward.x, 3, { 0, 0 }, "%.3f", false );
@@ -1887,7 +1365,7 @@ namespace mikoto::editor {
         const auto widgetLabel{ string::Format( "{}###{}", label, name ) };
 
         if constexpr ( std::is_same_v<T, bool> ) {
-            return imgui::CheckBox( widgetLabel.c_str(), value );
+            return imgui::ToggleSwitch( widgetLabel.c_str(), value );
         }
         else if constexpr ( std::is_enum_v<T> ) {
             const char *choices{};
@@ -2070,6 +1548,9 @@ namespace mikoto::editor {
         }
     }
 
+    // The camera's option tables: a compact row, the frame plus two pixels above and below.
+    static constexpr ImVec2 kCameraOptionCellPadding{ 4.0f, 2.0f };
+
     static auto DrawCameraDepthOfFieldOptions( scene::SceneCamera &camera ) -> void {
         MKT_BEGIN_PROFILER();
         ImGui::Spacing();
@@ -2083,7 +1564,7 @@ namespace mikoto::editor {
         const bool perspective{ camera.GetProjectionType() == scene::ProjectionType::ePerspective };
 
         ImGui::BeginDisabled( !perspective );
-        bool changed{ imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_enable_depth_of_field", "Enable depth of field" ).c_str(), settings.mEnabled ) };
+        bool changed{ imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_enable_depth_of_field", "Enable depth of field" ).c_str(), settings.mEnabled ) };
         ImGui::SameLine();
 
         if ( ImGui::SmallButton( imgui::widget::LocalizedLabel( "inspector_reset", "Reset" ).c_str() ) ) {
@@ -2096,10 +1577,10 @@ namespace mikoto::editor {
         }
 
         ImGui::Spacing();
-        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_link_lens_to_field_of_view", "Link lens to field of view" ).c_str(), settings.mUsePhysicalLens );
+        changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_link_lens_to_field_of_view", "Link lens to field of view" ).c_str(), settings.mUsePhysicalLens );
         mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_derive_field_of_view_from_focal_length_and_filmback_width" ).c_str() );
 
-        ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, ImVec2{ 4.0f, 5.0f } );
+        ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, kCameraOptionCellPadding );
         constexpr ImGuiTableFlags tableFlags{ ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoSavedSettings };
 
         if ( ImGui::BeginTable( "Options", 2, tableFlags ) ) {
@@ -2147,10 +1628,9 @@ namespace mikoto::editor {
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted( MKT_LOC( "inspector_diaphragm_blades" ).c_str() );
             ImGui::TableSetColumnIndex( 1 );
-            ImGui::SetNextItemWidth( -FLT_MIN );
-            int blades{ static_cast<int>( settings.mBladeCount ) };
+            core::i32 blades{ static_cast<core::i32>( settings.mBladeCount ) };
 
-            if ( ImGui::SliderInt( "##DiaphragmBlades", &blades, 3, 16 ) ) {
+            if ( imgui::widget::CircleInt( "##DiaphragmBlades", &blades, 3, 16 ) ) {
                 settings.mBladeCount = static_cast<core::u32>( blades );
                 changed = true;
             }
@@ -2191,7 +1671,7 @@ namespace mikoto::editor {
 
         ImGui::PushID( "CameraVignette" );
         auto settings{ camera.GetVignetteSettings() };
-        bool changed{ imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_enable_vignette", "Enabled" ).c_str(), settings.mEnabled ) };
+        bool changed{ imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_enable_vignette", "Enabled" ).c_str(), settings.mEnabled ) };
         ImGui::SameLine();
 
         if ( ImGui::SmallButton( imgui::widget::LocalizedLabel( "inspector_reset", "Reset" ).c_str() ) ) {
@@ -2199,7 +1679,7 @@ namespace mikoto::editor {
             changed = true;
         }
 
-        ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, ImVec2{ 4.0f, 5.0f } );
+        ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, kCameraOptionCellPadding );
 
         if ( ImGui::BeginTable( "Options", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoSavedSettings ) ) {
             ImGui::TableSetupColumn( MKT_LOC( "inspector_property" ).c_str(), ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 8.5f );
@@ -2246,7 +1726,7 @@ namespace mikoto::editor {
             nextValue( "inspector_vignette_color" );
             changed |= ImGui::ColorEdit3( "##Color", &settings.mColor.x );
             nextValue( "inspector_vignette_aspect" );
-            changed |= imgui::CheckBox( "##AspectCorrect", settings.mAspectCorrect );
+            changed |= imgui::ToggleSwitch( "##AspectCorrect", settings.mAspectCorrect );
             //imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_vignette_aspect_help" ).c_str() );
             ImGui::EndTable();
         }
@@ -2294,12 +1774,12 @@ namespace mikoto::editor {
         const auto &none{ MKT_LOC( "inspector_none" ) };
 
         if ( BeginMeshInfoTable( "MeshGeneralInfo" ) ) {
-            MeshInfoRow( "inspector_name", mesh->GetName().empty() ? none : mesh->GetName() );
-            MeshInfoRow( "inspector_mesh_index", string::Format( "{}", mesh->GetMeshIndex() ) );
+            MeshInfoRow( "inspector_name", "inspector_mesh_name_tooltip", mesh->GetName().empty() ? none : mesh->GetName() );
+            MeshInfoRow( "inspector_mesh_index", "inspector_mesh_index_tooltip", string::Format( "{}", mesh->GetMeshIndex() ) );
 
             if ( const auto model{ component.GetModel() } ) {
-                MeshInfoRow( "inspector_mesh_model_name", string::Format( "{}", model->GetName() ) );
-                MeshInfoRow( "inspector_mesh_model_meshes", string::Format( "{}", model->GetMeshNodeCount() ) );
+                MeshInfoRow( "inspector_mesh_model_name", "inspector_mesh_model_name_tooltip", string::Format( "{}", model->GetName() ) );
+                MeshInfoRow( "inspector_mesh_model_meshes", "inspector_mesh_model_meshes_tooltip", string::Format( "{}", model->GetMeshNodeCount() ) );
             }
 
             ImGui::EndTable();
@@ -2307,11 +1787,11 @@ namespace mikoto::editor {
 
         ImGui::SeparatorText( MKT_LOC( "inspector_mesh_geometry_heading" ).c_str() );
         if ( BeginMeshInfoTable( "MeshGeometry" ) ) {
-            MeshInfoRow( "inspector_mesh_vertices", string::Format( "{}", vertexCount ) );
-            MeshInfoRow( "inspector_mesh_indices", string::Format( "{}", indexCount ) );
+            MeshInfoRow( "inspector_mesh_vertices", "inspector_mesh_vertices_tooltip", string::Format( "{}", vertexCount ) );
+            MeshInfoRow( "inspector_mesh_indices", "inspector_mesh_indices_tooltip", string::Format( "{}", indexCount ) );
             constexpr core::usize indicesPerTriangle{ 3 };
-            MeshInfoRow( "inspector_mesh_triangles", string::Format( "{}", indexCount / indicesPerTriangle ) );
-            MeshInfoRow( "inspector_mesh_index_format", indexBuffer
+            MeshInfoRow( "inspector_mesh_triangles", "inspector_mesh_triangles_tooltip", string::Format( "{}", indexCount / indicesPerTriangle ) );
+            MeshInfoRow( "inspector_mesh_index_format", "inspector_mesh_index_format_tooltip", indexBuffer
                                                             ? eastl::string{ rhi::GetFormatInfo( indexBuffer->GetFormat() ).mName }
                                                             : ( render ? eastl::string{ rhi::GetFormatInfo( rhi::Format::eR32_UINT ).mName } : none ) );
             ImGui::EndTable();
@@ -2321,34 +1801,35 @@ namespace mikoto::editor {
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_mesh_shared_memory" ).c_str() );
 
         if ( BeginMeshInfoTable( "MeshMemory" ) ) {
-            MeshInfoRow( "inspector_mesh_vertex_buffer", vertexBuffer ? bytes( vertexBuffer->GetSizeBytes() ) : none );
-            MeshInfoRow( "inspector_mesh_index_buffer", indexBuffer ? bytes( indexBuffer->GetSizeBytes() ) : none );
+            MeshInfoRow( "inspector_mesh_vertex_buffer", "inspector_mesh_vertex_buffer_tooltip", vertexBuffer ? bytes( vertexBuffer->GetSizeBytes() ) : none );
+            MeshInfoRow( "inspector_mesh_index_buffer", "inspector_mesh_index_buffer_tooltip", indexBuffer ? bytes( indexBuffer->GetSizeBytes() ) : none );
 
             if ( render ) {
-                MeshInfoRow( "inspector_mesh_render_attributes", bytes( render->GetAttributes().size() ) );
-                MeshInfoRow( "inspector_mesh_render_indices", bytes( render->GetIndices().size_bytes() ) );
+                MeshInfoRow( "inspector_mesh_render_attributes", "inspector_mesh_render_attributes_tooltip", bytes( render->GetAttributes().size() ) );
+                MeshInfoRow( "inspector_mesh_render_indices", "inspector_mesh_render_indices_tooltip", bytes( render->GetIndices().size_bytes() ) );
             }
 
             ImGui::EndTable();
         }
 
         ImGui::SeparatorText( MKT_LOC( "inspector_mesh_imported_material_heading" ).c_str() );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_mesh_imported_material_tooltip" ).c_str() );
         if ( BeginMeshInfoTable( "MeshMaterial" ) ) {
-            MeshInfoRow( "inspector_material_name", properties.mName.empty() ? none : properties.mName );
-            MeshInfoRow( "inspector_mesh_material_index", mesh->GetMaterialSourceIndex() == ~core::u32{}
+            MeshInfoRow( "inspector_material_name", "inspector_mesh_material_name_tooltip", properties.mName.empty() ? none : properties.mName );
+            MeshInfoRow( "inspector_mesh_material_index", "inspector_mesh_material_index_tooltip", mesh->GetMaterialSourceIndex() == ~core::u32{}
                                                               ? none
                                                               : string::Format( "{}", mesh->GetMaterialSourceIndex() ) );
-            MeshInfoRow( "inspector_mesh_texture_bindings", string::Format( "{}", properties.mTextureBindings.size() ) );
+            MeshInfoRow( "inspector_mesh_texture_bindings", "inspector_mesh_texture_bindings_tooltip", string::Format( "{}", properties.mTextureBindings.size() ) );
             ImGui::EndTable();
         }
 
         ImGui::Spacing();
 
-        if ( ImGui::TreeNodeEx( imgui::widget::LocalizedLabel( "inspector_mesh_collision_heading", "MeshCollision" ).c_str() ) ) {
+        if ( MeshInfoHeader( "inspector_mesh_collision_heading", "MeshCollision", "inspector_mesh_collision_tooltip" ) ) {
             if ( BeginMeshInfoTable( "MeshCollisionInfo" ) ) {
-                MeshInfoRow( "inspector_mesh_collision_vertices", string::Format( "{}", collisionVertices.size() ) );
-                MeshInfoRow( "inspector_mesh_collision_indices", string::Format( "{}", collisionIndices.size() ) );
-                MeshInfoRow( "inspector_mesh_collision_data", bytes(
+                MeshInfoRow( "inspector_mesh_collision_vertices", "inspector_mesh_collision_vertices_tooltip", string::Format( "{}", collisionVertices.size() ) );
+                MeshInfoRow( "inspector_mesh_collision_indices", "inspector_mesh_collision_indices_tooltip", string::Format( "{}", collisionIndices.size() ) );
+                MeshInfoRow( "inspector_mesh_collision_data", "inspector_mesh_collision_data_tooltip", bytes(
                                                                   collisionVertices.size() * sizeof( core::float3 ) + collisionIndices.size() * sizeof( core::u32 ) ) );
                 ImGui::EndTable();
             }
@@ -2356,15 +1837,15 @@ namespace mikoto::editor {
             ImGui::TreePop();
         }
 
-        if ( ImGui::TreeNodeEx( imgui::widget::LocalizedLabel( "inspector_mesh_skinning_heading", "MeshSkinning" ).c_str() ) ) {
+        if ( MeshInfoHeader( "inspector_mesh_skinning_heading", "MeshSkinning", "inspector_mesh_skinning_tooltip" ) ) {
             if ( BeginMeshInfoTable( "MeshSkinningInfo" ) ) {
-                MeshInfoRow( "inspector_mesh_skinned", MKT_LOC( skinned ? "inspector_mesh_yes" : "inspector_mesh_no" ) );
-                MeshInfoRow( "inspector_mesh_skinning_vertices", string::Format( "{}", skinningVertices.size() ) );
-                MeshInfoRow( "inspector_mesh_skinning_data", bytes( skinningVertices.size() * sizeof( animation::SkinningVertex ) ) );
-                MeshInfoRow( "inspector_mesh_joints", string::Format( "{}", skin.mJoints.size() ) );
+                MeshInfoRow( "inspector_mesh_skinned", "inspector_mesh_skinned_tooltip", MKT_LOC( skinned ? "inspector_mesh_yes" : "inspector_mesh_no" ) );
+                MeshInfoRow( "inspector_mesh_skinning_vertices", "inspector_mesh_skinning_vertices_tooltip", string::Format( "{}", skinningVertices.size() ) );
+                MeshInfoRow( "inspector_mesh_skinning_data", "inspector_mesh_skinning_data_tooltip", bytes( skinningVertices.size() * sizeof( animation::SkinningVertex ) ) );
+                MeshInfoRow( "inspector_mesh_joints", "inspector_mesh_joints_tooltip", string::Format( "{}", skin.mJoints.size() ) );
 
                 if ( !skin.mJoints.empty() ) {
-                    MeshInfoRow( "inspector_mesh_rig_index", string::Format( "{}", skin.mRigIndex ) );
+                    MeshInfoRow( "inspector_mesh_rig_index", "inspector_mesh_rig_index_tooltip", string::Format( "{}", skin.mRigIndex ) );
                 }
 
                 ImGui::EndTable();
@@ -2373,39 +1854,41 @@ namespace mikoto::editor {
             ImGui::TreePop();
         }
 
-        if ( render && ImGui::TreeNodeEx( imgui::widget::LocalizedLabel( "inspector_mesh_local_bounds", "MeshLocalBounds" ).c_str() ) ) {
+        if ( render && MeshInfoHeader( "inspector_mesh_local_bounds", "MeshLocalBounds", "inspector_mesh_local_bounds_tooltip" ) ) {
             if ( BeginMeshInfoTable( "LocalBounds" ) ) {
                 const auto center{ render->GetSortCenter() };
                 const auto extent{ render->GetBoundsExtent() };
-                MeshInfoRow( "inspector_mesh_bounds_minimum", vector( center - extent ) );
-                MeshInfoRow( "inspector_mesh_bounds_maximum", vector( center + extent ) );
-                MeshInfoRow( "inspector_mesh_bounds_center", vector( center ) );
-                MeshInfoRow( "inspector_mesh_bounds_half_extent", vector( extent ) );
+                MeshInfoRow( "inspector_mesh_bounds_minimum", "inspector_mesh_bounds_minimum_tooltip", vector( center - extent ) );
+                MeshInfoRow( "inspector_mesh_bounds_maximum", "inspector_mesh_bounds_maximum_tooltip", vector( center + extent ) );
+                MeshInfoRow( "inspector_mesh_bounds_center", "inspector_mesh_bounds_center_tooltip", vector( center ) );
+                MeshInfoRow( "inspector_mesh_bounds_half_extent", "inspector_mesh_bounds_half_extent_tooltip", vector( extent ) );
                 ImGui::EndTable();
             }
 
             ImGui::TreePop();
         }
 
-        if ( ImGui::TreeNodeEx( imgui::widget::LocalizedLabel( "inspector_mesh_import_transform", "MeshImportTransform" ).c_str() ) ) {
+        if ( MeshInfoHeader( "inspector_mesh_import_transform", "MeshImportTransform", "inspector_mesh_import_transform_tooltip" ) ) {
             DrawImportedMeshTransform( mesh->GetTransform() );
             ImGui::TreePop();
         }
 
-        if ( render && ImGui::TreeNodeEx( imgui::widget::LocalizedLabel( "inspector_mesh_vertex_streams", "MeshVertexStreams" ).c_str() ) ) {
+        if ( render && MeshInfoHeader( "inspector_mesh_vertex_streams", "MeshVertexStreams", "inspector_mesh_vertex_streams_tooltip" ) ) {
             if ( ImGui::BeginTable( "VertexStreams", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp ) ) {
                 ImGui::TableSetupColumn( MKT_LOC( "inspector_mesh_stream" ).c_str() );
                 ImGui::TableSetupColumn( MKT_LOC( "inspector_mesh_offset_bytes" ).c_str() );
                 ImGui::TableHeadersRow();
                 constexpr std::array<core::cstr, renderer::kMeshStreamCount> names{
-                    "POSITION", "NORMAL", "COLOR", "UV0", "UV1", "JOINTS0", "WEIGHTS0", "JOINTS1", "WEIGHTS1"
+                    "inspector_mesh_stream_position", "inspector_mesh_stream_normal", "inspector_mesh_stream_color",
+                    "inspector_mesh_stream_uv0", "inspector_mesh_stream_uv1", "inspector_mesh_stream_joints0",
+                    "inspector_mesh_stream_weights0", "inspector_mesh_stream_joints1", "inspector_mesh_stream_weights1"
                 };
                 const core::usize count{ render->IsSkinned() ? renderer::kMeshStreamCount : static_cast<core::usize>( renderer::MeshStream::Joints0 ) };
 
                 for ( core::usize stream{}; stream < count; ++stream ) {
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn();
-                    ImGui::TextUnformatted( names[stream] );
+                    ImGui::TextUnformatted( MKT_LOC( names[stream] ).c_str() );
                     ImGui::TableNextColumn();
                     ImGui::TextUnformatted( string::Format( "{}", render->GetOffsets()[stream] ).c_str() );
                 }
@@ -2435,23 +1918,6 @@ namespace mikoto::editor {
             return;
         }
 
-        struct TextureRole {
-            material::MapType mType{};
-            core::cstr mLabel{};
-            core::i32 material::SurfaceMaterialDescription::*mUvSet{};
-        };
-        static constexpr std::array<TextureRole, 10> roles{
-            TextureRole{ material::MapType::eDiffuse, "inspector_diffuse", &material::SurfaceMaterialDescription::BaseColorTextureSet },
-            TextureRole{ material::MapType::eBaseColor, "inspector_albedo", &material::SurfaceMaterialDescription::BaseColorTextureSet },
-            TextureRole{ material::MapType::eNormal, "inspector_normal", &material::SurfaceMaterialDescription::NormalTextureSet },
-            TextureRole{ material::MapType::eMetallic, "inspector_metallic", &material::SurfaceMaterialDescription::MetallicRoughnessTextureSet },
-            TextureRole{ material::MapType::eRoughness, "inspector_roughness", &material::SurfaceMaterialDescription::MetallicRoughnessTextureSet },
-            TextureRole{ material::MapType::eMetallicRoughness, "inspector_metallic_roughness", &material::SurfaceMaterialDescription::MetallicRoughnessTextureSet },
-            TextureRole{ material::MapType::eAmbientOcclusion, "inspector_ambient_occlusion", &material::SurfaceMaterialDescription::OcclusionTextureSet },
-            TextureRole{ material::MapType::eEmissive, "inspector_emission", &material::SurfaceMaterialDescription::EmissiveTextureSet },
-            TextureRole{ material::MapType::eSpecularGlossiness, "inspector_specular_glossiness", &material::SurfaceMaterialDescription::SpecularGlossinessSet },
-            TextureRole{ material::MapType::eClearCoatNormal, "inspector_clear_coat_normal", &material::SurfaceMaterialDescription::ClearCoatNormalTextureSet }
-        };
         const float previewEdge{ ImGui::GetFrameHeight() * 3.0f };
 
         if ( !ImGui::BeginTable( "OriginalMeshTextures", 3,
@@ -2485,15 +1951,6 @@ namespace mikoto::editor {
 
                 if ( const auto loaded{ preview.mRequest.GetIfReady() } ) {
                     texture = loaded->GetResource();
-                }
-            }
-
-            const TextureRole *role{};
-
-            for ( const auto &candidate: roles ) {
-                if ( candidate.mType == binding.mMapType ) {
-                    role = &candidate;
-                    break;
                 }
             }
 
@@ -2552,11 +2009,9 @@ namespace mikoto::editor {
             }
 
             ImGui::TableSetColumnIndex( 1 );
-            ImGui::TextWrapped( "%s", MKT_LOC( role ? role->mLabel : "inspector_mesh_unknown_map" ).c_str() );
+            ImGui::TextWrapped( "%s", MKT_LOC( GetMapTypeLabel( binding.mMapType ) ).c_str() );
 
-            if ( role ) {
-                ImGui::TextDisabled( "%s: UV%d", MKT_LOC( "inspector_uv_set" ).c_str(), properties.*( role->mUvSet ) );
-            }
+            ImGui::TextDisabled( "%s: UV%d", MKT_LOC( "inspector_uv_set" ).c_str(), binding.mUvSet );
 
             ImGui::TableSetColumnIndex( 2 );
             const auto caption{ !path.IsEmpty() ? path.GetFilename()
@@ -2756,7 +2211,7 @@ namespace mikoto::editor {
             // plain head instead ( the sphere through its roots becomes the cap radius sphere ).
             bool fitted{ groom.IsFittedToHead() };
 
-            if ( imgui::CheckBox( MKT_LOC( "groom_fit_to_head" ).c_str(), fitted ) ) {
+            if ( imgui::ToggleSwitch( MKT_LOC( "groom_fit_to_head" ).c_str(), fitted ) ) {
                 groom.SetFittedToHead( fitted );
             }
 
@@ -2820,7 +2275,7 @@ namespace mikoto::editor {
             auto appearance{ groom.GetAppearance() };
             bool changed{};
 
-            changed |= imgui::CheckBox( MKT_LOC( "groom_use_color" ).c_str(), appearance.mUseColor );
+            changed |= imgui::ToggleSwitch( MKT_LOC( "groom_use_color" ).c_str(), appearance.mUseColor );
 
             if ( appearance.mUseColor ) {
                 changed |= ImGui::ColorEdit3( MKT_LOC( "groom_color" ).c_str(), &appearance.mColor.x );
@@ -2846,7 +2301,7 @@ namespace mikoto::editor {
             bool changed{};
             int iterations{ core::as<int>( simulation.mIterations ) };
 
-            changed |= imgui::CheckBox( MKT_LOC( "groom_simulate" ).c_str(), simulation.mEnabled );
+            changed |= imgui::ToggleSwitch( MKT_LOC( "groom_simulate" ).c_str(), simulation.mEnabled );
             changed |= DrawFloatProperty( MKT_LOC( "groom_damping" ).c_str(), &simulation.mDamping, { 0.0f, 1.0f } );
             changed |= DrawFloatProperty( MKT_LOC( "groom_local_stiffness" ).c_str(), &simulation.mLocalStiffness, { 0.0f, 1.0f } );
             changed |= DrawFloatProperty( MKT_LOC( "groom_global_stiffness" ).c_str(), &simulation.mGlobalStiffness, { 0.0f, 1.0f } );
@@ -2866,7 +2321,7 @@ namespace mikoto::editor {
             auto lod{ groom.GetLod() };
             bool changed{};
 
-            changed |= imgui::CheckBox( MKT_LOC( "groom_lod_enabled" ).c_str(), lod.mEnabled );
+            changed |= imgui::ToggleSwitch( MKT_LOC( "groom_lod_enabled" ).c_str(), lod.mEnabled );
             changed |= DrawFloatProperty( MKT_LOC( "groom_strand_pixels" ).c_str(), &lod.mStrandPixels, { 0.1f, 8.0f } );
             changed |= DrawFloatProperty( MKT_LOC( "groom_minimum_fraction" ).c_str(), &lod.mMinimumFraction, { 0.0f, 1.0f } );
 
@@ -2902,16 +2357,16 @@ namespace mikoto::editor {
 
         ImGui::Spacing();
 
-        if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_enable_uniform_scaling", "SetupTransformComponentTab:UniformScale" ).c_str(), uniformScale ) ) {
+        if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_enable_uniform_scaling", "SetupTransformComponentTab:UniformScale" ).c_str(), uniformScale ) ) {
             transformComponent.SetUniformSale( uniformScale );
         }
 
-        if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_transform_children", "Transform children" ).c_str(), mState->mTransformChildren ) ) {
+        if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_transform_children", "Transform children" ).c_str(), mState->mTransformChildren ) ) {
             mState->mTransformEditRejected = false;
         }
 
         imgui::widget::ItemTooltip( MKT_LOC( "inspector_transform_children_hint" ).c_str() );
-        imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_rotate_around_selection_center", "Rotate around selection center" ).c_str(), mState->mCenterPivot );
+        imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_rotate_around_selection_center", "Rotate around selection center" ).c_str(), mState->mCenterPivot );
 
         if ( mState->mTransformEditRejected ) {
             ImGui::TextWrapped( "%s", MKT_LOC( "inspector_transform_children_singular" ).c_str() );
@@ -3466,7 +2921,7 @@ namespace mikoto::editor {
             interaction.SetFeather( feather );
         }
         auto enabled{ interaction.IsEnabled() };
-        if ( imgui::CheckBox( "Enabled", enabled ) ) {
+        if ( imgui::ToggleSwitch( "Enabled", enabled ) ) {
             interaction.SetEnabled( enabled );
         }
         ImGui::TextWrapped( "Moves with this entity's world transform. Displaces raster-cloud density and its light paths; moving away restores the formation." );
@@ -3496,7 +2951,7 @@ namespace mikoto::editor {
                     }
                 }
                 else if constexpr ( std::is_same_v<Value, bool> ) {
-                    changed = imgui::CheckBox( "##Value", value );
+                    changed = imgui::ToggleSwitch( "##Value", value );
                 }
                 else if constexpr ( std::is_same_v<Value, core::float3> ) {
                     changed = DrawFloatVectorProperty( "##Value", &value.x, 3, { 0, 0 }, "%.3f", false );
@@ -3568,8 +3023,8 @@ namespace mikoto::editor {
         DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_suspension_damping", "Suspension damping" ).c_str(), &vehicle.mSuspensionDamping, { 0.0f, 2.0f }, "%.3f", false );
         DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_maximum_pitch_roll_degrees", "Maximum pitch / roll (degrees)" ).c_str(), &vehicle.mMaxPitchRollDegrees, { 1.0f, 180.0f }, "%.3f", false );
         DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_longitudinal_grip_multiplier", "Longitudinal grip multiplier" ).c_str(), &vehicle.mLongitudinalImpulseScale, { 0.1f, 20.0f }, "%.3f", false );
-        imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_four_wheel_drive", "Four-wheel drive" ).c_str(), vehicle.mFourWheelDrive );
-        imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_cylinder_wheel_casts", "Cylinder wheel casts" ).c_str(), vehicle.mCylinderWheelCast );
+        imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_four_wheel_drive", "Four-wheel drive" ).c_str(), vehicle.mFourWheelDrive );
+        imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_cylinder_wheel_casts", "Cylinder wheel casts" ).c_str(), vehicle.mCylinderWheelCast );
 
         if ( !vehicle.IsValid() ) {
             ImGui::TextWrapped( "%s", MKT_LOC( "inspector_vehicle_disabled_settings_must_be_finite_and_positive_maximum_suspension" ).c_str() );
@@ -3639,13 +3094,13 @@ namespace mikoto::editor {
         }
 
         auto oceanAppearance{ water.GetAppearance() };
-        if ( imgui::CheckBox( "Infinite ocean", oceanAppearance.mInfiniteOcean ) ) {
+        if ( imgui::ToggleSwitch( "Infinite ocean", oceanAppearance.mInfiniteOcean ) ) {
             water.SetAppearance( oceanAppearance );
         }
         ImGui::BeginDisabled( oceanAppearance.mInfiniteOcean );
-        bool geometryChanged{ imgui::CheckBox( MKT_LOC( "water_quadtree_geometry" ), oceanAppearance.mQuadtreeGeometry ) };
+        bool geometryChanged{ imgui::ToggleSwitch( MKT_LOC( "water_quadtree_geometry" ), oceanAppearance.mQuadtreeGeometry ) };
         ImGui::BeginDisabled( oceanAppearance.mQuadtreeGeometry );
-        geometryChanged |= imgui::CheckBox( MKT_LOC( "water_adaptive_geometry" ), oceanAppearance.mAdaptiveGeometry );
+        geometryChanged |= imgui::ToggleSwitch( MKT_LOC( "water_adaptive_geometry" ), oceanAppearance.mAdaptiveGeometry );
         ImGui::EndDisabled();
         geometryChanged |= DrawFloatProperty( MKT_LOC( "water_geometry_focus" ), &oceanAppearance.mGeometryFocusRadius, { 1.0f, 200.0f }, "%.1f m", true );
         if ( geometryChanged ) {
@@ -3701,9 +3156,9 @@ namespace mikoto::editor {
         if ( ImGui::CollapsingHeader( MKT_LOC( "water_screen_optics" ).c_str() ) ) {
             auto appearance{ water.GetAppearance() };
             bool changed{};
-            changed |= imgui::CheckBox( "Distant reflection filtering", appearance.mDistantReflectionFiltering );
-            changed |= imgui::CheckBox( MKT_LOC( "water_screen_reflections" ), appearance.mScreenSpaceReflectionsEnabled );
-            changed |= imgui::CheckBox( MKT_LOC( "water_screen_refraction" ), appearance.mScreenSpaceRefractionEnabled );
+            changed |= imgui::ToggleSwitch( "Distant reflection filtering", appearance.mDistantReflectionFiltering );
+            changed |= imgui::ToggleSwitch( MKT_LOC( "water_screen_reflections" ), appearance.mScreenSpaceReflectionsEnabled );
+            changed |= imgui::ToggleSwitch( MKT_LOC( "water_screen_refraction" ), appearance.mScreenSpaceRefractionEnabled );
             changed |= DrawFloatProperty( MKT_LOC( "water_screen_distance" ), &appearance.mScreenTraceDistance, { 1.0f, 500.0f }, "%.1f m", true );
             changed |= DrawFloatProperty( MKT_LOC( "water_screen_thickness" ), &appearance.mScreenTraceThickness, { .01f, 2.0f }, "%.3f m", true );
             if ( changed ) {
@@ -3731,11 +3186,11 @@ namespace mikoto::editor {
         if ( ImGui::CollapsingHeader( "Coast and underwater" ) ) {
             auto appearance{ water.GetAppearance() };
             bool changed{};
-            changed |= imgui::CheckBox( "Depth-based refraction", appearance.mDepthBasedRefractionEnabled );
-            changed |= imgui::CheckBox( "Shore foam", appearance.mShoreFoamEnabled );
+            changed |= imgui::ToggleSwitch( "Depth-based refraction", appearance.mDepthBasedRefractionEnabled );
+            changed |= imgui::ToggleSwitch( "Shore foam", appearance.mShoreFoamEnabled );
             changed |= DrawFloatProperty( "Shore foam depth", &appearance.mShoreFoamDepth, { .01f, 10.0f }, "%.2f m", true );
             changed |= DrawFloatProperty( "Shore foam amount", &appearance.mShoreFoamAmount, { 0.0f, 1.0f }, "%.3f", true );
-            changed |= imgui::CheckBox( "Local interactions", appearance.mInteractionsEnabled );
+            changed |= imgui::ToggleSwitch( "Local interactions", appearance.mInteractionsEnabled );
             changed |= DrawFloatProperty( "Ripple speed", &appearance.mRippleSpeed, { .1f, 8.0f }, "%.2f m/s", true );
             changed |= DrawFloatProperty( "Ripple damping", &appearance.mRippleDamping, { .05f, 8.0f }, "%.2f /s", true );
             changed |= DrawFloatProperty( "Foam spreading", &appearance.mFoamSpread, { 0.0f, 2.0f }, "%.2f m2/s", true );
@@ -3743,13 +3198,13 @@ namespace mikoto::editor {
             changed |= DrawFloatProperty( "Foam lifetime", &appearance.mFoamLifetime, { .1f, 30.0f }, "%.2f s", true );
             changed |= DrawFloatProperty( "Full wave depth", &appearance.mWaveDepth, { .1f, 100.0f }, "%.2f m", true );
             changed |= DrawFloatProperty( "Foam drift speed", &appearance.mShoreWaveSpeed, { 0.0f, 5.0f }, "%.2f", true );
-            changed |= imgui::CheckBox( "Underwater scattering", appearance.mUnderwaterScatteringEnabled );
+            changed |= imgui::ToggleSwitch( "Underwater scattering", appearance.mUnderwaterScatteringEnabled );
             changed |= DrawFloatProperty( "Red scattering", &appearance.mScattering.x, { 0.0f, 1.0f }, "%.4f /m", true );
             changed |= DrawFloatProperty( "Green scattering", &appearance.mScattering.y, { 0.0f, 1.0f }, "%.4f /m", true );
             changed |= DrawFloatProperty( "Blue scattering", &appearance.mScattering.z, { 0.0f, 1.0f }, "%.4f /m", true );
             changed |= DrawFloatProperty( "Phase anisotropy", &appearance.mAnisotropy, { -.95f, .95f }, "%.3f", true );
             changed |= DrawFloatProperty( "Maximum water depth", &appearance.mMaximumDepth, { .1f, 1000.0f }, "%.1f m", true );
-            changed |= imgui::CheckBox( "Caustics", appearance.mCausticsEnabled );
+            changed |= imgui::ToggleSwitch( "Caustics", appearance.mCausticsEnabled );
             changed |= DrawFloatProperty( "Caustics strength", &appearance.mCausticsStrength, { 0.0f, 2.0f }, "%.3f", true );
             changed |= DrawFloatProperty( "Caustics scale", &appearance.mCausticsScale, { .01f, 4.0f }, "%.2f /m", true );
             changed |= DrawFloatProperty( "Caustics depth", &appearance.mCausticsDepth, { .1f, 100.0f }, "%.1f m", true );
@@ -3759,38 +3214,30 @@ namespace mikoto::editor {
             }
         }
 
-        if ( ImGui::CollapsingHeader( MKT_LOC( "material_dielectric" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
+        // Water's surface is OpenPBR transmission: the tint is the colour reached at the depth.
+        if ( ImGui::CollapsingHeader( MKT_LOC( "openpbr_transmission" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
+            static constexpr core::float2 kWaterRoughnessRange{ 0.04f, 1.0f };
+            static constexpr core::float2 kWaterIorRange{ 1.0f, 2.5f };
+            static constexpr core::float2 kWaterDepthRange{ 0.001f, 1000.0f };
+
             auto surface{ water.GetMaterial() };
-            auto color{ surface->GetBaseColorFactor() };
-
-            if ( ImGui::ColorEdit3( MKT_LOC( "inspector_base_color" ).c_str(), &color.x ) ) {
-                surface->SetBaseColorFactor( color );
-            }
-
-            auto roughness{ surface->GetRoughnessFactor() };
-
-            if ( DrawFloatProperty( MKT_LOC( "inspector_roughness" ), &roughness, { 0.04f, 1.0f }, "%.3f", true ) ) {
-                surface->SetRoughnessFactor( roughness );
-            }
-
-            auto settings{ surface->GetDielectric() };
-            bool changed{};
-            changed |= DrawFloatProperty( MKT_LOC( "material_ior" ), &settings.mIndexOfRefraction, { 1.0f, 2.5f }, "%.3f", true );
-            changed |= DrawFloatProperty( MKT_LOC( "material_transmission" ), &settings.mTransmission, { 0.0f, 1.0f }, "%.3f", true );
-            changed |= DrawFloatProperty( MKT_LOC( "material_thickness" ), &settings.mThickness, { 0.0f, 100.0f }, "%.3f", true );
-            changed |= DrawFloatProperty( MKT_LOC( "material_attenuation_distance" ), &settings.mAttenuationDistance, { 0.001f, 1000.0f }, "%.3f", true );
-            changed |= ImGui::ColorEdit3( MKT_LOC( "material_attenuation_color" ).c_str(), &settings.mAttenuationColor.x );
+            auto parameters{ surface->GetOpenPbr() };
+            bool changed{ ImGui::ColorEdit3( MKT_LOC( "inspector_base_color" ).c_str(), &parameters.mBase.mColor.x ) };
+            changed |= DrawFloatProperty( MKT_LOC( "inspector_roughness" ), &parameters.mSpecular.mRoughness, kWaterRoughnessRange, "%.3f", true );
+            changed |= DrawFloatProperty( MKT_LOC( "openpbr_ior" ), &parameters.mSpecular.mIor, kWaterIorRange, "%.3f", true );
+            changed |= DrawFloatProperty( MKT_LOC( "openpbr_weight" ), &parameters.mTransmission.mWeight, { 0.0f, 1.0f }, "%.3f", true );
+            changed |= ImGui::ColorEdit3( MKT_LOC( "openpbr_color" ).c_str(), &parameters.mTransmission.mColor.x );
+            changed |= DrawFloatProperty( MKT_LOC( "openpbr_depth" ), &parameters.mTransmission.mDepth, kWaterDepthRange, "%.3f", true );
 
             if ( changed ) {
-                surface->SetDielectric( settings );
+                surface->SetOpenPbr( parameters );
             }
-
         }
     }
 
     auto InspectorPanel::DrawWaterInteractorComponentTab( scene::Actor &entity ) -> void {
         auto &interaction{ entity.GetComponent<scene::WaterInteractorComponent>() };
-        imgui::CheckBox( "Enabled", interaction.mEnabled );
+        imgui::ToggleSwitch( "Enabled", interaction.mEnabled );
         DrawFloatProperty( "Contact radius", &interaction.mRadius, { .1f, 8.0f }, "%.2f m", true );
         DrawFloatProperty( "Wave strength", &interaction.mStrength, { 0.0f, 10.0f }, "%.2f", true );
         DrawFloatProperty( "Contact foam", &interaction.mFoamAmount, { 0.0f, 1.0f }, "%.2f", true );
@@ -3851,7 +3298,7 @@ namespace mikoto::editor {
             }
 
             changed |= DrawFloatProperty( MKT_LOC( "water_fft_patch_length" ), &settings.mPatchLength, { FftSettings::kMinPatchLength, FftSettings::kMaxPatchLength }, "%.1f", true );
-            changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "water_fft_use_world_wind", "Use world wind" ).c_str(), settings.mUseWorldWind );
+            changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "water_fft_use_world_wind", "Use world wind" ).c_str(), settings.mUseWorldWind );
             ImGui::SetItemTooltip( "Wind speed and direction follow the scene's prevailing wind at this water" );
             ImGui::BeginDisabled( settings.mUseWorldWind );
             changed |= DrawFloatProperty( MKT_LOC( "water_fft_wind_speed" ), &settings.mWindSpeed, { 0.0f, FftSettings::kMaxWindSpeed }, "%.1f", true );
@@ -3979,13 +3426,13 @@ namespace mikoto::editor {
             // --- Use Gravity ---
             bool useGravity{ rb.UseGravity() };
 
-            if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_use_gravity", "Use Gravity" ).c_str(), useGravity ) ) {
+            if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_use_gravity", "Use Gravity" ).c_str(), useGravity ) ) {
                 rb.SetUseGravity( useGravity );
             }
 
             bool frozen{ rb.IsRotationFrozen() };
 
-            if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_freeze_rotation", "Freeze rotation" ).c_str(), frozen ) ) {
+            if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_freeze_rotation", "Freeze rotation" ).c_str(), frozen ) ) {
                 rb.SetFreezeRotation( frozen );
             }
 
@@ -4263,7 +3710,7 @@ namespace mikoto::editor {
 
                 LightPropertyRow( "inspector_area_light_material_emission" );
                 bool materialEmission{ light.IsMaterialEmissionEnabled() };
-                if ( imgui::CheckBox( "##AreaMaterialEmission", materialEmission ) ) {
+                if ( imgui::ToggleSwitch( "##AreaMaterialEmission", materialEmission ) ) {
                     light.SetMaterialEmissionEnabled( materialEmission );
                 }
 
@@ -4333,7 +3780,7 @@ namespace mikoto::editor {
                 LightPropertyRow( "inspector_two_sided" );
                 bool twoSided{ light.IsTwoSided() };
 
-                if ( imgui::CheckBox( "##AreaTwoSided", twoSided ) ) {
+                if ( imgui::ToggleSwitch( "##AreaTwoSided", twoSided ) ) {
                     light.SetTwoSided( twoSided );
                 }
             }
@@ -4634,7 +4081,7 @@ namespace mikoto::editor {
         auto &component{ entity.GetComponent<scene::AudioListenerComponent>() };
         bool enabled{ component.IsEnabled() };
 
-        if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_enabled", "Enabled" ).c_str(), enabled ) ) {
+        if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_enabled", "Enabled" ).c_str(), enabled ) ) {
             component.SetEnabled( enabled );
         }
 
@@ -4774,7 +4221,7 @@ namespace mikoto::editor {
         }
 
         auto isMuted{ component.IsMuted() };
-        if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ).c_str(), isMuted ) ) {
+        if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ).c_str(), isMuted ) ) {
             component.SetMute( isMuted );
         }
 
@@ -4829,11 +4276,14 @@ namespace mikoto::editor {
         ImGui::EndDisabled();
 
         DrawFloatProperty( MKT_LOC( "audio_volume" ).c_str(), &component.mVolume, { 0, 20 }, "%.2fx", false );
-        imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ).c_str(), component.mMuted );
+        imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ).c_str(), component.mMuted );
         ImGui::TextWrapped( "%s", MKT_LOC( "audio_group_help" ).c_str() );
     }
 
     // The playback speeds the Inspector offers ( the media clock accepts 0.25 to 4 ).
+    // The camera exposure slider's reach either way, in stops.
+    static constexpr core::f32 kCameraCompensationRange{ 10.0f };
+
     static constexpr core::f32 kMinVideoSpeed{ 0.25f };
     static constexpr core::f32 kMaxVideoSpeed{ 4.0f };
 
@@ -5097,12 +4547,12 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::CollapsingHeader( string::Format( "{}###VideoPlayback", MKT_LOC( "inspector_playback" ) ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-            changed |= imgui::CheckBox( MKT_LOC( "inspector_play_on_start" ).c_str(), settings.mPlayOnStart );
+            changed |= imgui::ToggleSwitch( MKT_LOC( "inspector_play_on_start" ).c_str(), settings.mPlayOnStart );
             changed |= DrawFloatProperty( MKT_LOC( "inspector_speed" ), &settings.mSpeed, { kMinVideoSpeed, kMaxVideoSpeed }, "%.2fx", true );
         }
 
         if ( ImGui::CollapsingHeader( string::Format( "{}###VideoSound", MKT_LOC( "inspector_video_sound" ) ).c_str() ) ) {
-            changed |= imgui::CheckBox( string::Format( "{}##VideoSoundEnabled", MKT_LOC( "video_viewer_sound" ) ).c_str(), settings.mAudioEnabled );
+            changed |= imgui::ToggleSwitch( string::Format( "{}##VideoSoundEnabled", MKT_LOC( "video_viewer_sound" ) ).c_str(), settings.mAudioEnabled );
             ImGui::BeginDisabled( !settings.mAudioEnabled );
 
             // Several sound tracks ( languages ) show once the clip has loaded.
@@ -5126,10 +4576,10 @@ namespace mikoto::editor {
             }
 
             changed |= DrawFloatProperty( MKT_LOC( "inspector_volume" ), &settings.mAudio.mVolume, { 0, 4 }, "%.2f", false );
-            changed |= imgui::CheckBox( MKT_LOC( "inspector_spatial_audio" ).c_str(), settings.mAudio.mSpatialized );
+            changed |= imgui::ToggleSwitch( MKT_LOC( "inspector_spatial_audio" ).c_str(), settings.mAudio.mSpatialized );
 
             if ( settings.mAudio.mSpatialized ) {
-                changed |= imgui::CheckBox( MKT_LOC( "inspector_sound_from_whole_screen" ).c_str(), settings.mScreenSizedSound );
+                changed |= imgui::ToggleSwitch( MKT_LOC( "inspector_sound_from_whole_screen" ).c_str(), settings.mScreenSizedSound );
                 changed |= DrawFloatProperty( MKT_LOC( "inspector_min_distance" ), &settings.mAudio.mMinDistance, { 0.1f, 100 }, "%.2f m", false );
                 changed |= DrawFloatProperty( MKT_LOC( "inspector_max_distance" ), &settings.mAudio.mMaxDistance, { settings.mAudio.mMinDistance, 1000 }, "%.1f m", false );
             }
@@ -5243,9 +4693,9 @@ namespace mikoto::editor {
                     ImGui::TextDisabled( MKT_LOC( "inspector_seconds" ).c_str(), cursor, duration );
                 }
 
-                changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_loop", "Loop" ).c_str(), settings.mLooping );
+                changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_loop", "Loop" ).c_str(), settings.mLooping );
                 ImGui::SameLine();
-                changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_mute", imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ).c_str() ).c_str(), settings.mMuted );
+                changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_mute", imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ).c_str() ).c_str(), settings.mMuted );
                 changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_gain", "Gain" ).c_str(), &settings.mVolume, { 0, audio::AudioSource::GetMaxVolume() }, "%.2fx", false );
                 mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_1_0_is_the_original_level_high_gains_can_clip" ).c_str() );
                 changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_pitch", "Pitch" ).c_str(), &settings.mPitch, { 0.01f, 4.0f }, "%.2fx", false );
@@ -5256,7 +4706,7 @@ namespace mikoto::editor {
 
             if ( ImGui::CollapsingHeader( MKT_LOC( "audio_settings_3d" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
                 ImGui::Spacing();
-                changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_3d_headphone_spatialization", "3D headphone spatialization" ).c_str(), settings.mSpatialized );
+                changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_3d_headphone_spatialization", "3D headphone spatialization" ).c_str(), settings.mSpatialized );
                 mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_steam_audio_hrtf_places_this_sound_around_the_listener_off" ).c_str() );
                 ImGui::BeginDisabled( !settings.mSpatialized );
                 int attenuation{ static_cast<int>( settings.mAttenuation ) };
@@ -5447,17 +4897,27 @@ namespace mikoto::editor {
                 }
 
                 DrawFloatProperty( MKT_LOC( "texture_render_shadow_distance" ).c_str(), &settings.mShadowDistance, { 0.1f, 100000.0f }, "%.1f", true );
-                imgui::CheckBox( MKT_LOC( "renderer_cascaded_shadows" ).c_str(), settings.mCascadedShadowsEnabled );
-                imgui::CheckBox( MKT_LOC( "renderer_frustum_culling" ).c_str(), settings.mFrustumCullingEnabled );
+                imgui::ToggleSwitch( MKT_LOC( "renderer_cascaded_shadows" ).c_str(), settings.mCascadedShadowsEnabled );
+                imgui::ToggleSwitch( MKT_LOC( "renderer_frustum_culling" ).c_str(), settings.mFrustumCullingEnabled );
             }
             else {
                 i32 samples{ as<i32>( settings.mRayTracing.mPathSamplesPerFrame ) };
                 i32 bounces{ as<i32>( settings.mRayTracing.mPathMaxBounces ) };
 
+                i32 budget{ as<i32>( settings.mRayTracing.mPathSampleBudget ) };
+
+                if ( ImGui::Combo( MKT_LOC( "renderer_sample_budget" ).c_str(), &budget, MKT_LOC( "renderer_sample_budgets" ).c_str() ) ) {
+                    settings.mRayTracing.mPathSampleBudget = as<PathSampleBudget>( budget );
+                }
+
+                ImGui::BeginDisabled( settings.mRayTracing.mPathSampleBudget != PathSampleBudget::eFixed );
+
                 if ( ImGui::SliderInt( MKT_LOC( "renderer_samples_per_pixel" ).c_str(), &samples,
                          1, as<i32>( RayTracingConfiguration::kMaxPathSamplesPerFrame ) ) ) {
                     settings.mRayTracing.mPathSamplesPerFrame = as<u32>( samples );
                 }
+
+                ImGui::EndDisabled();
 
                 if ( ImGui::SliderInt( MKT_LOC( "renderer_maximum_bounces" ).c_str(), &bounces, 1, 32 ) ) {
                     settings.mRayTracing.mPathMaxBounces = as<u32>( bounces );
@@ -5553,33 +5013,20 @@ namespace mikoto::editor {
             ImGui::TextUnformatted( MKT_LOC( "inspector_exposure" ).c_str() );
 
             ImGui::TableSetColumnIndex( 1 );
-            core::f32 exposure{ cameraComponent.GetExposure() };
+            // In stops: manual exposure, or the compensation on top of auto exposure ( scene::ExposureToCompensation ).
+            core::f32 compensation{ scene::ExposureToCompensation( cameraComponent.GetExposure() ) };
 
             ImGui::SetNextItemWidth( -rightInset );
-            if ( DrawFloatProperty( "##CameraExposureSlider", MKT_ADDRESSOF( exposure ), { 0.1, 10.0f }, "%.3f", false ) ) {
-                cameraComponent.SetExposure( exposure );
+            if ( DrawFloatProperty( "##CameraExposureSlider", MKT_ADDRESSOF( compensation ), { -kCameraCompensationRange, kCameraCompensationRange }, "%.2f EV", false ) ) {
+                cameraComponent.SetExposure( scene::CompensationToExposure( compensation ) );
             }
+            imgui::widget::TooltipText( MKT_LOC( "inspector_exposure_tooltip" ) );
 
             if ( ImGui::IsItemHovered() ) {
                 ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
             }
 
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex( 0 );
-            ImGui::TextUnformatted( MKT_LOC( "inspector_gamma" ).c_str() );
-
-            ImGui::TableSetColumnIndex( 1 );
-            core::f32 gamma{ cameraComponent.GetGamma() };
-
-            ImGui::SetNextItemWidth( -rightInset );
-            if ( DrawFloatProperty( "##CameraGammaSlider", MKT_ADDRESSOF( gamma ), { 0.1, 10.0f }, "%.3f", false ) ) {
-                cameraComponent.SetGamma( gamma );
-            }
-
-            if ( ImGui::IsItemHovered() ) {
-                ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
-            }
-
+            // No gamma: the output transform encodes for the display ( sRGB or PQ, Tonemap_Helpers ).
             ImGui::Spacing();
 
             ImGui::TableNextRow();
@@ -5630,7 +5077,7 @@ namespace mikoto::editor {
 
         bool mainCamera{ cameraComponent.IsMainCamera() };
 
-        if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_main_camera", "Main camera" ).c_str(), mainCamera ) ) {
+        if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_main_camera", "Main camera" ).c_str(), mainCamera ) ) {
             cameraComponent.SetMainCamera( mainCamera );
         }
 
@@ -5709,7 +5156,7 @@ namespace mikoto::editor {
     auto InspectorPanel::DrawSkyLightComponentTab( scene::Actor &entity ) -> void {
         auto &sky{ entity.GetComponent<scene::SkyLightComponent>() };
         bool enabled{ sky.IsEnabled() };
-        if ( imgui::CheckBox( "Enabled", enabled ) ) {
+        if ( imgui::ToggleSwitch( "Enabled", enabled ) ) {
             sky.SetEnabled( enabled );
         }
 
@@ -5756,7 +5203,7 @@ namespace mikoto::editor {
         }
 
         bool occlusion{ sky.IsOcclusionEnabled() };
-        if ( imgui::CheckBox( "Sky occlusion", occlusion ) ) {
+        if ( imgui::ToggleSwitch( "Sky occlusion", occlusion ) ) {
             sky.SetOcclusionEnabled( occlusion );
         }
         auto distance{ sky.GetOcclusionDistance() };
@@ -6033,11 +5480,11 @@ namespace mikoto::editor {
         bool castShadows{ volume.IsShadowCaster() };
         bool receiveShadows{ volume.IsShadowReceiver() };
 
-        if ( imgui::CheckBox( MKT_LOC( "volume_cast_shadows" ).c_str(), castShadows ) ) {
+        if ( imgui::ToggleSwitch( MKT_LOC( "volume_cast_shadows" ).c_str(), castShadows ) ) {
             volume.SetCastShadows( castShadows );
         }
 
-        if ( imgui::CheckBox( MKT_LOC( "volume_receive_shadows" ).c_str(), receiveShadows ) ) {
+        if ( imgui::ToggleSwitch( MKT_LOC( "volume_receive_shadows" ).c_str(), receiveShadows ) ) {
             volume.SetReceiveShadows( receiveShadows );
         }
 
@@ -6085,9 +5532,9 @@ namespace mikoto::editor {
 
             if ( ImGui::CollapsingHeader( "Internal lightning" ) ) {
                 auto settings{ volume.GetLightning() };
-                bool changed{ imgui::CheckBox( "Lightning enabled", settings.mEnabled ) };
-                changed |= imgui::CheckBox( "Automatic flashes", settings.mAutomatic );
-                changed |= imgui::CheckBox( "Branching bolts", settings.mBoltsEnabled );
+                bool changed{ imgui::ToggleSwitch( "Lightning enabled", settings.mEnabled ) };
+                changed |= imgui::ToggleSwitch( "Automatic flashes", settings.mAutomatic );
+                changed |= imgui::ToggleSwitch( "Branching bolts", settings.mBoltsEnabled );
                 changed |= DrawFloatProperty( "Bolt length", &settings.mBoltLength, { 1, 10000 }, "%.1f m", true );
                 changed |= DrawFloatProperty( "Bolt width", &settings.mBoltWidth, { .01f, 20 }, "%.2f m", true );
                 int branches{ static_cast<int>( settings.mBoltBranches ) };
@@ -6178,9 +5625,9 @@ namespace mikoto::editor {
                 ImGui::SetNextItemWidth( -1.0f );
             } };
             row( MKT_LOC( "fx_enabled" ).c_str() );
-            changed |= imgui::CheckBox( "##Enabled", settings.mEnabled );
+            changed |= imgui::ToggleSwitch( "##Enabled", settings.mEnabled );
             row( MKT_LOC( "fx_unbound" ).c_str() );
-            changed |= imgui::CheckBox( "##Unbound", settings.mUnbound );
+            changed |= imgui::ToggleSwitch( "##Unbound", settings.mUnbound );
             row( MKT_LOC( "fx_priority" ).c_str() );
             changed |= ImGui::InputInt( "##Priority", &settings.mPriority );
             ImGui::BeginDisabled( settings.mUnbound );
@@ -6208,7 +5655,7 @@ namespace mikoto::editor {
                 ImGui::EndCombo();
             }
             row( MKT_LOC( "fx_override_exposure" ).c_str() );
-            changed |= imgui::CheckBox( "##OverrideExposure", settings.mOverrideExposure );
+            changed |= imgui::ToggleSwitch( "##OverrideExposure", settings.mOverrideExposure );
             ImGui::EndTable();
         }
         if ( settings.mOverrideExposure && ImGui::CollapsingHeader( MKT_LOC( "fx_auto_exposure" ).c_str() ) ) {
@@ -6361,11 +5808,11 @@ namespace mikoto::editor {
         }
 
         bool convex = collider.IsConvex();
-        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_convex", "Convex" ).c_str(), convex );
+        changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_convex", "Convex" ).c_str(), convex );
         collider.SetConvex( convex );
         ImGui::TextWrapped( MKT_LOC( "inspector_convex_uses_the_mesh_hull_triangle_meshes_require_a_static" ).c_str() );
         changed |= DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "inspector_offset", "Offset" ).c_str(), &offset.x, 3, { 0, 0 }, "%.3f", false );
-        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ).c_str(), isTrigger );
+        changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ).c_str(), isTrigger );
 
         if ( changed ) {
             collider.SetOffset( offset );
@@ -6404,7 +5851,7 @@ namespace mikoto::editor {
 
         changed |= DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "inspector_half_extents", "Half Extents" ).c_str(), &halfExtents.x, 3, { 0.001f, FLT_MAX }, "%.3f", false );
         changed |= DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "inspector_offset", "Offset" ).c_str(), &offset.x, 3, { 0, 0 }, "%.3f", false );
-        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ).c_str(), isTrigger );
+        changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ).c_str(), isTrigger );
 
         if ( changed ) {
             collider.SetHalfExtents( halfExtents );
@@ -6444,7 +5891,7 @@ namespace mikoto::editor {
 
         changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_radius", "Radius" ).c_str(), &radius, { 0.001f, FLT_MAX }, "%.3f", false );
         changed |= DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "inspector_offset", "Offset" ).c_str(), &offset.x, 3, { 0, 0 }, "%.3f", false );
-        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ).c_str(), isTrigger );
+        changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ).c_str(), isTrigger );
 
         if ( changed ) {
             collider.SetRadius( radius );
@@ -6486,7 +5933,7 @@ namespace mikoto::editor {
         changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_radius", "Radius" ).c_str(), &radius, { 0.001f, FLT_MAX }, "%.3f", false );
         changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_half_height", "Half Height" ).c_str(), &halfHeight, { 0.0f, FLT_MAX }, "%.3f", false );
         changed |= DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "inspector_offset", "Offset" ).c_str(), &offset.x, 3, { 0, 0 }, "%.3f", false );
-        changed |= imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ).c_str(), isTrigger );
+        changed |= imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ).c_str(), isTrigger );
 
         if ( changed ) {
             collider.SetRadius( radius );
@@ -6964,7 +6411,7 @@ namespace mikoto::editor {
         auto &canvas = entity.GetComponent<scene::CanvasComponent>().GetCanvas();
         bool overlay = canvas.IsOverlay();
 
-        if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_screen_overlay", "Screen overlay" ).c_str(), overlay ) ) {
+        if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_screen_overlay", "Screen overlay" ).c_str(), overlay ) ) {
             canvas.SetOverlay( overlay );
         }
 
@@ -7139,10 +6586,10 @@ namespace mikoto::editor {
             ImGui::EndCombo();
         }
 
-        imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_visible", "Visible" ).c_str(), c.mVisible );
+        imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_visible", "Visible" ).c_str(), c.mVisible );
         ImGui::SameLine();
-        imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_enabled", "Enabled" ).c_str(), c.mEnabled );
-        imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_interactable", "Interactable" ).c_str(), c.mInteractable );
+        imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_enabled", "Enabled" ).c_str(), c.mEnabled );
+        imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_interactable", "Interactable" ).c_str(), c.mInteractable );
         ImGui::TextDisabled( MKT_LOC( "inspector_tab_to_focus_enter_space_to_activate_arrows_adjust_sliders" ).c_str() );
         auto &t = c.mTransform;
         int mode = static_cast<int>( t.mLayoutMode );
@@ -7154,7 +6601,7 @@ namespace mikoto::editor {
         const bool image{ c.mType == renderer::CanvasCommandType::eSprite };
 
         if ( image ) {
-            imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_enable_uniform_resize", "Enable uniform resize" ).c_str(), t.mUniformResize );
+            imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_enable_uniform_resize", "Enable uniform resize" ).c_str(), t.mUniformResize );
         }
 
         auto parentSize{ canvas.GetReferenceSize() };
@@ -7346,7 +6793,7 @@ namespace mikoto::editor {
         if ( c.mType == renderer::CanvasCommandType::eToggle ) {
             bool checked = c.mValue > 0.5f;
 
-            if ( imgui::CheckBox( imgui::widget::LocalizedLabel( "inspector_checked", "Checked" ).c_str(), checked ) ) {
+            if ( imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_checked", "Checked" ).c_str(), checked ) ) {
                 canvas.SetValue( c.mId, checked ? 1.0f : 0.0f );
             }
         }

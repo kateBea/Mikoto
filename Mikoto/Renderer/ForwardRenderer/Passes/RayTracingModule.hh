@@ -32,7 +32,8 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
-#include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
+#include <Renderer/ForwardRenderer/Passes/OpenPbrTablesModule.hh>
+#include <Renderer/ForwardRenderer/Passes/ReferenceCaptureModule.hh>
 #include <Renderer/ForwardRenderer/Passes/SpectrumModule.hh>
 #include <Renderer/Denoising/Denoiser.hh>
 #include <Renderer/Denoising/DlssInputs.hh>
@@ -181,6 +182,9 @@ namespace mikoto::renderer {
 
         GeometryData mPackedScene{};
         eastl::hash_map<core::u64, CachedMeshGeometry> mPackedMeshCache{};
+        // Alpha-tested instances' micromaps by GetOpacityMicromapKey; an empty handle where baking
+        // found nothing to drop, so it is not baked again.
+        eastl::hash_map<core::u64, rhi::OpacityMicromapHandle> mOpacityMicromaps{};
         core::u64 mPackedSceneHash{};
         core::u64 mGeometryRevision{};
         core::u64 mUploadedRevision{};
@@ -197,6 +201,16 @@ namespace mikoto::renderer {
 
     // Shared transport for hybrid lighting and the full path-tracing view.
     // GPU resources and descriptor ownership belong to the frame graph.
+    /** What shape the trace pass takes; each choice builds other pipelines, so it is part of the graph key. */
+    struct TracePassOptions {
+        bool mPathTracing{};
+        bool mAtmosphere{ true };
+        bool mRayQueryCompute{};// compute with inline ray queries ( PathTracing_RayGen.slang, MKT_PATH_COMPUTE )
+        bool mOpenPbrOracle{};  // Adobe's BSDF in place of Mikoto's ( pbrt/OpenPbrOracle.slang )
+        bool mAovs{};           // path tracing writes first-hit AOVs for reference renders ( RenderPathAovs )
+        bool mAdaptiveSampling{};// path tracing keeps per-pixel statistics and stops converged pixels
+    };
+
     class RayTracingModule final {
     public:
         explicit RayTracingModule( rhi::RenderResolution resolution = rhi::RenderResolution::e1080P );
@@ -207,7 +221,7 @@ namespace mikoto::renderer {
         auto RegisterUploadPass( FrameGraph &graph ) -> void;
         auto RegisterBuildPass( FrameGraph &graph ) -> void;
         auto RegisterFramePass( FrameGraph &graph ) -> void;
-        auto RegisterTracePass( FrameGraph &graph, bool pathTracing = false, bool atmosphere = true ) -> void;
+        auto RegisterTracePass( FrameGraph &graph, const TracePassOptions &options = {} ) -> void;
         auto RegisterHistoryPass( FrameGraph &graph ) -> void;
 
         // Refresh view constants and invalidate the packed scene only when its inputs change.
@@ -233,6 +247,23 @@ namespace mikoto::renderer {
         /** This frame's fog and cloud volumes ( VolumeModule ), a feature of the specialized path tracer. */
         auto SetVolumeCount( core::u32 count ) -> void;
 
+        /** ReSTIR DI, GI and PT for the real-time mode ( RenderGraphKey ), set before the frame pass registers. */
+        auto SetRestirEnabled( bool direct, bool indirect, bool paths ) -> void;
+
+        /** The radiance cache for the real-time mode ( RenderGraphKey::mRadianceCache ), set before the frame pass registers. */
+        auto SetRadianceCacheEnabled( bool enabled ) -> void;
+
+        /** Path guiding for reference accumulation ( RenderGraphKey::mPathGuiding ), set before the frame pass registers. */
+        auto SetPathGuidingEnabled( bool enabled ) -> void;
+
+        /** Camera motion blur ( ViewInputs::mShutterOpen ): the camera where the shutter opens, or
+         *  null. Read by the next PrepareView; the camera is not kept. */
+        auto SetShutterOpen( const scene::Camera *camera ) -> void;
+
+        /** The GPU time of a finished frame ( GpuQuerySnapshot ), which an automatic path sample budget
+         *  fills. @p submission tells a new measurement from one already used. */
+        auto SetMeasuredFrameTime( core::f64 milliseconds, core::u64 submission ) -> void;
+
         auto ResetAccumulation() -> void;
         // Use on scene replacement or camera cuts, independently of SPP restarts.
         auto ResetReconstructionHistory() -> void;
@@ -248,10 +279,28 @@ namespace mikoto::renderer {
             return mTopologyRevision;
         }
 
+        /** DLSS RR's input: samples per pixel this frame traces, and those traced since the view
+         *  last changed, before this frame ( the hand-off to OIDN accumulates them ). */
+        MKT_NODISCARD auto GetActivePathSamples() const -> core::u32 {
+            return mActivePathSamples;
+        }
+        MKT_NODISCARD auto GetStillPathSamples() const -> core::u32 {
+            return mStillPathSamples;
+        }
+
 
         // True after frame preparation, until a ray tracing pass reports a failure.
         MKT_NODISCARD auto IsReady() const -> bool;
         MKT_NODISCARD auto GetSampleCount() const -> core::u32;
+
+        // The running mean of every path sample per pixel: RGBA32F at the trace size, scene-linear.
+        MKT_NODISCARD auto GetAccumulation() const -> FGTextureHandle {
+            return mAccumulatedLightingOutput;
+        }
+
+        MKT_NODISCARD auto GetAovs() const -> const PathAovs & {
+            return mAovs;
+        }
 
         // Latest ray tracing exception message, cleared by successful frame preparation.
         MKT_NODISCARD auto GetError() const -> const eastl::string &;
@@ -266,6 +315,8 @@ namespace mikoto::renderer {
         struct FrameConstants {
             core::float4x4 mInverseViewProjection{ 1.0f };
             core::float4 mCamera{};
+            core::float4x4 mShutterInverseViewProjection{ 1.0f };// the camera where the shutter opens
+            core::float4 mShutter{};                             // xyz its position, w nonzero for motion blur
             glm::uvec4 mFrame{};
             core::float2 mDisplay{};
             core::u32 mOutput{};
@@ -286,7 +337,8 @@ namespace mikoto::renderer {
             core::u32 mOcclusionHistory{};
             glm::uvec4 mOcclusion{};// Enabled, samples, accumulated samples, cosine sampling.
             core::f32 mOcclusionMaxDistance{};
-            core::u32 mSheenAlbedoLut{};
+            eastl::array<core::u32, material::kOpenPbrTableCount> mOpenPbrTables{};// OpenPbrTableBindings
+            core::u32 mOpenPbrSampler{};
             core::u64 mVolumes{};
             core::u64 mDenoiser{};
             core::u64 mReconstruction{};
@@ -298,6 +350,15 @@ namespace mikoto::renderer {
             core::u32 mSpectral{};               // nonzero: spectral path tracing
             core::u32 mFramePadding{};
             core::u64 mDecals{};                 // the view's decal frame ( DecalModule ), or zero
+            core::uint2 mDispatchSize{};         // the traced image; compute groups round up past it
+            glm::uvec4 mAovImages{};             // AOV images ( PathAovs order ); w nonzero when written
+            glm::vec4 mSampling{};               // firefly cap, auto ratio, adaptive threshold, regularization
+            glm::uvec4 mSamplingImages{};        // x adaptive sampling's statistics image
+            glm::vec4 mShadowCatcher{};          // x enabled, y plane height
+            core::u64 mClouds{};                 // the clouds' frame record ( CloudsModule ), or zero
+            core::u64 mRestir{};                 // the ReSTIR frame ( RestirFrame ), or zero
+            core::u64 mRadianceCache{};          // the radiance cache's frame ( RadianceCacheFrame ), or zero
+            core::u64 mPathGuiding{};            // path guiding's frame ( PathGuidingFrame ), or zero
         };
 
         // Mirrors SceneRecord; 16-byte multiple so the records that follow stay aligned.
@@ -367,7 +428,13 @@ namespace mikoto::renderer {
         static auto PackShape( const MeshInstance &instance ) -> CachedMeshGeometry;
         static auto AppendPackedShape( GeometryData &next, const CachedMeshGeometry &shape ) -> ShapeRange;
         static auto AppendInstance( GeometryData &next, const core::float4x4 &transform, core::u32 material, const ShapeRange &shape,
-            core::u32 decalLayers = 0 ) -> void;
+            core::u32 decalLayers = 0, const rhi::OpacityMicromapHandle &micromap = {}, core::u64 micromapKey = 0 ) -> void;
+
+        // Opacity micromaps ( RayTracingScene.cc ): what identifies an instance's coverage ( zero when
+        // it is not alpha-tested on the CPU's terms ), its baked micromap, and the cached lookup.
+        static auto GetOpacityMicromapKey( const MeshInstance &instance ) -> core::u64;
+        static auto CreateOpacityMicromap( const MeshInstance &instance ) -> rhi::OpacityMicromapHandle;
+        auto FindOpacityMicromap( const MeshInstance &instance, eastl::hash_map<core::u64, rhi::OpacityMicromapHandle> &used ) -> eastl::pair<core::u64, rhi::OpacityMicromapHandle>;
         static auto AppendRectangleEmitters( GeometryData &next, const SceneInputs &inputs,
             eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void;
 
@@ -408,11 +475,49 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetPathFeatures() const -> core::u32;
 
         auto CreateTracePipeline( FrameGraph &graph ) -> void;
+        auto CreateComputeTracePipeline( FrameGraph &graph ) -> void;
+        // The trace pipelines' macros beyond their output and dispatch ( the oracle ).
+        auto AddTraceMacros( FGPipelineDescription &pipeline ) const -> void;
+
+        // The trace work both kinds of pass share: the beauty or NRD pipeline, then RR's. Each pipeline
+        // is handed to dispatch( pipeline, shader table, frame address ), which binds and launches it.
+        template<typename Dispatch>
+        auto TracePipelines( ShaderContext &context, Dispatch &&dispatch ) -> void;
+
+        // Publishes RayTracingInfo around one trace( ), which may throw.
+        template<typename TraceFunction>
+        auto RecordTrace( core::Blackboard &blackboard, TraceFunction &&trace ) -> void;
 
         /** Rebuilds the sky's importance table each frame before tracing ( three dispatches of
          *  PathTracing_Environment_RayGen, one task each so the graph orders them ). */
         auto RegisterEnvironmentPass( FrameGraph &graph, bool atmosphere ) -> void;
         auto CreateTraceResources( FrameGraph &graph ) -> void;
+
+        /** The reads of every pass that runs the path tracer's code ( the trace, ReSTIR ). */
+        auto DeclareSceneReads( FGTask &task, FGPipelineStage stage, FrameGraph &graph, bool atmosphere, bool pathTracing ) -> void;
+
+        // ReSTIR DI, GI and PT ( RayTracingRestir.cc ): their records and reservoirs, the frame upload,
+        // and the resampling and shading passes after the trace.
+        auto CreateRestirResources( FrameGraph &graph ) -> void;
+        auto PrepareRestirUpload( TransferContext &context ) -> void;
+        auto RegisterRestirPasses( FrameGraph &graph, bool atmosphere ) -> void;
+        /** The ReSTIR buffers a pass touches: the surface records always, each mode's own when it runs. */
+        auto DeclareRestirBuffers( FGTask &task, FGPipelineStage stage, bool tracePass ) -> void;
+
+        // The radiance cache ( RayTracingRadianceCache.cc ): its hash grid, its frame upload, and the
+        // update and resolve passes after the trace.
+        auto CreateRadianceCacheResources( FrameGraph &graph ) -> void;
+        auto PrepareRadianceCacheUpload( TransferContext &context ) -> void;
+        auto RegisterRadianceCachePasses( FrameGraph &graph, bool atmosphere ) -> void;
+        /** The cache's buffers a pass touches: queries read them, the update and resolve passes write them. */
+        auto DeclareRadianceCacheBuffers( FGTask &task, FGPipelineStage stage, bool writes ) -> void;
+
+        // Path guiding ( RayTracingPathGuiding.cc ): its hash grid and histograms, its frame upload,
+        // and the resolve after the trace, which trains and reads them.
+        auto CreatePathGuidingResources( FrameGraph &graph ) -> void;
+        auto PreparePathGuidingUpload( TransferContext &context ) -> void;
+        auto RegisterPathGuidingPass( FrameGraph &graph ) -> void;
+        auto DeclarePathGuidingBuffers( FGTask &task, FGPipelineStage stage ) -> void;
         auto RegisterFramePreparePass( FrameGraph &graph ) -> void;
         auto RegisterFrameTransferPass( FrameGraph &graph ) -> void;
         auto RegisterGeometryPreparePass( FrameGraph &graph ) -> void;
@@ -460,6 +565,7 @@ namespace mikoto::renderer {
         auto PrepareGeometryUpload( TransferContext &context ) -> void;
 
         auto Trace( RayTracingContext &context ) -> void;
+        auto Trace( ComputeContext &context ) -> void;
         auto UpdateHistory( TransferContext &context ) -> void;
         auto BindFrameResources( TransferContext &context ) -> void;
 
@@ -542,8 +648,8 @@ namespace mikoto::renderer {
         FGBufferHandle mSceneDataBuffer{};
         FGBufferHandle mViewEffectsBuffer{};
         FGBufferHandle mFrameConstantsBuffer{};
-        SheenModule mSheenModule{};
-        FGTextureHandle mSheenAlbedo{};
+        OpenPbrTablesModule mOpenPbrTablesModule{};
+        OpenPbrTablesInfo mOpenPbrTables{};
         SpectrumModule mSpectrumModule{};
         FGBufferHandle mRgbToSpectrumTable{};
 
@@ -591,6 +697,13 @@ namespace mikoto::renderer {
         core::u64 mAccumulationViewHash{};
         core::u32 mAccumulatedRadianceSamples{};
         core::u32 mActivePathSamples{ 1 };
+        core::u32 mStillPathSamples{};
+
+        // Auto SPP: the count the budget has reached, and the frame time it is scaled by.
+        core::u32 mBudgetPathSamples{ 1 };
+        core::f64 mMeasuredFrameMilliseconds{};
+        core::u64 mMeasuredSubmission{};
+        core::u64 mBudgetSubmission{};
         core::u64 mLightingRevision{};
         core::u32 mAccumulatedOcclusionSamples{};
         bool mHybridShadowHistoryValid{};
@@ -602,6 +715,97 @@ namespace mikoto::renderer {
         bool mGeometryUploadPending{};
         bool mAccelerationBuildPending{};
         bool mTracePassUsesPathTracing{};
+        bool mTracePassUsesCompute{};
+        bool mTracePassUsesOracle{};
+        bool mTracePassUsesAovs{};
+        bool mTracePassUsesAdaptiveSampling{};
+        bool mTracePassUsesRestir{};
+        // ReSTIR's modes, as RestirFrame::mFlags carries them ( base/Restir_Surface.slang ).
+        static constexpr core::u32 kRestirDirect{ 1u << 0 };
+        static constexpr core::u32 kRestirIndirect{ 1u << 1 };
+        static constexpr core::u32 kRestirPath{ 1u << 2 };
+        core::u32 mRestirFlags{};
+
+        // Mirrors RestirFrame ( base/Restir_Surface.slang ).
+        struct RestirFrame {
+            core::u64 mSurfaces{};
+            core::u64 mPreviousSurfaces{};
+            core::u64 mReservoirs{};
+            core::u64 mGiSamples{};
+            core::u64 mGiReservoirs{};
+            core::uint2 mDimensions{};
+            core::u32 mFrameIndex{};
+            core::u32 mHistoryValid{};
+            core::u32 mColorImage{};
+            core::u32 mSamples{};
+            core::u32 mLightCandidates{};
+            core::u32 mFlags{};
+            core::u64 mPtReservoirs{};
+        };
+
+        RestirFrame mRestirFrame{};
+        eastl::array<FGBufferHandle, 2> mRestirSurfaces{};// this frame's and last frame's, alternating
+        FGBufferHandle mRestirReservoirs{};
+        FGBufferHandle mRestirGiSamples{};
+        FGBufferHandle mRestirGiReservoirs{};
+        FGBufferHandle mRestirPtReservoirs{};
+
+        // Mirrors RadianceCacheFrame ( base/RadianceCache.slang ).
+        struct RadianceCacheFrame {
+            core::float4 mCamera{};
+            core::u64 mKeys{};
+            core::u64 mSums{};
+            core::u64 mEntries{};
+            core::u32 mCapacity{};
+            core::u32 mFrameIndex{};
+            core::u32 mReset{};
+            core::u32 mPadding{};
+        };
+
+        bool mTracePassUsesRadianceCache{};
+        RadianceCacheFrame mRadianceCacheFrame{};
+        FGBufferHandle mRadianceCacheKeys{};
+        FGBufferHandle mRadianceCacheSums{};
+        FGBufferHandle mRadianceCacheEntries{};
+        FGBufferHandle mRadianceCacheFrameBuffer{};
+        FGPipelineHandle mRadianceCacheUpdatePipeline{};
+        FGPipelineHandle mRadianceCacheResolvePipeline{};
+        core::u32 mRadianceCacheFrameCount{};
+        core::u64 mRadianceCacheGeometryRevision{};
+
+        // Mirrors PathGuidingFrame ( base/PathGuiding.slang ).
+        struct PathGuidingFrame {
+            core::float4 mCamera{};
+            core::u64 mKeys{};
+            core::u64 mSums{};
+            core::u64 mBins{};
+            core::u32 mCapacity{};
+            core::u32 mFrameIndex{};
+            core::u32 mReset{};
+            core::u32 mPadding{};
+        };
+
+        bool mTracePassUsesPathGuiding{};
+        PathGuidingFrame mPathGuidingFrame{};
+        FGBufferHandle mPathGuidingKeys{};
+        FGBufferHandle mPathGuidingSums{};
+        FGBufferHandle mPathGuidingBins{};
+        FGBufferHandle mPathGuidingFrameBuffer{};
+        FGPipelineHandle mPathGuidingPipeline{};
+        core::u32 mPathGuidingFrameCount{};
+
+        // The shutter's opening for camera motion blur, from SetShutterOpen.
+        bool mHasShutter{};
+        core::float4x4 mShutterViewProjection{ 1.0f };
+        core::float3 mShutterPosition{};
+        FGBufferHandle mRestirFrameBuffer{};
+        FGPipelineHandle mRestirCandidatesPipeline{};
+        FGPipelineHandle mRestirShadingPipeline{};
+        eastl::array<FGPipelineHandle, 4> mRestirPtPipelines{};// initial, temporal, spatial, shading
+        core::u32 mRestirFrameCount{};
+        core::u64 mRestirGeometryRevision{};
+        FGTextureHandle mSampleStatistics{};
+        PathAovs mAovs{};
 
         bool mCanTraceFrame{};
         eastl::string mLastTraceError{};

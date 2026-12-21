@@ -47,16 +47,13 @@ namespace mikoto::editor {
      * credits, art ) are one image; the version, the current step and a progress bar are drawn
      * over it. Calls belong to the main thread.
      */
-    class SplashWindow final {
+    class SplashWindow final : public core::INonCopyable, public core::INonMoveable {
     public:
         /**
          * @brief Opens the splash.
          * @return The window, or null when it cannot be shown: the editor then starts without it.
          */
         MKT_NODISCARD static auto Create( const SplashDescription &description ) -> eastl::unique_ptr<SplashWindow>;
-
-        ~SplashWindow();
-        DISABLE_COPY_AND_MOVE_FOR( SplashWindow );
 
         /**
          * @brief Shows how far startup has come and keeps the window responsive.
@@ -70,6 +67,8 @@ namespace mikoto::editor {
          * ( a key, a click or the window's close ).
          */
         auto ShowFailure( eastl::string_view message ) -> void;
+
+        ~SplashWindow();
 
     private:
         struct Text {

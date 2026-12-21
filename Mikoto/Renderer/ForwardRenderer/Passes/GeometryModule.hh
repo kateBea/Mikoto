@@ -31,7 +31,6 @@
 #include <Renderer/Core/GeometryTypes.hh>
 #include <Renderer/Core/MaterialGraphPayload.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryScene.hh>
-#include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 
 #include <Scene/Camera.hh>
 #include <Scene/World.hh>
@@ -353,8 +352,6 @@ namespace mikoto::renderer {
         const scene::Camera *mCamera{};
         const scene::Camera *mCullingDebugCamera{};
 
-        SheenModule mSheenModule{};
-        FGTextureHandle mSheenAlbedo{};
 
         // View material table: world parameters plus this graph's descriptors.
         eastl::vector<MeshMaterialInfo> mMaterials{};

@@ -15,6 +15,7 @@
 // CPU scene packing for ray tracing: instances (static meshes traced from the raster
 // arena, deformed shapes packed here), materials, lights, emitters and the light distribution.
 
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <exception>
@@ -43,13 +44,13 @@
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/WorldRenderState.hh>
-#include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GrassModule.hh>
 #include <Renderer/Grass/Grass.hh>
 #include <Renderer/Hair/HairWorld.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
+#include <Renderer/RayTracing/OpacityMicromapBaker.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 
 #include <Scene/Camera.hh>
@@ -114,28 +115,15 @@ namespace mikoto::renderer {
     // specialized path tracer. Each test covers its gate in the shaders: a material a gate would
     // skip always sets the gate's feature here.
     static auto GetScenePathFeatures( eastl::span<const Material> materials, eastl::span<const SurfaceInstance> surfaces ) -> u32 {
-        const auto isModel{ []( const Material &material, material::ShadingModel model ) {
-            return material.mOpticalProperties.x == as<u32>( model );
-        } };
-
         u32 features{};
 
+        // A material's OpenPBR lobes ( textures and graph included ) are the path tracer's low bits.
         for ( const auto &material: materials ) {
-            const auto &sheen{ material.mSheenColorRoughness };
-            const bool specularGlossiness{ material.mWorkflow == as<i32>( material::Workflow::eSpecularGlossiness ) };
-
-            features |= glm::max( glm::max( sheen.r, sheen.g ), sheen.b ) > 0.0f ? kPathFeatureSheen : 0u;
-            features |= isModel( material, material::ShadingModel::eClearCoat ) ? kPathFeatureClearCoat : 0u;
-            const auto filmGraph{ ( material.mGraph.mConnectedMask & ( 1u << as<u32>( material::MaterialGraphOutput::eThinFilmWeight ) ) ) != 0 };
-            features |= material.mIridescence.x > 0.0f || filmGraph ? kPathFeatureIridescence : 0u;
-            features |= material.mSpecularOptions.x != 0 || specularGlossiness ? kPathFeatureSpecular : 0u;
-            features |= isModel( material, material::ShadingModel::eDielectric ) ? kPathFeatureTransmission : 0u;
-            features |= isModel( material, material::ShadingModel::eSubsurfaceScattering ) ? kPathFeatureSubsurface : 0u;
-            features |= material.mOpticalProperties.x == kHairMaterialModel ? kPathFeatureHair : 0u;
+            features |= material.mFlags.w & ( kPathFeatureCutout | ( kPathFeatureCutout - 1u ) );
+            features |= material.mFlags.x == kHairMaterialModel ? kPathFeatureHair : 0u;
             features |= material.mGraph.mProgram != 0 ? kPathFeatureMaterialGraph : 0u;
-            features |= material.mLobeShading.x > 0.0f ? kPathFeatureDiffuseRoughness : 0u;
-            features |= material.mLobeShading.y > 0.0f ? kPathFeatureAnisotropy : 0u;
-            features |= isModel( material, material::ShadingModel::eDielectric ) && material.mOptical.w > 0.0f ? kPathFeatureDispersion : 0u;
+            features |= material.mSurface.w > 0.0f ? kPathFeatureDiffuseRoughness : 0u;
+            features |= material.mConductorEta.w != 0.0f ? kPathFeatureMeasuredConductor : 0u;
         }
 
         for ( const auto &surface: surfaces ) {
@@ -262,16 +250,16 @@ namespace mikoto::renderer {
 
     static constexpr f32 kPi{ 3.14159265358979323846f };
 
-    // Emitted radiance of a packed material, L_e = factor * strength. Area emitters
-    // store their light's radiance as the factor, with strength 1.
+    // Emitted radiance of a packed material in shader units: OpenPBR's colour × luminance, or an
+    // area emitter's light radiance.
     MKT_NODISCARD static auto GetMaterialEmission( const Material &material ) -> float3 {
-        return float3{ material.mEmissiveFactor } * material.mEmissiveStrength;
+        return float3{ material.mEmission };
     }
 
     // Area lights choose their own sidedness; emissive materials emit from both faces
     // exactly when they are double-sided.
     MKT_NODISCARD static auto IsEmissionTwoSided( const Material &material ) -> bool {
-        const auto flags{ material.mOpticalProperties.w };
+        const auto flags{ material.mFlags.y };
 
         if ( flags & kMaterialAreaEmitterBit ) {
             return ( flags & kMaterialTwoSidedEmissionBit ) != 0;
@@ -283,6 +271,25 @@ namespace mikoto::renderer {
     // PBRT attaches radiance to the shape, independently of its scattering material.
     // A model-root light covers its descendant meshes; a nearer light overrides that binding.
     // https://pbr-book.org/4ed/Light_Sources/Area_Lights
+    /** An IES profile on a point or spot light: its axes, and one plus its index in @p profiles in mProfileTangent.w until packed. */
+    static auto AttachLightProfile( const LightObject &source, const float3 &axis, const float4x4 &world, Light &light,
+        eastl::vector<const IesProfile *> &profiles ) -> void {
+        const auto *profile{ source.GetIesProfile() };
+        const f32 axisLength{ glm::length( axis ) };
+
+        if ( !profile || axisLength <= 0.0f ) {
+            return;
+        }
+
+        const float3 nadir{ axis / axisLength };
+        float3 tangent{ float3{ world[0] } - nadir * glm::dot( float3{ world[0] }, nadir ) };
+        tangent = glm::dot( tangent, tangent ) > 0.0f ? glm::normalize( tangent ) : glm::normalize( glm::cross( nadir, glm::abs( nadir.y ) < 0.9f ? float3{ 0, 1, 0 } : float3{ 1, 0, 0 } ) );
+
+        profiles.push_back( profile );
+        light.mProfileNadir = float4{ nadir, 0.0f };
+        light.mProfileTangent = float4{ tangent, std::bit_cast<f32>( as<u32>( profiles.size() ) ) };
+    }
+
     static auto FindMeshAreaLight( const World &scene, entt::entity entity ) -> const AreaLight * {
         const auto &registry{ scene.GetRegistry() };
 
@@ -381,7 +388,7 @@ namespace mikoto::renderer {
         }
         for ( const auto &mesh: inputs.mMeshes ) {
             Hash( inputs.mLightingHash, GetMaterialEmission( mesh.mMaterial ) );
-            Hash( inputs.mLightingHash, mesh.mMaterial.mOpticalProperties.w );
+            Hash( inputs.mLightingHash, mesh.mMaterial.mFlags.y );
         }
         if ( mLightingRevision != inputs.mLightingHash ) {
             ResetAccumulation();
@@ -600,9 +607,9 @@ namespace mikoto::renderer {
             if ( const auto *area{ mConfiguration.mPathTracingEnabled ? FindMeshAreaLight( scene, entity ) : nullptr } ) {
                 // Reuse the mesh's actual posed triangles and texture UVs. The light supplies
                 // radiance; the material still supplies scattering, alpha and the emission map.
-                materialRecord.mEmissiveFactor = float4{ glm::max( area->GetColor() * GetShaderIntensity( *area ), float3{ 0 } ), 1.0f };
-                materialRecord.mEmissiveStrength = 1.0f;
-                materialRecord.mOpticalProperties.w |= kMaterialAreaEmitterBit | ( area->IsTwoSided() ? kMaterialTwoSidedEmissionBit : 0u );
+                materialRecord.mEmission = float4{ glm::max( area->GetColor() * GetShaderIntensity( *area ), float3{ 0 } ), materialRecord.mEmission.w };
+                materialRecord.mFlags.y |= kMaterialAreaEmitterBit | ( area->IsTwoSided() ? kMaterialTwoSidedEmissionBit : 0u );
+                materialRecord.mFlags.w |= material::kOpenPbrFeatureEmission;
                 item.mMeshEmitter = true;
             }
 
@@ -657,7 +664,7 @@ namespace mikoto::renderer {
                 if ( displaced ) {
                     Hash( item.mShapeRevision, materialRecord.mHeightMapping );
                     Hash( item.mShapeRevision, materialRecord.mUvTransform );
-                    Hash( item.mShapeRevision, materialRecord.mHeightUVSet );
+                    Hash( item.mShapeRevision, materialRecord.mUvSets );
                     Hash( item.mShapeRevision, physical->GetHeightImage().GetPtr() );
                 }
             }
@@ -700,15 +707,17 @@ namespace mikoto::renderer {
         auto &traced{ mTracedWaterMaterials[entity] };
 
         if ( !traced.mMaterial || traced.mInputs != revision ) {
+            // Water is a volume: OpenPBR transmission with the appearance's scattering inside.
             const auto &appearance{ water.GetAppearance() };
-            auto dielectric{ source.GetDielectric() };
-            dielectric.mThinWalled = false;
-            dielectric.mScattering = appearance.mScattering;
-            dielectric.mPhaseAnisotropy = appearance.mAnisotropy;
+            auto parameters{ source.GetOpenPbr() };
+            parameters.mTransmission.mWeight = 1.0f;
+            parameters.mTransmission.mScatter = appearance.mScattering;
+            parameters.mTransmission.mScatterAnisotropy = appearance.mAnisotropy;
+            parameters.mGeometry.mThinWalled = false;
 
             traced.mMaterial = material::SurfaceMaterialHandle::New( source );
-            traced.mMaterial->SetShadingModel( material::ShadingModel::eDielectric );
-            traced.mMaterial->SetDielectric( dielectric );
+            traced.mMaterial->SetModel( material::SurfaceModel::eOpenPbr );
+            traced.mMaterial->SetOpenPbr( parameters );
             traced.mInputs = revision;
         }
 
@@ -723,8 +732,10 @@ namespace mikoto::renderer {
 
         if ( !traced.mMaterial || traced.mInputs != revision ) {
             traced.mMaterial = material::SurfaceMaterialHandle::New( "RayTracedGrass" );
-            traced.mMaterial->SetIsDoubleSided( true );
-            traced.mMaterial->SetRoughnessFactor( landscape.GetSurfaceSettings().mGrass.mRoughness );
+            traced.mMaterial->SetDoubleSided( true );
+            auto parameters{ traced.mMaterial->GetOpenPbr() };
+            parameters.mSpecular.mRoughness = landscape.GetSurfaceSettings().mGrass.mRoughness;
+            traced.mMaterial->SetOpenPbr( parameters );
             traced.mInputs = revision;
         }
 
@@ -741,10 +752,12 @@ namespace mikoto::renderer {
             // The single-pass colour's square root approximates the fibres' multiple scattering.
             const auto optics{ ComputeHairOptics( groom.GetAppearance() ) };
             traced.mMaterial = material::SurfaceMaterialHandle::New( "RayTracedHair" );
-            traced.mMaterial->SetIsDoubleSided( true );
-            traced.mMaterial->SetBaseColorFactor( float4{ glm::sqrt( optics.mColor ), 1.0f } );
-            traced.mMaterial->SetMetallicFactor( 0.0f );
-            traced.mMaterial->SetRoughnessFactor( kRayHairHybridRoughness );
+            traced.mMaterial->SetDoubleSided( true );
+            auto parameters{ traced.mMaterial->GetOpenPbr() };
+            parameters.mBase.mColor = glm::sqrt( optics.mColor );
+            parameters.mBase.mMetalness = 0.0f;
+            parameters.mSpecular.mRoughness = kRayHairHybridRoughness;
+            traced.mMaterial->SetOpenPbr( parameters );
             traced.mInputs = revision;
         }
 
@@ -925,9 +938,10 @@ namespace mikoto::renderer {
 
                 if ( mConfiguration.mPathTracingEnabled ) {
                     const auto optics{ ComputeHairOptics( component.GetAppearance() ) };
-                    material.mOpticalProperties.x = kHairMaterialModel;
-                    material.mOptical = optics.mTrace;
-                    material.mAbsorption = float4{ optics.mAbsorption, 0.0f };
+                    material.mFlags.x = kHairMaterialModel;
+                    material.mTransmission = optics.mTrace;
+                    material.mTransmissionScatter = float4{ optics.mAbsorption, 0.0f };
+                    material.mFeatures |= kMaterialFeatureVolume;
                 }
 
                 const u32 traced{ glm::min( groom->GetStrandCount(), kRayHairStrandBudget ) };
@@ -1135,33 +1149,10 @@ namespace mikoto::renderer {
         source.UpdateTextureResidency();
 
         auto result{ PackMaterialInfo( source ) };
-        const auto model{ source.GetShadingModel() };
 
-        // Only the maps this BSDF samples enter the scene's texture list: one base and
-        // one factor map for the active workflow, plus emission, normal, height and the
-        // glTF extensions. Occlusion, split metal/roughness and coat normals stay raster-only.
-        const bool specularWorkflow{ source.GetWorkflow() == material::Workflow::eSpecularGlossiness &&
-                                     model != material::ShadingModel::eConductor && model != material::ShadingModel::eUnlit };
-
+        // Every map OpenPBR reads enters the scene's texture list; ambient occlusion is raster's.
         PackMaterialTextures( source, result, [&]( material::MapType type ) -> i32 {
-            switch ( type ) {
-                case material::MapType::eAmbientOcclusion:
-                case material::MapType::eMetallic:
-                case material::MapType::eRoughness:
-                case material::MapType::eClearCoatNormal:
-                    return kInvalidTextureID;
-
-                case material::MapType::eBaseColor:
-                case material::MapType::eMetallicRoughness:
-                    return specularWorkflow ? kInvalidTextureID : inputs.AddTexture( source.GetTexture( type ) );
-
-                case material::MapType::eDiffuse:
-                case material::MapType::eSpecularGlossiness:
-                    return specularWorkflow ? inputs.AddTexture( source.GetTexture( type ) ) : kInvalidTextureID;
-
-                default:
-                    return inputs.AddTexture( source.GetTexture( type ) );
-            }
+            return type == material::MapType::eOcclusion ? kInvalidTextureID : inputs.AddTexture( source.GetTexture( type ) );
         } );
 
         // Unconnected constants have already updated the native factors. Only
@@ -1180,10 +1171,12 @@ namespace mikoto::renderer {
             result.mGraph.mProgram = graphIndex->second + 1;
         }
 
-        // Transmissive models belong to full path tracing. Opaque conductor/unlit
-        // responses also apply to surfaces encountered by hybrid reflection rays.
-        if ( !mConfiguration.mPathTracingEnabled && model != material::ShadingModel::eConductor && model != material::ShadingModel::eUnlit ) {
-            result.mOpticalProperties.x = 0;
+        // Transmission and subsurface belong to full path tracing: hybrid reflection rays shade
+        // the opaque lobes only.
+        if ( !mConfiguration.mPathTracingEnabled ) {
+            result.mTransmissionColorWeight.w = 0.0f;
+            result.mSubsurfaceColorWeight.w = 0.0f;
+            result.mFlags.w &= ~( material::kOpenPbrFeatureTransmission | material::kOpenPbrFeatureSubsurface | material::kOpenPbrFeatureDispersion );
         }
 
         FinishMaterialInfo( result );
@@ -1240,12 +1233,15 @@ namespace mikoto::renderer {
                 light.mDirectionRadius.w = source.GetRadius();
                 light.mColorIntensity = core::float4{ source.GetColor(), GetShaderIntensity( source ) };
                 light.mSpot.z = source.GetSourceRadius();
+                // As raster's ( PrepassModule ): a point light's profile hangs along the entity's down.
+                AttachLightProfile( source, -float3{ world[1] }, world, light, inputs.mLightProfiles );
             }
             else if ( type == LightType::eSpot ) {
                 const auto &source{ component.Get<SpotLight>() };
                 light.mDirectionRadius = core::float4{ source.GetWorldDirection( world ), source.GetRadius() };
                 light.mColorIntensity = core::float4{ source.GetColor(), GetShaderIntensity( source ) };
                 light.mSpot = core::float4{ source.GetCutOff(), source.GetOuterCutOff(), 0.0f, 0.0f };
+                AttachLightProfile( source, source.GetWorldDirection( world ), world, light, inputs.mLightProfiles );
             }
             else {
                 continue;
@@ -1253,6 +1249,11 @@ namespace mikoto::renderer {
 
             inputs.mLights.push_back( light );
             Hash( inputs.mHash, light );
+
+            // Another profile under the same index is another scene.
+            if ( std::bit_cast<u32>( light.mProfileTangent.w ) != 0 ) {
+                Hash( inputs.mHash, inputs.mLightProfiles.back() );
+            }
         }
     }
 
@@ -1306,6 +1307,7 @@ namespace mikoto::renderer {
         // range and its BLAS; only the instance record differs.
         eastl::hash_map<u64, ShapeRange> placed{};
         eastl::hash_map<u64, CachedMeshGeometry> cache{};
+        eastl::hash_map<u64, rhi::OpacityMicromapHandle> micromaps{};
 
         for ( const auto &instance: instances ) {
             u32 materialIndex{ as<u32>( materials.size() ) };
@@ -1361,9 +1363,11 @@ namespace mikoto::renderer {
                     .mFoliage = instance.mFoliage,
                 } );
 
-                // Emitters weigh rest-pose triangles: close enough for light selection.
+                // Emitters weigh rest-pose triangles: close enough for light selection. A micromap
+                // lives in barycentric space, so deformation leaves it valid.
                 sources.push_back( instance.mMesh.GetPtr() );
-                AppendInstance( next, instance.mTransform, materialIndex, shape, instance.mDecalLayers );
+                const auto [micromapKey, micromap]{ FindOpacityMicromap( instance, micromaps ) };
+                AppendInstance( next, instance.mTransform, materialIndex, shape, instance.mDecalLayers, micromap, micromapKey );
                 continue;
             }
 
@@ -1414,11 +1418,13 @@ namespace mikoto::renderer {
                 range = placed.emplace( revision, shape ).first;
             }
 
-            AppendInstance( next, instance.mTransform, materialIndex, range->second, instance.mDecalLayers );
+            const auto [micromapKey, micromap]{ FindOpacityMicromap( instance, micromaps ) };
+            AppendInstance( next, instance.mTransform, materialIndex, range->second, instance.mDecalLayers, micromap, micromapKey );
         }
 
-        // Shapes no instance uses any more are dropped with the old cache.
+        // Shapes and micromaps no instance uses any more are dropped with the old caches.
         mSharedRay->mPackedMeshCache = eastl::move( cache );
+        mSharedRay->mOpacityMicromaps = eastl::move( micromaps );
     }
 
     auto RayTracingModule::AppendPackedShape( GeometryData &next, const CachedMeshGeometry &shape ) -> ShapeRange {
@@ -1451,8 +1457,118 @@ namespace mikoto::renderer {
         return range;
     }
 
+    // Mixes a micromap's key into its shape's BLAS identity ( FNV-1a's prime ).
+    static constexpr u64 kRevisionPrime{ 1099511628211ull };
+
+    // An instance's coverage, as IntersectSurface in PathTracing_Surface evaluates it: alpha mask or
+    // blend from geometry_opacity, the base colour's alpha and the vertex colour's. A graph that
+    // drives opacity, or parallax that moves the UVs, is not baked. The key names the shape and
+    // every input, so an edit bakes again.
+    auto RayTracingModule::GetOpacityMicromapKey( const MeshInstance &instance ) -> u64 {
+        const auto *source{ instance.mMaterialSource };
+
+        if ( !source || !instance.mMesh || instance.mMeshEmitter ) {
+            return 0;
+        }
+
+        const auto mode{ source->GetAlphaMode() };
+
+        if ( mode != material::AlphaMode::eMask && mode != material::AlphaMode::eBlend ) {
+            return 0;
+        }
+
+        if ( const auto *graph{ source->GetGraph() }; graph && graph->IsAuthored() && graph->GetProgram().IsConnected( material::MaterialGraphOutput::eOpacity ) ) {
+            return 0;
+        }
+
+        if ( source->GetHeightMapping().mMode == material::HeightMappingMode::eParallax && source->IsTextureUsed( material::MapType::eHeight ) ) {
+            return 0;
+        }
+
+        const auto texture{ source->IsTextureUsed( material::MapType::eBaseColor ) ? source->GetTexture( material::MapType::eBaseColor ) : rhi::TextureHandle{} };
+        u64 hash{ instance.mShapeRevision };
+        Hash( hash, mode );
+        Hash( hash, source->GetAlphaCutoff() );
+        Hash( hash, source->GetOpenPbr().mGeometry.mOpacity );
+        Hash( hash, source->GetUvSet( material::MapType::eBaseColor ) );
+        Hash( hash, source->GetUvTransform() );
+        Hash( hash, source->GetTextureTransformRows( material::MapType::eBaseColor ) );
+        Hash( hash, texture.GetPtr() );
+
+        return hash ? hash : 1;
+    }
+
+    auto RayTracingModule::CreateOpacityMicromap( const MeshInstance &instance ) -> rhi::OpacityMicromapHandle {
+        const auto &mesh{ *instance.mMesh };
+        const auto &source{ *instance.mMaterialSource };
+        const auto texture{ source.IsTextureUsed( material::MapType::eBaseColor ) ? source.GetTexture( material::MapType::eBaseColor ) : rhi::TextureHandle{} };
+        const auto image{ !texture.IsEmpty() ? texture->GetImage() : asset::ImageHandle{} };
+
+        // A texture whose pixels left the CPU cannot be baked; the surface traces as before.
+        if ( !texture.IsEmpty() && image.IsEmpty() ) {
+            return {};
+        }
+
+        const auto bytes{ mesh.GetAttributes() };
+        const auto &offsets{ mesh.GetOffsets() };
+        const auto uvStream{ source.GetUvSet( material::MapType::eBaseColor ) == 0 ? MeshStream::UV0 : MeshStream::UV1 };
+        const u32 count{ mesh.GetVertexCount() };
+        eastl::vector<float2> uvs( count );
+        eastl::vector<float4> colors( count );
+
+        for ( u32 i{}; i < count; ++i ) {
+            std::memcpy( &uvs[i], bytes.data() + offsets[as<usize>( uvStream )] + i * sizeof( float2 ), sizeof( float2 ) );
+            std::memcpy( &colors[i], bytes.data() + offsets[as<usize>( MeshStream::Color )] + i * sizeof( float4 ), sizeof( float4 ) );
+        }
+
+        const auto indices{ mesh.GetIndices() };
+        auto baked{ BakeOpacityMicromap( OpacityMicromapInputs{
+            .mUvs = uvs,
+            .mColors = colors,
+            .mIndices = indices.first( indices.size() / kTriangleIndexCount * kTriangleIndexCount ),
+            .mImage = image.GetPtr(),
+            .mUvTransform = source.GetUvTransform(),
+            .mTextureTransform = source.GetTextureTransformRows( material::MapType::eBaseColor ),
+            .mOpacity = source.GetOpenPbr().mGeometry.mOpacity,
+            .mCutoff = source.GetAlphaCutoff(),
+            .mBlend = source.GetAlphaMode() == material::AlphaMode::eBlend,
+        } ) };
+
+        if ( !baked ) {
+            return {};
+        }
+
+        return RenderSystem::Get().GetGpuDevice()->CreateOpacityMicromap( *baked );
+    }
+
+    auto RayTracingModule::FindOpacityMicromap( const MeshInstance &instance, eastl::hash_map<u64, rhi::OpacityMicromapHandle> &used )
+        -> eastl::pair<u64, rhi::OpacityMicromapHandle> {
+        auto *device{ RenderSystem::Get().GetGpuDevice() };
+
+        if ( !device->IsFeatureSupported( rhi::GpuFeatureSupportFlagsBits::OpacityMicromaps ) ||
+             !device->IsFeatureRequested( rhi::GpuFeatureSupportFlagsBits::OpacityMicromaps ) ) {
+            return {};
+        }
+
+        const u64 key{ GetOpacityMicromapKey( instance ) };
+
+        if ( !key ) {
+            return {};
+        }
+
+        if ( const auto found{ used.find( key ) }; found != used.end() ) {
+            return { found->second ? key : 0, found->second };
+        }
+
+        const auto previous{ mSharedRay->mOpacityMicromaps.find( key ) };
+        auto micromap{ previous != mSharedRay->mOpacityMicromaps.end() ? previous->second : CreateOpacityMicromap( instance ) };
+        used.emplace( key, micromap );
+
+        return { micromap ? key : 0, micromap };
+    }
+
     auto RayTracingModule::AppendInstance( GeometryData &next, const float4x4 &transform, u32 material, const ShapeRange &shape,
-        u32 decalLayers ) -> void {
+        u32 decalLayers, const rhi::OpacityMicromapHandle &micromap, const u64 micromapKey ) -> void {
         const auto inverse{ glm::inverse( transform ) };
         const bool arena{ ( shape.mFlags & kRayInstanceArenaBit ) != 0 };
         const bool deformed{ ( shape.mFlags & kRayInstanceDeformedBit ) != 0 };
@@ -1480,7 +1596,9 @@ namespace mikoto::renderer {
             // Global triangle ids need more than the custom index's 24 bits and come from the
             // instance record ( PathTracing_ClosestHit ).
             .mInstanceID = material,
-            .mRevision = shape.mRevision,
+            // A micromap belongs to the shape and its material: their pair is the BLAS's identity.
+            .mRevision = micromapKey ? ( shape.mRevision ^ micromapKey ) * kRevisionPrime : shape.mRevision,
+            .mOpacityMicromap = micromap,
         };
 
         for ( u32 row{}; row < kInstanceTransformRows; ++row ) {
@@ -1547,7 +1665,7 @@ namespace mikoto::renderer {
             if ( heightImage ) {
                 const auto &mapping{ source->GetHeightMapping() };
                 const auto transform{ source->GetUvTransform() };
-                const auto uv{ ( mapping.mUVSet == 0 ? uv0[i] : uv1[i] ) * float2{ transform.x, transform.y } +
+                const auto uv{ ( source->GetUvSet( material::MapType::eHeight ) == 0 ? uv0[i] : uv1[i] ) * float2{ transform.x, transform.y } +
                                float2{ transform.z, transform.w } };
 
                 if ( glm::dot( normal, normal ) > 1e-12f ) {
@@ -1617,11 +1735,12 @@ namespace mikoto::renderer {
             const u32 sides{ shape.mTwoSided ? kMaterialDoubleSidedBit | kMaterialTwoSidedEmissionBit : 0u };
 
             Material material{};
-            material.mBaseColorFactor = float4{ 0, 0, 0, 1 };
-            material.mEmissiveFactor = float4{ shape.mRadiance, 1.0f };
-            material.mEmissiveStrength = 1.0f;
-            material.mRoughnessFactor = 1.0f;
-            material.mOpticalProperties.w = kMaterialAreaEmitterBit | kMaterialPureEmitterBit | sides;
+            material.mBaseColorWeight = float4{ 0.0f, 0.0f, 0.0f, 1.0f };
+            material.mSpecularColorWeight = float4{ 0.0f };
+            material.mEmission = float4{ shape.mRadiance, 1.0f };
+            material.mSurface.y = 1.0f;
+            material.mFlags.y = kMaterialAreaEmitterBit | kMaterialPureEmitterBit | sides;
+            material.mFlags.w = material::kOpenPbrFeatureEmission;
             const u32 materialIndex{ as<u32>( materials.size() ) };
             materials.push_back( material );
 
@@ -1792,24 +1911,42 @@ namespace mikoto::renderer {
         const auto emitterOffset{ lightOffset + lights.size_bytes() };
 
         // Profiles belong to the material upload, so camera motion never rebuilds diffusion tables.
-        eastl::vector<material::BssrdfProfile> profiles{};
+        // Each subsurface material's record: its RGB profile, then its spectral table ( PathTracing_Bssrdf ).
+        eastl::vector<material::BssrdfRecord> profiles{};
         const auto profileBase{ emitterOffset + emitters.size() * sizeof( Emitter ) };
+        // OpenPBR's subsurface colour is the albedo the surface shows; the profile is built for the
+        // single-scattering albedo that diffuses to it, in optical units the shader scales by the
+        // mean free path ( mSubsurfaceRadius ).
         for ( auto &record: materials ) {
-            if ( record.mOpticalProperties.x != as<u32>( material::ShadingModel::eSubsurfaceScattering ) ) {
+            if ( record.mFlags.x == kHairMaterialModel || ( record.mFlags.w & material::kOpenPbrFeatureSubsurface ) == 0 ) {
                 continue;
             }
-            material::SubsurfaceSettings settings{};
-            settings.mIndexOfRefraction = record.mOptical.x;
-            settings.mAnisotropy = record.mAbsorption.w;
-            settings.mAbsorption = float3{ record.mAbsorption };
-            settings.mScattering = float3{ record.mScattering };
-            record.mOpticalProperties.z = as<u32>( profileBase + profiles.size() * sizeof( material::BssrdfProfile ) );
-            profiles.push_back( material::BuildBssrdfProfile( settings ) );
+
+            const auto anisotropy{ record.mSubsurfaceRadius.w };
+            const auto ior{ record.mSurface.z };
+            const auto rho{ material::GetSingleScatteringAlbedo( float3{ record.mSubsurfaceColorWeight }, anisotropy, ior ) };
+            record.mFlags.z = as<u32>( profileBase + profiles.size() * sizeof( material::BssrdfRecord ) );
+            profiles.push_back( material::BssrdfRecord{
+                .mRgb = material::BuildBssrdfProfile( rho, anisotropy, ior ),
+                .mSpectral = material::BuildSpectralBssrdfTable( anisotropy, ior ),
+            } );
         }
 
-        // Instance records follow the profiles, rounded up to 16 bytes for float4 loads.
-        const auto profileBytes{ profiles.size() * sizeof( material::BssrdfProfile ) };
-        const auto instanceOffset{ ( profileBase + profileBytes + 15 ) & ~usize{ 15 } };
+        // IES profiles follow the BSSRDF profiles, each light's index becoming its byte offset; the
+        // instance records follow them, rounded up to 16 bytes for float4 loads.
+        const auto profileBytes{ profiles.size() * sizeof( material::BssrdfRecord ) };
+        const auto lightProfileBase{ ( profileBase + profileBytes + 15 ) & ~usize{ 15 } };
+        constexpr usize kLightProfileBytes{ kIesSampleCount * sizeof( f32 ) };
+        eastl::vector<Light> packedLights{ lights.begin(), lights.end() };
+
+        for ( auto &light: packedLights ) {
+            if ( const auto index{ std::bit_cast<u32>( light.mProfileTangent.w ) }; index != 0 ) {
+                light.mProfileTangent.w = std::bit_cast<f32>( as<u32>( lightProfileBase + ( index - 1 ) * kLightProfileBytes ) );
+            }
+        }
+
+        const auto lightProfileBytes{ inputs.mLightProfiles.size() * kLightProfileBytes };
+        const auto instanceOffset{ ( lightProfileBase + lightProfileBytes + 15 ) & ~usize{ 15 } };
 
         // Matches SceneRecord and the byte offsets consumed by the Slang shaders.
         const SceneHeader header{
@@ -1836,9 +1973,13 @@ namespace mikoto::renderer {
 
         AppendSceneBytes( next.mSceneData, &header, sizeof( header ) );
         AppendSceneBytes( next.mSceneData, materials.data(), materials.size_bytes() );
-        AppendSceneBytes( next.mSceneData, lights.data(), lights.size_bytes() );
+        AppendSceneBytes( next.mSceneData, packedLights.data(), packedLights.size() * sizeof( Light ) );
         AppendSceneBytes( next.mSceneData, emitters.data(), emitters.size_bytes() );
         AppendSceneBytes( next.mSceneData, profiles.data(), profileBytes );
+        next.mSceneData.resize( lightProfileBase );
+        for ( const auto *profile: inputs.mLightProfiles ) {
+            AppendSceneBytes( next.mSceneData, profile->mValues.data(), kLightProfileBytes );
+        }
 
         next.mSceneData.resize( instanceOffset );
         AppendSceneBytes( next.mSceneData, next.mInstances.data(), next.mInstances.size() * sizeof( WorldRayTracingData::Instance ) );

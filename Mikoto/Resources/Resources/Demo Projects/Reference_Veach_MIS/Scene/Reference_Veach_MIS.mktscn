@@ -1,0 +1,785 @@
+# Veach's multiple importance sampling scene: four plates from nearly mirror to glossy, four lights from
+# tiny to large with equal power. Light sampling and BSDF sampling each fail on part of the grid;
+# only their combination renders all sixteen highlights without noise. A reference scene for the path tracer.
+
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Reference Veach MIS",
+  "EnvironmentLightingSource": 1,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 6,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Camera",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          2.0,
+          15.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.9524241471993241,
+            -0.3047757271037837,
+            0
+          ],
+          [
+            0.0,
+            0.3047757271037837,
+            0.9524241471993241,
+            0
+          ],
+          [
+            0,
+            2.0,
+            15.0,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 28,
+        "Near": 0.01,
+        "Far": 100,
+        "Main": true,
+        "FixedAspect": false,
+        "ClearFlags": 2,
+        "ClearColor": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "Gamma": 2.2,
+        "Exposure": 1.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Light 1 ( r = 0.0333 )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -3.75,
+          0.0,
+          -0.0333
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.0033300000000000005,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.0033300000000000005,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.0033300000000000005,
+            0
+          ],
+          [
+            -3.75,
+            0.0,
+            -0.0333,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../../Prefabs/sphere/gltf/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Light 2 ( r = 0.1 )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -1.25,
+          0.0,
+          -0.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.01,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.01,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.01,
+            0
+          ],
+          [
+            -1.25,
+            0.0,
+            -0.1,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../../Prefabs/sphere/gltf/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Light 3 ( r = 0.3 )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          1.25,
+          0.0,
+          -0.3
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.03,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.03,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.03,
+            0
+          ],
+          [
+            1.25,
+            0.0,
+            -0.3,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../../Prefabs/sphere/gltf/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 2
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Light 4 ( r = 0.9 )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          3.75,
+          0.0,
+          -0.8999999999999999
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.09,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0.09,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0.09,
+            0
+          ],
+          [
+            3.75,
+            0.0,
+            -0.8999999999999999,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../../Prefabs/sphere/gltf/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 3
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "Plate 1 ( roughness 0.071 )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.5,
+          -2.0708360523243745,
+          5.85338786456555
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.9440937716836214,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.005231872840812917,
+            -0.000370362803644777,
+            0
+          ],
+          [
+            -0.0,
+            0.009629432894764202,
+            0.13602869386113586,
+            0
+          ],
+          [
+            -4.5,
+            -2.0708360523243745,
+            5.85338786456555,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../../Prefabs/cube/gltf/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 4
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 7,
+      "TagComponent": {
+        "Name": "Plate 2 ( roughness 0.141 )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.5,
+          -2.609270540032628,
+          4.349585472880945
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.9440937716836214,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.005243430876353777,
+            0.00012686478494567866,
+            0
+          ],
+          [
+            0.0,
+            -0.003298484408587645,
+            0.1363292027851982,
+            0
+          ],
+          [
+            -4.5,
+            -2.609270540032628,
+            4.349585472880945,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../../Prefabs/cube/gltf/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 5
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 8,
+      "TagComponent": {
+        "Name": "Plate 3 ( roughness 0.224 )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.5,
+          -3.025177370518439,
+          2.8538370374917292
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.9440937716836214,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.005183114905576747,
+            0.0008031076542703296,
+            0
+          ],
+          [
+            0.0,
+            -0.020880799011028572,
+            0.13476098754499544,
+            0
+          ],
+          [
+            -4.5,
+            -3.025177370518439,
+            2.8538370374917292,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../../Prefabs/cube/gltf/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "Plate 4 ( roughness 0.316 )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.5,
+          -3.2666224536812645,
+          1.3759025112163004
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            0.9440937716836214,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.004971687101539447,
+            0.0016709247119920572,
+            0
+          ],
+          [
+            0.0,
+            -0.043444042511793485,
+            0.12926386464002562,
+            0
+          ],
+          [
+            -4.5,
+            -3.2666224536812645,
+            1.3759025112163004,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../../Prefabs/cube/gltf/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 10,
+      "TagComponent": {
+        "Name": "Floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15.0,
+          -4.05,
+          -12.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            3.1469792389454048,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.010489930796484684,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.0,
+            3.1469792389454048,
+            0
+          ],
+          [
+            -15.0,
+            -4.05,
+            -12.0,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../../Prefabs/cube/gltf/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 11,
+      "TagComponent": {
+        "Name": "Back wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15.0,
+          -4.0,
+          -6.05
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            3.1469792389454048,
+            0.0,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            2.0979861592969367,
+            0.0,
+            0
+          ],
+          [
+            0.0,
+            0.0,
+            0.010489930796484684,
+            0
+          ],
+          [
+            -15.0,
+            -4.0,
+            -6.05,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../../Prefabs/cube/gltf/scene.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 12,
+      "TagComponent": {
+        "Name": "Fill light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          8.0,
+          4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false,
+        "Local Transform": [
+          [
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            -1,
+            0,
+            0
+          ],
+          [
+            0,
+            8.0,
+            4.0,
+            1
+          ]
+        ]
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 3,
+        "Area": {
+          "Color": [
+            1,
+            1,
+            1
+          ],
+          "Luminance": 4000,
+          "CastShadows": true,
+          "Shape": 0,
+          "Size": [
+            2.0,
+            2.0
+          ],
+          "TwoSided": false,
+          "UseMaterialEmission": false,
+          "EmissionSource": 0
+        }
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Light1.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Light2.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Light3.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Light4.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Plate1.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Plate2.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Plate3.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Plate4.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Backdrop.mktmtl"
+    }
+  ]
+}

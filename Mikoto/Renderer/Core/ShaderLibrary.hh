@@ -85,6 +85,10 @@ namespace mikoto::renderer {
          *  configuration together with ray-tracing pipelines, and supported by the device. */
         MKT_NODISCARD auto UsesExecutionReordering() const -> bool;
 
+        /** Whether ray generation traces its visibility rays inline ( RayQuery ): the device has ray
+         *  queries enabled beside ray-tracing pipelines. */
+        MKT_NODISCARD auto UsesInlineRayQueries() const -> bool;
+
         /** Compiles one entry point to native code without caching it. For code needed
          * before the device exists, e.g. a context's presentation shaders.
          */

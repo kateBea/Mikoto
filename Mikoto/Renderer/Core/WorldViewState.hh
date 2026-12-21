@@ -27,6 +27,8 @@
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CaptureModule.hh>
+#include <Renderer/ForwardRenderer/Passes/ReferenceCaptureModule.hh>
+#include <Renderer/ForwardRenderer/Passes/OpenPbrTablesModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DebugOverlayModule.hh>
@@ -88,6 +90,16 @@ namespace mikoto::renderer {
         // Device capability: ray-traced lighting passes in raster mode.
         bool mRayTracingPipelines{};
         bool mPathTracing{};
+        bool mRayQueryCompute{};// the trace pass runs as compute with inline ray queries
+        bool mOpenPbrOracle{};  // the path tracer shades with Adobe's openpbr-bsdf
+        bool mPathAovs{};       // the path tracer accumulates reference AOVs
+        bool mAdaptiveSampling{};// the path tracer keeps per-pixel statistics
+        bool mRestirDirect{};    // ReSTIR DI resamples the first surface's direct light ( DLSS RR, ray queries )
+        bool mRestirIndirect{};  // ReSTIR GI resamples its first bounce ( DLSS RR, ray queries )
+        bool mRestirPaths{};     // ReSTIR PT resamples whole paths after it ( DLSS RR, ray queries )
+        bool mRadianceCache{};   // the DLSS RR input's paths end in a world-space radiance cache ( ray queries )
+        bool mPathGuiding{};     // reference paths learn and use a guide ( PathGuiding_Comp )
+        DisplayEncoding mDisplayEncoding{};// the tone-mapped target's format follows it
         bool mOcclusionCulling{ true };
         bool mVisibilityBuffer{ true };
         AmbientOcclusionMethod mAmbientOcclusion{};
@@ -105,15 +117,18 @@ namespace mikoto::renderer {
         OidnQuality mOidnQuality{};
         DlssInputResolution mDlssInputResolution{};
         rhi::RayReconstructionPreset mDlssPreset{};
+        bool mDlssHandOff{};// DLSS RR hands still views off to OIDN
         bool mReconstructionGuides{};
         bool mMeshletView{};
         bool mSceneRadianceOutput{};// capture views: the final image is HDR radiance
+        bool mInfoOverlay{};// the statistics overlay's passes ( DebugModule )
 
         // Scene requirements.
         bool mEnvironment{};
         bool mSubsurface{};
         bool mFog{};
         core::u32 mCloudVolumes{};
+        bool mCloudLighting{};// Cloud light caches and shadow maps ( SceneRequirements ).
         core::u32 mWaterRefractionPlanes{};
         bool mTerrainVirtualTexture{};// A landscape bakes its layers ( raster views only ).
 
@@ -170,6 +185,7 @@ namespace mikoto::renderer {
         CloudsModule mCloudsModule{ mTargetResolution };
         MediaPlayer mMediaPlayer{};
         GeometryShadingModule mGeometryShading{ mTargetResolution };
+        OpenPbrTablesModule mOpenPbrTables{};
         SubsurfaceScatteringModule mSubsurfaceScattering{};
 
         // Environment map this graph's derived maps were made from.
@@ -191,6 +207,7 @@ namespace mikoto::renderer {
         HelperModule mHelperModule{};
         PresentationModule mPresentationModule{ mTargetResolution };
         CaptureModule mCaptureModule{ mTargetResolution };
+        ReferenceCaptureModule mReferenceCapture{};
 
         // Ray tracing: each exists only in the mode that uses it.
         eastl::unique_ptr<PathTracingModule> mPathTracing{};

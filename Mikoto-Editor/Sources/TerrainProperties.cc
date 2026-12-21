@@ -121,12 +121,12 @@ namespace mikoto::editor {
 
             TerrainPropertyRow( MKT_LOC( "terrain_show_grid" ).c_str() );
             bool grid{ landscape.IsGridVisible() };
-            if ( imgui::CheckBox( "##TerrainShowGrid", grid ) ) {
+            if ( imgui::ToggleSwitch( "##TerrainShowGrid", grid ) ) {
                 landscape.SetShowGrid( grid );
             }
             TerrainPropertyRow( MKT_LOC( "terrain_show_vertices" ).c_str() );
             bool vertices{ landscape.AreVerticesVisible() };
-            if ( imgui::CheckBox( "##TerrainShowVertices", vertices ) ) {
+            if ( imgui::ToggleSwitch( "##TerrainShowVertices", vertices ) ) {
                 landscape.SetShowVertices( vertices );
             }
             ImGui::EndTable();
@@ -201,16 +201,16 @@ namespace mikoto::editor {
             changed |= DrawFloatProperty( "##TerrainBlendWidth", &surface.mBlendWidth, { .001f, .5f }, "%.3f", true );
 
             TerrainPropertyRow( MKT_LOC( "terrain_height_blend" ).c_str() );
-            changed |= imgui::CheckBox( "##TerrainHeightBlend", surface.mHeightBlendEnabled );
+            changed |= imgui::ToggleSwitch( "##TerrainHeightBlend", surface.mHeightBlendEnabled );
 
             TerrainPropertyRow( MKT_LOC( "terrain_height_blend_width" ).c_str() );
             changed |= DrawFloatProperty( "##TerrainHeightBlendWidth", &surface.mHeightBlendWidth, { .001f, 1.0f }, "%.3f", true );
 
             TerrainPropertyRow( MKT_LOC( "terrain_elevation_debug" ).c_str() );
-            changed |= imgui::CheckBox( "##TerrainElevationDebug", surface.mShowElevationColors );
+            changed |= imgui::ToggleSwitch( "##TerrainElevationDebug", surface.mShowElevationColors );
 
             TerrainPropertyRow( MKT_LOC( "terrain_virtual_texture" ).c_str() );
-            changed |= imgui::CheckBox( "##TerrainVirtualTexture", surface.mVirtualTexture );
+            changed |= imgui::ToggleSwitch( "##TerrainVirtualTexture", surface.mVirtualTexture );
 
             // The decals the terrain receives: its layers, and the channels it takes.
             TerrainPropertyRow( MKT_LOC( "terrain_decal_layers" ).c_str() );
@@ -225,7 +225,7 @@ namespace mikoto::editor {
             TerrainPropertyRow( MKT_LOC( "terrain_decal_response" ).c_str() );
             auto decalChannels{ surface.mDecalChannels & scene::kDecalChannelAll };
 
-            if ( DecalInspector::DrawDecalResponse( decalChannels ) ) {
+            if ( DecalInspector::DrawDecalResponse( decalChannels, false ) ) {
                 surface.mDecalChannels = decalChannels;
                 changed = true;
             }

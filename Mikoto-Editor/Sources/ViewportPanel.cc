@@ -1838,7 +1838,7 @@ namespace mikoto::editor {
             const ImVec2 minimum{ glm::min( mBoxStart.x, mBoxEnd.x ), glm::min( mBoxStart.y, mBoxEnd.y ) };
             const ImVec2 maximum{ glm::max( mBoxStart.x, mBoxEnd.x ), glm::max( mBoxStart.y, mBoxEnd.y ) };
             draw->PushClipRect( { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
-            draw->AddRectFilled( minimum, maximum, ImGui::GetColorU32( ImVec4{ 232.0f / 255.0f, 191.0f / 255.0f, 124.0f / 255.0f, 0.18f * mBoxOpacity } ), 4.0f );
+            draw->AddRectFilled( minimum, maximum, ImGui::GetColorU32( ImVec4{ imgui::kSelectionAccent.x, imgui::kSelectionAccent.y, imgui::kSelectionAccent.z, 0.18f * mBoxOpacity } ), 4.0f );
             draw->AddRect( minimum, maximum, ImGui::GetColorU32( ImVec4{ 0.0f, 0.0f, 0.0f, mBoxOpacity } ), 4.0f, 1.5f );
             draw->PopClipRect();
         }
@@ -1987,7 +1987,7 @@ namespace mikoto::editor {
             }
 
             if ( mTextureUsage == 0 ) {
-                imgui::CheckBox( "Make material unique for this mesh", mTextureUnique );
+                imgui::ToggleSwitch( "Make material unique for this mesh", mTextureUnique );
                 if ( !mTextureTargetID ) {
                     ImGui::TextDisabled( "Drop onto a mesh to assign a material texture." );
                 }
@@ -2057,7 +2057,7 @@ namespace mikoto::editor {
                         const auto materialBefore{ mTextureUnique ? eastl::string{} : material->CaptureSnapshot() };
 
                         constexpr material::MapType types[]{ material::MapType::eBaseColor, material::MapType::eNormal,
-                            material::MapType::eMetallicRoughness, material::MapType::eAmbientOcclusion, material::MapType::eEmissive, material::MapType::eHeight };
+                            material::MapType::eMetalnessRoughness, material::MapType::eOcclusion, material::MapType::eEmission, material::MapType::eHeight };
                         material->SetTexture( types[mTextureMap], mTextureRequest );
                         material->SetUvTransform( mTextureUv );
                         component.SetMaterial( material );
@@ -2203,7 +2203,7 @@ namespace mikoto::editor {
             }
 
             if ( surface ) {
-                imgui::CheckBox( "Create a unique copy for this mesh", mMaterialUnique );
+                imgui::ToggleSwitch( "Create a unique copy for this mesh", mMaterialUnique );
                 ImGui::TextWrapped( "Replace this mesh's entire surface material. A unique copy can be edited independently of the source asset." );
             }
             else if ( skybox ) {
@@ -3438,7 +3438,7 @@ namespace mikoto::editor {
                 }
 
                 ViewSettingsProperty( MKT_LOC( "viewport_show_play_controls" ).c_str() );
-                imgui::CheckBox( "##ShowPlayControls", view.mShowViewportControls );
+                imgui::ToggleSwitch( "##ShowPlayControls", view.mShowViewportControls );
 
                 auto &orientationAnchor{ classic ? view.mClassicOrientationAnchor : view.mOrientationAnchor };
                 int anchor{ core::as<int>( orientationAnchor ) };
@@ -3477,21 +3477,21 @@ namespace mikoto::editor {
 
             if ( BeginViewSettingsGroup( "viewport_overlay_settings" ) ) {
                 ViewSettingsProperty( MKT_LOC( "viewport_show_icons" ).c_str() );
-                imgui::CheckBox( "##ShowIcons", view.mShowIcons );
+                imgui::ToggleSwitch( "##ShowIcons", view.mShowIcons );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_gizmos" ).c_str() );
-                imgui::CheckBox( "##ShowGizmos", view.mShowGizmos );
+                imgui::ToggleSwitch( "##ShowGizmos", view.mShowGizmos );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_gizmos_in_play_mode" ).c_str() );
-                imgui::CheckBox( "##ShowGizmosInPlay", view.mShowGizmosInPlayMode );
+                imgui::ToggleSwitch( "##ShowGizmosInPlay", view.mShowGizmosInPlayMode );
                 ViewSettingsProperty( MKT_LOC( "viewport_allow_universal_gizmo" ).c_str() );
-                imgui::CheckBox( "##AllowUniversalGizmo", view.mAllowUniversalGizmo );
+                imgui::ToggleSwitch( "##AllowUniversalGizmo", view.mAllowUniversalGizmo );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_grid" ).c_str() );
-                imgui::CheckBox( "##ShowGrid", view.mShowGrid );
+                imgui::ToggleSwitch( "##ShowGrid", view.mShowGrid );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_selected_wireframe" ).c_str() );
-                imgui::CheckBox( "##ShowSelectedWireframe", view.mShowSelectedWireframe );
+                imgui::ToggleSwitch( "##ShowSelectedWireframe", view.mShowSelectedWireframe );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_bounding_boxes" ).c_str() );
-                imgui::CheckBox( "##ShowBounds", view.mShowBounds );
+                imgui::ToggleSwitch( "##ShowBounds", view.mShowBounds );
                 ViewSettingsProperty( MKT_LOC( "viewport_renderer_info" ).c_str() );
-                imgui::CheckBox( "##RendererInfo", mEditorState->mShowRendererInfo );
+                imgui::ToggleSwitch( "##RendererInfo", mEditorState->mShowRendererInfo );
                 ViewSettingsProperty( MKT_LOC( "viewport_line_width" ).c_str() );
                 DrawFloatProperty( "##LineWidth", &view.mLineWidth, { 1.0f, 6.0f }, "%.1f px", true );
 
@@ -3500,11 +3500,11 @@ namespace mikoto::editor {
 
             if ( BeginViewSettingsGroup( "viewport_camera_light_settings" ) ) {
                 ViewSettingsProperty( MKT_LOC( "viewport_show_camera_frustums" ).c_str() );
-                imgui::CheckBox( "##ShowCameraFrustums", view.mShowCameraFrustums );
+                imgui::ToggleSwitch( "##ShowCameraFrustums", view.mShowCameraFrustums );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_point_light_ranges" ).c_str() );
-                imgui::CheckBox( "##ShowPointLightRanges", view.mShowPointLightRanges );
+                imgui::ToggleSwitch( "##ShowPointLightRanges", view.mShowPointLightRanges );
                 ViewSettingsProperty( MKT_LOC( "viewport_show_spot_light_ranges" ).c_str() );
-                imgui::CheckBox( "##ShowSpotLightRanges", view.mShowSpotLightRanges );
+                imgui::ToggleSwitch( "##ShowSpotLightRanges", view.mShowSpotLightRanges );
 
                 int volumeVisibility{ view.mCameraLightVolumesSelectedOnly ? 0 : 1 };
                 ViewSettingsProperty( MKT_LOC( "viewport_volume_visibility" ).c_str() );
@@ -3547,7 +3547,7 @@ namespace mikoto::editor {
                 auto settings{ mEditorState->mEditorRenderer->GetSettings() };
                 auto &physics{ settings.mView.mPhysicsDebug };
                 ViewSettingsProperty( MKT_LOC( "viewport_show_physics_colliders" ).c_str() );
-                bool changed{ imgui::CheckBox( "##ShowPhysicsColliders", physics.mEnabled ) };
+                bool changed{ imgui::ToggleSwitch( "##ShowPhysicsColliders", physics.mEnabled ) };
                 int filter{ physics.mSelectedOnly ? 1 : 0 };
                 ViewSettingsProperty( MKT_LOC( "viewport_physics_collider_mode" ).c_str() );
 

@@ -83,6 +83,7 @@ namespace mikoto::renderer {
             { "device_feature_raytracing_pipelines", GpuFeatureSupportFlagsBits::RayTracingPipelines },
             { "device_feature_ray_queries", GpuFeatureSupportFlagsBits::RayQueries },
             { "device_feature_shader_execution_reordering", GpuFeatureSupportFlagsBits::ShaderExecutionReordering },
+            { "device_feature_opacity_micromaps", GpuFeatureSupportFlagsBits::OpacityMicromaps },
             { "device_feature_mesh_shaders", GpuFeatureSupportFlagsBits::MeshShaders },
             { "device_feature_task_shaders", GpuFeatureSupportFlagsBits::TaskShaders },
             { "device_feature_mesh_shader_queries", GpuFeatureSupportFlagsBits::MeshShaderQueries },

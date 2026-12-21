@@ -36,6 +36,7 @@
 #include <Math/Random.hh>
 
 #include <Renderer/Core/CommandContext.hh>
+#include <Renderer/Core/LightUnits.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
@@ -187,15 +188,14 @@ namespace mikoto::renderer {
         return blended;
     }
 
-    MKT_NODISCARD static auto GetChromaticOffsetPixels( const material::PostProcessMaterial& material ) -> core::float2 {
+    // A material's lens as the shader reads it: x the fringe's width ( percent ), y its start offset.
+    MKT_NODISCARD static auto GetChromaticAberration( const material::PostProcessMaterial& material ) -> core::float2 {
         if ( !material.IsChromaticAberrationEnabled() ) {
             return {};
         }
 
         const auto& settings{ material.GetChromaticAberrationSettings() };
-        const auto radians{ glm::radians( settings.mDirection ) };
-        const core::float2 direction{ glm::cos( radians ), glm::sin( radians ) };
-        return direction * ( settings.mIntensity / glm::max( glm::abs( direction.x ), glm::abs( direction.y ) ) );
+        return core::float2{ settings.mIntensity, settings.mStartOffset };
     }
 
     static auto CollectPostProcessMaterials( 
@@ -203,11 +203,11 @@ namespace mikoto::renderer {
         const Camera *camera,
         material::PostProcessStage stage,
         core::f32 aspectRatio,
-        eastl::vector<PostProcessMaterialData> &materials, core::float2 &chromaticOffsetPixels,
+        eastl::vector<PostProcessMaterialData> &materials, core::float2 &chromaticAberration,
         eastl::vector<scene::PostProcessVolumeContribution> &volumes, TransferContext& context, MaterialGraphPayload& payload ) -> void
     {
         materials.clear();
-        chromaticOffsetPixels = {};
+        chromaticAberration = {};
 
         if ( !scene ) {
             return;
@@ -254,9 +254,9 @@ namespace mikoto::renderer {
                 MKT_THROW_RUNTIME_ERROR( "Post-process material stage exceeds its 4096-material buffer capacity." );
             }
 
-            // Sample the scene image once per stage, using stable entity order as with bloom.
-            if ( chromaticOffsetPixels == core::float2{} ) {
-                chromaticOffsetPixels = GetChromaticOffsetPixels( *item.mMaterial );
+            // One lens per stage: the first in stable entity order, as with bloom.
+            if ( chromaticAberration == core::float2{} ) {
+                chromaticAberration = GetChromaticAberration( *item.mMaterial );
             }
 
             auto record{ GetMaterialData( *item.mMaterial, aspectRatio, item.mGrain ) };
@@ -266,8 +266,9 @@ namespace mikoto::renderer {
         // Volume contributions evaluate the ungraded input over the scene stack.
         // Higher-priority coverage removes lower-priority coverage before upload,
         // rather than applying the global grade and grading it again locally.
-        const auto sceneChromatic{ chromaticOffsetPixels };
-        chromaticOffsetPixels = {};
+        // Volumes blend the fringe's width and start offset by their weights.
+        const auto sceneChromatic{ chromaticAberration };
+        chromaticAberration = {};
         float coverage{};
         scene::CollectPostProcessVolumes( scene, camera, volumes, stage );
         for ( const auto &volume: volumes ) {
@@ -282,10 +283,10 @@ namespace mikoto::renderer {
             record.mBlend = core::float4{ volume.mWeight, 1.0f, 0.0f, 0.0f };
             record.mGraph = payload.Append( context, material->GetGraph()->GetProgram() );
             materials.push_back( record );
-            chromaticOffsetPixels += GetChromaticOffsetPixels( *material ) * volume.mWeight;
+            chromaticAberration += GetChromaticAberration( *material ) * volume.mWeight;
             coverage += volume.mWeight;
         }
-        chromaticOffsetPixels += sceneChromatic * glm::max( 1.0f - coverage, 0.0f );
+        chromaticAberration += sceneChromatic * glm::max( 1.0f - coverage, 0.0f );
     }
 
     PostEffectsPass::PostEffectsPass( renderer::rhi::RenderResolution resolution )
@@ -312,7 +313,7 @@ namespace mikoto::renderer {
         mPreviewGraph = material.GetGraph()->GetProgram();
         mPreviewMaterial = GetMaterialData( material, core::as<core::f32>( width ) / core::as<core::f32>( height ) );
 
-        mPreviewChromaticOffsetPixels = GetChromaticOffsetPixels( material );
+        mPreviewChromaticAberration = GetChromaticAberration( material );
         mBloomSettings = material.GetBloomSettings();
         mBloomSettings.mEnabled = material.IsBloomEnabled();
     }
@@ -1235,8 +1236,7 @@ namespace mikoto::renderer {
             if ( !before && !fixedSource ) {
                 const auto& effects{ graph.GetData<DisplayEffectsModuleInfo>() };
                 // Camera effects can be toggled without rebuilding the graph.
-                task.Reads( effects.mChromaAbRenderTarget )
-                    .Reads( effects.mVignetteCompositeTarget );
+                task.Reads( effects.mVignetteCompositeTarget );
             }
 
             graph.AddTask( task.Executes( [this, stage, source, before, fixedSource]( RasterContext& ctx, core::Blackboard& b ) {
@@ -1249,9 +1249,6 @@ namespace mikoto::renderer {
                 if ( !before && !fixedSource ) {
                     if ( effects.mVignetteEnabled ) {
                         input = effects.mVignetteCompositeTarget;
-                    }
-                    else if ( effects.mChromaticAberrationEnabled ) {
-                        input = effects.mChromaAbRenderTarget;
                     }
                 }
 
@@ -1267,7 +1264,7 @@ namespace mikoto::renderer {
                     core::u32 mStage{};
                     core::f32 mElapsedSeconds{};
                     core::u32 mPadding{};
-                    core::float2 mChromaticOffsetPixels{};
+                    core::float2 mChromaticAberration{};
                     core::u64 mCamera{};
                     core::u32 mDepth{};
                     core::u32 mHasDepth{};
@@ -1280,7 +1277,7 @@ namespace mikoto::renderer {
                     .mMaterialCount = effects.mVisualizeDepthOfField ? 0u : info.mMaterialCount,
                     .mStage = core::as<core::u32>( stage ),
                     .mElapsedSeconds = core::as<core::f32>( core::TimeService::Get()->GetTime() ),
-                    .mChromaticOffsetPixels = effects.mVisualizeDepthOfField ? core::float2{} : info.mChromaticOffsetPixels,
+                    .mChromaticAberration = effects.mVisualizeDepthOfField ? core::float2{} : info.mChromaticAberration,
                     .mCamera = hasDepth ? ctx.GetAddress( camera->mCameraData ) : 0u,
                     .mDepth = hasDepth ? ctx.GetSRV( prepass->mPrepassDepthTarget ) : 0u,
                     .mHasDepth = hasDepth ? 1u : 0u,
@@ -1343,19 +1340,19 @@ namespace mikoto::renderer {
 
         if ( mPreviewMaterial ) {
             mPostProcessMaterials.clear();
-            info.mChromaticOffsetPixels = {};
+            info.mChromaticAberration = {};
 
             if ( mPreviewMaterial->mStage == core::as<core::u32>( stage ) ) {
                 mPostProcessMaterials.push_back( *mPreviewMaterial );
                 mPostProcessMaterials.back().mGraph = info.mGraphPayload.Append( ctx, mPreviewGraph );
-                info.mChromaticOffsetPixels = mPreviewChromaticOffsetPixels;
+                info.mChromaticAberration = mPreviewChromaticAberration;
             }
         }
         else {
             const auto [width, height]{ InferDimensions( mResolution ) };
             CollectPostProcessMaterials( mScene, mCamera, stage,
                 core::as<core::f32>( width ) / core::as<core::f32>( height ), mPostProcessMaterials,
-                info.mChromaticOffsetPixels, mVolumeContributions, ctx, info.mGraphPayload );
+                info.mChromaticAberration, mVolumeContributions, ctx, info.mGraphPayload );
         }
 
         info.mMaterialCount = core::as<core::u32>( mPostProcessMaterials.size() );
@@ -1470,7 +1467,7 @@ namespace mikoto::renderer {
                         core::f32 mShutterSeconds{};
                         core::f32 mIso{};
                         core::f32 mLensTransmission{};
-                        core::u32 mPadding{};
+                        core::f32 mPreExposure{};
                     } parameters{
                         .mHistogram = context.GetAddress( data.mExposureHistogram ),
                         .mHistory = context.GetAddress( data.mExposureHistory ),
@@ -1486,7 +1483,8 @@ namespace mikoto::renderer {
                         .mHighPercentile = settings.mHighPercentile,
                         .mMinimumEv = settings.mMinimumEv,
                         .mMaximumEv = settings.mMaximumEv,
-                        .mCompensation = settings.mCompensation,
+                        // The camera's exposure slider is a compensation on top of the metered exposure.
+                        .mCompensation = settings.mCompensation + scene::ExposureToCompensation( mExposure ),
                         .mMiddleGrey = settings.mMiddleGrey,
                         .mDeltaTime = data.mExposureDeltaTime,
                         .mSpeedUp = settings.mSpeedUp,
@@ -1495,6 +1493,7 @@ namespace mikoto::renderer {
                         .mShutterSeconds = settings.mShutterSeconds,
                         .mIso = settings.mIso,
                         .mLensTransmission = settings.mLensTransmission,
+                        .mPreExposure = kPhotometricScale,
                     };
                     context.Bind( pipeline );
                     context.SetParameters( parameters );

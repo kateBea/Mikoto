@@ -102,7 +102,7 @@ namespace mikoto::editor {
     }
 
     auto ProjectCreationDialog::Reset() -> void {
-        mPreview.reset();
+        ReleasePreviews();
         mVisible = false;
         mPopupOpened = false;
         mCloseRequested = false;
@@ -126,20 +126,50 @@ namespace mikoto::editor {
         mError.clear();
     }
 
+    auto ProjectCreationDialog::ReleasePreviews() -> void {
+        for ( auto &preview: mPreviews ) {
+            preview.reset();
+        }
+    }
+
     auto ProjectCreationDialog::DrawPreview( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube ) -> void {
         ImGui::SeparatorText( MKT_LOC( "project_setup_template" ).c_str() );
         ImGui::Spacing();
-        ImGui::TextUnformatted( MKT_LOC( "project_setup_starter" ).c_str() );
+
+        // The template dropdown; each template keeps its own preview while the dialog is open.
+        const auto current{ GetStarterTemplateText( mSettings.mTemplate ) };
+        ImGui::SetNextItemWidth( -FLT_MIN );
+
+        if ( ImGui::BeginCombo( "##StarterTemplate", MKT_LOC( current.mName ).c_str() ) ) {
+            for ( core::usize index{}; index < kStarterTemplateCount; ++index ) {
+                const auto type{ static_cast<StarterTemplate>( index ) };
+                const bool selected{ type == mSettings.mTemplate };
+
+                if ( ImGui::Selectable( MKT_LOC( GetStarterTemplateText( type ).mName ).c_str(), selected ) ) {
+                    mSettings.mTemplate = type;
+                    mPreviewError.clear();
+                }
+
+                if ( selected ) {
+                    ImGui::SetItemDefaultFocus();
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        const auto text{ GetStarterTemplateText( mSettings.mTemplate ) };
         ImGui::Spacing();
         const float width{ ImGui::GetContentRegionAvail().x };
         const ImVec2 size{ width, width * 9.0f / 16.0f };
         renderer::rhi::TextureHandle image{};
         if ( device && cube && mPreviewError.empty() ) {
             try {
-                if ( !mPreview ) {
-                    mPreview = eastl::make_unique<StarterWorldPreview>();
+                auto &preview{ mPreviews[static_cast<core::usize>( mSettings.mTemplate )] };
+                if ( !preview ) {
+                    preview = eastl::make_unique<StarterWorldPreview>();
                 }
-                image = mPreview->GetImage( device, eastl::move( cube ) );
+                image = preview->GetImage( device, eastl::move( cube ), mSettings.mTemplate );
             } catch ( const std::exception &error ) {
                 mPreviewError = error.what();
             }
@@ -160,11 +190,14 @@ namespace mikoto::editor {
             ImGui::Dummy( size );
         }
         ImGui::Spacing();
-        ImGui::TextWrapped( "%s", MKT_LOC( "project_setup_starter_description" ).c_str() );
-        ImGui::Spacing();
-        ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
-        ImGui::TextWrapped( "%s", MKT_LOC( "project_setup_starter_contents" ).c_str() );
-        ImGui::PopStyleColor();
+        ImGui::TextWrapped( "%s", MKT_LOC( text.mDescription ).c_str() );
+
+        if ( text.mContents ) {
+            ImGui::Spacing();
+            ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
+            ImGui::TextWrapped( "%s", MKT_LOC( text.mContents ).c_str() );
+            ImGui::PopStyleColor();
+        }
         if ( !mPreviewError.empty() ) {
             imgui::widget::TooltipText( mPreviewError );
         }
@@ -222,9 +255,9 @@ namespace mikoto::editor {
             ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch );
             ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() );
             SetupPropertyRow( "preferences_compress_textures" );
-            imgui::CheckBox( "##ProjectCompressTextures", mSettings.mCompressTextures );
+            imgui::ToggleSwitch( "##ProjectCompressTextures", mSettings.mCompressTextures );
             SetupPropertyRow( "project_setup_compress_scene" );
-            imgui::CheckBox( "##ProjectCompressScene", mSettings.mCompressScene );
+            imgui::ToggleSwitch( "##ProjectCompressScene", mSettings.mCompressScene );
             ImGui::EndTable();
         }
 
@@ -273,7 +306,7 @@ namespace mikoto::editor {
         // Defer release until the frame after the last ImGui image references
         // the renderer. GPU submissions independently retain their resources.
         if ( mReleasePreview ) {
-            mPreview.reset();
+            ReleasePreviews();
             mReleasePreview = false;
         }
         if ( !mVisible ) {

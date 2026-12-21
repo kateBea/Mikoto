@@ -25,7 +25,8 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Assets/AssetAnimation.hh>
 
-#include <Renderer/ForwardRenderer/Passes/SheenModule.hh>
+#include <Renderer/Core/MeshMaterialInfo.hh>
+#include <Renderer/ForwardRenderer/Passes/OpenPbrTablesModule.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 
@@ -101,45 +102,32 @@ namespace mikoto::renderer {
             core::float4 mBloom{};
             core::float4 mPreviewOptions{};
         };
+        // How ThumbnailMaterial_Frag.slang shades a draw ( DrawData::mPreview ).
+        enum class PreviewKind : core::u32 {
+            eSurface,        // the draw's OpenPBR material
+            eGround,         // the stage under the model
+            eEquirectangular,// a skybox material's lat-long image
+            eCubeFaces,      // a skybox material's six faces
+            ePostProcess,    // a post-process material's tint, contrast and saturation
+        };
+
         struct alignas( 16 ) DrawData {
             core::float4x4 mModel{ 1.0f };
             core::float4x4 mNormal{ 1.0f };
-            core::float4 mBaseColor{ 1.0f };
-            core::float4 mEmission{};
-            core::float4 mFactors{};
-            core::float4 mFlags{};
-            eastl::array<core::i32, 4> mTextures0{ -1, -1, -1, -1 };
-            eastl::array<core::i32, 4> mTextures1{ -1, -1, -1, -1 };
-            eastl::array<core::i32, 4> mUv0{};
-            eastl::array<core::i32, 4> mUv1{};
             core::u64 mVertices{};
             core::u64 mIndices{};
             core::u64 mPalette{};
             core::u32 mJointCount{};
-            core::u32 mPadding{};
-            core::float4 mSurfaceShading{};
-            core::float4 mShadingModel{};
-            core::i32 mClearCoatNormalIndex{ -1 };
-            core::i32 mClearCoatNormalTextureSet{};
-            core::f32 mClearCoatNormalScale{ 1.0f };
-            core::f32 mCoatPadding{};
-            core::float4 mUvTransform{ 1, 1, 0, 0 };
-            core::float4 mDielectricAttenuation{ 1, 1, 1, 10 };
-            // KHR_materials_sheen; keep preview authoring identical to scene shading.
-            core::float4 mSheenColorRoughness{};
-            glm::ivec4 mSheenTextureInfo{ -1, -1, 0, 0 };
-            glm::uvec4 mSheenOptions{};
-            // KHR_materials_specular: linear RGB/strength; texture indices/UVs; enabled.
-            core::float4 mSpecularColorStrength{ 1.0f };
-            glm::ivec4 mSpecularTextureInfo{ -1, -1, 0, 0 };
-            glm::uvec4 mSpecularOptions{};
-            // KHR_materials_iridescence: factor, IOR, thickness endpoints (nm).
-            core::float4 mIridescence{ 0.0f, 1.3f, 100.0f, 400.0f };
-            glm::ivec4 mIridescenceTextureInfo{ -1, -1, 0, 0 };
-            // KHR_texture_transform: two affine UV rows per MapType.
-            eastl::array<core::float4, static_cast<core::usize>( material::MapType::eCount ) * 2> mTextureTransforms{};
-            material::ColorGradientSettings mColorGradient{};
-            material::MaterialGraphBinding mGraph{};
+            PreviewKind mPreview{ PreviewKind::eSurface };
+            // A skybox preview's faces ( +X, -X, +Y, -Y, +Z, -Z, or the lat-long image first ), and the
+            // faces stored as 8-bit UNORM, whose colour is gamma-encoded.
+            eastl::array<core::i32, 6> mSkyFaces{ -1, -1, -1, -1, -1, -1 };
+            core::u32 mSkyUnormFaces{};
+            core::u32 mMirrored{};// The instance reflects, so front faces wind the other way.
+            // Skybox: ambient scale. Post process: tint ( RGB, its strength in W ), then contrast and saturation.
+            core::float4 mPreviewTint{};
+            core::float4 mPreviewFactors{};
+            MeshMaterialInfo mMaterial{};
         };
         struct Mesh {
             const asset::MeshNode* mMesh{};
@@ -163,6 +151,9 @@ namespace mikoto::renderer {
             core::u32 mBloom{};
             core::u32 mPrefilter{};
             core::u32 mPrefilterMipCount{};
+            // OpenPbrTableBindings ( openpbr/OpenPbr_Tables.slang ): each table's SRV, then the sampler.
+            eastl::array<core::u32, material::kOpenPbrTableCount> mOpenPbrTables{};
+            core::u32 mOpenPbrSampler{};
         };
         auto Upload( TransferContext& context ) -> void;
         auto DeclareGeometryReads( FGTask& task ) const -> void;
@@ -194,8 +185,8 @@ namespace mikoto::renderer {
         FGBufferHandle mReadbackBuffer{};
         FGBufferHandle mPaletteBuffer{};
         FGTextureHandle mShadow{};
-        SheenModule mSheenModule{};
-        FGTextureHandle mSheenAlbedo{};
+        OpenPbrTablesModule mOpenPbrTablesModule{};
+        OpenPbrTablesInfo mOpenPbrTables{};
         FGTextureHandle mDepth{};
         FGTextureHandle mHdr{};
         FGTextureHandle mOutput{};

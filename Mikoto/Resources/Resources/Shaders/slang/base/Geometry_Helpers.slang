@@ -35,8 +35,8 @@ struct GeometryInstance {
     uint mFaceFlags; // low byte of mFlags: MaterialFrontFacing / MaterialBackfaceDiscard
     uint mAlphaMode; // AlphaMode*
     uint mIsHighlighted;
-    uint mSkinningMatricesID;// palette slot + 1, 0 = bind pose
-    uint64_t mPalettes;      // float4x4[ kGeometryMaxBones ] per palette
+    uint mSkinningMatricesID;// first palette matrix + 1, 0 = bind pose
+    uint64_t mPalettes;      // float4x4: every palette packed, a range per skin
     uint64_t mAttributes;    // attribute arena: the offsets below are bytes into it
     uint64_t mSkinnedPositions;// deformation cache positions ( float4 ), 0 = arena positions
     uint64_t mSkinnedNormals;

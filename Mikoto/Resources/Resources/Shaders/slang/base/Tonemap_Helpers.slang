@@ -26,12 +26,14 @@
 
 #pragma once
 
-const static int c_ToneMapACES = 0;
-const static int c_ToneMapLinear = 1;
-const static int c_ToneMapReinhard = 2;
-const static int c_ToneMapUncharted2 = 3;
-const static int c_ToneMapKhronosNeutral = 4;
-const static int c_ToneMapAgX = 5;
+#include "Memory_Helpers.slang"
+
+const static int kToneMapAces = 0;
+const static int kToneMapLinear = 1;
+const static int kToneMapReinhard = 2;
+const static int kToneMapUncharted2 = 3;
+const static int kToneMapKhronosNeutral = 4;
+const static int kToneMapAgX = 5;
 
 // DisplayOutput.mEncoding, mirroring renderer::DisplayEncoding.
 static const uint kDisplayEncodingSrgb = 0;
@@ -52,8 +54,12 @@ struct DisplayOutput {
     float mLutLogMax;
 };
 
+// The compatibility renderer binds no bindless texture arrays: its tone mapping defines
+// MKT_TONEMAP_WITHOUT_LUTS, and ACES 2.0 always takes its AgX fallback there.
+#if !defined( MKT_TONEMAP_WITHOUT_LUTS )
 MKT_DECLARE_TEXTURE_SRV( Texture3D ) toneMapLuts;
 MKT_DECLARE_SAMPLERS toneMapLutSamplers;
+#endif
 
 // SDR output without LUTs: thumbnails and previews.
 DisplayOutput MakeSrgbDisplayOutput() {
@@ -204,6 +210,7 @@ float3 Tonemap_AgX( float3 color ) {
 
 // ACES 2.0 through the baked LUT: the shaper puts entry i of N at 2^( min + i / ( N - 1 ) ( max - min ) ),
 // and texel centres sit at ( i + 0.5 ) / N. The LUT's values are already the output's signal.
+#if !defined( MKT_TONEMAP_WITHOUT_LUTS )
 float3 Tonemap_Aces2( float3 color, uint lut, DisplayOutput output ) {
     Texture3D table = toneMapLuts[NonUniformResourceIndex( lut )];
     uint width;
@@ -215,33 +222,36 @@ float3 Tonemap_Aces2( float3 color, uint lut, DisplayOutput output ) {
     float3 coordinate = ( shaped * float( width - 1 ) + 0.5 ) / float( width );
     return table.SampleLevel( toneMapLutSamplers[output.mLutSampler], coordinate, 0 ).rgb;
 }
+#endif
 
 float4 ApplyToneMapping( float4 color, int type, float exposure, DisplayOutput output ) {
     float3 exposed = max( color.rgb, 0.0 ) * max( exposure, 0.0 );
 
-    if ( type == c_ToneMapACES ) {
+    if ( type == kToneMapAces ) {
+#if !defined( MKT_TONEMAP_WITHOUT_LUTS )
         uint lut = output.mEncoding == kDisplayEncodingPq ? output.mHdrLut : output.mSdrLut;
         if ( lut != kInvalidToneMapLut ) {
             return float4( Tonemap_Aces2( exposed, lut, output ), color.a );
         }
-        type = c_ToneMapAgX;
+#endif
+        type = kToneMapAgX;
     }
 
     float3 display;
     switch ( type ) {
-        case c_ToneMapLinear:
+        case kToneMapLinear:
             display = saturate( exposed );
             break;
-        case c_ToneMapReinhard:
+        case kToneMapReinhard:
             display = Tonemap_Reinhard( exposed );
             break;
-        case c_ToneMapUncharted2:
+        case kToneMapUncharted2:
             display = Tonemap_Uncharted2( exposed );
             break;
-        case c_ToneMapKhronosNeutral:
+        case kToneMapKhronosNeutral:
             display = Tonemap_KhronosNeutral( exposed );
             break;
-        case c_ToneMapAgX:
+        case kToneMapAgX:
         default:
             display = Tonemap_AgX( exposed );
             break;

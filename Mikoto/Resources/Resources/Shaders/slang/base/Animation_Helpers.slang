@@ -23,16 +23,14 @@
 // ============================================================================
 // Constants
 // ============================================================================
-static const uint MAX_BONES = 512;
 static const uint MAX_BONE_INFLUENCE = 8;
 
 // ============================================================================
 // Structs
 // ============================================================================
-struct BoneData {
-    float4x4 mBoneMatrices[MAX_BONES];
-};
-
+// Palettes are packed: an instance's palette is a range as long as its skin's joint list,
+// and joint j reads palettes[ first + j ]. Joint ids stay below that count ( the importers
+// zero the weight of any that would not ), so the range is never left.
 struct SkinningResult {
     float4 mPosition;
     float3 mNormal;
@@ -49,15 +47,15 @@ float4 ApplySkinningPosition( VertexDescription vertex, GeometryInstance meshInf
         float totalWeight = 0.0;
         float4 accumulated = float4( 0.0 );
 
-        uint palette = meshInfo.mSkinningMatricesID - 1;
+        uint firstJoint = meshInfo.mSkinningMatricesID - 1;
         BufferReference<float4x4> palettes = ( BufferReference<float4x4> )meshInfo.mPalettes;
 
         for ( uint influence = 0; influence < MAX_BONE_INFLUENCE; ++influence ) {
             uint joint = influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4];
             float weight = influence < 4 ? vertex.mWeights0[influence] : vertex.mWeights1[influence - 4];
 
-            if ( weight > 0.0 && joint < MAX_BONES ) {
-                accumulated += weight * mul( palettes[palette * MAX_BONES + joint], position );
+            if ( weight > 0.0 ) {
+                accumulated += weight * mul( palettes[firstJoint + joint], position );
                 totalWeight += weight;
             }
         }
@@ -77,7 +75,7 @@ float4 ApplySkinningPosition( VertexDescription vertex, GeometryInstance meshInf
 // in mesh space so instances and cameras can reuse it without sharing transforms.
 // Build the animated local-space vertex from the uploaded bone palette. Shared evaluation keeps
 // repeated geometry passes on the same pose.
-SkinningResult ComputeSkinLocalVertex( VertexDescription vertex, uint paletteIndex, Pointer skinningBufferPtr ) {
+SkinningResult ComputeSkinLocalVertex( VertexDescription vertex, uint firstJoint, Pointer skinningBufferPtr ) {
     BufferReference<float4x4> palettes = ( BufferReference<float4x4> )skinningBufferPtr;
     float4 position = float4( vertex.mPosition, 1.0 );
     float4 accumulatedPosition = float4( 0.0 );
@@ -88,8 +86,8 @@ SkinningResult ComputeSkinLocalVertex( VertexDescription vertex, uint paletteInd
         uint joint = influence < 4 ? vertex.mJoints0[influence] : vertex.mJoints1[influence - 4];
         float weight = influence < 4 ? vertex.mWeights0[influence] : vertex.mWeights1[influence - 4];
 
-        if ( weight > 0.0 && joint < MAX_BONES ) {
-            float4x4 bone = palettes[paletteIndex * MAX_BONES + joint];
+        if ( weight > 0.0 ) {
+            float4x4 bone = palettes[firstJoint + joint];
 
             accumulatedPosition += weight * mul( bone, position );
             accumulatedNormal += weight * mul( ( float3x3 )bone, vertex.mNormal );

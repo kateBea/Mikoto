@@ -40,7 +40,7 @@ struct DeformParameters {
     uint64_t mScene;
     uint64_t mSimulation;// [ positions: float4 x V ][ offsets: uint x V + 1 ][ triangles: uint ], 0 = none
     uint mMesh;
-    uint mPalette; // slot + 1, 0 = none
+    uint mPalette; // first palette matrix + 1, 0 = none
     uint mMaterial;// slot + 1, 0 = no displacement
     uint mOffset;
     uint mVertexCount;
@@ -116,7 +116,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         float4 weights0 = LoadBufferValue<float4>( scene.mAttributes + mesh.mWeights0Offset, vertex * sizeof( float4 ) );
         uint4 joints1 = LoadBufferValue<uint4>( scene.mAttributes + mesh.mJoints1Offset, vertex * sizeof( uint4 ) );
         float4 weights1 = LoadBufferValue<float4>( scene.mAttributes + mesh.mWeights1Offset, vertex * sizeof( float4 ) );
-        uint64_t palette = scene.mPalettes + ( parameters.mPalette - 1 ) * kGeometryMaxBones * sizeof( float4x4 );
+        uint64_t palette = scene.mPalettes + ( parameters.mPalette - 1 ) * sizeof( float4x4 );
 
         float4 skinnedPosition = 0.0;
         float3 skinnedNormal = 0.0;
@@ -126,7 +126,8 @@ void main( uint3 thread : SV_DispatchThreadID ) {
             uint joint = influence < 4 ? joints0[influence] : joints1[influence - 4];
             float weight = influence < 4 ? weights0[influence] : weights1[influence - 4];
 
-            if ( weight > 0.0 && joint < kGeometryMaxBones ) {
+            // Joint ids stay below the skin's joint count, the palette's length ( importers ).
+            if ( weight > 0.0 ) {
                 float4x4 bone = LoadBufferValue<float4x4>( palette, joint * sizeof( float4x4 ) );
                 skinnedPosition += weight * mul( bone, float4( position, 1.0 ) );
                 skinnedNormal += weight * mul( ( float3x3 )bone, normal );

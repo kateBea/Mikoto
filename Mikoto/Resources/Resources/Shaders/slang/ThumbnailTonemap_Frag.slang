@@ -24,5 +24,5 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
     float4 color = previewTextures[preview.mColor].SampleLevel( previewSamplers[preview.mClampSampler], uv, 0 );
     float3 bloom = previewTextures[preview.mBloom].SampleLevel( previewSamplers[preview.mClampSampler], uv, 0 ).rgb;
     color = BloomComposite( color, bloom, scene.mBloom.y );
-    return ApplyToneMapping( max( color, 0.0 ), c_ToneMapKhronosNeutral, scene.mCamera.w, MakeSrgbDisplayOutput() );
+    return ApplyToneMapping( max( color, 0.0 ), kToneMapKhronosNeutral, scene.mCamera.w, MakeSrgbDisplayOutput() );
 }

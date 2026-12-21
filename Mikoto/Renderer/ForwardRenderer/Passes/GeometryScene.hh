@@ -236,12 +236,18 @@ namespace mikoto::renderer {
         core::u64 mMaterialRevision{};// bumps when any live material's packed data changes
 
         // Deformation.
+        // Skinning palettes: one per ( animator, mesh node ), each a range of mPaletteData as
+        // long as its skin's joint list, so a skin costs its joints only. Shaders read joint j
+        // of a palette at mPaletteData[ mOffset + j ]; joint ids never reach the joint count,
+        // the importers zero the weight of any that would.
         struct PaletteSlot {
             core::u64 mAnimator{};
             const asset::MeshNode *mNode{};
             core::RefConst<asset::Model> mModel{};
             core::u64 mPoseRevision{ ~core::u64{} };
             core::u64 mLastSeen{};
+            core::u32 mOffset{ kGeometryInvalidIndex };// first matrix of the range
+            core::u32 mCount{};                        // joints of the skin
             bool mValid{};
         };
         struct DeformationJob {
@@ -256,7 +262,10 @@ namespace mikoto::renderer {
             core::u64 mLastSeen{};
         };
         eastl::vector<PaletteSlot> mPalettes{};
-        eastl::vector<eastl::array<core::float4x4, asset::kMaxBonesPerMesh>> mPaletteData{};
+        eastl::vector<core::float4x4> mPaletteData{};
+        core::u32 mPaletteLiveMatrices{};
+        bool mPalettesMoved{};    // ranges changed place: records must follow
+        bool mPaletteUploadAll{};
         // ( animator, node ) -> palette. Core's eastl::pair hash does not instantiate, so
         // the key is folded here: multiply spreads the animator id, the u64 hash avalanches.
         using PaletteKey = eastl::pair<core::u64, const asset::MeshNode *>;
@@ -339,7 +348,7 @@ namespace mikoto::renderer {
         eastl::vector<core::u32> mDirtyTransforms{};
         eastl::vector<core::u32> mDirtyMaterialDeforms{};
         eastl::vector<core::u32> mDirtySubsurface{};
-        eastl::vector<core::u32> mDirtyPalettes{};
+        eastl::vector<core::u32> mDirtyPalettes{};// palette slots
         bool mDrawTablesDirty{ true };
         bool mWindListDirty{ true };
 
@@ -369,6 +378,12 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto ResolveVideoMaterial( const material::MaterialHandle &source, const scene::VideoComponent &video ) -> core::u32;
         MKT_NODISCARD auto AllocateMaterialSlot() -> core::u32;
         MKT_NODISCARD auto ResolvePalette( const animation::AnimationWorld &animations, core::u64 animator, const asset::MeshNode &node, core::RefConst<asset::Model> model ) -> core::u32;
+        /** Where shaders find a palette: its first matrix + 1, 0 = bind pose. */
+        MKT_NODISCARD auto GetPaletteReference( core::u32 palette ) const -> core::u32;
+        auto AllocatePaletteRange( PaletteSlot &palette, core::u32 count ) -> void;
+        auto ReleasePaletteRange( PaletteSlot &palette ) -> void;
+        auto CompactPalettes() -> void;
+        auto UploadPalettes( TransferContext &context, FGBufferHandle buffer ) -> void;
         MKT_NODISCARD auto ResolveJob( core::u32 mesh, core::u32 palette, core::u32 material, core::u32 simulation ) -> core::u32;
         MKT_NODISCARD auto ResolveSimulation( core::u32 instance, const scene::DeformedMeshComponent &surface ) -> core::u32;
         auto ReleaseSimulation( core::u32 instance ) -> void;

@@ -18,6 +18,8 @@
 #pragma once
 
 #include "base/Base.slang"
+// The sampling helpers only, and it is shared with the compatibility renderer, which binds no IES profiles.
+#define MKT_LIGHTS_WITHOUT_IES
 #include "base/Lighting_Helpers.slang"
 
 const static uint NUM_SAMPLES = 1024;

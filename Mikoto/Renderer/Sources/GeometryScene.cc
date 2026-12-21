@@ -52,6 +52,7 @@ namespace mikoto::renderer {
     static constexpr u32 kTriangleCorners{ 3 };
     static constexpr u32 kWordsPerFloat4{ 4 };         // u32 words per simulated position
     static constexpr usize kSimulationSlackFactor{ 2 };// repack once released regions outweigh live ones
+    static constexpr usize kPaletteSlackFactor{ 2 };   // the same for palette ranges
 
     // Independent implementation of the discrete near/far Gaussian model described at:
     // https://bentobaux.github.io/posts/separable-subsurface-scattering-in-unity-6/
@@ -231,6 +232,10 @@ namespace mikoto::renderer {
         mPaletteData.clear();
         mPaletteSlots.clear();
         mFreePalettes.clear();
+        mDirtyPalettes.clear();
+        mPaletteLiveMatrices = 0;
+        mPalettesMoved = false;
+        mPaletteUploadAll = true;
         mJobs.clear();
         mJobSlots.clear();
         mSimulations.clear();
@@ -343,6 +348,7 @@ namespace mikoto::renderer {
         mDrawTablesDirty |= moved || mMembershipDirty;
 
         CompactSimulations();
+        CompactPalettes();
         ScheduleJobs( rebuilt );
 
         if ( mDrawTablesDirty ) {
@@ -373,9 +379,7 @@ namespace mikoto::renderer {
             MarkAll( mDirtySubsurface, mSubsurfaceKernels );
         }
 
-        if ( ensure( info.mPaletteBuffer, mPaletteData.size() * sizeof( mPaletteData[0] ) ) ) {
-            MarkAll( mDirtyPalettes, mPaletteData );
-        }
+        mPaletteUploadAll |= ensure( info.mPaletteBuffer, mPaletteData.size() * sizeof( float4x4 ) );
 
         if ( ensure( info.mDeformationBuffer, usize{ mDeformationFloat4s } * sizeof( float4 ) ) ) {
             for ( auto &job: mJobs ) {
@@ -696,7 +700,7 @@ namespace mikoto::renderer {
         record.mMaterial = instance.mMaterial;
         record.mObjectID = instance.mObjectID;
         record.mFlags = flags;
-        record.mPalette = instance.mPalette == kGeometryInvalidIndex ? 0u : instance.mPalette + 1;
+        record.mPalette = GetPaletteReference( instance.mPalette );
         record.mDeformation = instance.mJob == kGeometryInvalidIndex ? 0u : mJobs[instance.mJob].mOffset + 1;
         record.mWind = instance.mWindSlot == kGeometryInvalidIndex ? 0u : instance.mWindSlot + 1;
         record.mCenter = derived.mCenter;
@@ -745,6 +749,7 @@ namespace mikoto::renderer {
 
         for ( auto it{ mPaletteSlots.begin() }; it != mPaletteSlots.end(); ) {
             if ( mPalettes[it->second].mLastSeen != mPreparationRevision ) {
+                ReleasePaletteRange( mPalettes[it->second] );
                 mPalettes[it->second] = {};
                 mFreePalettes.push_back( it->second );
                 it = mPaletteSlots.erase( it );
@@ -918,7 +923,6 @@ namespace mikoto::renderer {
             else {
                 slot = as<u32>( mPalettes.size() );
                 mPalettes.emplace_back();
-                mPaletteData.emplace_back();
             }
 
             mPalettes[slot] = PaletteSlot{ .mAnimator = animatorID, .mNode = &node, .mModel = model };
@@ -927,12 +931,20 @@ namespace mikoto::renderer {
 
         const auto slot{ found->second };
         auto &state{ mPalettes[slot] };
+        const auto jointCount{ as<u32>( binding.mJoints.size() ) };
+
+        // A new palette, or a skin whose joint list changed ( a reimport ), takes a range of its size.
+        if ( state.mCount != jointCount ) {
+            ReleasePaletteRange( state );
+            AllocatePaletteRange( state, jointCount );
+            state.mPoseRevision = ~u64{};
+        }
+
         const auto revision{ animator->GetPoseRevision( binding.mRigIndex ) };
 
         if ( state.mPoseRevision != revision ) {
             const auto &pose{ animator->GetJointModelMatrices( binding.mRigIndex ) };
-            auto &palette{ mPaletteData[slot] };
-            state.mValid = animation::BuildSkinningPalette( binding, { pose.data(), pose.size() }, { palette.data(), palette.size() } );
+            state.mValid = animation::BuildSkinningPalette( binding, { pose.data(), pose.size() }, { mPaletteData.data() + state.mOffset, state.mCount } );
             state.mPoseRevision = revision;
             mDirtyPalettes.push_back( slot );
 
@@ -946,6 +958,106 @@ namespace mikoto::renderer {
 
         state.mLastSeen = mPreparationRevision;
         return state.mValid ? slot : kGeometryInvalidIndex;
+    }
+
+    auto GeometryWorld::GetPaletteReference( u32 palette ) const -> u32 {
+        if ( palette == kGeometryInvalidIndex || mPalettes[palette].mOffset == kGeometryInvalidIndex ) {
+            return 0u;
+        }
+
+        return mPalettes[palette].mOffset + 1;
+    }
+
+    auto GeometryWorld::AllocatePaletteRange( PaletteSlot &palette, u32 count ) -> void {
+        // New ranges go at the end; released ones are reclaimed by CompactPalettes.
+        palette.mOffset = as<u32>( mPaletteData.size() );
+        palette.mCount = count;
+        mPaletteData.resize( mPaletteData.size() + count, float4x4{ 1.0f } );
+        mPaletteLiveMatrices += count;
+        mPalettesMoved = true;
+    }
+
+    auto GeometryWorld::ReleasePaletteRange( PaletteSlot &palette ) -> void {
+        if ( palette.mOffset == kGeometryInvalidIndex ) {
+            return;
+        }
+
+        mPaletteLiveMatrices -= palette.mCount;
+        palette.mOffset = kGeometryInvalidIndex;
+        palette.mCount = 0;
+    }
+
+    auto GeometryWorld::CompactPalettes() -> void {
+        // Released ranges leave holes; repack once they outweigh the live matrices. Cached
+        // deformation outputs do not depend on where their palette lives, so no job re-runs;
+        // the deformation pass reads each palette's place when it dispatches.
+        if ( mPaletteData.size() > usize{ mPaletteLiveMatrices } * kPaletteSlackFactor ) {
+            eastl::vector<float4x4> packed{};
+            packed.reserve( mPaletteLiveMatrices );
+
+            for ( auto &palette: mPalettes ) {
+                if ( palette.mOffset == kGeometryInvalidIndex ) {
+                    continue;
+                }
+
+                const auto first{ mPaletteData.begin() + palette.mOffset };
+                palette.mOffset = as<u32>( packed.size() );
+                packed.insert( packed.end(), first, first + palette.mCount );
+            }
+
+            mPaletteData = eastl::move( packed );
+            mPalettesMoved = true;
+        }
+
+        if ( !mPalettesMoved ) {
+            return;
+        }
+
+        // Instance records carry their palette's place for vertex skinning.
+        for ( u32 slot{}; slot < mInstances.size(); ++slot ) {
+            const auto &instance{ mInstances[slot] };
+
+            if ( instance.mEntity == entt::null || instance.mPalette == kGeometryInvalidIndex ) {
+                continue;
+            }
+
+            const auto reference{ GetPaletteReference( instance.mPalette ) };
+
+            if ( mRecords[slot].mPalette != reference ) {
+                mRecords[slot].mPalette = reference;
+                mDirtyRecords.push_back( slot );
+            }
+        }
+
+        mPalettesMoved = false;
+        mPaletteUploadAll = true;
+    }
+
+    auto GeometryWorld::UploadPalettes( TransferContext &context, FGBufferHandle buffer ) -> void {
+        // Everything after a layout change, otherwise the ranges of the new poses only.
+        if ( mPaletteUploadAll ) {
+            if ( !mPaletteData.empty() ) {
+                context.Upload( buffer, 0, mPaletteData.data(), mPaletteData.size() * sizeof( float4x4 ) );
+            }
+
+            mPaletteUploadAll = false;
+            mDirtyPalettes.clear();
+            return;
+        }
+
+        eastl::sort( mDirtyPalettes.begin(), mDirtyPalettes.end() );
+        mDirtyPalettes.erase( eastl::unique( mDirtyPalettes.begin(), mDirtyPalettes.end() ), mDirtyPalettes.end() );
+
+        for ( const auto slot: mDirtyPalettes ) {
+            const auto &palette{ mPalettes[slot] };
+
+            if ( palette.mOffset != kGeometryInvalidIndex ) {
+                context.Upload( buffer, usize{ palette.mOffset } * sizeof( float4x4 ), mPaletteData.data() + palette.mOffset,
+                    usize{ palette.mCount } * sizeof( float4x4 ) );
+            }
+        }
+
+        mDirtyPalettes.clear();
     }
 
     auto GeometryWorld::ResolveJob( u32 mesh, u32 palette, u32 material, u32 simulation ) -> u32 {
@@ -1571,7 +1683,7 @@ namespace mikoto::renderer {
         UploadRuns( context, info.mTransformBuffer, mDirtyTransforms, mTransforms );
         UploadRuns( context, info.mMaterialDeformBuffer, mDirtyMaterialDeforms, mMaterialDeforms );
         UploadRuns( context, info.mSubsurfaceBuffer, mDirtySubsurface, mSubsurfaceKernels );
-        UploadRuns( context, info.mPaletteBuffer, mDirtyPalettes, mPaletteData );
+        UploadPalettes( context, info.mPaletteBuffer );
 
         // Simulated surfaces: everything after a layout change, otherwise the new poses only.
         if ( mSimulationUploadAll ) {
@@ -1629,7 +1741,7 @@ namespace mikoto::renderer {
             u64 mScene{};
             u64 mSimulation{};// region address, 0 = none
             u32 mMesh{};
-            u32 mPalette{};  // slot + 1, 0 = none
+            u32 mPalette{};  // first palette matrix + 1, 0 = none
             u32 mMaterial{}; // slot + 1, 0 = no displacement
             u32 mOffset{};
             u32 mVertexCount{};
@@ -1667,7 +1779,7 @@ namespace mikoto::renderer {
                 .mScene = scene,
                 .mSimulation = simulation,
                 .mMesh = job.mMesh,
-                .mPalette = job.mPalette == kGeometryInvalidIndex ? 0u : job.mPalette + 1,
+                .mPalette = GetPaletteReference( job.mPalette ),
                 .mMaterial = job.mMaterial == kGeometryInvalidIndex ? 0u : job.mMaterial + 1,
                 .mOffset = job.mOffset,
                 .mVertexCount = job.mVertexCount,

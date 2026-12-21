@@ -568,15 +568,20 @@ namespace mikoto::renderer {
             const auto *skin{ registry.try_get<scene::SkinnedMeshRenderer>( entity ) };
             const bool skinned{ skin && item.mMesh->IsSkinned() };
 
-            // Skinning yields posed mesh-local positions for the BLAS.
+            // Skinning yields posed mesh-local positions for the BLAS. The palette holds the
+            // skin's joints only; the animator's pose revision identifies it.
+            u64 poseRevision{};
+
             if ( skinned && !gpuCandidate ) {
                 const auto *animator{ scene.GetAnimation().Find( skin->GetAnimatorID() ) };
+                const auto &binding{ node->GetSkinBinding() };
 
                 if ( animator ) {
-                    const auto &pose{ animator->GetJointModelMatrices( node->GetSkinBinding().mRigIndex ) };
-                    item.mPalette.resize( asset::kMaxBonesPerMesh );
+                    const auto &pose{ animator->GetJointModelMatrices( binding.mRigIndex ) };
+                    item.mPalette.resize( binding.mJoints.size() );
+                    poseRevision = animator->GetPoseRevision( binding.mRigIndex );
 
-                    if ( !animation::BuildSkinningPalette( node->GetSkinBinding(), { pose.data(), pose.size() },
+                    if ( !animation::BuildSkinningPalette( binding, { pose.data(), pose.size() },
                              { item.mPalette.data(), item.mPalette.size() } ) ) {
                         item.mPalette.clear();
                     }
@@ -652,7 +657,10 @@ namespace mikoto::renderer {
             }
             else {
                 // Wind depends on world placement, so a CPU-posed BLAS includes that state.
-                HashBytes( item.mShapeRevision, item.mPalette.data(), item.mPalette.size() * sizeof( float4x4 ) );
+                if ( !item.mPalette.empty() ) {
+                    Hash( item.mShapeRevision, skin->GetAnimatorID() );
+                    Hash( item.mShapeRevision, poseRevision );
+                }
 
                 if ( item.mFoliage ) {
                     Hash( item.mShapeRevision, item.mFoliageMotion );

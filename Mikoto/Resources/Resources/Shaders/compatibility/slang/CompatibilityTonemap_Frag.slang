@@ -13,12 +13,14 @@
 // limitations under the License.
 
 
+// No ACES 2.0 LUTs here: the compatibility renderer has no bindless arrays ( Tonemap_Helpers ).
+#define MKT_TONEMAP_WITHOUT_LUTS
 #include "../../slang/base/Tonemap_Helpers.slang"
 
 struct TonemapParameters {
     float4 ClearColor;
     float Exposure;
-    float Gamma;
+    float Gamma;// unused: the sRGB encoding replaced the gamma power
     int ToneMapper;
 #if defined( MKT_SUPPORT_OPENGL )
     uint OutputForPreview;
@@ -50,6 +52,7 @@ float4 main( float4 position : SV_Position ) : SV_Target0 {
         return parameters.ClearColor;
     }
 
-    float4 mapped = ApplyToneMapping( float4( hdr.rgb / hdr.a, 1.0 ), parameters.ToneMapper, parameters.Exposure, parameters.Gamma );
+    // SDR output, sRGB-encoded, as the forward renderer's previews and thumbnails.
+    float4 mapped = ApplyToneMapping( float4( hdr.rgb / hdr.a, 1.0 ), parameters.ToneMapper, parameters.Exposure, MakeSrgbDisplayOutput() );
     return lerp( parameters.ClearColor, mapped, saturate( hdr.a ) );
 }

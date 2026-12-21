@@ -67,14 +67,21 @@ static const uint kLightProfileIes = 2;
 static const uint kInvalidLightTexture = 0xffffffffu;
 static const float kIesPi = 3.14159265358979;
 
+// The compatibility renderer binds no bindless texture arrays: its shaders define
+// MKT_LIGHTS_WITHOUT_IES, and the profile factor is one there.
+#if !defined( MKT_LIGHTS_WITHOUT_IES )
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) iesProfiles;
 MKT_DECLARE_SAMPLERS iesProfileSamplers;
+#endif
 
 // An IES profile ( renderer::IesProfile ): the luminaire's intensity relative to its mean over the
 // sphere, so the light keeps its lumens. The vertical angle θ is measured from the nadir axis
 // ( mAreaAxisY ), the horizontal angle φ from mAreaAxisX towards nadir × x, and the table's texel
 // centres map them as u = φ / 2π, v = θ / π.
 float GetIesProfileFactor( LightInfo light, float3 fromLight ) {
+#if defined( MKT_LIGHTS_WITHOUT_IES )
+    return 1.0;
+#else
     if ( light.mAreaEmission.z != kLightProfileIes || light.mAreaEmission.x == kInvalidLightTexture ) {
         return 1.0;
     }
@@ -86,6 +93,7 @@ float GetIesProfileFactor( LightInfo light, float3 fromLight ) {
     float phi = atan2( dot( fromLight, bitangent ), dot( fromLight, tangent ) );
     float2 uv = float2( frac( phi / ( 2.0 * kIesPi ) ), theta / kIesPi );
     return iesProfiles[NonUniformResourceIndex( light.mAreaEmission.x )].SampleLevel( iesProfileSamplers[light.mAreaEmission.y], uv, 0 ).r;
+#endif
 }
 
 float GetPunctualAttenuation( LightInfo light, float3 toLight ) {

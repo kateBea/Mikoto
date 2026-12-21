@@ -70,7 +70,6 @@ static const uint kGeometryCullStatisticCount = 4;
 static const uint kGeometryHiZMaxLevels = 16;
 static const uint kGeometryTaskMeshlets = 32;
 static const uint kGeometryMaxDispatchGroups = 65535;
-static const uint kGeometryMaxBones = 512;// asset::kMaxBonesPerMesh
 
 static const uint kGeometryCullFrustumBit = 1u << 0;
 static const uint kGeometryCullClipPlaneBit = 1u << 1;

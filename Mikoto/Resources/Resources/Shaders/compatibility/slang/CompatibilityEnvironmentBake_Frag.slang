@@ -13,6 +13,8 @@
 // limitations under the License.
 
 #include "base/CompatibilityEnvironment.slang"
+// The sampling helpers only: the compatibility renderer binds no IES profiles ( PunctualLighting_Helpers ).
+#define MKT_LIGHTS_WITHOUT_IES
 #include "../../slang/base/Lighting_Helpers.slang"
 
 struct BakeParameters {

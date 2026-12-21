@@ -100,7 +100,7 @@ namespace mikoto::renderer {
         core::u64 mMeshlets{};       // meshlet arena: offsets in mesh records are bytes into it
         core::u64 mMaterials{};      // MeshMaterialInfo[material]
         core::u64 mMaterialDeforms{};// GeometryMaterialDeform[material]
-        core::u64 mPalettes{};       // float4x4[ kMaxBonesPerMesh ] per palette
+        core::u64 mPalettes{};       // float4x4: every palette packed, a range per skin
         core::u64 mDeformation{};    // float4 positions then normals per deformation job
         core::u64 mWind{};           // float4 per wind slot: sampled velocity, scene time
         core::u64 mShadowLods{};     // GeometryShadowLod[]
@@ -153,7 +153,7 @@ namespace mikoto::renderer {
         core::u32 mMaterial{};
         core::u32 mObjectID{};
         core::u32 mFlags{};
-        core::u32 mPalette{};    // palette slot + 1; 0 = bind pose
+        core::u32 mPalette{};    // first palette matrix + 1; 0 = bind pose
         core::u32 mDeformation{};// first float4 of cached positions + 1; normals follow vertexCount later
         core::u32 mWind{};       // wind slot + 1
         core::u32 mCameraDraw{}; // draw of the camera set

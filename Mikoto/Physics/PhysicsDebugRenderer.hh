@@ -34,6 +34,7 @@ namespace mikoto::physics {
         bool mConstraints{ false };
         bool mConstraintLimits{ false };
         bool mConstraintFrames{ false };
+        bool mContactPoints{ false };// 2D worlds
         bool mShowThroughGeometry{ false };
         float mLineWidth{ 1.0f };
     };

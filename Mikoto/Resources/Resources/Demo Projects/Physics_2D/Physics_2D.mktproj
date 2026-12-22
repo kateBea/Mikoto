@@ -1,4 +1,4 @@
-# Box2D in a 2D scene: rigid bodies with the 2D colliders, a tile map that collides, triggers and contacts, drawn with Kenney's New Platformer Pack.
+# Box2D in a 2D scene: rigid bodies with the 2D colliders, a tile map that collides, triggers, contacts and joints, drawn with Kenney's New Platformer Pack.
 {
   "Version": 1,
   "Project": "Physics_2D",

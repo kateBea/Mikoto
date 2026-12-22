@@ -78,9 +78,10 @@ namespace mikoto::physics {
         return GetPhysicsBackendName( PhysicsBackend::eBox2D );
     }
 
-    // Joints, characters and the rest are Jolt's for now ( pending.md: Box2D joints ).
+    // Characters, vehicles, soft bodies and the joints of three dimensions are Jolt's.
     auto PhysicsBox2D::GetCapabilities() const -> PhysicsCapabilityFlags {
-        return PhysicsCapabilityFlagsBits::Simulation2D | PhysicsCapabilityFlagsBits::Triggers;
+        return PhysicsCapabilityFlagsBits::Simulation2D | PhysicsCapabilityFlagsBits::Triggers |
+               PhysicsCapabilityFlagsBits::Joints | PhysicsCapabilityFlagsBits::DebugDraw;
     }
 
     auto PhysicsBox2D::CookShape( const ColliderShapeDescription &description, eastl::string &error ) const -> ShapeHandle {

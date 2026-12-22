@@ -69,6 +69,18 @@ namespace mikoto::physics {
         /** @return The joint, or an invalid handle with @p error set from invalid settings. */
         MKT_NODISCARD virtual auto CreateJoint( const PhysicsJointDescription &description, eastl::string &error ) -> PhysicsJointID = 0;
 
+        /** Gives a running joint its settings' new limits, springs and motor; the anchors and
+         * bodies stay as created.
+         * @return False when the joint or the settings cannot change in place: recreate it.
+         */
+        MKT_NODISCARD virtual auto UpdateJoint( PhysicsJointID joint, const PhysicsJointSettings &settings ) -> bool = 0;
+
+        /** Where a joint is on its free axis: a hinge's angle in radians, a slider's offset or a
+         * distance joint's length in metres.
+         * @return False for joints without such an axis.
+         */
+        MKT_NODISCARD virtual auto ReadJoint( PhysicsJointID joint, core::f32 &position ) const -> bool = 0;
+
         /** Removes a joint and wakes the dynamic actors it held. */
         virtual auto DestroyJoint( PhysicsJointID joint ) -> void = 0;
 

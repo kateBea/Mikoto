@@ -160,6 +160,23 @@ namespace mikoto::editor {
         }
     }
 
+    /** What a joint does differently in a 2D scene. */
+    template<typename ComponentType>
+    static auto DrawPhysics2DNote( const scene::World *scene ) -> void {
+        constexpr bool isHinge{ eastl::is_same_v<ComponentType, scene::HingeJointComponent> };
+        constexpr bool isSlider{ eastl::is_same_v<ComponentType, scene::SliderJointComponent> };
+
+        if constexpr ( isHinge || isSlider ) {
+            const auto *bridge{ scene ? scene->GetPhysics() : nullptr };
+
+            if ( bridge && physics::HasCapabilities( bridge->GetCapabilities(), physics::PhysicsCapabilityFlagsBits::Simulation2D ) ) {
+                ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
+                ImGui::TextWrapped( "%s", MKT_LOC( isHinge ? "inspector_physics_hinge_2d" : "inspector_physics_slider_2d" ).c_str() );
+                ImGui::PopStyleColor();
+            }
+        }
+    }
+
     template<typename ComponentType>
     static auto DrawComponent(
         InspectorPanel &panel,
@@ -219,6 +236,7 @@ namespace mikoto::editor {
                 ImGui::PushStyleVar( ImGuiStyleVar_IndentSpacing, ImGui::GetFontSize() * 0.5f );
                 ImGui::TreePush( "##Body" );
                 DrawPhysicsSupportWarning<ComponentType>( panel.GetActiveScene() );
+                DrawPhysics2DNote<ComponentType>( panel.GetActiveScene() );
                 ( panel.*uiFunc )( entity );
                 ImGui::TreePop();
                 ImGui::PopStyleVar();

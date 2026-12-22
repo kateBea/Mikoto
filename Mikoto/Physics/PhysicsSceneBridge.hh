@@ -128,6 +128,12 @@ namespace mikoto::physics {
         /** The body of the actor with @p guid ( its TagComponent id ), or an empty id. */
         MKT_NODISCARD auto FindActorBody( core::u64 guid ) const -> PhysicsActorID;
 
+        /** Where the joint on the actor with @p guid is on its free axis: a hinge's angle in
+         * radians, a slider's offset or a distance joint's length in metres.
+         * @return False while the joint is not simulated, or for joints without such an axis.
+         */
+        MKT_NODISCARD auto ReadJoint( core::u64 guid, core::f32 &position ) const -> bool;
+
         MKT_NODISCARD auto PickSoftBody( const RayCast &ray ) const -> SoftBodyHit;
         MKT_NODISCARD auto BeginSoftBodyGrab( const SoftBodyHit &hit ) -> bool;
         auto SetSoftBodyGrabTarget( const core::float3 &target ) -> void;
@@ -195,8 +201,22 @@ namespace mikoto::physics {
             eastl::shared_ptr<const eastl::vector<core::f32>> mHeightSamples{};
         };
 
+        /** What a joint is built on; changing any of it takes a new joint, where limits and
+         * motors change in place.
+         */
+        struct JointAttachment {
+            core::float3 mAnchorA{};
+            core::float3 mAnchorB{};
+            core::quat mRotationA{};
+            core::quat mRotationB{};
+            bool mCollideConnected{};
+
+            MKT_NODISCARD auto operator==( const JointAttachment & ) const -> bool = default;
+        };
+
         struct JointState {
             PhysicsJointID mJoint{};
+            JointAttachment mAttachment{};
             PhysicsActorID mActorA{};
             PhysicsActorID mActorB{};
             PhysicsJointID mDependencyA{}, mDependencyB{};

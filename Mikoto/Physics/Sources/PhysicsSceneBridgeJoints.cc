@@ -157,6 +157,13 @@ namespace mikoto::physics {
         }
     }
 
+    auto PhysicsSceneBridge::ReadJoint( const core::u64 guid, core::f32 &position ) const -> bool {
+        const auto entity{ FindEntity( guid ) };
+        const auto found{ entity == entt::null ? mJoints.end() : mJoints.find( entity ) };
+
+        return found != mJoints.end() && mJointSimulation && mJointSimulation->ReadJoint( found->second.mJoint, position );
+    }
+
     auto PhysicsSceneBridge::SynchronizeJoints() -> void {
         auto &registry{ mScene.GetRegistry() };
         std::set<entt::entity> present{};
@@ -201,12 +208,30 @@ namespace mikoto::physics {
                     depB = dependency( joint.GetSliderEntityID() );
                 }
 
+                const JointAttachment attachment{
+                    .mAnchorA = joint.GetAnchorA(),
+                    .mAnchorB = joint.GetAnchorB(),
+                    .mRotationA = joint.GetRotationA(),
+                    .mRotationB = joint.GetRotationB(),
+                    .mCollideConnected = joint.CanConnectedBodiesCollide(),
+                };
+
                 auto it{ mJoints.find( entity ) };
 
-                if ( it != mJoints.end() && ( it->second.mRevision != joint.GetRevision() || it->second.mType != entt::type_hash<T>::value() ||
-                                              it->second.mActorA != a || it->second.mActorB != b || it->second.mDependencyA != depA || it->second.mDependencyB != depB ) ) {
-                    RemoveJoint( entity );
-                    it = mJoints.end();
+                if ( it != mJoints.end() ) {
+                    auto &state{ it->second };
+                    bool stale{ state.mType != entt::type_hash<T>::value() || state.mActorA != a || state.mActorB != b || state.mDependencyA != depA || state.mDependencyB != depB };
+
+                    // Limits, springs and motors change in place: scripts drive motors every step.
+                    if ( !stale && state.mRevision != joint.GetRevision() ) {
+                        stale = state.mAttachment != attachment || !mJointSimulation->UpdateJoint( state.mJoint, static_cast<const T *>( &joint ) );
+                        state.mRevision = joint.GetRevision();
+                    }
+
+                    if ( stale ) {
+                        RemoveJoint( entity );
+                        it = mJoints.end();
+                    }
                 }
 
                 if ( !joint.IsEnabled() || !a.IsValid() || ( !bWorld && !b.IsValid() ) || a == b || ( !isDynamic( a ) && ( bWorld || !isDynamic( b ) ) ) ) {
@@ -216,6 +241,7 @@ namespace mikoto::physics {
 
                 if ( it == mJoints.end() ) {
                     JointState state{
+                        .mAttachment = attachment,
                         .mActorA = a,
                         .mActorB = b,
                         .mDependencyA = depA,

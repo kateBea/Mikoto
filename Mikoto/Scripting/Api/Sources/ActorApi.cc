@@ -203,6 +203,9 @@ namespace mikoto::scripting::api {
     static auto VisitScriptComponent( ComponentType type, Visitor &&visit ) -> bool {
         switch ( type ) {
             case ComponentType::eRigidbody: return visit.template operator()<scene::RigidBodyComponent>();
+            case ComponentType::eHingeJoint: return visit.template operator()<scene::HingeJointComponent>();
+            case ComponentType::eSliderJoint: return visit.template operator()<scene::SliderJointComponent>();
+            case ComponentType::eDistanceJoint: return visit.template operator()<scene::DistanceJointComponent>();
             case ComponentType::eLight: return visit.template operator()<scene::LightComponent>();
             case ComponentType::eCamera: return visit.template operator()<scene::CameraComponent>();
             case ComponentType::eAudioSource: return visit.template operator()<scene::AudioSourceComponent>();

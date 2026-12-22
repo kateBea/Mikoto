@@ -83,6 +83,7 @@
 #include <Panels/ViewportPanel.hh>
 
 #include <Physics/PhysicSystem.hh>
+#include <Physics/PhysicsSceneBridge.hh>
 
 #include <Platform/ActionManager.hh>
 #include <Platform/CoreEvents.hh>
@@ -672,6 +673,13 @@ namespace mikoto::editor {
             EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_constraints", "Constraints" ).c_str(), nullptr, &debug.mConstraints );
             EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_constraint_limits", "Constraint Limits" ).c_str(), nullptr, &debug.mConstraintLimits );
             EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_constraint_frames", "Constraint Frames" ).c_str(), nullptr, &debug.mConstraintFrames );
+
+            // Only the 2D world draws its contacts.
+            const auto *scene{ mContext.mEditorState->mActiveScene };
+            const auto *physics{ scene ? scene->GetPhysics() : nullptr };
+            ImGui::BeginDisabled( !physics || !physics::HasCapabilities( physics->GetCapabilities(), physics::PhysicsCapabilityFlagsBits::Simulation2D ) );
+            EditorMenuItem( imgui::widget::LocalizedLabel( "editor_layer_contact_points", "Contact Points" ).c_str(), nullptr, &debug.mContactPoints );
+            ImGui::EndDisabled();
             
             ImGui::Separator();
             

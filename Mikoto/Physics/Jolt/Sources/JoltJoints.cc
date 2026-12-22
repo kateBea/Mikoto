@@ -121,6 +121,50 @@ namespace mikoto::physics::jolt {
         return { body.GetWorldTransform() * Vec( anchor ), body.GetRotation() * Quat( rotation ) };
     }
 
+    // Limits, springs and motors, which a running joint also takes in place ( UpdateJoint ).
+    static auto Configure( const DistanceJointComponent &joint, JPH::DistanceConstraint &constraint ) -> void {
+        CheckLimits( joint.GetMinDistance(), joint.GetMaxDistance() );
+
+        if ( joint.GetMinDistance() < 0 ) {
+            MKT_THROW_RUNTIME_ERROR( "Distance must be nonnegative." );
+        }
+
+        constraint.SetDistance( joint.GetMinDistance(), joint.GetMaxDistance() );
+        constraint.SetLimitsSpringSettings( Spring( joint.GetSpring() ) );
+    }
+
+    static auto Configure( const HingeJointComponent &joint, JPH::HingeConstraint &constraint ) -> void {
+        const auto &motor{ joint.GetMotor() };
+        CheckLimits( joint.GetMinAngle(), joint.GetMaxAngle() );
+
+        if ( joint.GetMinAngle() < -JPH::JPH_PI || joint.GetMaxAngle() > JPH::JPH_PI ) {
+            MKT_THROW_RUNTIME_ERROR( "Hinge limits must lie in [-pi, pi]." );
+        }
+
+        constraint.SetLimits( joint.GetMinAngle(), joint.GetMaxAngle() );
+        constraint.SetLimitsSpringSettings( Spring( joint.GetLimitSpring() ) );
+        constraint.GetMotorSettings() = Motor( motor, true );
+        constraint.SetMotorState( MotorState( motor.mMode ) );
+        constraint.SetTargetAngle( motor.mTargetPosition );
+        constraint.SetTargetAngularVelocity( motor.mTargetVelocity );
+    }
+
+    static auto Configure( const SliderJointComponent &joint, JPH::SliderConstraint &constraint ) -> void {
+        const auto &motor{ joint.GetMotor() };
+        CheckLimits( joint.GetMinDistance(), joint.GetMaxDistance() );
+
+        if ( joint.GetMinDistance() > 0 || joint.GetMaxDistance() < 0 ) {
+            MKT_THROW_RUNTIME_ERROR( "Slider limits must include zero." );
+        }
+
+        constraint.SetLimits( joint.GetMinDistance(), joint.GetMaxDistance() );
+        constraint.SetLimitsSpringSettings( Spring( joint.GetLimitSpring() ) );
+        constraint.GetMotorSettings() = Motor( motor );
+        constraint.SetMotorState( MotorState( motor.mMode ) );
+        constraint.SetTargetPosition( motor.mTargetPosition );
+        constraint.SetTargetVelocity( motor.mTargetVelocity );
+    }
+
     template<typename T>
     static auto CreateJoint( const T &joint, JPH::Body &a, JPH::Body &b, JPH::Constraint *dependencyA, JPH::Constraint *dependencyB ) -> JPH::Ref<JPH::TwoBodyConstraint> {
         // The settings/drive calls below follow the corresponding Samples/Tests/Constraints/*Test.cpp.
@@ -129,20 +173,14 @@ namespace mikoto::physics::jolt {
         const auto fb{ Frame( b, joint.GetAnchorB(), joint.GetRotationB() ) };
 
         if constexpr ( std::is_same_v<T, DistanceJointComponent> ) {
-            CheckLimits( joint.GetMinDistance(), joint.GetMaxDistance() );
-
-            if ( joint.GetMinDistance() < 0 ) {
-                MKT_THROW_RUNTIME_ERROR( "Distance must be nonnegative." );
-            }
-
             JPH::DistanceConstraintSettings s{};
             s.mPoint1 = fa.mPoint;
             s.mPoint2 = fb.mPoint;
-            s.mMinDistance = joint.GetMinDistance();
-            s.mMaxDistance = joint.GetMaxDistance();
-            s.mLimitsSpringSettings = Spring( joint.GetSpring() );
 
-            return s.Create( a, b );
+            JPH::Ref<JPH::DistanceConstraint> c{ static_cast<JPH::DistanceConstraint *>( s.Create( a, b ) ) };
+            Configure( joint, *c );
+
+            return c.GetPtr();
         }
         else if constexpr ( std::is_same_v<T, PointJointComponent> ) {
             JPH::PointConstraintSettings s{};
@@ -175,41 +213,15 @@ namespace mikoto::physics::jolt {
             if constexpr ( hinge ) {
                 s.mHingeAxis1 = fa.X();
                 s.mHingeAxis2 = fb.X();
-                s.mLimitsMin = joint.GetMinAngle();
-                s.mLimitsMax = joint.GetMaxAngle();
-
-                if ( s.mLimitsMin < -JPH::JPH_PI || s.mLimitsMax > JPH::JPH_PI ) {
-                    MKT_THROW_RUNTIME_ERROR( "Hinge limits must lie in [-pi, pi]." );
-                }
             }
             else {
                 s.mAutoDetectPoint = false;
                 s.mSliderAxis1 = fa.X();
                 s.mSliderAxis2 = fb.X();
-                s.mLimitsMin = joint.GetMinDistance();
-                s.mLimitsMax = joint.GetMaxDistance();
-
-                if ( s.mLimitsMin > 0 || s.mLimitsMax < 0 ) {
-                    MKT_THROW_RUNTIME_ERROR( "Slider limits must include zero." );
-                }
             }
 
-            CheckLimits( s.mLimitsMin, s.mLimitsMax );
-            s.mLimitsSpringSettings = Spring( joint.GetLimitSpring() );
-            s.mMotorSettings = Motor( joint.GetMotor(), hinge );
-
-            // Build the constraint before applying the runtime drive mode and targets.
             JPH::Ref<Constraint> c{ static_cast<Constraint *>( s.Create( a, b ) ) };
-            c->SetMotorState( MotorState( joint.GetMotor().mMode ) );
-
-            if constexpr ( hinge ) {
-                c->SetTargetAngle( joint.GetMotor().mTargetPosition );
-                c->SetTargetAngularVelocity( joint.GetMotor().mTargetVelocity );
-            }
-            else {
-                c->SetTargetPosition( joint.GetMotor().mTargetPosition );
-                c->SetTargetVelocity( joint.GetMotor().mTargetVelocity );
-            }
+            Configure( joint, *c );
 
             return c.GetPtr();
         }
@@ -464,6 +476,79 @@ namespace mikoto::physics::jolt {
         mJoints.emplace( id.mValue, eastl::move( constraint ) );
 
         return id;
+    }
+
+    auto JoltJointSimulation::UpdateJoint( const PhysicsJointID joint, const PhysicsJointSettings &settings ) -> bool {
+        const auto found{ mJoints.find( joint.mValue ) };
+
+        if ( found == mJoints.end() ) {
+            return false;
+        }
+
+        auto &constraint{ *found->second };
+        bool updated{};
+
+        const auto configure = [&]<typename Constraint>( const auto &source, const JPH::EConstraintSubType type, Constraint *target ) {
+            if ( constraint.GetSubType() == type ) {
+                Configure( source, *target );
+                updated = true;
+            }
+        };
+
+        // Invalid settings leave the joint to CreateJoint, which reports what is wrong.
+        try {
+            eastl::visit( [&]<typename T>( const T *source ) {
+                if constexpr ( std::is_same_v<T, DistanceJointComponent> ) {
+                    configure( *source, JPH::EConstraintSubType::Distance, static_cast<JPH::DistanceConstraint *>( &constraint ) );
+                }
+                else if constexpr ( std::is_same_v<T, HingeJointComponent> ) {
+                    configure( *source, JPH::EConstraintSubType::Hinge, static_cast<JPH::HingeConstraint *>( &constraint ) );
+                }
+                else if constexpr ( std::is_same_v<T, SliderJointComponent> ) {
+                    configure( *source, JPH::EConstraintSubType::Slider, static_cast<JPH::SliderConstraint *>( &constraint ) );
+                }
+            }, settings );
+        } catch ( const std::exception & ) {
+            return false;
+        }
+
+        if ( updated ) {
+            for ( auto *body: { constraint.GetBody1(), constraint.GetBody2() } ) {
+                if ( body && body->IsDynamic() ) {
+                    mWorld.GetBodyInterface().ActivateBody( body->GetID() );
+                }
+            }
+        }
+
+        return updated;
+    }
+
+    auto JoltJointSimulation::ReadJoint( const PhysicsJointID joint, core::f32 &position ) const -> bool {
+        const auto found{ mJoints.find( joint.mValue ) };
+
+        if ( found == mJoints.end() ) {
+            return false;
+        }
+
+        const auto &constraint{ *found->second };
+
+        switch ( constraint.GetSubType() ) {
+            case JPH::EConstraintSubType::Hinge:
+                position = static_cast<const JPH::HingeConstraint &>( constraint ).GetCurrentAngle();
+                return true;
+            case JPH::EConstraintSubType::Slider:
+                position = static_cast<const JPH::SliderConstraint &>( constraint ).GetCurrentPosition();
+                return true;
+            case JPH::EConstraintSubType::Distance: {
+                // The constraint keeps its anchors relative to the bodies' centres of mass.
+                const auto a{ constraint.GetBody1()->GetCenterOfMassTransform() * constraint.GetConstraintToBody1Matrix().GetTranslation() };
+                const auto b{ constraint.GetBody2()->GetCenterOfMassTransform() * constraint.GetConstraintToBody2Matrix().GetTranslation() };
+                position = static_cast<core::f32>( ( b - a ).Length() );
+                return true;
+            }
+            default:
+                return false;
+        }
     }
 
     auto JoltJointSimulation::DestroyJoint( const PhysicsJointID joint ) -> void {

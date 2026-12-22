@@ -24,6 +24,8 @@
 
 #include <Core/Profiler.hh>
 
+#include <Physics/Box2D/Box2DDebugDraw.hh>
+#include <Physics/Box2D/Box2DJoints.hh>
 #include <Physics/Box2D/Box2DShape.hh>
 
 namespace mikoto::physics {
@@ -90,6 +92,9 @@ namespace mikoto::physics {
 
         // Pairs joined by a joint never touch ( SetIgnoredContactPairs ).
         b2World_SetCustomFilterCallback( mWorld, &Box2DPhysicsWorld::ShouldCollide, this );
+
+        mJoints = eastl::make_unique<Box2DJointSimulation>( mWorld );
+        mDebugDraw = eastl::make_unique<Box2DDebugDraw>( *this );
     }
 
     Box2DPhysicsWorld::~Box2DPhysicsWorld() {
@@ -462,6 +467,10 @@ namespace mikoto::physics {
         return found != mShapeUserData.end() ? found->second : 0;
     }
 
+    auto Box2DPhysicsWorld::GetBodies() const -> const ankerl::unordered_dense::map<core::u64, Body> & {
+        return mBodies;
+    }
+
     auto Box2DPhysicsWorld::GetContactEvents() -> eastl::vector<ContactEvent> {
         return mContacts.GetEvents();
     }
@@ -721,7 +730,15 @@ namespace mikoto::physics {
         mRetiredShapes.clear();
     }
 
-    auto Box2DPhysicsWorld::FindFeature( PhysicsCapabilityFlags ) -> PhysicsFeature * {
+    auto Box2DPhysicsWorld::FindFeature( const PhysicsCapabilityFlags capability ) -> PhysicsFeature * {
+        if ( capability == PhysicsCapabilityFlagsBits::Joints ) {
+            return mJoints.get();
+        }
+
+        if ( capability == PhysicsCapabilityFlagsBits::DebugDraw ) {
+            return mDebugDraw.get();
+        }
+
         return nullptr;
     }
 

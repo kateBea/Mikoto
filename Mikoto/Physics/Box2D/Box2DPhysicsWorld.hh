@@ -21,6 +21,7 @@
 #include <set>
 #include <utility>
 
+#include <EASTL/unique_ptr.h>
 #include <EASTL/vector.h>
 
 #include <ankerl/unordered_dense.h>
@@ -32,6 +33,9 @@
 
 namespace mikoto::physics {
 
+    class Box2DDebugDraw;
+    class Box2DJointSimulation;
+
     /** A 2D scene's simulation on Box2D. The interface's 3D values map to the XY
      * plane: positions and velocities keep X and Y, rotations turn about Z, and each body keeps
      * the Z it was placed at. Box2D has no batch insert, so a prepared batch is a list of bodies
@@ -40,6 +44,19 @@ namespace mikoto::physics {
      */
     class Box2DPhysicsWorld final : public IPhysicsWorld {
     public:
+        /** What Box2D does not keep for a body, or keeps per shape. */
+        struct Body {
+            b2BodyId mId{};
+            ShapeHandle mShape{};
+            eastl::vector<b2ShapeId> mShapes{};
+            core::u64 mUserData{};
+            core::f64 mDepth{};
+            core::f32 mMass{ 1.0f };
+            core::f32 mFriction{};
+            core::f32 mRestitution{};
+            bool mTrigger{};
+        };
+
         Box2DPhysicsWorld( const PhysicsWorldDescription &description, PhysicsCapabilityFlags capabilities );
         ~Box2DPhysicsWorld() override;
 
@@ -98,23 +115,13 @@ namespace mikoto::physics {
          * hand it to their filter. */
         MKT_NODISCARD auto GetShapeUserData( b2ShapeId shape ) const -> core::u64;
 
+        /** Every scene body by its actor id, for the debug view. */
+        MKT_NODISCARD auto GetBodies() const -> const ankerl::unordered_dense::map<core::u64, Body> &;
+
     protected:
         MKT_NODISCARD auto FindFeature( PhysicsCapabilityFlags capability ) -> PhysicsFeature * override;
 
     private:
-        /** What Box2D does not keep for a body, or keeps per shape. */
-        struct Body {
-            b2BodyId mId{};
-            ShapeHandle mShape{};
-            eastl::vector<b2ShapeId> mShapes{};
-            core::u64 mUserData{};
-            core::f64 mDepth{};
-            core::f32 mMass{ 1.0f };
-            core::f32 mFriction{};
-            core::f32 mRestitution{};
-            bool mTrigger{};
-        };
-
         MKT_NODISCARD auto Find( PhysicsActorID actor ) -> Body *;
         MKT_NODISCARD auto Find( PhysicsActorID actor ) const -> const Body *;
 
@@ -132,6 +139,8 @@ namespace mikoto::physics {
         eastl::vector<core::u64> mRetiredShapes{};
         std::set<std::pair<core::u64, core::u64>> mIgnoredPairs{};
         ContactEventBuffer mContacts{};
+        eastl::unique_ptr<Box2DJointSimulation> mJoints{};
+        eastl::unique_ptr<Box2DDebugDraw> mDebugDraw{};
         bool mStepping{};
     };
 

@@ -111,6 +111,11 @@ types:
     generated: components
     doc: The engine component types GetComponent finds, listed by the generator ( behaviours are found by class instead ).
 
+  - name: JointMotorMode
+    kind: enum
+    doc: "What a joint's motor does: nothing, keep a speed, or pull to a target."
+    values: [ Off, Velocity, Position ]
+
   - name: LightType
     kind: enum
     doc: What kind of light a Light is.
@@ -777,6 +782,141 @@ types:
         type: Rigidbody
         readonly: true
         doc: The body the shapes belong to, on this actor or a parent; null for static shapes.
+
+  - name: HingeJoint
+    kind: object
+    component: true
+    doc: "A door, wheel or pendulum: turns BodyB against BodyA about one axis, their joint frames' X, or Z in a 2D scene. Angles are BodyB's, seen from BodyA, in degrees. Changes apply at the next physics step."
+    members:
+      - property: Enabled
+        type: bool
+        doc: Whether the joint holds; a disabled joint lets its bodies go.
+      - property: BodyA
+        type: Actor
+        doc: The first body; a joint needs one.
+      - property: BodyB
+        type: Actor
+        doc: The second body; null holds BodyA to the world.
+      - property: AnchorA
+        type: Vector3
+        doc: Where the joint holds BodyA, in the body's space ( metres, unscaled ).
+      - property: AnchorB
+        type: Vector3
+        doc: Where the joint holds BodyB, in the body's space; a world position while BodyB is null.
+      - property: Angle
+        type: f32
+        readonly: true
+        doc: How far the hinge is turned, in degrees; 0 while it is not simulated.
+      - property: MinAngle
+        type: f32
+        doc: The lowest angle, -180 to 180 degrees; -180 with a MaxAngle of 180 turns freely.
+      - property: MaxAngle
+        type: f32
+        doc: The highest angle, -180 to 180 degrees.
+      - property: MotorMode
+        type: JointMotorMode
+        doc: Whether the motor is off, turns at MotorSpeed or pulls to TargetAngle.
+      - property: MotorSpeed
+        type: f32
+        doc: The Velocity motor's speed, in degrees per second; negative runs it backwards.
+      - property: TargetAngle
+        type: f32
+        doc: The angle a Position motor pulls to, in degrees.
+      - property: MaxMotorTorque
+        type: f32
+        doc: The most the motor can push with, in newton metres; a Position motor in a 2D scene is not limited by it.
+      - property: MotorFrequency
+        type: f32
+        doc: How stiffly a Position motor pulls, in oscillations per second; 0 does not pull.
+      - property: MotorDamping
+        type: f32
+        doc: "How fast a Position motor settles: 1 without overshoot, less swings past the target first."
+
+  - name: SliderJoint
+    kind: object
+    component: true
+    doc: "A lift, piston or drawer: slides BodyB against BodyA along one axis, the X of BodyA's joint frame, without turning. Positions are BodyB's anchor, seen from BodyA's, in metres. Changes apply at the next physics step."
+    members:
+      - property: Enabled
+        type: bool
+        doc: Whether the joint holds; a disabled joint lets its bodies go.
+      - property: BodyA
+        type: Actor
+        doc: The first body; a joint needs one.
+      - property: BodyB
+        type: Actor
+        doc: The second body; null holds BodyA to the world.
+      - property: AnchorA
+        type: Vector3
+        doc: Where the joint holds BodyA, in the body's space ( metres, unscaled ).
+      - property: AnchorB
+        type: Vector3
+        doc: Where the joint holds BodyB, in the body's space; a world position while BodyB is null.
+      - property: Position
+        type: f32
+        readonly: true
+        doc: How far along the axis the slider is, in metres; 0 while it is not simulated.
+      - property: MinDistance
+        type: f32
+        doc: The lowest position, in metres; 0 or less.
+      - property: MaxDistance
+        type: f32
+        doc: The highest position, in metres; 0 or more.
+      - property: MotorMode
+        type: JointMotorMode
+        doc: Whether the motor is off, turns at MotorSpeed or pulls to TargetPosition.
+      - property: MotorSpeed
+        type: f32
+        doc: The Velocity motor's speed, in metres per second; negative runs it backwards.
+      - property: TargetPosition
+        type: f32
+        doc: The position a Position motor pulls to, in metres.
+      - property: MaxMotorForce
+        type: f32
+        doc: The most the motor can push with, in newtons; a Position motor in a 2D scene is not limited by it.
+      - property: MotorFrequency
+        type: f32
+        doc: How stiffly a Position motor pulls, in oscillations per second; 0 does not pull.
+      - property: MotorDamping
+        type: f32
+        doc: "How fast a Position motor settles: 1 without overshoot, less swings past the target first."
+
+  - name: DistanceJoint
+    kind: object
+    component: true
+    doc: "A rope, rod or spring: keeps two anchors between MinDistance and MaxDistance apart. Equal distances make a rod, a Frequency lets it stretch. Changes apply at the next physics step."
+    members:
+      - property: Enabled
+        type: bool
+        doc: Whether the joint holds; a disabled joint lets its bodies go.
+      - property: BodyA
+        type: Actor
+        doc: The first body; a joint needs one.
+      - property: BodyB
+        type: Actor
+        doc: The second body; null holds BodyA to the world.
+      - property: AnchorA
+        type: Vector3
+        doc: Where the joint holds BodyA, in the body's space ( metres, unscaled ).
+      - property: AnchorB
+        type: Vector3
+        doc: Where the joint holds BodyB, in the body's space; a world position while BodyB is null.
+      - property: Distance
+        type: f32
+        readonly: true
+        doc: How far apart the anchors are, in metres; 0 while the joint is not simulated.
+      - property: MinDistance
+        type: f32
+        doc: The shortest distance, in metres.
+      - property: MaxDistance
+        type: f32
+        doc: The longest distance, in metres.
+      - property: Frequency
+        type: f32
+        doc: How stiffly the joint pulls back once stretched, in oscillations per second; 0 does not stretch.
+      - property: Damping
+        type: f32
+        doc: "How fast the stretching settles: 1 without overshoot, less swings first."
 
   - name: Light
     kind: object

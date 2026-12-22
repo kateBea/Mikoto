@@ -708,8 +708,8 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto GetStatistics() const -> const rhi::CommandListStatistics& override;
 
-        MKT_NODISCARD auto InitializeDenoiser( rhi::IDenoiser* denoiser ) -> bool override;
-        MKT_NODISCARD auto DispatchDenoiser( rhi::IDenoiser* denoiser, const rhi::DenoiserDispatch& dispatch ) -> rhi::DenoiserResult override;
+        MKT_NODISCARD auto InitializeDenoiser( rhi::DenoiserBase* denoiser ) -> bool override;
+        MKT_NODISCARD auto DispatchDenoiser( rhi::DenoiserBase* denoiser, const rhi::DenoiserDispatch& dispatch ) -> rhi::DenoiserResult override;
 
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> renderer::rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> renderer::rhi::Object override;

@@ -26,6 +26,7 @@
 #include <Text/TextLayout.hh>
 
 #include <Renderer/ForwardRenderer/Passes/GuiModule.hh>
+#include <Renderer/Core/ActorQuads.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
@@ -166,95 +167,9 @@ namespace mikoto::renderer {
             return;
         }
 
-        struct SpriteQuad {
-            core::i32 mOrder{};
-            core::f32 mDistance{};
-            core::float4x4 mWorld{ 1.0f };
-            core::float4 mRect{};// left, bottom, right, top in the actor's space
-            core::float4 mUv{};
-            core::float4 mColor{ 1.0f };
-            rhi::TextureHandle mTexture{};
-        };
-
         const auto viewProjection{ mCamera->GetViewProjection() };
         eastl::vector<SpriteQuad> sprites{};
-
-        const auto distanceOf = [&]( const core::float4x4 &world, core::float2 point ) {
-            const auto clip{ viewProjection * world * core::float4{ point, 0.0f, 1.0f } };
-            return clip.w;
-        };
-
-        const auto textureOf = [&]( const scene::SpriteSheet &sheet ) -> rhi::TextureHandle {
-            const auto &handle{ sheet.GetTexture() };
-
-            if ( !handle ) {
-                return {};
-            }
-
-            const auto resource{ handle.GetIfReady() };
-            return resource ? resource->GetResource() : rhi::TextureHandle{};
-        };
-
-        auto &registry{ mScene->GetRegistry() };
-
-        for ( const auto [entity, sprite, transform, tag]: registry.view<scene::SpriteRendererComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
-            const auto *frame{ tag.IsActive() ? sprite.GetCurrentFrame() : nullptr };
-            const auto sheet{ frame ? sprite.GetSheet() : nullptr };
-            const auto texture{ sheet ? textureOf( *sheet ) : rhi::TextureHandle{} };
-
-            if ( !texture ) {
-                continue;
-            }
-
-            // PixelsPerUnit pixels to a metre, around the pivot; flips swap the texture's edges.
-            const auto size{ frame->mPixels / eastl::max( sprite.mPixelsPerUnit, 0.001f ) };
-            const core::float2 lowerLeft{ -sprite.mPivot * size };
-            auto uv{ frame->mUv };
-
-            if ( sprite.mFlipX ) {
-                eastl::swap( uv.x, uv.z );
-            }
-
-            if ( sprite.mFlipY ) {
-                eastl::swap( uv.y, uv.w );
-            }
-
-            const auto &world{ transform.GetWorldTransform() };
-            sprites.push_back( { .mOrder = sprite.mSortingOrder, .mDistance = distanceOf( world, lowerLeft + size * 0.5f ), .mWorld = world,
-                .mRect = { lowerLeft.x, lowerLeft.y, lowerLeft.x + size.x, lowerLeft.y + size.y }, .mUv = uv, .mColor = sprite.mColor, .mTexture = texture } );
-        }
-
-        for ( const auto [entity, tilemap, transform, tag]: registry.view<scene::TilemapComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
-            const auto sheet{ tag.IsActive() ? tilemap.GetSheet() : nullptr };
-            const auto texture{ sheet ? textureOf( *sheet ) : rhi::TextureHandle{} };
-
-            if ( !texture ) {
-                continue;
-            }
-
-            const auto &world{ transform.GetWorldTransform() };
-            const auto cell{ tilemap.mCellSize };
-
-            for ( core::i32 y{}; y < tilemap.GetHeight(); ++y ) {
-                for ( core::i32 x{}; x < tilemap.GetWidth(); ++x ) {
-                    const auto symbol{ tilemap.GetTile( x, y ) };
-                    const auto *legend{ symbol == ' ' ? nullptr : tilemap.FindLegend( symbol ) };
-                    const auto *frame{ legend ? sheet->Find( legend->mFrame ) : nullptr };
-
-                    if ( frame == nullptr ) {
-                        continue;
-                    }
-
-                    const core::float2 lowerLeft{ static_cast<core::f32>( x ) * cell, static_cast<core::f32>( y ) * cell };
-                    sprites.push_back( { .mOrder = tilemap.mSortingOrder, .mDistance = distanceOf( world, lowerLeft + cell * 0.5f ), .mWorld = world,
-                        .mRect = { lowerLeft.x, lowerLeft.y, lowerLeft.x + cell, lowerLeft.y + cell }, .mUv = frame->mUv, .mColor = tilemap.mColor, .mTexture = texture } );
-                }
-            }
-        }
-
-        eastl::sort( sprites.begin(), sprites.end(), []( const SpriteQuad &a, const SpriteQuad &b ) {
-            return a.mOrder != b.mOrder ? a.mOrder < b.mOrder : a.mDistance > b.mDistance;
-        } );
+        GatherSpriteQuads( *mScene, viewProjection, sprites );
 
         for ( const auto &sprite: sprites ) {
             if ( mQuads.size() >= kMaxQuads ) {
@@ -262,16 +177,8 @@ namespace mikoto::renderer {
                 return;
             }
 
-            const auto transform{ viewProjection * sprite.mWorld };
-
-            // The canvas's corner order: top left, top right, bottom right, bottom left.
-            const core::float2 corners[4]{ { sprite.mRect.x, sprite.mRect.w }, { sprite.mRect.z, sprite.mRect.w }, { sprite.mRect.z, sprite.mRect.y }, { sprite.mRect.x, sprite.mRect.y } };
             Quad quad{};
-
-            for ( i32 index{}; index < 4; ++index ) {
-                quad.mPositions[index] = transform * core::float4{ corners[index], 0.0f, 1.0f };
-            }
-
+            GetSpriteCorners( sprite, viewProjection, quad.mPositions );
             quad.mColor = sprite.mColor;
             quad.mUV = sprite.mUv;
             quad.mSize = { sprite.mRect.z - sprite.mRect.x, sprite.mRect.w - sprite.mRect.y };

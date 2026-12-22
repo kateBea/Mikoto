@@ -216,6 +216,7 @@ namespace mikoto::scene {
         MKT_PHYSICS_FIELD( "RotationA", GetRotationA, SetRotationA );
         MKT_PHYSICS_FIELD( "RotationB", GetRotationB, SetRotationB );
         MKT_PHYSICS_FIELD( "CollideConnected", CanConnectedBodiesCollide, SetCollideConnected );
+        MKT_PHYSICS_FIELD( "BreakForce", GetBreakForce, SetBreakForce );
         MKT_PHYSICS_FIELD( "Enabled", IsEnabled, SetEnabled );
     }
 

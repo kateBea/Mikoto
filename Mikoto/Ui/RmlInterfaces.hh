@@ -17,6 +17,7 @@
 
 #include <chrono>
 
+#include <EASTL/shared_ptr.h>
 #include <EASTL/vector.h>
 
 #include <RmlUi/Core/FileInterface.h>
@@ -35,12 +36,8 @@
 namespace mikoto::ui {
 
     /** RmlUi's drawing, recorded rather than drawn: while a target's context renders, every call
-     * lands in that target's draw list, which the frame graph's UI pass uploads and replays.
-     *
-     * Not supported by the frame graph's raster tasks, so approximated or left out:
-     * - clip masks become the scissor of the mask's bounds ( rounded overflow clips square );
-     * - layers and filters ( blur, drop-shadow, opacity groups ) draw unfiltered, as RmlUi does
-     *   with a backend that has none.
+     * lands in that target's draw list, which the frame graph's UI pass uploads and replays
+     * ( renderer::GameUiReplay ): triangles, clip masks, layers and the filters between them.
      */
     class RmlRenderInterface final : public Rml::RenderInterface {
     public:
@@ -76,6 +73,15 @@ namespace mikoto::ui {
         auto CompileShader( const Rml::String &name, const Rml::Dictionary &parameters ) -> Rml::CompiledShaderHandle override;
         auto RenderShader( Rml::CompiledShaderHandle shader, Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation, Rml::TextureHandle texture ) -> void override;
 
+        auto PopLayer() -> void override;
+        auto PushLayer() -> Rml::LayerHandle override;
+        auto SaveLayerAsTexture() -> Rml::TextureHandle override;
+        auto SaveLayerAsMaskImage() -> Rml::CompiledFilterHandle override;
+        auto CompositeLayers( Rml::LayerHandle source, Rml::LayerHandle destination, Rml::BlendMode blend, Rml::Span<const Rml::CompiledFilterHandle> filters ) -> void override;
+
+        auto ReleaseFilter( Rml::CompiledFilterHandle filter ) -> void override;
+        auto CompileFilter( const Rml::String &name, const Rml::Dictionary &parameters ) -> Rml::CompiledFilterHandle override;
+
         ~RmlRenderInterface() override;
 
     private:
@@ -93,9 +99,16 @@ namespace mikoto::ui {
             renderer::rhi::TextureHandle mTexture{};
             asset::AssetHandle<asset::Texture> mAsset{};// keeps images from the asset registry loaded
             core::u32 mFlags{};
+            eastl::shared_ptr<UiSavedLayer> mSavedLayer{};
             // The draw list's slot for this texture this pass.
             core::u64 mRecordedPass{};
             core::u32 mListIndex{ kUiInvalidIndex };
+        };
+
+        // A pushed layer: where its commands start, and whether they left the list for a texture.
+        struct Layer {
+            core::usize mFirstCommand{};
+            bool mSaved{};
         };
 
         struct ReleasedTexture {
@@ -106,9 +119,15 @@ namespace mikoto::ui {
 
     private:
         // [Internal usage]
-        auto PushCommand( Geometry &geometry, Rml::Vector2f translation, core::u32 texture, core::u32 gradient ) -> void;
+        auto PushCommand( UiCommandKind kind ) -> UiDrawCommand &;
+        auto SetGeometry( UiDrawCommand &command, const Geometry &geometry, Rml::Vector2f translation ) const -> void;
+        auto PushDraw( const Geometry &geometry, Rml::Vector2f translation, core::u32 texture, core::u32 gradient ) -> void;
 
-        MKT_NODISCARD auto CurrentScissor() const -> UiDrawCommand;
+        /** Moves the top layer's commands, with all they use, into a list of their own. */
+        auto ExtractLayer( UiDrawList &list ) -> void;
+
+        /** The scissor and clip level a draw has now. */
+        MKT_NODISCARD auto CurrentState() const -> UiDrawCommand;
         MKT_NODISCARD auto RecordTexture( Rml::TextureHandle texture ) -> core::u32;
         MKT_NODISCARD auto RecordGeometry( Rml::CompiledGeometryHandle geometry ) -> Geometry *;
 
@@ -125,6 +144,8 @@ namespace mikoto::ui {
         eastl::vector<core::u32> mFreeTextures{};
         eastl::vector<UiGradient> mGradients{};
         eastl::vector<core::u32> mFreeGradients{};
+        eastl::vector<UiFilter> mFilters{};
+        eastl::vector<core::u32> mFreeFilters{};
 
         eastl::vector<ReleasedTexture> mReleased{};
 
@@ -140,6 +161,9 @@ namespace mikoto::ui {
         glm::ivec4 mClip{};
         bool mScissorEnabled{};
         bool mClipEnabled{};
+        core::u32 mClipLevel{};// how many shapes the clip mask adds up
+
+        eastl::vector<Layer> mLayers{};
     };
 
     /** Time, logging, translation and the clipboard for RmlUi. */

@@ -84,9 +84,7 @@ namespace mikoto::editor {
     static constexpr core::f32 kCardBadgeRounding{ 3.0f };
     static constexpr core::f32 kCardCodeGlyphScale{ 0.6f };
 
-    // Match the Hierarchy panel's selected row and text colors.
-    static constexpr ImVec4 kCardAccent{ imgui::kSelectionAccent };
-    static constexpr ImVec4 kCardBadgeText{ 47.0f / 255.0f, 41.0f / 255.0f, 32.0f / 255.0f, 1.0f };
+    static constexpr core::f32 kCardShadeOpacity{ 0.30f };
 
     // MaterialX documents import on double-click.
     static auto IsMaterialXDocument( const filesystem::Path &path ) -> bool {
@@ -861,15 +859,13 @@ namespace mikoto::editor {
 
             if ( entry.mIsDirectory ) {
                 ImGui::TextColored(
-                    open
-                        ? ImVec4{ 1.0f, 0.72f, 0.20f, 1.0f }
-                        : ImVec4{ 0.85f, 0.60f, 0.15f, 1.0f },
+                    imgui::GetColor( open ? imgui::ThemeColor::eFolder : imgui::ThemeColor::eFolderClosed ),
                     "%s",
                     open ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER );
             }
             else {
                 ImGui::TextColored(
-                    ImVec4{ 0.65f, 0.70f, 0.78f, 1.0f },
+                    imgui::GetColor( imgui::ThemeColor::eFile ),
                     "%s",
                     ICON_MD_INSERT_DRIVE_FILE );
             }
@@ -919,7 +915,7 @@ namespace mikoto::editor {
         const core::f32 knee{ maximum.x - width * 0.35f };
         const core::f32 capHeight{ eastl::min( 24.0f, height * 0.5f ) };
         const auto color = []( core::f32 opacity ) {
-            return ImGui::GetColorU32( ImVec4{ 0.0f, 0.0f, 0.0f, opacity } );
+            return imgui::GetColorU32( imgui::ThemeColor::eShadow, opacity );
         };
 
         const auto drawBand = [&]( core::f32 top, core::f32 bottom, core::f32 topFade, core::f32 bottomFade ) {
@@ -1073,7 +1069,7 @@ namespace mikoto::editor {
                 const ImVec2 shadowMin{ position.x + inset, position.y + inset };
                 const ImVec2 shadowMax{ shadowMin.x + size, shadowMin.y + size };
                 ImGui::GetWindowDrawList()->AddImage( icon, shadowMin, shadowMax, { 0, 0 }, { 1, 1 },
-                    ImGui::GetColorU32( ImVec4{ 0, 0, 0, 0.30f } ) );
+                    imgui::GetColorU32( imgui::ThemeColor::eShadow, kCardShadeOpacity ) );
             }
 
             imgui::widget::FadingImageButton( "##Thumbnail", icon, ImVec2{ size, size } );
@@ -1184,7 +1180,7 @@ namespace mikoto::editor {
             const ImVec2 minimum{ ImGui::GetItemRectMin() };
             const ImVec2 maximum{ ImGui::GetItemRectMax() };
             const ImGuiCol background{ ImGui::IsItemHovered() ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg };
-            const ImU32 accent{ ImGui::GetColorU32( kCardAccent ) };
+            const ImU32 accent{ imgui::GetColorU32( imgui::ThemeColor::eAccent ) };
             const core::f32 dividerY{ minimum.y + cardWidth };
             const ImVec2 previewEnd{ maximum.x, dividerY };
             drawList->AddRectFilled( minimum, previewEnd, ImGui::GetColorU32( background ), kCardRounding, ImDrawFlags_RoundCornersTop );
@@ -1203,7 +1199,7 @@ namespace mikoto::editor {
                     const ImVec2 shadowMax{ previewMax.x + mItemShadowSize, previewMax.y + mItemShadowSize };
                     drawList->PushClipRect( minimum, previewEnd, true );
                     drawList->AddImageRounded( icon, shadowMin, shadowMax, { 0, 0 }, { 1, 1 },
-                        ImGui::GetColorU32( ImVec4{ 0, 0, 0, 0.30f } ), kCardRounding, corners );
+                        imgui::GetColorU32( imgui::ThemeColor::eShadow, kCardShadeOpacity ), kCardRounding, corners );
                     drawList->PopClipRect();
                 }
 
@@ -1237,7 +1233,7 @@ namespace mikoto::editor {
                 const ImVec2 badgeMax{ badgeMin.x + badgeWidth, badgeMin.y + badgeHeight };
                 drawList->AddRectFilled( badgeMin, badgeMax, accent, kCardBadgeRounding );
 
-                ImGui::PushStyleColor( ImGuiCol_Text, kCardBadgeText );
+                ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eAccentText ) );
                 const core::f32 textInset{ eastl::min( kCardBadgePaddingX, badgeWidth * 0.25f ) };
                 DrawCardText( drawList, { badgeMin.x + textInset, badgeMin.y + kCardBadgePaddingY }, badgeWidth - 2.0f * textInset, type.data(), type.data() + type.size() );
                 ImGui::PopStyleColor();

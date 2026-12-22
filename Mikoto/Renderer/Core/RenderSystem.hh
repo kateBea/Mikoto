@@ -51,7 +51,7 @@ namespace mikoto::renderer {
         bool mEnableImGui{ false };
     };
 
-    class RenderSystem final : public core::ISubsystem, public core::Singleton<RenderSystem> {
+    class RenderSystem final : public core::SubsystemBase, public core::Singleton<RenderSystem> {
     public:
         explicit RenderSystem(const RenderSystemCreateInfo& options);
 

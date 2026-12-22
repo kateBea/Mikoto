@@ -34,6 +34,11 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/MousePickingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
+#include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
+
+#include <Scene/Camera.hh>
+#include <Scene/Components/CoreComponents.hh>
+#include <Scene/World.hh>
 
 namespace mikoto::renderer {
 
@@ -59,7 +64,26 @@ namespace mikoto::renderer {
     }
 
     MousePickingModule::MousePickingModule( rhi::RenderResolution resolution )
-        : mResolution{ resolution } {
+        : mResolution{ resolution }, mMaskPass{ "ObjectSelection_Actors", resolution } {
+    }
+
+    auto MousePickingModule::SetScene( const scene::World *world ) -> void {
+        mWorld = world;
+        mMaskPass.SetScene( world );
+    }
+
+    auto MousePickingModule::SetCamera( const scene::Camera *camera ) -> void {
+        mCamera = camera;
+        mMaskPass.SetCamera( camera );
+    }
+
+    auto MousePickingModule::SetGeometryManager( GeometryModule &geometry ) -> void {
+        mGeometry = &geometry;
+        mMaskPass.SetGeometryManager( geometry );
+    }
+
+    auto MousePickingModule::GetMaskPass() -> ActorMaskPass & {
+        return mMaskPass;
     }
 
     auto MousePickingModule::ReadPixel( core::u32 x, core::u32 y ) const -> core::u32 {
@@ -98,7 +122,7 @@ namespace mikoto::renderer {
         return pixel ? ReadPixel( pixel->mX, pixel->mY ) : 0;
     }
 
-    auto MousePickingModule::RequestPixel( const ReadPixelViewportInfo &viewport ) -> bool {
+    auto MousePickingModule::RequestPixel( const ReadPixelViewportInfo &viewport, eastl::span<const core::u64> behind ) -> bool {
         MKT_BEGIN_PROFILER();
         const auto dimensions{ InferDimensions( mResolution ) };
         const auto pixel{ MapPickingPixel( viewport, core::as<core::u32>( dimensions.first ), core::as<core::u32>( dimensions.second ) ) };
@@ -109,12 +133,93 @@ namespace mikoto::renderer {
 
         BumpRevision();
         mQueuedPick = pixel;
+        mBehind.clear();
+        mBehind.insert( behind.begin(), behind.end() );
         mPickResult.reset();
         return true;
     }
 
-    auto MousePickingModule::SetContinuousRendering( bool enabled ) -> void {
-        mRendersContinuously = enabled;
+    // The ID image is read by the readback, which copies it on the frame a pick is queued, and by
+    // the drop hover. Redrawing the whole scene on every other frame cost as much as the main
+    // depth prepass. The pick condition matches the readback's, so a copy never reads an image
+    // that was not drawn this frame.
+    auto MousePickingModule::IsDrawnThisFrame() const -> bool {
+        return ( mQueuedPick && !mIsReadbackInFlight ) || mDropHover != 0;
+    }
+
+    // Everything but the meshes, which have their own draw. Looking behind actors is for one
+    // pixel: the meshes that may cover it are drawn here instead, without those actors.
+    auto MousePickingModule::GatherActors( ActorMask &mask ) -> void {
+        if ( !IsDrawnThisFrame() || !mWorld ) {
+            return;
+        }
+
+        mask.mGetValue = [this]( entt::entity entity ) -> core::u32 {
+            const auto *tag{ mWorld->GetRegistry().try_get<scene::TagComponent>( entity ) };
+            return tag && tag->IsPickable() && !mBehind.contains( tag->GetGuid() ) ? tag->GetGuid() : 0u;
+        };
+
+        if ( mBehind.empty() || !mQueuedPick || !mCamera || !mGeometry ) {
+            return;
+        }
+
+        // The ray through the pixel's centre, from the near plane.
+        const auto [width, height]{ InferDimensions( mResolution ) };
+        const core::float2 uv{ ( core::float2{ mQueuedPick->mX, mQueuedPick->mY } + 0.5f ) / core::float2{ width, height } };
+        const auto inverse{ glm::inverse( mCamera->GetViewProjection() ) };
+        const auto unproject{ [&]( core::f32 depth ) {
+            const auto point{ inverse * core::float4{ uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f, depth, 1.0f } };
+            return core::float3{ point } / point.w;
+        } };
+        const auto origin{ unproject( 0.0f ) };
+        mGeometry->FindInstancesOnRay( origin, unproject( 1.0f ) - origin, mask.mMeshes );
+    }
+
+    auto MousePickingModule::RegisterDropHover( FrameGraph &graph ) -> void {
+        MKT_BEGIN_PROFILER();
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "DropHover_Pipeline" )
+            .SetPipelineType( PipelineType::eGraphics )
+            .SetTopology( PrimitiveTopology::eTriangleList )
+            .SetCullMode( CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetBlendEnable( true )
+            .AddColorFormat( Format::eBGRA8_UNORM )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "DropHover_Frag.slang", FGStageType::ePixel ) ) };
+
+        graph.AddTask( FGTask::Raster( "DropHover_Render" )
+            .Reads( graph.GetData<MousePickingModuleInfo>().mColorImage )
+            .ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .Executes( [this, pipeline]( RasterContext &ctx, core::Blackboard &b ) {
+                if ( mDropHover == 0 ) {
+                    return;
+                }
+
+                // Matches DropHover_Frag DrawParams.
+                struct DrawParams {
+                    core::u32 mIDs{};
+                    core::u32 mHover{};
+                } params{
+                    .mIDs = ctx.GetSRV( b.Get<MousePickingModuleInfo>().mColorImage ),
+                    .mHover = mDropHover,
+                };
+                const auto [width, height]{ InferDimensions( mResolution ) };
+                ctx.SetParameters( params );
+                ctx.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
+                    .AddRenderTarget( b.Get<PresentationPassData>().mColorImage, Color{}, LoadOp::eLoad ) );
+                ctx.SetViewport( ViewportState{}.AddViewportAndScissorRect(
+                    Viewport( core::as<core::f32>( width ), core::as<core::f32>( height ) ) ) );
+                ctx.Bind( pipeline );
+                ctx.Draw( 3 );
+                ctx.EndRender();
+            } ) );
+    }
+
+    auto MousePickingModule::SetDropHover( core::u32 id ) -> void {
+        mDropHover = id;
     }
 
     auto MousePickingModule::GetPickResult() -> eastl::optional<core::u32> {
@@ -257,14 +362,7 @@ namespace mikoto::renderer {
             task.ColorAttachment( mousePickingData.mColorImage );
 
             graph.AddTask( task.Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
-                // The ID image is consumed by the readback below, which copies it on
-                // the frame a pick is queued, and by the texture-drop hover overlay.
-                // Redrawing the whole scene on every other frame cost as much as the
-                // main depth prepass. The pick condition matches the readback's, so a
-                // copy never reads an image that was not drawn this frame.
-                const bool pickThisFrame{ mQueuedPick && !mIsReadbackInFlight };
-
-                if ( !pickThisFrame && !mRendersContinuously ) {
+                if ( !IsDrawnThisFrame() ) {
                     return;
                 }
 
@@ -300,7 +398,12 @@ namespace mikoto::renderer {
 
                 const auto addresses{ GetGeometryAddresses( ctx, scene, view, GeometryStream::eFinal ) };
 
+                // Looking behind actors, GatherActors draws the meshes.
                 for ( const auto geometryClass: { GeometryClass::eOpaque, GeometryClass::eMask, GeometryClass::eBlend } ) {
+                    if ( !mBehind.empty() ) {
+                        break;
+                    }
+
                     RecordGeometryClass( ctx, scene, view, addresses, GeometryStream::eFinal, geometryClass,
                         GeometryPipelines{ .mVertex = mousePickingData.mPipeline }, params );
                 }
@@ -309,7 +412,11 @@ namespace mikoto::renderer {
             } ) );
         }
 
-        // Maybe change this to compute
+        mMaskPass.Register( graph, [this]( ActorMask &mask ) {
+            GatherActors( mask );
+        } );
+        mMaskPass.RegisterDraw( graph, { .mTarget = info.mColorImage, .mDepth = info.mDepthImage, .mClearTarget = false, .mClearDepth = false } );
+
         {
             const auto &mousePicking{ graph.GetData<MousePickingModuleInfo>() };
 
@@ -327,6 +434,7 @@ namespace mikoto::renderer {
                     const auto &data{ b.Get<MousePickingModuleInfo>() };
 
                     mQueuedPick.reset();
+                    mBehind.clear();
                     mIsReadbackInFlight = true;
 
                     ctx.CopyTextureToBuffer( data.mColorImage, data.mReadBackBuffer );

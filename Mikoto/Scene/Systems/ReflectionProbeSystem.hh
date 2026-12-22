@@ -47,8 +47,12 @@ namespace mikoto::scene {
      *
      * When a probe is captured ( ReflectionProbeMode, ReflectionProbeRefresh ):
      *  - every probe, the first time this world sees it, and after Capture() requests;
+     *  - except baked probes with a file made for their settings, which are read from it;
      *  - while editing, after its capture point, planes or resolution change;
      *  - Every frame probes, again as soon as their capture finishes.
+     *
+     * A bake is a capture whose cube is saved to `<scene>.probes/<actor id>.ktx2`, stamped with the
+     * settings it was made with ( renderer::ReflectionProbeBakeFile ).
      */
     class ReflectionProbeSystem final : public WorldSystem {
     public:
@@ -77,6 +81,9 @@ namespace mikoto::scene {
         struct ProbeState {
             eastl::optional<CaptureKey> mCaptured{};// what the last queued capture used
             core::u32 mRequests{};                  // ReflectionProbeComponent::mCaptureRequests served
+            core::u32 mBakeRequests{};
+            bool mBake{};                           // save the next capture
+            eastl::optional<CaptureKey> mChecked{}; // its file was looked for with these settings
             bool mQueued{};
         };
 
@@ -93,12 +100,18 @@ namespace mikoto::scene {
             core::u32 mFace{};
             CaptureKey mKey{};
             CaptureSettings mSettings{};
+            eastl::optional<renderer::ReflectionProbeBakeFile> mBake{};
         };
 
     private:
         // [Internal usage]
         auto Queue( core::u64 probe ) -> void;
         auto CaptureFace( World &world, const CaptureJob &job, core::u32 slot ) -> bool;
+
+        /** Reads a baked probe's file. False when the probe has to be captured. */
+        auto LoadBake( World &world, core::u64 probe, const CaptureKey &key ) -> bool;
+
+        MKT_NODISCARD static auto GetBakeFile( const World &world, core::u64 probe, const CaptureKey &key ) -> renderer::ReflectionProbeBakeFile;
 
         // The world's capture view for a face size and slot, if it hasn't rendered this frame yet.
         MKT_NODISCARD auto GetRenderer( World &world, ReflectionProbeResolution resolution, core::u32 slot ) -> renderer::ISceneRenderer *;

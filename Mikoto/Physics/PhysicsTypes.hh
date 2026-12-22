@@ -91,6 +91,7 @@ namespace mikoto::physics {
 
         // The scene actor's GUID: contacts, queries and debug drawing report it.
         core::u64 mUserData{};
+        core::u32 mLayer{};// SetLayerCollisions says which layers meet
         bool mTrigger{};
         bool mFreezeRotation{};
     };
@@ -107,6 +108,7 @@ namespace mikoto::physics {
         core::f32 mInverseMass{};
         core::f32 mFriction{};
         core::f32 mRestitution{};
+        core::u32 mLayer{};
 
         // Flags.
         bool mActive{};

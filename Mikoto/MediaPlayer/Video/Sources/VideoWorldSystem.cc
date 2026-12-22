@@ -23,6 +23,7 @@
 #include <Renderer/Core/MeshRenderData.hh>
 
 #include <Scene/Component.hh>
+#include <Scene/Components/VideoScreen.hh>
 #include <Scene/World.hh>
 
 #include <MediaPlayer/Video/VideoWorldSystem.hh>
@@ -79,14 +80,14 @@ namespace mikoto::mediaplayer {
         const bool paused{ frame.mState != scene::WorldState::ePlaying };
         const auto listener{ FindListener( registry ) };
 
-        for ( auto [entity, player, tag]: registry.view<scene::VideoComponent, scene::TagComponent>().each() ) {
+        for ( auto [entity, video, tag]: registry.view<scene::VideoComponent, scene::TagComponent>().each() ) {
             const auto *transform{ registry.try_get<scene::TransformComponent>( entity ) };
-            const bool wide{ player.GetPlaybackSettings().mScreenSizedSound };
+            const bool wide{ video.GetPlaybackSettings().mScreenSizedSound };
             const core::float3 position{ !transform ? core::float3{} :
                                          wide       ? GetSoundPosition( registry, entity, transform->GetWorldTransform(), listener )
                                                     : core::float3{ transform->GetWorldTransform()[3] } };
 
-            player.UpdatePlayback( frame.mTime.mDelta, paused, tag.IsActive(), position );
+            registry.get_or_emplace<scene::VideoScreen>( entity ).Update( video, frame.mTime.mDelta, paused, tag.IsActive(), position );
         }
     }
 
@@ -96,8 +97,8 @@ namespace mikoto::mediaplayer {
             return;
         }
 
-        for ( auto [entity, player]: world.GetRegistry().view<scene::VideoComponent>().each() ) {
-            player.ReleasePlayback();
+        for ( auto [entity, screen]: world.GetRegistry().view<scene::VideoScreen>().each() ) {
+            screen.ReleasePlayback();
         }
     }
 }// namespace mikoto::mediaplayer

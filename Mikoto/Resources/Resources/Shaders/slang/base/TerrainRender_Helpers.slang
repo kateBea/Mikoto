@@ -46,6 +46,7 @@ struct TerrainParameters {
     uint mDebugFlags;
     BufferReference<TerrainElevationColors> mElevationColors;
     Pointer mSurface;
+    uint mActor; // the landscape's number in an actor mask ( TerrainActor_Frag )
 };
 
 MKT_DECLARE_PUSH_CONSTANT( TerrainParameters, parameters );

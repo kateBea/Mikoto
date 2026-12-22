@@ -90,7 +90,6 @@ namespace mikoto::renderer {
             .mSize = { width, height },
             .mShadowResolution = CompatibilityShadowModule::GetResolution( mSettings.mShadowQuality ),
             .mAberration = mSettings.mChromaticAberration.IsActive(),
-            .mOverlays = mSettings.mView.mEditorOverlays,
         };
     }
 
@@ -112,7 +111,6 @@ namespace mikoto::renderer {
             .mSize = { .mWidth = key.mSize.x, .mHeight = key.mSize.y },
             .mShadowResolution = key.mShadowResolution,
             .mAberrationEnabled = key.mAberration,
-            .mOverlaysEnabled = key.mOverlays,
         };
 
         auto &graphRef{ *mGraph };
@@ -149,11 +147,8 @@ namespace mikoto::renderer {
         RegisterScenePass();
         passes.mPostProcess.Register( graphRef, mTargets );
 
-        if ( mTargets.mOverlaysEnabled ) {
-            passes.mSelection.Register( graphRef, mTargets, CompatibilityPostProcessModule::GetDisplay( mTargets ),
-                passes.mGeometry, passes.mEnvironment, passes.mFrame );
-        }
-
+        passes.mSelection.Register( graphRef, mTargets, CompatibilityPostProcessModule::GetDisplay( mTargets ),
+            passes.mGeometry, passes.mEnvironment, passes.mFrame );
         RegisterOutput();
         graphRef.Compile();
         mGraphKey = key;
@@ -192,15 +187,11 @@ namespace mikoto::renderer {
         auto task{ FGTask::Raster( kOutputPass ) };
 
         // Leaves every image the viewport may show ready to sample outside the graph.
-        task.Samples( mTargets.mToneMapped ).Samples( display );
+        task.Samples( mTargets.mToneMapped ).Samples( display ).Samples( mTargets.mOutline ).Samples( mTargets.mSelection );
         mGraph->MarkOutput( mTargets.mToneMapped );
         mGraph->MarkOutput( display );
-
-        if ( mTargets.mOverlaysEnabled ) {
-            task.Samples( mTargets.mOutline ).Samples( mTargets.mSelection );
-            mGraph->MarkOutput( mTargets.mOutline );
-            mGraph->MarkOutput( mTargets.mSelection );
-        }
+        mGraph->MarkOutput( mTargets.mOutline );
+        mGraph->MarkOutput( mTargets.mSelection );
 
         mGraph->AddTask( task
             .KeepAlive()
@@ -226,7 +217,11 @@ namespace mikoto::renderer {
 
         if ( drawScene ) {
             scene->UpdateStreamingView( this, *camera, false );
-            passes.mGeometry.Prepare( *scene, *camera, view.mHoverHighlight, passes.mMeshes );
+            auto &selection{ passes.mSelection.GetSelection() };
+            auto &outlines{ passes.mSelection.GetSceneOutlines() };
+            selection.SetSelection( scene, view.mSelection, { .mColor = mSettings.mSelectionOutlineColor, .mWidth = mSettings.mSelectionOutlineWidth } );
+            outlines.SetComponents( scene );
+            passes.mGeometry.Prepare( *scene, *camera, view.mHoverHighlight, selection, outlines, passes.mMeshes );
             shadowed = passes.mShadows.Prepare( *scene, *camera, passes.mGeometry.GetDrawCount(), mSettings, mTargets.mShadowResolution );
         }
         else {
@@ -262,19 +257,11 @@ namespace mikoto::renderer {
             graph.DisablePass( CompatibilityShadowModule::kPass );
         }
 
-        const bool drawOutline{ mTargets.mOverlaysEnabled && drawScene && passes.mGeometry.HasHighlights() };
-
-        if ( mTargets.mOverlaysEnabled ) {
-            passes.mSelection.SetOutline( {
-                .mColor = mSettings.mSelectionOutlineColor,
-                .mWidth = mSettings.mSelectionOutlineWidth,
-                .mOutputForPreview = view.mOutputForPreview,
-            } );
-
-            const bool drawIds{ drawScene && ( drawOutline || passes.mSelection.NeedsIds() ) };
-            drawIds ? graph.EnablePass( CompatibilitySelectionModule::kSelectionPass ) : graph.DisablePass( CompatibilitySelectionModule::kSelectionPass );
-            drawOutline ? graph.EnablePass( CompatibilitySelectionModule::kOutlinePass ) : graph.DisablePass( CompatibilitySelectionModule::kOutlinePass );
-        }
+        const bool drawOutline{ drawScene && passes.mGeometry.HasOutlines() };
+        const bool drawIds{ drawScene && ( drawOutline || passes.mSelection.NeedsIds() ) };
+        passes.mSelection.SetOutputForPreview( view.mOutputForPreview );
+        drawIds ? graph.EnablePass( CompatibilitySelectionModule::kSelectionPass ) : graph.DisablePass( CompatibilitySelectionModule::kSelectionPass );
+        drawOutline ? graph.EnablePass( CompatibilitySelectionModule::kOutlinePass ) : graph.DisablePass( CompatibilitySelectionModule::kOutlinePass );
 
         mFinalTarget = drawOutline ? mTargets.mOutline : CompatibilityPostProcessModule::GetDisplay( mTargets );
         return drawScene && passes.mSelection.NeedsIds();
@@ -373,8 +360,9 @@ namespace mikoto::renderer {
         CancelPick();
     }
 
-    auto CompatibilityRenderer::RequestPick( const ReadPixelViewportInfo &viewport ) -> bool {
-        return mPasses && mGraph && mTargets.mOverlaysEnabled && mPasses->mSelection.Request( viewport, mTargets.mSize );
+    // Only the frontmost actor can be picked here.
+    auto CompatibilityRenderer::RequestPick( const ReadPixelViewportInfo &viewport, eastl::span<const core::u64> ) -> bool {
+        return mPasses && mGraph && mPasses->mSelection.Request( viewport, mTargets.mSize );
     }
 
     auto CompatibilityRenderer::GetPickResult() -> eastl::optional<core::u32> {

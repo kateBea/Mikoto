@@ -12,14 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Per-view geometry: scene binding, material descriptors, uploads, deformation and wind,
-// camera culling ( frustum, two-phase Hi-Z occlusion ) and the light-view batches.
+// Per-view geometry: scene binding, material descriptors, uploads, camera culling ( frustum, two-phase Hi-Z occlusion ) and the light-view batches.
 //
 // Pass order of a view:
 //
-//   GeometryUpload       transfer   world uploads ( once per world change ), view material
-//                                   table, scene record, cull view, blend order
-//   GeometryDeform       compute    wind per foliage instance; pending deformation jobs
+//   ( the world graph uploaded the world, sampled its wind and deformed it: GeometryScene.cc )
+//   GeometryUpload       transfer   view material table, scene record, cull view, blend order
 //   GeometryReset        compute    command templates for each stream
 //   GeometryCull[Seed]   compute    instances -> instanced draws ( or meshlet jobs )
 //   GeometryFinalize     compute    compaction, blend order, task dispatch arguments
@@ -43,8 +41,8 @@
 #include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
-#include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
 
+#include <Scene/Components/TextureCapture.hh>
 #include <Scene/Component.hh>
 
 namespace mikoto::renderer {
@@ -97,14 +95,6 @@ namespace mikoto::renderer {
         u32 mJobCapacity{};
         u32 mJobFlags{};
         uint3 mPadding{};
-    };
-
-    struct WindPushConstants {
-        u64 mScene{};
-        u64 mField{};
-        u64 mInstances{};
-        u64 mWind{};
-        u32 mCount{};
     };
 
     static constexpr u32 kCullModeCamera{ 0 };
@@ -551,10 +541,6 @@ namespace mikoto::renderer {
         mMeshesVisible = visible;
     }
 
-    auto GeometryModule::SetFoliageWindEnabled( bool enabled ) -> void {
-        mFoliageWindEnabled = enabled;
-    }
-
     auto GeometryModule::SetMeshShadersAllowed( bool allowed ) -> void {
         mMeshShadersAllowed = allowed;
     }
@@ -649,27 +635,38 @@ namespace mikoto::renderer {
         };
     }
 
-    auto GeometryModule::AppendHighlightedDraws( eastl::vector<DrawIndexedIndirectCommand> &commands, eastl::vector<u32> &instances ) const -> void {
-        if ( !mWorld || !mMeshesVisible ) {
+    auto GeometryModule::FindInstancesOnRay( const float3 &origin, const float3 &direction, eastl::vector<entt::entity> &entities ) const -> void {
+        if ( !mWorld ) {
             return;
         }
+
+        const auto inverse{ 1.0f / direction };// infinite along an axis the ray doesn't move on
 
         for ( const auto slot: mWorld->mLiveInstances ) {
             const auto &record{ mWorld->mRecords[slot] };
 
-            if ( ( record.mFlags & kGeometryHighlightedBit ) == 0 ) {
-                continue;
-            }
+            // The slab test: the ray is inside the box between its last entry and its first exit.
+            const auto first{ ( record.mCenter - record.mExtent - origin ) * inverse };
+            const auto second{ ( record.mCenter + record.mExtent - origin ) * inverse };
+            const auto entry{ glm::min( first, second ) };
+            const auto exit{ glm::max( first, second ) };
+            const auto last{ glm::max( glm::max( entry.x, entry.y ), glm::max( entry.z, 0.0f ) ) };
+            const bool crosses{ last <= glm::min( exit.x, glm::min( exit.y, exit.z ) ) };
 
-            const auto &mesh{ mWorld->mArena.GetRecord( record.mMesh ) };
-            commands.push_back( DrawIndexedIndirectCommand{
-                .mIndexCount = mesh.mIndexCount,
-                .mInstanceCount = 1,
-                .mFirstIndex = mesh.mFirstIndex,
-                .mFirstInstance = as<u32>( instances.size() ),
-            } );
-            instances.push_back( slot );
+            if ( crosses || ( record.mFlags & kGeometryCullableBit ) == 0 ) {
+                entities.push_back( mWorld->mInstances[slot].mEntity );
+            }
         }
+    }
+
+    auto GeometryModule::GetInstanceDraw( u32 slot, u32 firstInstance ) const -> DrawIndexedIndirectCommand {
+        const auto &mesh{ mWorld->mArena.GetRecord( mWorld->mRecords[slot].mMesh ) };
+        return DrawIndexedIndirectCommand{
+            .mIndexCount = mesh.mIndexCount,
+            .mInstanceCount = 1,
+            .mFirstIndex = mesh.mFirstIndex,
+            .mFirstInstance = firstInstance,
+        };
     }
 
     // ------------------------------------------------------------------------------------
@@ -695,7 +692,6 @@ namespace mikoto::renderer {
 
         RegisterSceneImports( graph );
         RegisterSceneUpload( graph );
-        RegisterDeformation( graph );
     }
 
     auto GeometryModule::RegisterSceneImports( FrameGraph &graph ) -> void {
@@ -726,6 +722,7 @@ namespace mikoto::renderer {
         info.mSimulationBuffer = import( "GeometrySimulation", &GeometryWorld::mSimulationStorage );
         info.mWindBuffer = import( "GeometryWind", &GeometryWorld::mWindStorage );
         info.mWindListBuffer = import( "GeometryWindInstances", &GeometryWorld::mWindListStorage );
+        info.mWindFieldBuffer = import( "GeometryWindField", &GeometryWorld::mWindFieldStorage );
         info.mCameraDrawBuffer = import( "GeometryCameraDraws", &GeometryWorld::mCameraDrawStorage );
         info.mLightDrawBuffer = import( "GeometryLightDraws", &GeometryWorld::mLightDrawStorage );
 
@@ -757,53 +754,6 @@ namespace mikoto::renderer {
 
         graph.AddTask( task.Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
             PrepareView( context, blackboard );
-        } ) );
-    }
-
-    auto GeometryModule::RegisterDeformation( FrameGraph &graph ) -> void {
-        mWindPipeline = CreatePipeline( graph, "GeometryWind_Pipeline", "GeometryWind_Comp.slang" );
-        mDeformPipeline = CreatePipeline( graph, "GeometryDeform_Pipeline", "GeometryDeform_Comp.slang" );
-
-        const auto &info{ graph.GetData<GeometrySceneInfo>() };
-        const auto *weather{ graph.TryGetData<WeatherModuleInfo>() };
-        const auto field{ weather ? weather->mWindField : FGBufferHandle{} };
-
-        // Every scene table except the two this pass writes: a pass may not both read and
-        // write one resource ( UseGeometryScene would declare reads of the wind and cache ).
-        auto task{ FGTask::Compute( "GeometryDeform" ) };
-
-        for ( const auto buffer: { info.mSceneBuffer, info.mAttributeBuffer, info.mIndexBuffer, info.mMeshBuffer, info.mInstanceBuffer,
-                  info.mTransformBuffer, info.mMaterialBuffer, info.mMaterialDeformBuffer, info.mPaletteBuffer, info.mSimulationBuffer,
-                  info.mWindListBuffer } ) {
-            task.Reads( FGPipelineStage::eComputeShader, buffer );
-        }
-
-        task.Writes( info.mWindBuffer )
-            .Writes( info.mDeformationBuffer );
-
-        if ( field.mHandle ) {
-            task.Reads( field );
-        }
-
-        graph.AddTask( task.Executes( [this, field]( ComputeContext &context, Blackboard &blackboard ) {
-            const auto &info{ blackboard.Get<GeometrySceneInfo>() };
-
-            // Wind is a view setting: a frozen view keeps its slots at rest instead.
-            if ( !mWorld->mWindInstances.empty() ) {
-                const auto count{ as<u32>( mWorld->mWindInstances.size() ) };
-
-                context.Bind( mWindPipeline );
-                context.SetParameters( WindPushConstants{
-                    .mScene = context.GetAddress( info.mSceneBuffer ),
-                    .mField = field.mHandle && mFoliageWindEnabled ? context.GetAddress( field ) : 0,
-                    .mInstances = context.GetAddress( info.mWindListBuffer ),
-                    .mWind = context.GetAddress( info.mWindBuffer ),
-                    .mCount = count,
-                } );
-                context.Dispatch( GetGroupCount( count, kGeometryCullGroupSize ), 1, 1 );
-            }
-
-            mWorld->Deform( context, info, mDeformPipeline );
         } ) );
     }
 
@@ -881,7 +831,7 @@ namespace mikoto::renderer {
         if ( mScene ) {
             const auto &registry{ mScene->GetRegistry() };
 
-            for ( const auto [entity, capture, authored]: registry.view<scene::TextureRenderComponent, scene::MaterialComponent>().each() ) {
+            for ( const auto [entity, capture, authored]: registry.view<scene::TextureCapture, scene::MaterialComponent>().each() ) {
                 const auto canonical{ capture.GetMaterial() };
 
                 if ( !canonical || capture.GetViewMaterial() ) {
@@ -1095,7 +1045,6 @@ namespace mikoto::renderer {
             .mWind = address( info.mWindBuffer ),
             .mShadowLods = address( info.mShadowLodBuffer ),
             .mInstanceCount = as<u32>( world.mInstances.size() ),
-            .mWindEnabled = mFoliageWindEnabled ? 1u : 0u,
         };
         context.UploadValue( info.mSceneBuffer, 0, record );
 

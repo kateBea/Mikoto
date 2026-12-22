@@ -25,6 +25,7 @@
         <div class="tabs">
             <button class="tab" data-class-active="tab == 'play'" data-event-click="tab = 'play'">Play</button>
             <button class="tab" data-class-active="tab == 'settings'" data-event-click="tab = 'settings'">Settings</button>
+            <button class="tab" data-class-active="tab == 'effects'" data-event-click="tab = 'effects'">Effects</button>
             <button class="tab" data-class-active="tab == 'credits'" data-event-click="tab = 'credits'">Credits</button>
         </div>
 
@@ -49,6 +50,22 @@
             </div>
             <button id="apply" class="wide">Apply and save</button>
             <p class="note" data-if="saved">Saved for the next start.</p>
+        </div>
+
+        <!-- Every layer effect: shadows, filters, masks, backdrops and clipping. CSS alone. -->
+        <div class="page" data-if="tab == 'effects'">
+            <div class="sample"><div class="tile shadow"></div><p>box-shadow</p></div>
+            <div class="sample"><div class="tile inset"></div><p>inset shadow</p></div>
+            <div class="sample"><div class="tile drop"><span class="glyph">M</span></div><p>drop-shadow</p></div>
+            <div class="sample"><div class="tile blur"><span class="glyph">M</span></div><p>blur</p></div>
+            <div class="sample"><div class="tile colors"><span class="glyph">M</span></div><p>hue-rotate</p></div>
+            <div class="sample"><div class="tile gray"><span class="glyph">M</span></div><p>grayscale</p></div>
+            <div class="sample"><div class="tile group"><div class="disc left"></div><div class="disc right"></div></div><p>opacity group</p></div>
+            <div class="sample"><div class="tile mask"></div><p>mask-image</p></div>
+            <div class="sample"><div class="tile stripes"><div class="glass"></div></div><p>backdrop-filter</p></div>
+            <div class="sample"><div class="tile round"><div class="fill"></div></div><p>rounded clip</p></div>
+            <div class="sample"><div class="tile"><div class="turned"><div class="fill"></div></div></div><p>rotated clip</p></div>
+            <div class="sample"><div class="tile glow"><span class="glyph">M</span></div><p>two filters</p></div>
         </div>
 
         <div class="page credits" data-if="tab == 'credits'">

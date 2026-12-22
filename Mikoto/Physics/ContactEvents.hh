@@ -37,7 +37,7 @@ namespace mikoto::physics {
         core::u64 mEntityB{};
         bool mIsTrigger{};
 
-        // The pair's latest contact ( zeros for characters and triggers without one ): a point in
+        // The pair's latest contact ( zeros for triggers without one ): a point in
         // world space, the normal pointing from A toward B, and B's velocity relative to A there.
         core::double3 mPoint{};
         core::float3 mNormal{};

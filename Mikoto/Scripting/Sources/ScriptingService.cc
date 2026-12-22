@@ -212,6 +212,26 @@ auto {0}::Update() -> void {{
         mPointerOverInput = focused && pointerOver;
     }
 
+    auto ScriptingService::SetGameView( const core::float2 &pointer, const core::float2 &size ) -> void {
+        mPointer = pointer;
+        mViewSize = size;
+    }
+
+    auto ScriptingService::SetPaused( const bool paused ) -> void {
+        if ( mPaused != paused ) {
+            mPaused = paused;
+            BehaviourWorldSystem::SetApplicationPaused( paused );
+        }
+    }
+
+    auto ScriptingService::GetPointer() const -> const core::float2 & {
+        return mPointer;
+    }
+
+    auto ScriptingService::GetViewSize() const -> const core::float2 & {
+        return mViewSize;
+    }
+
     auto ScriptingService::HasInputFocus() const -> bool {
         return mInputFocused;
     }

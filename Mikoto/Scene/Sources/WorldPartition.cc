@@ -36,13 +36,17 @@
 namespace mikoto::scene {
 
     // Cooked cells: one scene-format document per cell and an index beside them.
-    static constexpr core::i32 kCookVersion{ 1 };
+    static constexpr core::i32 kCookVersion{ 2 };
     static constexpr std::string_view kCookDirectorySuffix{ ".cells" };
     static constexpr std::string_view kCookIndexName{ "cells.mktcells" };
     static constexpr core::usize kMaximumCellBytes{ 1024ull * 1024 * 1024 };
 
     // Cell files read at once; more wait, nearest first.
     static constexpr core::usize kMaximumCellReads{ 4 };
+
+    // How far past its cell's edge a hierarchy goes before it changes cell, in cell sizes: one
+    // that walks along an edge does not change cell at every step ( 8 m for 256 m cells ).
+    static constexpr core::f64 kCellMargin{ 1.0 / 32.0 };
 
     // FNV-1a, 64 bit ( Fowler, Noll, Vo ): h = ( h xor byte ) * prime, per byte.
     static constexpr core::u64 kSignatureSeed{ 0xcbf29ce484222325ull };
@@ -119,16 +123,22 @@ namespace mikoto::scene {
         return registry.any_of<Components...>( entity );
     }
 
-    // What moves while playing ( dynamic or kinematic bodies, soft bodies, cloth ) would leave
-    // the cell it was assigned to, which then unloads or reloads it in the wrong place: it stays
-    // loaded, as Unreal keeps moving actors out of World Partition's spatial grid.
+    // What moves while playing ( dynamic or kinematic bodies, soft bodies, cloth ) stays loaded
+    // by default, as Unreal keeps moving actors out of World Partition's spatial grid. Marked
+    // Spatial it streams, and follows the cells it crosses.
     static auto MovesWhilePlaying( const entt::registry &registry, const entt::entity entity ) -> bool {
         const auto *body{ registry.try_get<RigidBodyComponent>( entity ) };
         return ( body && !body->IsBodyType( RigidBodyComponent::BodyType::eStatic ) ) || registry.any_of<SoftBodyComponent, ClothComponent>( entity );
     }
 
+    // A directional light has no place: it lights every cell, and the sky follows it as the sun.
+    static auto LightsEveryCell( const entt::registry &registry, const entt::entity entity ) -> bool {
+        const auto *light{ registry.try_get<LightComponent>( entity ) };
+        return light && light->GetActiveType() == renderer::LightType::eDirectional;
+    }
+
     static auto IsGlobal( const entt::registry &registry, const entt::entity entity ) -> bool {
-        if ( MovesWhilePlaying( registry, entity ) ) {
+        if ( MovesWhilePlaying( registry, entity ) || LightsEveryCell( registry, entity ) ) {
             return true;
         }
 
@@ -264,10 +274,10 @@ namespace mikoto::scene {
                 cell.mCoordinates = source.mCoordinates;
                 cell.mFile = source.mFile;
                 cell.mRootCount = source.mRoots.size();
-                mStatistics.mStreamedActors += cell.mRootCount;
             }
 
             mBuilt = true;
+            UpdateStatistics();
             MKT_CORE_LOGGER_INFO( "World partition: {} cooked cells, {} streamed hierarchies.", mCells.size(), mStatistics.mStreamedActors );
             return;
         }
@@ -278,17 +288,21 @@ namespace mikoto::scene {
             cell.mCoordinates = source.mCoordinates;
             cell.mArchive = world.CaptureCell( source.mRoots );
             cell.mRootCount = source.mRoots.size();
-            cell.mRoots = eastl::move( source.mRoots );
             cell.mLoaded = true;
 
-            mStatistics.mStreamedActors += cell.mRootCount;
+            for ( const auto root: source.mRoots ) {
+                Join( world, source.mCoordinates, root, false );
+            }
+        }
 
+        for ( auto &[key, cell]: mCells ) {
             if ( GetDistance( cell, sources ) > mSettings.mLoadRadius ) {
                 Unload( world, cell );
             }
         }
 
         mBuilt = true;
+        UpdateStatistics();
         MKT_CORE_LOGGER_INFO( "World partition: {} cells, {} streamed hierarchies.", mCells.size(), mStatistics.mStreamedActors );
     }
 
@@ -341,27 +355,187 @@ namespace mikoto::scene {
         }
     }
 
-    auto WorldPartition::Load( World &world, Cell &cell ) -> void {
-        try {
-            cell.mRoots = world.LoadCell( cell.mArchive );
-            cell.mLoaded = true;
-        } catch ( const std::exception &error ) {
-            // A cell that cannot load stays unloaded; the world keeps running without it.
-            MKT_CORE_LOGGER_ERROR( "World partition: cell ( {}, {} ) failed to load: {}", cell.mCoordinates.mX, cell.mCoordinates.mZ, error.what() );
-            cell.mArchive = {};
-            cell.mRootCount = 0;
+    // A hierarchy that is gone from its first cell must not be made again with it: same ids.
+    static auto RemoveHierarchy( ActorArchive &archive, const core::u64 root ) -> void {
+        YAML::Node objects{ YAML::NodeType::Sequence };
+
+        for ( const auto &object: archive.mDocument["Objects"] ) {
+            if ( object["ID"].as<core::u64>() != root ) {
+                objects.push_back( object );
+            }
+        }
+
+        archive.mDocument["Objects"] = objects;
+    }
+
+    auto WorldPartition::Cell::IsEmpty() const -> bool {
+        return mRootCount == 0 && mMoved.empty() && mStored.empty() && !mRead;
+    }
+
+    auto WorldPartition::Cell::CanLoad() const -> bool {
+        return !mLoaded && ( mRootCount > 0 || !mStored.empty() );
+    }
+
+    auto WorldPartition::Join( World &world, const CellCoordinates &coordinates, const core::u64 root, const bool moved ) -> void {
+        const auto *actor{ world.FindByID( root ) };
+
+        if ( !actor ) {
+            return;
+        }
+
+        auto &cell{ mCells[coordinates.GetKey()] };
+        cell.mCoordinates = coordinates;
+        ( moved ? cell.mMoved : cell.mRoots ).push_back( root );
+
+        mMembers[root] = {
+            .mCell = coordinates.GetKey(),
+            .mRevision = actor->GetComponent<TransformComponent>().GetWorldRevision(),
+            .mEntity = actor->Get(),
+            .mMoved = moved,
+        };
+    }
+
+    auto WorldPartition::FollowActors( World &world ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        auto &registry{ world.GetRegistry() };
+        eastl::vector<core::u64> spawned{};
+        eastl::vector<core::u64> removed{};
+        eastl::vector<core::u64> crossed{};
+
+        // Actors spawned while playing stay loaded unless they are marked Spatial.
+        for ( auto [entity, streaming, relation, tag]: registry.view<StreamingComponent, RelationComponent, TagComponent>().each() ) {
+            if ( streaming.GetPolicy() == StreamingPolicy::eSpatial && !relation.HasParent() && !mMembers.contains( tag.GetGuid() ) ) {
+                spawned.push_back( tag.GetGuid() );
+            }
+        }
+
+        // A spawned actor may not have a world position yet.
+        if ( !spawned.empty() ) {
+            world.UpdateWorldTransformations();
+        }
+
+        const auto margin{ kCellMargin * mSettings.mCellSize };
+
+        for ( auto &[root, member]: mMembers ) {
+            if ( !registry.valid( member.mEntity ) ) {
+                removed.push_back( root );
+                continue;
+            }
+
+            const auto &transform{ registry.get<TransformComponent>( member.mEntity ) };
+
+            if ( member.mRevision == transform.GetWorldRevision() ) {
+                continue;
+            }
+
+            member.mRevision = transform.GetWorldRevision();
+
+            if ( mCells.at( member.mCell ).mCoordinates.DistanceTo( transform.GetWorldPosition(), mSettings.mCellSize ) > margin ) {
+                crossed.push_back( root );
+            }
+        }
+
+        // A destroyed actor returns with its first cell; one that had moved is gone for good.
+        for ( const auto root: removed ) {
+            eastl::erase( mCells.at( mMembers.at( root ).mCell ).mMoved, root );
+            mMembers.erase( root );
+        }
+
+        for ( const auto root: crossed ) {
+            const auto &member{ mMembers.at( root ) };
+            auto &cell{ mCells.at( member.mCell ) };
+
+            if ( member.mMoved ) {
+                eastl::erase( cell.mMoved, root );
+            }
+            else {
+                eastl::erase( cell.mRoots, root );
+                RemoveHierarchy( cell.mArchive, root );
+                --cell.mRootCount;
+            }
+
+            spawned.push_back( root );
+        }
+
+        for ( const auto root: spawned ) {
+            const auto &position{ world.FindByID( root )->GetComponent<TransformComponent>().GetWorldPosition() };
+            Join( world, CellCoordinates::Of( position, mSettings.mCellSize ), root, true );
         }
     }
 
+    auto WorldPartition::Load( World &world, Cell &cell ) -> void {
+        // What cannot load stays out; the world keeps running without it.
+        const auto instantiate = [&]( const ActorArchive &archive ) -> eastl::vector<core::u64> {
+            try {
+                return world.LoadCell( archive );
+            } catch ( const std::exception &error ) {
+                MKT_CORE_LOGGER_ERROR( "World partition: cell ( {}, {} ) failed to load: {}", cell.mCoordinates.mX, cell.mCoordinates.mZ, error.what() );
+                return {};
+            }
+        };
+
+        if ( cell.mRootCount > 0 ) {
+            const auto roots{ instantiate( cell.mArchive ) };
+
+            for ( const auto root: roots ) {
+                Join( world, cell.mCoordinates, root, false );
+            }
+
+            if ( roots.empty() ) {
+                cell.mArchive = {};
+                cell.mRootCount = 0;
+            }
+        }
+
+        for ( const auto &stored: eastl::exchange( cell.mStored, {} ) ) {
+            for ( const auto root: instantiate( stored.mArchive ) ) {
+                Join( world, cell.mCoordinates, root, true );
+            }
+        }
+
+        cell.mLoaded = true;
+    }
+
     auto WorldPartition::Unload( World &world, Cell &cell ) -> void {
-        // Roots a script destroyed or moved elsewhere are skipped.
+        // Null for a root a script destroyed or attached to another actor, which it now follows.
+        const auto findRoot = [&]( const core::u64 root ) -> const Actor * {
+            const auto *actor{ world.FindByID( root ) };
+            return actor && !actor->GetComponent<RelationComponent>().HasParent() ? actor : nullptr;
+        };
+
         for ( const auto root: cell.mRoots ) {
-            if ( world.FindByID( root ) ) {
+            if ( findRoot( root ) ) {
+                world.RemoveActor( root );
+            }
+            else if ( world.FindByID( root ) ) {
+                RemoveHierarchy( cell.mArchive, root );
+                --cell.mRootCount;
+            }
+
+            mMembers.erase( root );
+        }
+
+        eastl::vector<core::u64> moved{};
+
+        for ( const auto root: cell.mMoved ) {
+            if ( findRoot( root ) ) {
+                moved.push_back( root );
+            }
+
+            mMembers.erase( root );
+        }
+
+        if ( !moved.empty() ) {
+            cell.mStored.push_back( { .mArchive = world.CaptureRunningCell( moved ), .mCount = moved.size() } );
+
+            for ( const auto root: moved ) {
                 world.RemoveActor( root );
             }
         }
 
         cell.mRoots.clear();
+        cell.mMoved.clear();
         cell.mLoaded = false;
     }
 
@@ -373,18 +547,19 @@ namespace mikoto::scene {
         }
 
         const auto start{ std::chrono::steady_clock::now() };
-        eastl::vector<eastl::pair<core::f64, Cell *>> loads{};
+        eastl::vector<eastl::pair<core::f64, CellCoordinates>> loads{};
 
         FinishReads();
+        FollowActors( world );
 
         for ( auto &[key, cell]: mCells ) {
             const auto distance{ GetDistance( cell, sources ) };
 
-            if ( cell.mLoaded && distance > mSettings.mUnloadRadius ) {
+            if ( ( cell.mLoaded || !cell.mMoved.empty() ) && distance > mSettings.mUnloadRadius ) {
                 Unload( world, cell );
             }
-            else if ( !cell.mLoaded && cell.mRootCount > 0 && distance <= mSettings.mLoadRadius ) {
-                loads.emplace_back( distance, &cell );
+            else if ( cell.CanLoad() && distance <= mSettings.mLoadRadius ) {
+                loads.emplace_back( distance, cell.mCoordinates );
             }
         }
 
@@ -399,26 +574,61 @@ namespace mikoto::scene {
         } ) ) };
         core::usize instantiated{};
 
-        for ( auto [distance, cell]: loads ) {
-            if ( cell->mArchive.mDocument.IsMap() ) {
+        for ( const auto &[distance, coordinates]: loads ) {
+            auto &cell{ mCells.at( coordinates.GetKey() ) };
+
+            if ( cell.mRootCount == 0 || cell.mArchive.mDocument.IsMap() ) {
                 if ( instantiated < mSettings.mCellsPerFrame ) {
-                    Load( world, *cell );
+                    Load( world, cell );
                     ++instantiated;
                 }
             }
-            else if ( !cell->mRead && reading < kMaximumCellReads ) {
-                BeginRead( *cell );
+            else if ( !cell.mRead && reading < kMaximumCellReads ) {
+                BeginRead( cell );
                 ++reading;
             }
         }
 
-        mStatistics.mCells = mCells.size();
-        mStatistics.mLoadedCells = static_cast<core::usize>( eastl::count_if( mCells.begin(), mCells.end(), []( const auto &entry ) {
-            return entry.second.mLoaded;
-        } ) );
+        // The cells that only had passing actors.
+        std::erase_if( mCells, []( const auto &entry ) {
+            return entry.second.IsEmpty();
+        } );
+
+        UpdateStatistics();
         mStatistics.mPendingLoads = loads.size() - instantiated;
         mStatistics.mReadingCells = reading;
         mStatistics.mLastUpdateMilliseconds = std::chrono::duration<core::f64, std::milli>( std::chrono::steady_clock::now() - start ).count();
+    }
+
+    auto WorldPartition::UpdateStatistics() -> void {
+        mStatistics.mCells = mCells.size();
+        mStatistics.mLoadedCells = 0;
+        mStatistics.mMovedActors = 0;
+        mStatistics.mStreamedActors = 0;
+
+        for ( const auto &[key, cell]: mCells ) {
+            auto moved{ cell.mMoved.size() };
+
+            for ( const auto &stored: cell.mStored ) {
+                moved += stored.mCount;
+            }
+
+            mStatistics.mLoadedCells += cell.mLoaded || !cell.mMoved.empty();
+            mStatistics.mMovedActors += moved;
+            mStatistics.mStreamedActors += cell.mRootCount + moved;
+        }
+    }
+
+    auto WorldPartition::GetMovedRoots() const -> eastl::vector<core::u64> {
+        eastl::vector<core::u64> roots{};
+
+        for ( const auto &[root, member]: mMembers ) {
+            if ( member.mMoved ) {
+                roots.push_back( root );
+            }
+        }
+
+        return roots;
     }
 
     // =================================================
@@ -570,6 +780,7 @@ namespace mikoto::scene {
 
     auto WorldPartition::Clear() -> void {
         mCells.clear();
+        mMembers.clear();
         mStatistics = {};
         mBuilt = false;
     }

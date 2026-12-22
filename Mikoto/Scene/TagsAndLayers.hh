@@ -38,15 +38,40 @@ namespace mikoto::scene {
     inline constexpr core::u32 kAllLayers{ ~core::u32{} };
     inline constexpr core::u32 kDefaultRaycastLayers{ ~( 1u << kIgnoreRaycastLayer ) };// Unity's Physics.DefaultRaycastLayers
 
+    /** For each layer, one bit per layer it collides with; the same from both sides. */
+    using LayerCollisions = eastl::array<core::u32, kLayerCount>;
+
+    /** Every layer collides with every other. */
+    MKT_NODISCARD constexpr auto MakeAllLayerCollisions() -> LayerCollisions {
+        LayerCollisions collisions{};
+
+        for ( auto &row: collisions ) {
+            row = kAllLayers;
+        }
+
+        return collisions;
+    }
+
+    constexpr auto SetLayersCollide( LayerCollisions &collisions, const core::u32 a, const core::u32 b, const bool collide ) -> void {
+        collisions[a] = collide ? collisions[a] | ( 1u << b ) : collisions[a] & ~( 1u << b );
+        collisions[b] = collide ? collisions[b] | ( 1u << a ) : collisions[b] & ~( 1u << a );
+    }
+
+    MKT_NODISCARD constexpr auto DoLayersCollide( const LayerCollisions &collisions, const core::u32 a, const core::u32 b ) -> bool {
+        return ( collisions[a] & ( 1u << b ) ) != 0;
+    }
+
     // The tag of an actor with none; actors store no tag for it.
     inline constexpr eastl::string_view kUntagged{ "Untagged" };
 
     /** The project's tags and layer names ( Unity's Tags and Layers settings ). An actor holds one
-     * tag, which scripts compare and search for, and one layer, which filters physics queries.
+     * tag, which scripts compare and search for, and one layer, which decides what its
+     * bodies collide with and filters physics queries.
      */
     struct TagsAndLayers {
         eastl::vector<eastl::string> mTags{};             // besides Untagged, which every project has
         eastl::array<eastl::string, kLayerCount> mLayers{};// an empty name is an unused layer
+        LayerCollisions mCollisions{ MakeAllLayerCollisions() };
 
         auto operator==( const TagsAndLayers &other ) const -> bool = default;
 

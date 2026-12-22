@@ -29,19 +29,24 @@ namespace mikoto::physics::jolt {
 
     // Collision rules come from kCollisionLayers; Jolt only asks through these filters.
     auto ObjectLayerPairFilterImpl::ShouldCollide( const JPH::ObjectLayer inObject1, const JPH::ObjectLayer inObject2 ) const -> bool {
-        JPH_ASSERT( inObject1 < kCollisionLayerCount && inObject2 < kCollisionLayerCount );
+        const auto &info{ kCollisionLayers[static_cast<core::usize>( GetCollisionLayer( inObject1 ) )] };
 
-        return ( kCollisionLayers[inObject1].mCollidesWith & LayerBit( static_cast<CollisionLayer>( inObject2 ) ) ) != 0;
+        return ( info.mCollidesWith & LayerBit( GetCollisionLayer( inObject2 ) ) ) != 0 &&
+               ( mActorLayers[GetActorLayer( inObject1 )] & ( 1u << GetActorLayer( inObject2 ) ) ) != 0;
+    }
+
+    auto ObjectLayerPairFilterImpl::SetActorLayers( const eastl::span<const core::u32> collisions ) -> void {
+        eastl::copy_n( collisions.begin(), eastl::min( collisions.size(), mActorLayers.size() ), mActorLayers.begin() );
     }
 
     auto ObjectVsBroadPhaseLayerFilterImpl::ShouldCollide( const JPH::ObjectLayer inLayer1, const JPH::BroadPhaseLayer inLayer2 ) const -> bool {
-        JPH_ASSERT( inLayer1 < kCollisionLayerCount );
+        const auto collidesWith{ kCollisionLayers[static_cast<core::usize>( GetCollisionLayer( inLayer1 ) )].mCollidesWith };
 
         // A layer may meet a tree when it collides with any layer stored in it.
         for ( core::usize layer{}; layer < kCollisionLayerCount; ++layer ) {
             const bool inGroup{ ToBroadPhaseLayer( kCollisionLayers[layer].mGroup ) == inLayer2 };
 
-            if ( inGroup && ( kCollisionLayers[inLayer1].mCollidesWith & LayerBit( static_cast<CollisionLayer>( layer ) ) ) != 0 ) {
+            if ( inGroup && ( collidesWith & LayerBit( static_cast<CollisionLayer>( layer ) ) ) != 0 ) {
                 return true;
             }
         }
@@ -54,9 +59,7 @@ namespace mikoto::physics::jolt {
     }
 
     auto BPLayerInterfaceImpl::GetBroadPhaseLayer( const JPH::ObjectLayer inLayer ) const -> JPH::BroadPhaseLayer {
-        JPH_ASSERT( inLayer < kCollisionLayerCount );
-
-        return ToBroadPhaseLayer( kCollisionLayers[inLayer].mGroup );
+        return ToBroadPhaseLayer( kCollisionLayers[static_cast<core::usize>( GetCollisionLayer( inLayer ) )].mGroup );
     }
 
 #if defined( JPH_EXTERNAL_PROFILE ) || defined( JPH_PROFILE_ENABLED )
@@ -145,7 +148,10 @@ namespace mikoto::physics::jolt {
 
         for ( const auto &event: current ) {
             if ( !contains( previous, event ) ) {
-                mBuffer.AddContact( event.mEntityA, event.mEntityB, event.mIsTrigger );
+                mBuffer.AddContact( event.mEntityA, event.mEntityB, event.mIsTrigger, event );
+            }
+            else {
+                mBuffer.UpdateContact( event.mEntityA, event.mEntityB, event.mIsTrigger, event );
             }
         }
 

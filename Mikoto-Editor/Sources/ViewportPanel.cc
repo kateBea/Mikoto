@@ -107,17 +107,28 @@ namespace mikoto::editor {
 
 
     // Overlay strokes: the camera frustum and the selected decals' boxes.
+    // Opacities of theme colours drawn over the scene.
+    static constexpr core::f32 kBoxFillOpacity{ 0.18f };
+    static constexpr core::f32 kHiddenRingOpacity{ 0.55f };
+    static constexpr core::f32 kColliderLineOpacity{ 0.63f };
+    static constexpr core::f32 kOverlayShadowOpacity{ 0.27f };
+
     static constexpr core::f32 kOverlayLineWidth{ 2.0f };
-    static constexpr ImU32 kFrustumColor{ IM_COL32( 80, 215, 255, 255 ) };
-    static constexpr ImU32 kDecalBoxColor{ IM_COL32( 255, 176, 64, 255 ) };
-    // A decal box's arrowhead, as a share of the box, and its smallest drawn edge.
+    // A decal box's arrowhead, as a share of the box, and its smallest edge.
     static constexpr core::f32 kArrowHead{ 0.15f };
-    static constexpr core::f32 kMinDecalGizmoSize{ 1e-3f };
+    static constexpr core::f32 kMinBoxSize{ 1e-3f };
     // How far in front of the camera a decal dropped on empty space lands, in metres.
     static constexpr core::f32 kDecalDropDistance{ 5.0f };
-    // Decal box face handles: half the square's side and the pick radius, in pixels.
-    static constexpr core::f32 kDecalHandleHalfSize{ 5.0f };
-    static constexpr core::f32 kDecalHandlePickRadius{ 9.0f };
+    // Volume face handles: half the square's side and the pick radius, in pixels.
+    static constexpr core::f32 kBoxHandleHalfSize{ 5.0f };
+    static constexpr core::f32 kBoxHandlePickRadius{ 9.0f };
+    // Cloud path handles: a point's radius and that of the smaller ones that add points, in pixels.
+    static constexpr core::f32 kPathPointRadius{ 6.0f };
+    static constexpr core::f32 kPathInsertRadius{ 4.0f };
+    // A ray along the horizon meets the ground plane far away: points stay within this of the camera, metres.
+    static constexpr core::f32 kPathReach{ 200000.0f };
+    // Held, a reflection probe's handles are its proxy's instead of its influence's.
+    static constexpr ImGuiKey kProxyHandlesKey{ ImGuiKey_P };
     // The snapping steps' ranges in the view settings: metres, degrees and scale factor.
     static constexpr core::f32 kMinMoveStep{ 0.01f };
     static constexpr core::f32 kMaxMoveStep{ 10.0f };
@@ -129,29 +140,12 @@ namespace mikoto::editor {
     // How far below its pivot End looks for something to drop the selection on, metres.
     static constexpr core::f32 kDropDistance{ 10000.0f };
 
-    // An actor and every actor under it: what moves with it, and what surface snapping looks through.
-    static auto CollectActorTree( const scene::World &world, core::u64 root ) -> eastl::vector<core::u64> {
-        eastl::vector<core::u64> actors{ root };
-
-        for ( core::usize index{}; index < actors.size(); ++index ) {
-            if ( const auto *actor{ world.FindByID( actors[index] ) } ) {
-                for ( const auto child: actor->GetComponent<scene::RelationComponent>().GetChildren() ) {
-                    actors.push_back( child );
-                }
-            }
-        }
-
-        return actors;
-    }
-
     // Vertex snapping: the selection's vertex is the nearest one to the mouse anywhere on screen;
     // a target vertex counts within kVertexTargetRadius pixels of it. Markers are squares.
     static constexpr core::f32 kVertexSourceRadius{ 100000.0f };
     static constexpr core::f32 kVertexTargetRadius{ 48.0f };
     static constexpr core::f32 kVertexMarkerHalfSize{ 5.0f };
     static constexpr core::f32 kVertexMarkerThickness{ 2.0f };
-    static constexpr ImU32 kVertexSourceColor{ IM_COL32( 255, 170, 40, 255 ) };
-    static constexpr ImU32 kVertexTargetColor{ IM_COL32( 60, 220, 255, 255 ) };
 
     static auto DrawVertexMarker( ImDrawList &drawList, const core::float2 &point, ImU32 color ) -> void {
         drawList.AddRect( { point.x - kVertexMarkerHalfSize, point.y - kVertexMarkerHalfSize },
@@ -162,8 +156,7 @@ namespace mikoto::editor {
     static constexpr eastl::array<core::cstr, 3> kModalUndoLabels{ "undo_move", "undo_rotate", "undo_scale" };
 
     // With Ctrl held, a dragged face snaps the box's extent along its axis to this step, in world units.
-    static constexpr core::f32 kDecalHandleSnapStep{ 0.1f };
-    static constexpr ImU32 kDecalHandleHoverColor{ IM_COL32( 255, 255, 255, 255 ) };
+    static constexpr core::f32 kBoxHandleSnapStep{ 0.1f };
     // Below this, the face axis and the mouse ray are treated as parallel ( 1 - cos^2 of their angle ).
     static constexpr core::f32 kParallelEpsilon{ 1e-4f };
     static constexpr core::u32 kBoxFaceCount{ 6 };
@@ -171,8 +164,6 @@ namespace mikoto::editor {
     // A box's twelve edges between corners numbered by their x, z, y bits ( 1, 2, 4 ).
     static constexpr core::u32 kBoxEdges[12][2]{ { 0, 1 }, { 1, 3 }, { 3, 2 }, { 2, 0 }, { 4, 5 }, { 5, 7 }, { 7, 6 }, { 6, 4 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 } };
     // Reflection probe volumes: the influence ( which surfaces use it ), the projection shape and the capture point.
-    static constexpr ImU32 kProbeInfluenceColor{ IM_COL32( 96, 200, 255, 255 ) };
-    static constexpr ImU32 kProbeProxyColor{ IM_COL32( 255, 255, 255, 160 ) };
     static constexpr core::u32 kSphereSegments{ 48 };
     static constexpr core::f32 kCaptureMarkerSize{ 0.15f };// metres
 
@@ -277,22 +268,22 @@ namespace mikoto::editor {
         style.CenterCircleSize = 7.0f;
         style.HatchedAxisLineThickness = 3.0f;
 
-        // Axis colors
-        //style.Colors[ImGuizmo::DIRECTION_X] = ImVec4{ 1.000f, 0.545f, 0.396f, 1.0f };
-        //style.Colors[ImGuizmo::DIRECTION_Y] = ImVec4{ 0.400f, 0.875f, 0.737f, 1.0f };
-        //style.Colors[ImGuizmo::DIRECTION_Z] = ImVec4{ 0.729f, 0.608f, 1.000f, 1.0f };
-
-        style.Colors[ImGuizmo::DIRECTION_X] = ImVec4{ 1.0f, 0.30f, 0.30f, 1.0f };
-        style.Colors[ImGuizmo::DIRECTION_Y] = ImVec4{ 0.30f, 1.0f, 0.30f, 1.0f };
-        style.Colors[ImGuizmo::DIRECTION_Z] = ImVec4{ 0.30f, 0.50f, 1.0f, 1.0f };
-
-        style.Colors[ImGuizmo::SELECTION] = ImVec4{ 1.0f, 0.75f, 0.15f, 1.0f };
-
         ImGuizmo::SetGizmoSizeClipSpace( 0.100f );
+    }
+
+    // Every frame, so the gizmo follows a theme as it changes.
+    static auto ApplyGizmoColors() -> void {
+        auto &style{ ImGuizmo::GetStyle() };
+        style.Colors[ImGuizmo::DIRECTION_X] = imgui::GetColor( imgui::ThemeColor::eAxisX );
+        style.Colors[ImGuizmo::DIRECTION_Y] = imgui::GetColor( imgui::ThemeColor::eAxisY );
+        style.Colors[ImGuizmo::DIRECTION_Z] = imgui::GetColor( imgui::ThemeColor::eAxisZ );
+        style.Colors[ImGuizmo::SELECTION] = imgui::GetColor( imgui::ThemeColor::eGizmoActive );
     }
 
     auto ViewportPanel::OnRender( float ts ) -> void {
         MKT_BEGIN_PROFILER();
+
+        ApplyGizmoColors();
 
         mContextReady = false;
 
@@ -518,8 +509,8 @@ namespace mikoto::editor {
         OnEntityRightClickMenu();
         BlankSpacePopupMenu();
 
-        // Placing a decal or dragging its box takes the click before selection does.
-        if ( !UpdateDecalPlacement() && !UpdateDecalHandles() ) {
+        // Placing a decal or dragging a handle takes the click before selection does.
+        if ( !UpdateDecalPlacement() && !UpdateBoxHandles() && !UpdateCloudPath() ) {
             UpdateCursorTool();
         }
 
@@ -813,7 +804,7 @@ namespace mikoto::editor {
             dim.x = dim.y * mAspectRatio;
             const ImVec2 position{ ImGui::GetCursorScreenPos() };
             ImGui::GetWindowDrawList()->AddRectFilled( position,
-                { position.x + available.x, position.y + available.y }, IM_COL32( 0, 0, 0, 255 ) );
+                { position.x + available.x, position.y + available.y }, imgui::GetColorU32( imgui::ThemeColor::eViewportBackground ) );
         }
 
         const ImVec2 origin{ ImGui::GetCursorScreenPos() };
@@ -842,7 +833,7 @@ namespace mikoto::editor {
             const auto message{ MKT_LOC( "viewport_preparing_scene" ) };
             const ImVec2 textSize{ ImGui::CalcTextSize( message.c_str() ) };
             auto *draw{ ImGui::GetWindowDrawList() };
-            draw->AddRectFilled( imageOrigin, { imageOrigin.x + dim.x, imageOrigin.y + dim.y }, IM_COL32( 28, 28, 30, 255 ) );
+            draw->AddRectFilled( imageOrigin, { imageOrigin.x + dim.x, imageOrigin.y + dim.y }, imgui::GetColorU32( imgui::ThemeColor::eViewportEmpty ) );
             draw->AddText( { imageOrigin.x + glm::max( 0.0f, ( dim.x - textSize.x ) * .5f ), imageOrigin.y + glm::max( 0.0f, ( dim.y - textSize.y ) * .5f ) }, ImGui::GetColorU32( ImGuiCol_Text ), message.c_str() );
 
             // Retain the measured image rectangle and render request, but no
@@ -882,6 +873,8 @@ namespace mikoto::editor {
             DrawCameraFrustum();
             DrawDecalBoxes();
             DrawReflectionProbeVolumes();
+            DrawBoxHandles();
+            DrawCloudPath();
         }
     }
 
@@ -906,7 +899,7 @@ namespace mikoto::editor {
             { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
 
         for ( const auto &edge: kBoxEdges ) {
-            DrawClipSpaceLine( *draw, corners[edge[0]], corners[edge[1]], kFrustumColor, kOverlayLineWidth );
+            DrawClipSpaceLine( *draw, corners[edge[0]], corners[edge[1]], imgui::GetColorU32( imgui::ThemeColor::eFrustum ), kOverlayLineWidth );
         }
 
         draw->PopClipRect();
@@ -958,23 +951,6 @@ namespace mikoto::editor {
         return ( face & 1 ) != 0 ? 1.0f : -1.0f;
     }
 
-    // The decal's box in world space: its transform with the decal's size.
-    static auto GetDecalBox( const scene::Actor &actor ) -> core::float4x4 {
-        const auto &decal{ actor.GetComponent<scene::DecalComponent>() };
-        return actor.GetComponent<scene::TransformComponent>().GetWorldTransform() *
-               glm::scale( core::float4x4{ 1.0f }, glm::max( decal.mSize, core::float3{ kMinDecalGizmoSize } ) );
-    }
-
-    // The one selected decal whose box can be dragged, or null.
-    static auto GetHandleDecal( EditorState &state ) -> scene::Actor * {
-        if ( !state.mActiveScene || state.mRuntimeActive || state.mSelectedEntityIDs.size() != 1 ) {
-            return nullptr;
-        }
-
-        auto *actor{ state.mActiveScene->FindByID( *state.mSelectedEntityIDs.begin() ) };
-        return actor && actor->HasComponent<scene::DecalComponent>() ? actor : nullptr;
-    }
-
     // Where the mouse ray passes closest to the line centre + axis * t: that t. False when they are
     // nearly parallel. With w = centre - origin, b = axis . ray, d = axis . w, e = ray . w ( both
     // unit ): t = ( b e - d ) / ( 1 - b^2 ).
@@ -992,7 +968,7 @@ namespace mikoto::editor {
         return true;
     }
 
-    // The selected decals' boxes and projection arrows ( from the box's top, +Y, down to its bottom ).
+    // The selected probes' influence and proxy volumes, and their capture points.
     auto ViewportPanel::DrawReflectionProbeVolumes() -> void {
         auto *scene{ mEditorState->mActiveScene };
         const auto *camera{ mEditorState->mActiveCamera };
@@ -1056,8 +1032,8 @@ namespace mikoto::editor {
             const auto &probe{ actor->GetComponent<scene::ReflectionProbeComponent>() };
             const auto &world{ actor->GetComponent<scene::TransformComponent>().GetWorldTransform() };
             const bool sphere{ probe.mShape == scene::ReflectionProbeShape::eSphere };
-            drawVolume( world, sphere, probe.mInfluenceSize, probe.mInfluenceRadius, kProbeInfluenceColor );
-            drawVolume( world, sphere, probe.mProxySize, probe.mProxyRadius, kProbeProxyColor );
+            drawVolume( world, sphere, probe.mInfluenceSize, probe.mInfluenceRadius, imgui::GetColorU32( imgui::ThemeColor::eProbe ) );
+            drawVolume( world, sphere, probe.mProxySize, probe.mProxyRadius, imgui::GetColorU32( imgui::ThemeColor::eProbeProxy ) );
 
             // The capture point: a small cross.
             const auto capture{ core::float3{ world * core::float4{ probe.mCaptureOffset, 1.0f } } };
@@ -1066,13 +1042,14 @@ namespace mikoto::editor {
                 core::float3 offset{};
                 offset[axis] = kCaptureMarkerSize;
                 DrawClipSpaceLine( *draw, viewProjection * core::float4{ capture - offset, 1.0f }, viewProjection * core::float4{ capture + offset, 1.0f },
-                    kProbeInfluenceColor, kOverlayLineWidth );
+                    imgui::GetColorU32( imgui::ThemeColor::eProbe ), kOverlayLineWidth );
             }
         }
 
         draw->PopClipRect();
     }
 
+    // The selected decals' boxes and projection arrows ( from the box's top, +Y, down to its bottom ).
     auto ViewportPanel::DrawDecalBoxes() -> void {
         auto *scene{ mEditorState->mActiveScene };
         const auto *camera{ mEditorState->mActiveCamera };
@@ -1094,69 +1071,145 @@ namespace mikoto::editor {
 
             const auto &decal{ actor->GetComponent<scene::DecalComponent>() };
             const auto box{ viewProjection * actor->GetComponent<scene::TransformComponent>().GetWorldTransform() *
-                            glm::scale( core::float4x4{ 1.0f }, glm::max( decal.mSize, core::float3{ kMinDecalGizmoSize } ) ) };
+                            glm::scale( core::float4x4{ 1.0f }, glm::max( decal.mSize, core::float3{ kMinBoxSize } ) ) };
             const auto corner = [&]( core::u32 index ) {
                 return box * core::float4{ ( index & 1 ) ? 0.5f : -0.5f, ( index & 4 ) ? 0.5f : -0.5f, ( index & 2 ) ? 0.5f : -0.5f, 1.0f };
             };
 
             for ( const auto &edge: kBoxEdges ) {
-                DrawClipSpaceLine( *draw, corner( edge[0] ), corner( edge[1] ), kDecalBoxColor, kOverlayLineWidth );
+                DrawClipSpaceLine( *draw, corner( edge[0] ), corner( edge[1] ), imgui::GetColorU32( imgui::ThemeColor::eVolume ), kOverlayLineWidth );
             }
 
             // The arrow: down the projection, with a head of two strokes at the bottom.
             const auto top{ box * core::float4{ 0.0f, 0.5f, 0.0f, 1.0f } };
             const auto bottom{ box * core::float4{ 0.0f, -0.5f, 0.0f, 1.0f } };
-            DrawClipSpaceLine( *draw, top, bottom, kDecalBoxColor, kOverlayLineWidth );
-            DrawClipSpaceLine( *draw, box * core::float4{ -kArrowHead, -0.5f + kArrowHead, 0.0f, 1.0f }, bottom, kDecalBoxColor, kOverlayLineWidth );
-            DrawClipSpaceLine( *draw, box * core::float4{ kArrowHead, -0.5f + kArrowHead, 0.0f, 1.0f }, bottom, kDecalBoxColor, kOverlayLineWidth );
+            DrawClipSpaceLine( *draw, top, bottom, imgui::GetColorU32( imgui::ThemeColor::eVolume ), kOverlayLineWidth );
+            DrawClipSpaceLine( *draw, box * core::float4{ -kArrowHead, -0.5f + kArrowHead, 0.0f, 1.0f }, bottom, imgui::GetColorU32( imgui::ThemeColor::eVolume ), kOverlayLineWidth );
+            DrawClipSpaceLine( *draw, box * core::float4{ kArrowHead, -0.5f + kArrowHead, 0.0f, 1.0f }, bottom, imgui::GetColorU32( imgui::ThemeColor::eVolume ), kOverlayLineWidth );
         }
 
-        // Face handles on a single selected decal.
-        if ( const auto *actor{ GetHandleDecal( *mEditorState ) } ) {
-            const auto box{ viewProjection * GetDecalBox( *actor ) };
-            const auto active{ mDecalHandleDrag.mFace >= 0 ? mDecalHandleDrag.mFace : mDecalHandleHovered };
+        draw->PopClipRect();
+    }
 
-            for ( core::i32 face{}; face < static_cast<core::i32>( kBoxFaceCount ); ++face ) {
-                core::float4 local{ 0.0f, 0.0f, 0.0f, 1.0f };
-                local[GetFaceAxis( face )] = 0.5f * GetFaceSign( face );
-                const auto clip{ box * local };
+    auto ViewportPanel::FindBoxHandles() const -> eastl::optional<BoxHandles> {
+        const auto &state{ *mEditorState };
 
-                if ( clip.w <= 0.0f ) {
-                    continue;
-                }
+        if ( !state.mActiveScene || !state.mActiveCamera || state.mRuntimeActive || state.mSelectedEntityIDs.size() != 1 ) {
+            return eastl::nullopt;
+        }
 
-                const ImVec2 centre{ mViewport.mX + ( clip.x / clip.w * 0.5f + 0.5f ) * mViewport.mWidth,
-                    mViewport.mY + ( 0.5f - clip.y / clip.w * 0.5f ) * mViewport.mHeight };
-                const ImVec2 corner{ kDecalHandleHalfSize, kDecalHandleHalfSize };
-                const auto color{ face == active ? kDecalHandleHoverColor : kDecalBoxColor };
-                draw->AddRectFilled( { centre.x - corner.x, centre.y - corner.y }, { centre.x + corner.x, centre.y + corner.y }, color );
+        auto *actor{ state.mActiveScene->FindByID( *state.mSelectedEntityIDs.begin() ) };
+
+        if ( !actor ) {
+            return eastl::nullopt;
+        }
+
+        const auto &world{ actor->GetComponent<scene::TransformComponent>().GetWorldTransform() };
+
+        if ( actor->HasComponent<scene::DecalComponent>() ) {
+            return BoxHandles{
+                .mActor = actor,
+                .mVolume = HandleVolume::eDecal,
+                .mWorld = world,
+                .mSize = glm::max( actor->GetComponent<scene::DecalComponent>().mSize, core::float3{ kMinBoxSize } ),
+            };
+        }
+
+        if ( !actor->HasComponent<scene::ReflectionProbeComponent>() ) {
+            return eastl::nullopt;
+        }
+
+        // A drag keeps the volume it began with.
+        const auto &probe{ actor->GetComponent<scene::ReflectionProbeComponent>() };
+        const bool proxy{ mBoxHandleDrag.mFace >= 0 ? mBoxHandleDrag.mStart.mVolume == HandleVolume::eProbeProxy :
+                                                      !ImGui::GetIO().WantTextInput && ImGui::IsKeyDown( kProxyHandlesKey ) };
+        BoxHandles handles{
+            .mActor = actor,
+            .mVolume = proxy ? HandleVolume::eProbeProxy : HandleVolume::eProbeInfluence,
+            .mWorld = world,
+            .mSize = proxy ? probe.mProxySize : probe.mInfluenceSize,
+            .mSphere = probe.mShape == scene::ReflectionProbeShape::eSphere,
+        };
+
+        // A sphere's radius scales with the actor's largest axis, as in shading.
+        if ( handles.mSphere ) {
+            const core::float3 scales{ glm::length( core::float3{ world[0] } ), glm::length( core::float3{ world[1] } ), glm::length( core::float3{ world[2] } ) };
+            const auto largest{ glm::max( scales.x, glm::max( scales.y, scales.z ) ) };
+
+            for ( core::i32 axis{}; axis < 3; ++axis ) {
+                handles.mWorld[axis] *= scales[axis] > 0.0f ? largest / scales[axis] : 0.0f;
+            }
+
+            handles.mSize = core::float3{ 2.0f * ( proxy ? probe.mProxyRadius : probe.mInfluenceRadius ) };
+        }
+
+        return handles;
+    }
+
+    auto ViewportPanel::GetHandlePosition( const BoxHandles &handles, core::i32 face ) const -> eastl::optional<ImVec2> {
+        const auto axis{ GetFaceAxis( face ) };
+        core::float4 local{ 0.0f, 0.0f, 0.0f, 1.0f };
+        local[axis] = 0.5f * GetFaceSign( face ) * handles.mSize[axis];
+
+        return GetScreenPosition( core::float3{ handles.mWorld * local } );
+    }
+
+    auto ViewportPanel::GetScreenPosition( const core::float3 &world ) const -> eastl::optional<ImVec2> {
+        const auto clip{ mEditorState->mActiveCamera->GetViewProjection() * core::float4{ world, 1.0f } };
+
+        if ( clip.w <= 0.0f ) {
+            return eastl::nullopt;
+        }
+
+        return ImVec2{ mViewport.mX + ( clip.x / clip.w * 0.5f + 0.5f ) * mViewport.mWidth,
+            mViewport.mY + ( 0.5f - clip.y / clip.w * 0.5f ) * mViewport.mHeight };
+    }
+
+    auto ViewportPanel::DrawBoxHandles() -> void {
+        const auto handles{ FindBoxHandles() };
+
+        if ( !handles ) {
+            return;
+        }
+
+        const auto color{ handles->mVolume == HandleVolume::eDecal ? imgui::GetColorU32( imgui::ThemeColor::eVolume ) :
+                          handles->mVolume == HandleVolume::eProbeProxy ? imgui::GetColorU32( imgui::ThemeColor::eProbeProxy ) : imgui::GetColorU32( imgui::ThemeColor::eProbe ) };
+        const auto active{ mBoxHandleDrag.mFace >= 0 ? mBoxHandleDrag.mFace : mBoxHandleHovered };
+        auto *draw{ ImGui::GetWindowDrawList() };
+        draw->PushClipRect( { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
+
+        for ( core::i32 face{}; face < static_cast<core::i32>( kBoxFaceCount ); ++face ) {
+            if ( const auto centre{ GetHandlePosition( *handles, face ) } ) {
+                draw->AddRectFilled( { centre->x - kBoxHandleHalfSize, centre->y - kBoxHandleHalfSize },
+                    { centre->x + kBoxHandleHalfSize, centre->y + kBoxHandleHalfSize }, face == active ? imgui::GetColorU32( imgui::ThemeColor::eGizmoActive ) : color );
             }
         }
 
         draw->PopClipRect();
     }
 
-    // Face handles of the selected decal's box. Dragging one moves that face along its axis to where
-    // the mouse ray passes closest to it; the opposite face stays, so the box's size and centre change
-    // together. Shift moves both faces, keeping the centre. Undo records the whole actor.
-    auto ViewportPanel::UpdateDecalHandles() -> bool {
-        auto *actor{ GetHandleDecal( *mEditorState ) };
-        mDecalHandleHovered = -1;
+    // Dragging a handle moves that face along its axis to where the mouse ray passes closest to it;
+    // the opposite face stays, so the volume's size and centre change together. Shift moves both
+    // faces, keeping the centre; a sphere always keeps its own. Undo records the whole actor.
+    auto ViewportPanel::UpdateBoxHandles() -> bool {
+        const auto handles{ FindBoxHandles() };
+        auto &drag{ mBoxHandleDrag };
+        mBoxHandleHovered = -1;
 
-        if ( !actor || ImGuizmo::IsUsing() || ( mDecalHandleDrag.mFace >= 0 && mDecalHandleDrag.mActor != actor->GetComponent<scene::TagComponent>().GetGuid() ) ) {
-            mDecalHandleDrag = {};
+        if ( !handles || ImGuizmo::IsUsing() || ( drag.mFace >= 0 && drag.mActor != handles->mActor->GetComponent<scene::TagComponent>().GetGuid() ) ) {
+            drag = {};
             return false;
         }
 
+        auto &actor{ *handles->mActor };
         core::float3 origin{};
         core::float3 direction{};
 
         if ( !GetCursorRay( origin, direction ) ) {
-            return mDecalHandleDrag.mFace >= 0;
+            return drag.mFace >= 0;
         }
 
         const auto ray{ glm::normalize( direction ) };
-        auto &drag{ mDecalHandleDrag };
 
         if ( drag.mFace < 0 ) {
             const bool available{ mSceneImageHovered && ImGui::IsWindowHovered() && !mPickingBlockedByOverlay && !ImGuizmo::IsOver() &&
@@ -1167,30 +1220,26 @@ namespace mikoto::editor {
             }
 
             // The handle under the mouse, nearest first.
-            const auto *camera{ mEditorState->mActiveCamera };
-            const auto box{ camera->GetViewProjection() * GetDecalBox( *actor ) };
             const auto mouse{ ImGui::GetMousePos() };
-            auto best{ kDecalHandlePickRadius * kDecalHandlePickRadius };
+            auto best{ kBoxHandlePickRadius * kBoxHandlePickRadius };
 
             for ( core::i32 face{}; face < static_cast<core::i32>( kBoxFaceCount ); ++face ) {
-                core::float4 local{ 0.0f, 0.0f, 0.0f, 1.0f };
-                local[GetFaceAxis( face )] = 0.5f * GetFaceSign( face );
-                const auto clip{ box * local };
+                const auto position{ GetHandlePosition( *handles, face ) };
 
-                if ( clip.w <= 0.0f ) {
+                if ( !position ) {
                     continue;
                 }
 
-                const auto dx{ mViewport.mX + ( clip.x / clip.w * 0.5f + 0.5f ) * mViewport.mWidth - mouse.x };
-                const auto dy{ mViewport.mY + ( 0.5f - clip.y / clip.w * 0.5f ) * mViewport.mHeight - mouse.y };
+                const auto dx{ position->x - mouse.x };
+                const auto dy{ position->y - mouse.y };
 
                 if ( dx * dx + dy * dy < best ) {
                     best = dx * dx + dy * dy;
-                    mDecalHandleHovered = face;
+                    mBoxHandleHovered = face;
                 }
             }
 
-            if ( mDecalHandleHovered < 0 ) {
+            if ( mBoxHandleHovered < 0 ) {
                 return false;
             }
 
@@ -1200,25 +1249,22 @@ namespace mikoto::editor {
                 return true;
             }
 
-            const auto world{ actor->GetComponent<scene::TransformComponent>().GetWorldTransform() };
-            const auto axisIndex{ GetFaceAxis( mDecalHandleHovered ) };
-            const auto axis{ glm::normalize( core::float3{ world[axisIndex] } ) };
+            const auto axis{ glm::normalize( core::float3{ handles->mWorld[GetFaceAxis( mBoxHandleHovered )] } ) };
             core::f32 grab{};
 
-            if ( !GetClosestAxisParameter( core::float3{ world[3] }, axis, origin, ray, grab ) ) {
+            if ( !GetClosestAxisParameter( core::float3{ handles->mWorld[3] }, axis, origin, ray, grab ) ) {
                 return true;
             }
 
-            const auto id{ static_cast<core::u64>( actor->GetComponent<scene::TagComponent>().GetGuid() ) };
-            drag = DecalHandleDrag{
-                .mActor = id,
-                .mFace = mDecalHandleHovered,
-                .mGrab = grab,
-                .mSize = actor->GetComponent<scene::DecalComponent>().mSize,
-                .mWorld = world,
-            };
+            const auto id{ static_cast<core::u64>( actor.GetComponent<scene::TagComponent>().GetGuid() ) };
+            drag = BoxHandleDrag{ .mActor = id, .mFace = mBoxHandleHovered, .mGrab = grab, .mStart = *handles };
 
-            // The whole actor is recorded: the drag changes the decal's size as well as its pose.
+            if ( handles->mVolume != HandleVolume::eDecal ) {
+                drag.mCapture = handles->mActor->GetComponent<scene::TransformComponent>().GetWorldTransform() *
+                                core::float4{ actor.GetComponent<scene::ReflectionProbeComponent>().mCaptureOffset, 1.0f };
+            }
+
+            // The whole actor is recorded: the drag changes the volume's size as well as the pose.
             BeginGizmoUndo( id, true, "undo_scale" );
             return true;
         }
@@ -1232,9 +1278,10 @@ namespace mikoto::editor {
 
         ImGui::SetMouseCursor( ImGuiMouseCursor_ResizeAll );
 
+        const auto &start{ drag.mStart };
         const auto axisIndex{ GetFaceAxis( drag.mFace ) };
-        const core::float3 startCentre{ drag.mWorld[3] };
-        const core::float3 worldAxis{ drag.mWorld[axisIndex] };
+        const core::float3 startCentre{ start.mWorld[3] };
+        const core::float3 worldAxis{ start.mWorld[axisIndex] };
         const auto scale{ glm::length( worldAxis ) };
         const auto axis{ worldAxis / scale };
         core::f32 now{};
@@ -1243,32 +1290,219 @@ namespace mikoto::editor {
             return true;
         }
 
-        // Faces as distances from the start centre along the axis, in world units. Shift keeps the
-        // centre ( both faces move ), otherwise the opposite face stays.
+        // Faces as distances from the start centre along the axis, in world units.
         const auto &io{ ImGui::GetIO() };
+        const bool keepCentre{ io.KeyShift || start.mSphere };
         const auto sign{ GetFaceSign( drag.mFace ) };
-        const auto half{ 0.5f * drag.mSize[axisIndex] * scale };
+        const auto half{ 0.5f * start.mSize[axisIndex] * scale };
         auto moved{ sign * half + ( now - drag.mGrab ) };
-        auto opposite{ io.KeyShift ? -moved : -sign * half };
+        auto opposite{ keepCentre ? -moved : -sign * half };
 
         // Ctrl snaps the extent to whole steps, measured from the side that stays.
         if ( io.KeyCtrl ) {
             const auto side{ moved >= opposite ? 1.0f : -1.0f };
-            const auto extent{ glm::max( glm::round( glm::abs( moved - opposite ) / kDecalHandleSnapStep ), 1.0f ) * kDecalHandleSnapStep };
-            moved = io.KeyShift ? side * 0.5f * extent : opposite + side * extent;
-            opposite = io.KeyShift ? -moved : opposite;
+            const auto extent{ glm::max( glm::round( glm::abs( moved - opposite ) / kBoxHandleSnapStep ), 1.0f ) * kBoxHandleSnapStep };
+            moved = keepCentre ? side * 0.5f * extent : opposite + side * extent;
+            opposite = keepCentre ? -moved : opposite;
         }
 
-        auto size{ drag.mSize };
-        size[axisIndex] = glm::max( glm::abs( moved - opposite ) / scale, kMinDecalGizmoSize );
+        const auto extent{ glm::max( glm::abs( moved - opposite ) / scale, kMinBoxSize ) };
 
-        auto world{ drag.mWorld };
+        if ( start.mSphere ) {
+            auto &probe{ actor.GetComponent<scene::ReflectionProbeComponent>() };
+            ( start.mVolume == HandleVolume::eProbeProxy ? probe.mProxyRadius : probe.mInfluenceRadius ) = 0.5f * extent;
+            probe.Sanitize();
+            return true;
+        }
+
+        auto size{ start.mSize };
+        size[axisIndex] = extent;
+
+        auto world{ start.mWorld };
         world[3] = core::float4{ startCentre + axis * ( 0.5f * ( moved + opposite ) ), 1.0f };
 
-        auto &transform{ actor->GetComponent<scene::TransformComponent>() };
+        auto &transform{ actor.GetComponent<scene::TransformComponent>() };
         const auto parent{ transform.GetWorldTransform() * glm::inverse( transform.GetTransform() ) };
         transform.SetTransform( glm::inverse( parent ) * world );
-        actor->GetComponent<scene::DecalComponent>().mSize = size;
+
+        if ( start.mVolume == HandleVolume::eDecal ) {
+            actor.GetComponent<scene::DecalComponent>().mSize = size;
+            return true;
+        }
+
+        // The probe's centre moves with its face, but not where it was captured.
+        auto &probe{ actor.GetComponent<scene::ReflectionProbeComponent>() };
+        ( start.mVolume == HandleVolume::eProbeProxy ? probe.mProxySize : probe.mInfluenceSize ) = size;
+        probe.mCaptureOffset = core::float3{ glm::inverse( world ) * core::float4{ drag.mCapture, 1.0f } };
+        probe.Sanitize();
+        return true;
+    }
+
+    auto ViewportPanel::FindCloudPath() const -> scene::Actor * {
+        const auto &state{ *mEditorState };
+
+        if ( !state.mActiveScene || !state.mActiveCamera || state.mRuntimeActive || state.mSelectedEntityIDs.size() != 1 ) {
+            return nullptr;
+        }
+
+        auto *actor{ state.mActiveScene->FindByID( *state.mSelectedEntityIDs.begin() ) };
+        const bool hasPath{ actor && actor->HasComponent<scene::CloudComponent>() && !actor->GetComponent<scene::CloudComponent>().GetPath().empty() };
+
+        return hasPath ? actor : nullptr;
+    }
+
+    auto ViewportPanel::DrawCloudPath() -> void {
+        const auto *actor{ FindCloudPath() };
+
+        if ( !actor ) {
+            return;
+        }
+
+        const auto &path{ actor->GetComponent<scene::CloudComponent>().GetPath() };
+        const auto world{ actor->GetComponent<scene::TransformComponent>().GetWorldTransform() };
+        const auto viewProjection{ mEditorState->mActiveCamera->GetViewProjection() * world };
+        const auto color{ imgui::GetColorU32( imgui::ThemeColor::eVolume ) };
+        const auto activeColor{ imgui::GetColorU32( imgui::ThemeColor::eGizmoActive ) };
+        const PathHandle active{ mPathDragPoint >= 0 ? PathHandle{ .mPoint = mPathDragPoint } : mPathHandleHovered };
+
+        auto *draw{ ImGui::GetWindowDrawList() };
+        draw->PushClipRect( { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
+
+        const auto drawHandle{ [&]( const core::float3 &local, core::i32 point, bool insert ) {
+            if ( const auto position{ GetScreenPosition( core::float3{ world * core::float4{ local, 1.0f } } ) } ) {
+                const bool highlighted{ active.mPoint == point && active.mInsert == insert };
+                draw->AddCircleFilled( *position, insert ? kPathInsertRadius : kPathPointRadius, highlighted ? activeColor : color );
+            }
+        } };
+
+        const auto count{ static_cast<core::i32>( path.size() ) };
+        const bool canInsert{ path.size() < renderer::kMaxCloudPathPoints };
+
+        for ( core::i32 point{ 1 }; point < count; ++point ) {
+            const auto &from{ path[point - 1] };
+            const auto &to{ path[point] };
+            DrawClipSpaceLine( *draw, viewProjection * core::float4{ from, 1.0f }, viewProjection * core::float4{ to, 1.0f }, color, kOverlayLineWidth );
+
+            if ( canInsert ) {
+                drawHandle( ( from + to ) * 0.5f, point - 1, true );
+            }
+        }
+
+        for ( core::i32 point{}; point < count; ++point ) {
+            drawHandle( path[point], point, false );
+        }
+
+        draw->PopClipRect();
+    }
+
+    auto ViewportPanel::UpdateCloudPath() -> bool {
+        auto *actor{ FindCloudPath() };
+        mPathHandleHovered = {};
+
+        if ( !actor || ImGuizmo::IsUsing() ) {
+            mPathDragPoint = -1;
+            return false;
+        }
+
+        auto &cloud{ actor->GetComponent<scene::CloudComponent>() };
+        auto path{ cloud.GetPath() };
+        const auto id{ static_cast<core::u64>( actor->GetComponent<scene::TagComponent>().GetGuid() ) };
+        const auto world{ actor->GetComponent<scene::TransformComponent>().GetWorldTransform() };
+        const auto toWorld{ [&]( const core::float3 &local ) { return core::float3{ world * core::float4{ local, 1.0f } }; } };
+        const auto count{ static_cast<core::i32>( path.size() ) };
+
+        if ( mPathDragPoint >= count || mPathDragActor != id ) {
+            mPathDragPoint = -1;
+        }
+
+        if ( mPathDragPoint < 0 ) {
+            const bool available{ mSceneImageHovered && ImGui::IsWindowHovered() && !mPickingBlockedByOverlay && !ImGuizmo::IsOver() &&
+                                  !ImGui::GetIO().KeyAlt && !ImGui::GetDragDropPayload() };
+
+            if ( !available ) {
+                return false;
+            }
+
+            // The handle under the mouse, nearest first; a point wins over a middle at the same distance.
+            const auto mouse{ ImGui::GetMousePos() };
+            auto best{ kBoxHandlePickRadius * kBoxHandlePickRadius };
+            const auto test{ [&]( const core::float3 &local, core::i32 point, bool insert ) {
+                if ( const auto position{ GetScreenPosition( toWorld( local ) ) } ) {
+                    const auto dx{ position->x - mouse.x };
+                    const auto dy{ position->y - mouse.y };
+
+                    if ( dx * dx + dy * dy < best ) {
+                        best = dx * dx + dy * dy;
+                        mPathHandleHovered = { .mPoint = point, .mInsert = insert };
+                    }
+                }
+            } };
+
+            for ( core::i32 point{}; point < count; ++point ) {
+                test( path[point], point, false );
+            }
+
+            for ( core::i32 point{}; point + 1 < count && path.size() < renderer::kMaxCloudPathPoints; ++point ) {
+                test( ( path[point] + path[point + 1] ) * 0.5f, point, true );
+            }
+
+            if ( mPathHandleHovered.mPoint < 0 ) {
+                return false;
+            }
+
+            const auto [point, insert]{ mPathHandleHovered };
+            ImGui::SetTooltip( "%s", MKT_LOC( insert ? "cloud_path_insert_hint" : "cloud_path_point_hint" ).c_str() );
+
+            if ( !ImGui::IsMouseClicked( ImGuiMouseButton_Left ) ) {
+                return true;
+            }
+
+            BeginGizmoUndo( id, true, "undo_cloud_path" );
+
+            if ( ImGui::GetIO().KeyCtrl && !insert ) {
+                path.erase( path.begin() + point );
+                cloud.SetPath( path );
+                CommitGizmoUndo();
+                mEditorState->mHasUnsavedChanges = true;
+                return true;
+            }
+
+            if ( insert ) {
+                const auto middle{ ( path[point] + path[point + 1] ) * 0.5f };
+                path.insert( path.begin() + point + 1, middle );
+                cloud.SetPath( path );
+            }
+
+            mPathDragActor = id;
+            mPathDragPoint = insert ? point + 1 : point;
+            return true;
+        }
+
+        if ( !ImGui::IsMouseDown( ImGuiMouseButton_Left ) ) {
+            mPathDragPoint = -1;
+            CommitGizmoUndo();
+            mEditorState->mHasUnsavedChanges = true;
+            return false;
+        }
+
+        ImGui::SetMouseCursor( ImGuiMouseCursor_ResizeAll );
+
+        // The point follows the mouse over the horizontal plane through it: a path has no height.
+        core::float3 origin{};
+        core::float3 direction{};
+        const auto height{ toWorld( path[mPathDragPoint] ).y };
+
+        if ( !GetCursorRay( origin, direction ) || glm::abs( direction.y ) <= glm::epsilon<core::f32>() ) {
+            return true;
+        }
+
+        const auto travel{ ( height - origin.y ) / direction.y };
+
+        if ( travel > 0.0f && travel * glm::length( direction ) < kPathReach ) {
+            path[mPathDragPoint] = core::float3{ glm::inverse( world ) * core::float4{ origin + direction * travel, 1.0f } };
+            cloud.SetPath( path );
+        }
+
         return true;
     }
 
@@ -1411,6 +1645,57 @@ namespace mikoto::editor {
         }
     }
 
+    // Clicks closer than this to each other are on the same spot, in points.
+    static constexpr core::f32 kPickStackDistance{ 4.0f };
+
+    auto ViewportPanel::RequestStackedPick( const renderer::ReadPixelViewportInfo &viewport ) -> bool {
+        const auto *camera{ mEditorState->mActiveCamera };
+        const auto view{ camera ? camera->GetViewProjection() : core::float4x4{ 1.0f } };
+        const core::float2 moved{ viewport.mX - mPickStackViewport.mX, viewport.mY - mPickStackViewport.mY };
+        const bool repeated{ mPickStackScene == mEditorState->mActiveScene && mPickStackRevision == mEditorState->GetRevision() &&
+                             mPickStackView == view && glm::length( moved ) <= kPickStackDistance };
+
+        if ( !repeated || mPickParent ) {
+            mPickStack.clear();
+        }
+
+        mPickStackViewport = viewport;
+        mPickStackView = view;
+        mPickStackScene = mEditorState->mActiveScene;
+        return GetPicking( *mEditorState->mEditorRenderer ).RequestPick( viewport, mPickStack );
+    }
+
+    auto ViewportPanel::UpdatePickStack( core::u32 hit ) -> bool {
+        if ( mPickForContext || mPickAppend || mPickParent ) {
+            mPickStack.clear();
+            return true;
+        }
+
+        if ( hit == 0 ) {
+            const bool restart{ !mPickStack.empty() };
+            mPickStack.clear();
+            return !restart || !GetPicking( *mEditorState->mEditorRenderer ).RequestPick( mPickStackViewport );
+        }
+
+        mPickStack.push_back( hit );
+
+        // With roots selected as a whole, the next click leaves the whole model behind.
+        if ( mEditorState->mViewSettings.mSelectRoot ) {
+            const auto *root{ mEditorState->mActiveScene->FindByID( hit ) };
+
+            while ( root && root->GetComponent<scene::RelationComponent>().GetParent() ) {
+                root = mEditorState->mActiveScene->FindByID( *root->GetComponent<scene::RelationComponent>().GetParent() );
+            }
+
+            if ( root ) {
+                const auto tree{ CollectActorTree( *mEditorState->mActiveScene, root->GetComponent<scene::TagComponent>().GetGuid() ) };
+                mPickStack.insert( mPickStack.end(), tree.begin(), tree.end() );
+            }
+        }
+
+        return true;
+    }
+
     auto ViewportPanel::ApplyPickingResult() -> void {
         // Apply a GPU picking result only if it is still relevant.
         if ( mEditorState->mEditorRenderer ) {
@@ -1482,6 +1767,10 @@ namespace mikoto::editor {
                 }
 
 
+                if ( !UpdatePickStack( *result ) ) {
+                    return;
+                }
+
                 if ( mPickParent && selected ) {
                     // Double-click promotes the hit mesh by one hierarchy level.
                     // Keep roots selected when there is no parent to resolve.
@@ -1511,6 +1800,8 @@ namespace mikoto::editor {
                 else {
                     mEditorState->SelectEntity( selected );
                 }
+
+                mPickStackRevision = mEditorState->GetRevision();
 
                 if ( mPickForContext ) {
                     mContextEntityID = selected ? selected->GetComponent<scene::TagComponent>().GetGuid() : 0;
@@ -1680,8 +1971,8 @@ namespace mikoto::editor {
                 ImVec2 start{};
                 ImVec2 end{};
                 if ( point( segment * 6.2831853f / 96, radius, start ) && point( ( segment + 1 ) * 6.2831853f / 96, radius, end ) ) {
-                    draw->AddLine( start, end, IM_COL32( 0, 0, 0, 180 ), 3.0f );
-                    draw->AddLine( start, end, ring == 0 ? IM_COL32( 255, 206, 91, 255 ) : IM_COL32( 255, 206, 91, 140 ), 1.4f );
+                    draw->AddLine( start, end, imgui::GetColorU32( imgui::ThemeColor::eOverlayOutline ), 3.0f );
+                    draw->AddLine( start, end, imgui::GetColorU32( imgui::ThemeColor::eGizmoActive, ring == 0 ? 1.0f : kHiddenRingOpacity ), 1.4f );
                 }
             }
         }
@@ -1778,10 +2069,10 @@ namespace mikoto::editor {
         auto &world{ *scene->GetPhysics() };
         const auto viewProjection{ camera->GetViewProjection() };
         const core::float4 image{ mViewport.mX, mViewport.mY, mViewport.mWidth, mViewport.mHeight };
-        constexpr ImU32 particleColor{ IM_COL32( 220, 232, 240, 220 ) };
-        constexpr ImU32 pinnedColor{ IM_COL32( 89, 177, 255, 255 ) };
-        constexpr ImU32 activeColor{ IM_COL32( 246, 194, 96, 255 ) };
-        constexpr ImU32 markerOutline{ IM_COL32( 18, 22, 27, 230 ) };
+        const auto particleColor{ imgui::GetColorU32( imgui::ThemeColor::eOverlayText ) };
+        const auto pinnedColor{ imgui::GetColorU32( imgui::ThemeColor::eInfo ) };
+        const auto activeColor{ imgui::GetColorU32( imgui::ThemeColor::eGizmoActive ) };
+        const auto markerOutline{ imgui::GetColorU32( imgui::ThemeColor::eOverlayOutline ) };
         eastl::vector<physics::SoftBodyParticle> particles{};
         auto *draw{ ImGui::GetWindowDrawList() };
         draw->PushClipRect( { image.x, image.y }, { image.x + image.z, image.y + image.w }, true );
@@ -1861,7 +2152,7 @@ namespace mikoto::editor {
                 const renderer::ReadPixelViewportInfo info{ mBoxEnd.x, mBoxEnd.y,
                     mViewport.mX, mViewport.mY, mViewport.mWidth, mViewport.mHeight };
 
-                if ( GetPicking( *mEditorState->mEditorRenderer ).RequestPick( info ) ) {
+                if ( mBoxDragged || mBoxAppend ? GetPicking( *mEditorState->mEditorRenderer ).RequestPick( info ) : RequestStackedPick( info ) ) {
                     mPickRectangle = mBoxDragged;
                     mPickAppend = mBoxAppend;
                     mPendingRectangleFirst = { mBoxStart.x, mBoxStart.y,
@@ -1882,8 +2173,8 @@ namespace mikoto::editor {
             const ImVec2 minimum{ glm::min( mBoxStart.x, mBoxEnd.x ), glm::min( mBoxStart.y, mBoxEnd.y ) };
             const ImVec2 maximum{ glm::max( mBoxStart.x, mBoxEnd.x ), glm::max( mBoxStart.y, mBoxEnd.y ) };
             draw->PushClipRect( { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
-            draw->AddRectFilled( minimum, maximum, ImGui::GetColorU32( ImVec4{ imgui::kSelectionAccent.x, imgui::kSelectionAccent.y, imgui::kSelectionAccent.z, 0.18f * mBoxOpacity } ), 4.0f );
-            draw->AddRect( minimum, maximum, ImGui::GetColorU32( ImVec4{ 0.0f, 0.0f, 0.0f, mBoxOpacity } ), 4.0f, 1.5f );
+            draw->AddRectFilled( minimum, maximum, imgui::GetColorU32( imgui::ThemeColor::eAccent, kBoxFillOpacity * mBoxOpacity ), 4.0f );
+            draw->AddRect( minimum, maximum, imgui::GetColorU32( imgui::ThemeColor::eShadow, mBoxOpacity ), 4.0f, 1.5f );
             draw->PopClipRect();
         }
     }
@@ -2447,8 +2738,8 @@ namespace mikoto::editor {
         }
         else {
             ImGui::GetWindowDrawList()->AddRectFilled( { position.x + scale, position.y + 2.0f * scale },
-                { end.x + scale, end.y + 2.0f * scale }, IM_COL32( 0, 0, 0, 70 ), 5.0f * scale );
-            ImGui::RenderFrame( position, end, IM_COL32( 37, 39, 42, 230 ), true, 5.0f * scale );
+                { end.x + scale, end.y + 2.0f * scale }, imgui::GetColorU32( imgui::ThemeColor::eShadow, kOverlayShadowOpacity ), 5.0f * scale );
+            ImGui::RenderFrame( position, end, imgui::GetColorU32( imgui::ThemeColor::eOverlayBackground ), true, 5.0f * scale );
         }
 
         mPickingBlockedByOverlay |= ImRect{ position, end }.Contains( ImGui::GetMousePos() );
@@ -2660,7 +2951,7 @@ namespace mikoto::editor {
                 ImGui::SameLine();
                 const auto divider{ ImGui::GetCursorScreenPos() };
                 ImGui::GetWindowDrawList()->AddLine( { divider.x + 5.0f * scale, divider.y + 4.0f * scale },
-                    { divider.x + 5.0f * scale, divider.y + buttonSize.y - 4.0f * scale }, IM_COL32( 80, 83, 88, 255 ) );
+                    { divider.x + 5.0f * scale, divider.y + buttonSize.y - 4.0f * scale }, imgui::GetColorU32( imgui::ThemeColor::eOverlayDivider ) );
                 ImGui::Dummy( { 10.0f * scale, buttonSize.y } );
                 ImGui::SameLine();
             }
@@ -3109,7 +3400,7 @@ namespace mikoto::editor {
             core::float2 marker{};
 
             if ( vertex && ProjectToScreen( view, *vertex, marker ) ) {
-                DrawVertexMarker( drawList, marker, kVertexSourceColor );
+                DrawVertexMarker( drawList, marker, imgui::GetColorU32( imgui::ThemeColor::eSnapSource ) );
 
                 if ( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) ) {
                     mVertexSnap = VertexSnapDrag{ .mActor = id, .mStart = frame, .mCenter = localCenter, .mVertex = *vertex };
@@ -3169,7 +3460,7 @@ namespace mikoto::editor {
             core::float2 marker{};
 
             if ( ProjectToScreen( view, *target, marker ) ) {
-                DrawVertexMarker( drawList, marker, kVertexTargetColor );
+                DrawVertexMarker( drawList, marker, imgui::GetColorU32( imgui::ThemeColor::eSnapTarget ) );
             }
         }
 
@@ -3354,7 +3645,7 @@ namespace mikoto::editor {
         const ImVec2 center{ minimum.x + size * 0.5f, minimum.y + size * 0.5f };
         const core::f32 armLength{ 26.0f * scale };
 
-        constexpr ImU32 colors[]{ IM_COL32( 239, 91, 105, 255 ), IM_COL32( 132, 206, 92, 255 ), IM_COL32( 85, 164, 245, 255 ) };
+        const ImU32 colors[]{ imgui::GetColorU32( imgui::ThemeColor::eAxisX ), imgui::GetColorU32( imgui::ThemeColor::eAxisY ), imgui::GetColorU32( imgui::ThemeColor::eAxisZ ) };
         constexpr core::cstr labels[]{ "X", "Y", "Z", "-X", "-Y", "-Z" };
         constexpr core::cstr views[]{ "Right (+X)", "Top (+Y)", "Front (+Z)", "Left (-X)", "Bottom (-Y)", "Back (-Z)" };
         eastl::array<OrientationMarker, 6> markers{};
@@ -3452,13 +3743,13 @@ namespace mikoto::editor {
             drawList->AddCircleFilled( marker.mPosition, marker.mRadius, marker.mPositive ? marker.mColor : ( marker.mColor & 0x00ffffffu ) | ( 150u << 24 ) );
 
             if ( selected ) {
-                drawList->AddCircle( marker.mPosition, marker.mRadius + scale, IM_COL32_WHITE, 0, scale );
+                drawList->AddCircle( marker.mPosition, marker.mRadius + scale, imgui::GetColorU32( imgui::ThemeColor::eOverlayText ), 0, scale );
             }
 
             if ( marker.mPositive ) {
                 const ImVec2 textSize{ ImGui::GetFont()->CalcTextSizeA( fontSize, 1000.0f, 0.0f, marker.mLabel ) };
                 const ImVec2 textPosition{ glm::floor( marker.mPosition.x - textSize.x * 0.5f ), glm::floor( marker.mPosition.y - textSize.y * 0.5f ) };
-                drawList->AddText( ImGui::GetFont(), fontSize, textPosition, IM_COL32( 17, 22, 28, 255 ), marker.mLabel );
+                drawList->AddText( ImGui::GetFont(), fontSize, textPosition, imgui::GetColorU32( imgui::ThemeColor::eAxisText ), marker.mLabel );
             }
         }
 
@@ -3646,7 +3937,7 @@ namespace mikoto::editor {
                     ImGui::SameLine();
                     const auto divider{ ImGui::GetCursorScreenPos() };
                     ImGui::GetWindowDrawList()->AddLine( { divider.x + 5.0f * scale, divider.y + 4.0f * scale },
-                        { divider.x + 5.0f * scale, divider.y + buttonSize.y - 4.0f * scale }, IM_COL32( 80, 83, 88, 255 ) );
+                        { divider.x + 5.0f * scale, divider.y + buttonSize.y - 4.0f * scale }, imgui::GetColorU32( imgui::ThemeColor::eOverlayDivider ) );
                     ImGui::Dummy( { 10.0f * scale, buttonSize.y } );
                     ImGui::SameLine();
                     static const eastl::string icon{ imgui::GetStringFromUnicode( 60424 ) };
@@ -4041,7 +4332,7 @@ namespace mikoto::editor {
                     }
 
                     for ( int edge = 0; edge < 3; ++edge ) {
-                        line( positions[indices[i + edge]], positions[indices[i + ( edge + 1 ) % 3]], IM_COL32( 255, 210, 100, 160 ) );
+                        line( positions[indices[i + edge]], positions[indices[i + ( edge + 1 ) % 3]], imgui::GetColorU32( imgui::ThemeColor::eGizmoActive, kColliderLineOpacity ) );
                     }
                 }
             }

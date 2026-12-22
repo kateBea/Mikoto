@@ -119,8 +119,7 @@ namespace mikoto::renderer {
     // One decal's record: the box ( box space to world, the size folded in ), its look and options.
     // @p seconds is how long its flipbook has played.
     static auto MakeRecord( TransferContext &ctx, const core::float4x4 &box, const scene::DecalComponent &decal,
-        const DecalTextureSet &textures, core::f32 opacity, core::f32 seconds ) -> DecalRecord {
-        const auto &look{ decal.GetLook() };
+        const scene::DecalSettings &look, const DecalTextureSet &textures, core::f32 opacity, core::f32 seconds ) -> DecalRecord {
         const auto inverse{ glm::inverse( box ) };
 
         DecalRecord record{};
@@ -184,17 +183,18 @@ namespace mikoto::renderer {
         const auto samplerIndex{ ctx.GetSampler( sampler ) };
         core::u32 sequence{};
 
-        const auto add = [&]( const core::float4x4 &box, const scene::DecalComponent &decal, core::f32 opacity, core::f32 seconds ) {
+        const auto add = [&]( const core::float4x4 &box, const scene::DecalComponent &decal, const scene::DecalPlayback &playback, core::f32 opacity, core::f32 seconds ) {
+            const auto &look{ playback.GetLook( decal ) };
             DecalTextureSet textures{};
             for ( core::usize slot{}; slot < scene::kDecalTextureCount; ++slot ) {
-                textures[slot] = GetTexture( decal.GetLook().GetTexture( static_cast<scene::DecalTexture>( slot ) ) );
+                textures[slot] = GetTexture( look.GetTexture( static_cast<scene::DecalTexture>( slot ) ) );
             }
 
-            auto record{ MakeRecord( ctx, box, decal, textures, opacity, seconds ) };
+            auto record{ MakeRecord( ctx, box, decal, look, textures, opacity, seconds ) };
             record.mSampler = samplerIndex;
 
             // A material decal draws through the DBuffer with its material's row.
-            if ( const auto &material{ decal.GetLook().mMaterial }; !material.IsEmpty() ) {
+            if ( const auto &material{ look.mMaterial }; !material.IsEmpty() ) {
                 if ( const auto row{ GetMaterialRow( material ) }; row != kDecalInvalidTexture ) {
                     record.mFlags |= kDecalMaterialBit;
                     record.mMaterial = row;
@@ -211,18 +211,18 @@ namespace mikoto::renderer {
 
         const auto &registry{ mScene->GetRegistry() };
 
-        for ( const auto [entity, decal, transform, tag]: registry.view<scene::DecalComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
+        for ( const auto [entity, decal, playback, transform, tag]: registry.view<scene::DecalComponent, scene::DecalPlayback, scene::TransformComponent, scene::TagComponent>().each() ) {
             if ( !tag.IsActive() ) {
                 continue;
             }
 
             const auto size{ glm::max( decal.mSize, core::float3{ kMinDecalSize } ) };
-            add( transform.GetWorldTransform() * glm::scale( core::float4x4{ 1.0f }, size ), decal, 1.0f, decal.mAnimationTime );
+            add( transform.GetWorldTransform() * glm::scale( core::float4x4{ 1.0f }, size ), decal, playback, 1.0f, playback.mTime );
         }
 
         if ( const auto *pool{ scene::FindDecalPool( *mScene ) } ) {
             for ( const auto &pooled: pool->GetDecals() ) {
-                add( pooled.mTransform, pooled.mDecal, scene::DecalPool::GetFade( pooled ), pooled.mAge );
+                add( pooled.mTransform, pooled.mDecal, pooled.mPlayback, scene::DecalPool::GetFade( pooled ), pooled.mAge );
             }
         }
 

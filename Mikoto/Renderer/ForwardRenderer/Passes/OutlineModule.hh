@@ -15,89 +15,94 @@
 #ifndef MIKOTO_RENDERER_FORWARD_RENDERER_OUTLINE_MODULE_HH
 #define MIKOTO_RENDERER_FORWARD_RENDERER_OUTLINE_MODULE_HH
 
-#include <EASTL/vector.h>
+#include <EASTL/array.h>
+#include <EASTL/string.h>
+#include <EASTL/string_view.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/CommandContext.hh>
-#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
+#include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/OutlineSet.hh>
+#include <Renderer/ForwardRenderer/Passes/ActorMaskPass.hh>
 
 namespace mikoto::renderer {
 
-    struct OutlineModuleInfo {
-        FGBufferHandle mHighlightedDraws{};
-        FGBufferHandle mHighlightedInstances{};// instance slot per highlighted draw
-        FGTextureHandle mInteriorMask{};
-        FGTextureHandle mSilhouette{};
-        FGTextureHandle mSeeds[2]{};
-        // Premultiplied display-color overlay, resolved before final composition.
-        FGTextureHandle mResolvedColor{};
-
-        core::RevisionTracked::Revision mSettingsRevision{};
-
-        // Look.
-        core::float4 mColor{ 1.0f, 0.55f, 0.08f, 1.0f };
-        core::f32 mWidth{ 3.0f };
-
-        core::u32 mFirstJumpStep{ 1 };
-        core::u32 mDrawCount{};
-        bool mEnabled{};
-    };
-
-    /** Outlines the union of active HighlightComponent meshes independently of picking.
-     * Adapts Ben Golus's antialiased silhouette and separable jump-flood algorithm:
-     * https://gist.github.com/bgolus/a18c1a3fc9af2d73cc19169a809eb195
-     * GetRevision describes configuration changes, not animation or camera movement.
-     * Geometry and silhouettes refresh each frame, even when configuration is unchanged.
+    /**
+     * Draws the outlines of one OutlineSet over the presented image. A view has two of these: the
+     * scene's OutlineComponents and, above them, the editor's selection.
+     *
+     * Adapts Ben Golus's antialiased silhouette and separable jump flood
+     * ( https://gist.github.com/bgolus/a18c1a3fc9af2d73cc19169a809eb195 ):
+     *
+     *   mask     group and style of every outlined actor, without depth testing ( ActorMaskPass )
+     *   visible  the same actors again, tested against the scene's depth
+     *   resolve  the mask's top group per pixel, its style, its share of the samples and how far
+     *            away it is where it is visible
+     *   seeds    subpixel positions of each group's edges
+     *   flood    the nearest seed of every pixel, in jumps of decreasing powers of two
+     *   overlay  distance to that seed against the width of its style, faded where something
+     *            stands in front of the edge or of the line itself
+     *
+     * The mask keeps the actors whole, so a wall in front of one never gets a line of its own.
+     * Every pass returns early while the set is empty; the visible ones also while every line
+     * shows through what is in front of it.
      */
-    class OutlineModule final : public core::RevisionTracked {
+    class OutlineModule final {
     public:
-        static constexpr core::f32 kMaxOutlineWidth{ 1000.0f };
+        /** @param name prefixes the passes and resources, so both instances share a graph. */
+        OutlineModule( eastl::string_view name, rhi::RenderResolution resolution );
 
-        explicit OutlineModule( rhi::RenderResolution resolution );
+        /** Mask, seeds and distances. Register after the scene's geometry and the camera. */
+        auto RegisterMasks( FrameGraph &graph, rhi::Multisampling samples ) -> void;
 
-        auto SetEnabled( bool enabled ) -> void;
-        auto SetGeometryManager( GeometryModule& geometry ) -> void;
-        auto SetStyle( const core::float4& color, core::f32 width ) -> void;
-        auto SetTextureDropHover( core::u32 id ) -> void { mTextureDropHover = id; }
+        /** The lines, over the final image. Register after presentation, before its transition. */
+        auto RegisterOverlay( FrameGraph &graph ) -> void;
 
-        // Register in this order; each stage creates its own output resources.
-        auto RegisterHighlightFilter( FrameGraph& graph ) -> void;
-        /** Pass 0: rasterizes highlighted meshes into a per-sample interior mask.
-         * The mask replaces stencil exclusion without changing the RHI stencil API.
-         * Depth testing is disabled, matching the article's through-occluder outline.
-         */
-        auto RegisterInteriorMask( FrameGraph& graph, rhi::Multisampling samples ) -> void;
-        // Pass 1: resolve the interior mask to silhouette coverage for Sobel initialization.
-        auto RegisterSilhouette( FrameGraph& graph, rhi::Multisampling samples ) -> void;
-        // Pass 2: initialize subpixel seed coordinates in RG16_SNORM.
-        auto RegisterSeedInit( FrameGraph& graph ) -> void;
-        // Pass 4: horizontal + vertical jumps at each descending power of two.
-        auto RegisterJumpFlood( FrameGraph& graph ) -> void;
-        // Pass 5: distance-based color, excluding selected interiors per MSAA sample.
-        auto RegisterOutline( FrameGraph& graph, rhi::Multisampling samples ) -> void;
-        // Register after PresentationModule's final image, before its transition pass.
-        auto RegisterComposite( FrameGraph& graph ) -> void;
+        /** What is outlined; filled before every frame. */
+        MKT_NODISCARD auto GetSet() -> OutlineSet &;
+
+        /** Draws the outlined actors; takes the view's scene, camera, geometry and drawers. */
+        MKT_NODISCARD auto GetMaskPass() -> ActorMaskPass &;
 
     private:
-        GeometryModule* mGeometry{};
+        // [Internal usage]
+        auto RegisterStyles( FrameGraph &graph ) -> void;
+        auto RegisterMask( FrameGraph &graph, rhi::Multisampling samples ) -> void;
+        auto RegisterVisibleActors( FrameGraph &graph ) -> void;
+        auto RegisterResolve( FrameGraph &graph, rhi::Multisampling samples ) -> void;
+        auto RegisterSeeds( FrameGraph &graph ) -> void;
+        auto RegisterJumpFlood( FrameGraph &graph ) -> void;
+
+        auto BeginRender( RasterContext &context, FGTextureHandle target, FGPipelineHandle pipeline,
+            rhi::Color clear, rhi::LoadOp load = rhi::LoadOp::eClear ) const -> void;
+
+        MKT_NODISCARD auto NeedsVisibleActors() const -> bool;
+        MKT_NODISCARD auto CreateTarget( FrameGraph &graph, eastl::string_view name, rhi::Format format,
+            rhi::Multisampling samples = rhi::Multisampling::eMsaaX1 ) const -> FGTextureHandle;
+        MKT_NODISCARD auto CreatePipeline( FrameGraph &graph, eastl::string_view name, core::cstr fragment,
+            rhi::Format format, bool blend = false ) const -> FGPipelineHandle;
+        MKT_NODISCARD auto GetName( eastl::string_view name ) const -> eastl::string;
+
+    private:
+        eastl::string mName{};
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
+
+        // What is outlined.
+        OutlineSet mSet{};
+        ActorMaskPass mMaskPass;
         BufferUploadBatch mUploads{};
+        core::u32 mFirstJump{ 1 };
 
-        // What is highlighted.
-        eastl::vector<DrawIndexedIndirectCommand> mHighlightedDraws{};
-        eastl::vector<core::u32> mHighlightedInstances{};
-
-        // Look.
-        core::float4 mColor{ 1.0f, 0.55f, 0.08f, 1.0f };
-        core::f32 mWidth{ 3.0f };
-        bool mEnabled{ true };
-
-        core::u32 mTextureDropHover{};
+        // Graph resources.
+        FGBufferHandle mStyleBuffer{};
+        FGTextureHandle mMask{};
+        FGTextureHandle mVisibleActors{};
+        FGTextureHandle mVisibleDepth{};
+        FGTextureHandle mSilhouette{};
+        eastl::array<FGTextureHandle, 2> mSeeds{};
     };
-
 }// namespace mikoto::renderer
 
 #endif// MIKOTO_RENDERER_FORWARD_RENDERER_OUTLINE_MODULE_HH

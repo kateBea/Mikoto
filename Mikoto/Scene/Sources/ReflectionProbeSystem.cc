@@ -12,12 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <filesystem>
+
 #include <EASTL/algorithm.h>
 #include <EASTL/vector.h>
 
+#include <glm/ext/vector_int3_sized.hpp>
 #include <glm/glm.hpp>
 
 #include <Core/Profiler.hh>
+#include <Core/String.hh>
+
+#include <Logging/Logger.hh>
 
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/SceneRenderer.hh>
@@ -49,6 +55,13 @@ namespace mikoto::scene {
     // Each face looks down one axis ( +X, -X, +Y, -Y, +Z, -Z ); the up vector only has to differ from it.
     static constexpr core::float3 kFaceForward[]{ { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
     static constexpr core::float3 kFaceUp[]{ { 0, 1, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 0, 0, 1 }, { 0, 1, 0 }, { 0, 1, 0 } };
+
+    // Bakes: the folder beside the scene, and what their stamps are made of. The version changes with
+    // the way probes are captured or filtered, so older files are baked again.
+    static constexpr core::cstr kBakeFolderSuffix{ ".probes" };
+    static constexpr core::u32 kBakeVersion{ 1 };
+    static constexpr core::f64 kStampUnitsPerMetre{ 1000.0 };
+    static constexpr core::u32 kMaxLoadsPerUpdate{ 4 };
 
     // A camera pose ( columns right, up, backward, position ) looking down @p forward from @p position.
     static auto GetFacePose( const core::float3 &position, core::u32 face ) -> core::float4x4 {
@@ -86,6 +99,40 @@ namespace mikoto::scene {
             state.mQueued = true;
             mQueue.push_back( probe );
         }
+    }
+
+    // The file is the actor's; its stamp says which settings and place it was baked with. The place is
+    // absolute, in millimetres: the capture key's follows the world's origin.
+    auto ReflectionProbeSystem::GetBakeFile( const World &world, core::u64 probe, const CaptureKey &key ) -> renderer::ReflectionProbeBakeFile {
+        const auto &scene{ world.GetSourcePath() };
+
+        if ( scene.IsEmpty() ) {
+            return {};
+        }
+
+        auto folder{ scene.GetPathTyped<std::filesystem::path>() };
+        folder.replace_filename( folder.filename().string() + kBakeFolderSuffix );
+        const auto position{ glm::i64vec3{ glm::round( ( world.GetOrigin() + core::double3{ key.mPosition } ) * kStampUnitsPerMetre ) } };
+
+        return {
+            .mPath = filesystem::Path{ folder / ( std::to_string( probe ) + ".ktx2" ) },
+            .mStamp = string::Format( "{} {} {} {} {} {} {}", kBakeVersion, GetReflectionProbeFaceSize( key.mResolution ),
+                position.x, position.y, position.z, key.mNearPlane, key.mFarPlane ),
+        };
+    }
+
+    auto ReflectionProbeSystem::LoadBake( World &world, core::u64 probe, const CaptureKey &key ) -> bool {
+        const auto file{ GetBakeFile( world, probe, key ) };
+        auto &probes{ world.GetRenderState()->GetReflectionProbes() };
+
+        if ( !file.mPath.IsEmpty() && file.mPath.Exists() ) {
+            const bool loaded{ probes.LoadBake( probe, GetReflectionProbeFaceSize( key.mResolution ), file ) };
+            probes.SetBakeState( probe, loaded ? renderer::ReflectionProbeBakeState::eSaved : renderer::ReflectionProbeBakeState::eOutOfDate );
+            return loaded;
+        }
+
+        probes.SetBakeState( probe, renderer::ReflectionProbeBakeState::eMissing );
+        return false;
     }
 
     auto ReflectionProbeSystem::GetRenderer( World &world, ReflectionProbeResolution resolution, core::u32 slot ) -> renderer::ISceneRenderer * {
@@ -173,6 +220,7 @@ namespace mikoto::scene {
             .mImage = target.mTexture,
             .mSlot = slot,
             .mRefilterEachFace = job.mSettings.mTimeSlicing == ReflectionProbeTimeSlicing::eRefilterEachFace,
+            .mBake = job.mFace + 1 == renderer::kReflectionProbeFaceCount ? job.mBake : eastl::nullopt,
         } );
 
         return true;
@@ -189,6 +237,7 @@ namespace mikoto::scene {
         ankerl::unordered_dense::map<core::u64, CaptureKey> keys{};
         ankerl::unordered_dense::map<core::u64, CaptureSettings> settings{};
         eastl::vector<core::u64> live{};
+        core::u32 loads{};
 
         for ( auto [entity, probe, transform, tag]: registry.view<ReflectionProbeComponent, TransformComponent, TagComponent>().each() ) {
             if ( !tag.IsActive() ) {
@@ -218,7 +267,32 @@ namespace mikoto::scene {
             const bool moved{ editing && state.mCaptured && *state.mCaptured != key };
             state.mRequests = probe.mCaptureRequests;
 
-            if ( !state.mCaptured || requested || moved || everyFrame ) {
+            if ( probe.mBakeRequests != state.mBakeRequests ) {
+                state.mBakeRequests = probe.mBakeRequests;
+                state.mBake = !realtime;
+            }
+
+            // A probe's file is read before anything is captured, a few per update.
+            if ( !realtime && !requested && !state.mBake && ( !state.mCaptured || moved ) && state.mChecked != key ) {
+                if ( loads == kMaxLoadsPerUpdate ) {
+                    continue;
+                }
+
+                ++loads;
+                state.mChecked = key;
+
+                if ( LoadBake( world, id, key ) ) {
+                    state.mCaptured = key;
+                    continue;
+                }
+
+                // Out of the editor every baked probe should have its file.
+                if ( !editing && !state.mCaptured ) {
+                    MKT_CORE_LOGGER_WARN( "Reflection probe '{}' has no up-to-date bake: capturing it.", tag.GetTag() );
+                }
+            }
+
+            if ( !state.mCaptured || requested || moved || everyFrame || state.mBake ) {
                 Queue( id );
             }
         }
@@ -258,6 +332,16 @@ namespace mikoto::scene {
             state.mQueued = false;
             state.mCaptured = keys[id];
             mJob = CaptureJob{ .mProbe = id, .mKey = keys[id], .mSettings = settings[id] };
+
+            if ( state.mBake ) {
+                state.mBake = false;
+
+                if ( auto file{ GetBakeFile( world, id, keys[id] ) }; !file.mPath.IsEmpty() ) {
+                    mJob->mBake = eastl::move( file );
+                    cubes.SetBakeState( id, renderer::ReflectionProbeBakeState::eBaking );
+                    state.mChecked.reset();
+                }
+            }
         }
 
         // Without time slicing every remaining face is captured now, each through its own view.

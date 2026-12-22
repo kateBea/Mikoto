@@ -62,7 +62,8 @@ namespace mikoto::scene {
         mTags = eastl::move( tags );
     }
 
-    // Tags as a list; layers as a map of the named user layers, by number.
+    // Tags as a list; layers as a map of the named user layers, by number; the pairs of layers
+    // that pass through each other as a list of two numbers each.
     auto TagsAndLayers::Serialize( YAML::Emitter &out ) const -> void {
         out << YAML::BeginMap;
         out << YAML::Key << "Tags" << YAML::Value << YAML::BeginSeq;
@@ -81,6 +82,21 @@ namespace mikoto::scene {
         }
 
         out << YAML::EndMap;
+
+        if ( mCollisions != MakeAllLayerCollisions() ) {
+            out << YAML::Key << "IgnoredCollisions" << YAML::Value << YAML::BeginSeq;
+
+            for ( core::u32 a{}; a < kLayerCount; ++a ) {
+                for ( auto b{ a }; b < kLayerCount; ++b ) {
+                    if ( !DoLayersCollide( mCollisions, a, b ) ) {
+                        out << YAML::Flow << YAML::BeginSeq << a << b << YAML::EndSeq;
+                    }
+                }
+            }
+
+            out << YAML::EndSeq;
+        }
+
         out << YAML::EndMap;
     }
 
@@ -100,6 +116,15 @@ namespace mikoto::scene {
                 if ( layer >= kFirstUserLayer && layer < kLayerCount ) {
                     table.mLayers[layer] = entry.second.as<std::string>( "" ).c_str();
                 }
+            }
+        }
+
+        for ( const auto &pair: node["IgnoredCollisions"] ) {
+            const auto a{ pair[0].as<core::u32>( kLayerCount ) };
+            const auto b{ pair[1].as<core::u32>( kLayerCount ) };
+
+            if ( a < kLayerCount && b < kLayerCount ) {
+                SetLayersCollide( table.mCollisions, a, b, false );
             }
         }
 

@@ -58,10 +58,10 @@ namespace mikoto::editor {
         const bool hasScene{ state.HasWorkspace() && state.mActiveScene };
         const bool running{ state.mRuntimeActive };
         const bool simulating{ hasScene && state.mActiveScene->IsSimulating() };
-        constexpr std::array<ImVec4, 3> colors{
-            ImVec4{ 0.35f, 0.82f, 0.46f, 1.0f },
-            ImVec4{ 0.30f, 0.64f, 0.96f, 1.0f },
-            ImVec4{ 0.95f, 0.32f, 0.35f, 1.0f }
+        const std::array<ImVec4, 3> colors{
+            imgui::GetColor( imgui::ThemeColor::eSuccess ),
+            imgui::GetColor( imgui::ThemeColor::eInfo ),
+            imgui::GetColor( imgui::ThemeColor::eError )
         };
         const auto button{ [&]( core::usize index ) {
             ImGui::PushStyleColor( ImGuiCol_Text, colors[index] );

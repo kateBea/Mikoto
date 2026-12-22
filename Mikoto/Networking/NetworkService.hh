@@ -62,7 +62,7 @@ namespace mikoto::network {
      * handlers. Surviving handles retain their backend context, but cannot start
      * new connections on that stopped context.
      */
-    class NetworkService final : public core::IService, public core::Singleton<NetworkService> {
+    class NetworkService final : public core::ServiceBase, public core::Singleton<NetworkService> {
     public:
         /** @brief Stores the service configuration without starting networking.
          *

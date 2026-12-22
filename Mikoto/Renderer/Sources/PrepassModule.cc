@@ -38,6 +38,7 @@
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/Rhi/Utility.hh>
 
+#include <Scene/Components/VideoScreen.hh>
 #include <Scene/Camera.hh>
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
@@ -543,7 +544,7 @@ namespace mikoto::renderer {
 
                         // A screen's video lights the scene with its composed frame, whose mips
                         // give the prefiltered lookup ( a textured rectangle light, as in Frostbite ).
-                        const auto *video{ registry.try_get<scene::VideoComponent>( sourceEntity ) };
+                        const auto *video{ registry.try_get<scene::VideoScreen>( sourceEntity ) };
                         const auto player{ video ? video->GetPlayer() : mediaplayer::VideoPlayerHandle{} };
 
                         if ( player && player->HasPicture() ) {

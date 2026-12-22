@@ -35,7 +35,7 @@ namespace mikoto::filesystem {
 
     struct FileWatcherServiceCreateInfo {};
 
-    class FileWatcherService final : public core::IService, public core::Singleton<FileWatcherService> {
+    class FileWatcherService final : public core::ServiceBase, public core::Singleton<FileWatcherService> {
     public:
         explicit FileWatcherService( const FileWatcherServiceCreateInfo& info );
 

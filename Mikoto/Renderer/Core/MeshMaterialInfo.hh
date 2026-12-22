@@ -180,7 +180,7 @@ namespace mikoto::renderer {
         core::i32 mTexture{ kInvalidTextureID };
         /** The frame's size in texels; they span the screen's UV 0..1. */
         core::uint2 mSize{};
-        /** 0 shows the off state, 1 the picture ( VideoComponent::GetFade ). */
+        /** 0 shows the off state, 1 the picture ( VideoScreen::GetFade ). */
         core::f32 mFade{ 1.0f };
     };
 

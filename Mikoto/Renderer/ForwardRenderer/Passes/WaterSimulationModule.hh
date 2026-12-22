@@ -21,6 +21,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Renderer/Core/ActorMask.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterRefractionModule.hh>
@@ -70,7 +71,7 @@ namespace mikoto::renderer {
         FGPipelineHandle mPipeline{};
     };
 
-    class WaterSimulationModule final {
+    class WaterSimulationModule final : public IActorDrawer {
     public:
         // One simulated water plane; its index is its record in WaterSimulationModuleInfo::mSurfaces.
         struct Plane {
@@ -122,6 +123,11 @@ namespace mikoto::renderer {
         auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
 
+        MKT_NODISCARD auto CanDrawActors( FrameGraph &graph ) const -> bool override;
+        auto SetActorShaders( FGPipelineDescription &pipeline ) const -> void override;
+        auto DeclareActorReads( FrameGraph &graph, FGTask &task ) const -> void override;
+        auto DrawActors( RasterContext &context, core::Blackboard &blackboard, const ActorMask &mask ) const -> void override;
+
         /** Gets the per-view background capture used by surface refraction.
          * @return Borrowed module owned by this water simulation view.
          */
@@ -130,7 +136,7 @@ namespace mikoto::renderer {
         /** Planes this view simulated last, filtered once per frame by WaterSimulation_Prepare. */
         MKT_NODISCARD auto GetPlanes() const -> const eastl::vector<Plane> &;
 
-        ~WaterSimulationModule();
+        ~WaterSimulationModule() override;
 
     private:
         // [Internal types]

@@ -551,6 +551,66 @@ namespace mikoto::physics::jolt {
         }
     }
 
+    // A constraint keeps the impulse it applied in the last step, in newton seconds.
+    auto JoltJointSimulation::ReadJointForce( const PhysicsJointID joint, const core::f32 step ) const -> core::f32 {
+        const auto found{ mJoints.find( joint.mValue ) };
+
+        if ( found == mJoints.end() || step <= 0.0f ) {
+            return 0.0f;
+        }
+
+        const auto &constraint{ *found->second };
+        core::f32 impulse{};
+
+        // Along the free axis of a slider or path only its limits hold.
+        switch ( constraint.GetSubType() ) {
+            case JPH::EConstraintSubType::Fixed:
+                impulse = static_cast<const JPH::FixedConstraint &>( constraint ).GetTotalLambdaPosition().Length();
+                break;
+            case JPH::EConstraintSubType::Point:
+                impulse = static_cast<const JPH::PointConstraint &>( constraint ).GetTotalLambdaPosition().Length();
+                break;
+            case JPH::EConstraintSubType::Hinge:
+                impulse = static_cast<const JPH::HingeConstraint &>( constraint ).GetTotalLambdaPosition().Length();
+                break;
+            case JPH::EConstraintSubType::Cone:
+                impulse = static_cast<const JPH::ConeConstraint &>( constraint ).GetTotalLambdaPosition().Length();
+                break;
+            case JPH::EConstraintSubType::SwingTwist:
+                impulse = static_cast<const JPH::SwingTwistConstraint &>( constraint ).GetTotalLambdaPosition().Length();
+                break;
+            case JPH::EConstraintSubType::SixDOF:
+                impulse = static_cast<const JPH::SixDOFConstraint &>( constraint ).GetTotalLambdaPosition().Length();
+                break;
+            case JPH::EConstraintSubType::Distance:
+                impulse = glm::abs( static_cast<const JPH::DistanceConstraint &>( constraint ).GetTotalLambdaPosition() );
+                break;
+            case JPH::EConstraintSubType::Pulley:
+                impulse = glm::abs( static_cast<const JPH::PulleyConstraint &>( constraint ).GetTotalLambdaPosition() );
+                break;
+            case JPH::EConstraintSubType::Slider: {
+                const auto &slider{ static_cast<const JPH::SliderConstraint &>( constraint ) };
+                impulse = glm::length( core::float2{ slider.GetTotalLambdaPosition().Length(), slider.GetTotalLambdaPositionLimits() } );
+                break;
+            }
+            case JPH::EConstraintSubType::Path: {
+                const auto &path{ static_cast<const JPH::PathConstraint &>( constraint ) };
+                impulse = glm::length( core::float2{ path.GetTotalLambdaPosition().Length(), path.GetTotalLambdaPositionLimits() } );
+                break;
+            }
+            case JPH::EConstraintSubType::Gear:
+                impulse = glm::abs( static_cast<const JPH::GearConstraint &>( constraint ).GetTotalLambda() );
+                break;
+            case JPH::EConstraintSubType::RackAndPinion:
+                impulse = glm::abs( static_cast<const JPH::RackAndPinionConstraint &>( constraint ).GetTotalLambda() );
+                break;
+            default:
+                break;
+        }
+
+        return impulse * static_cast<core::f32>( kCollisionSteps ) / step;
+    }
+
     auto JoltJointSimulation::DestroyJoint( const PhysicsJointID joint ) -> void {
         const auto found{ mJoints.find( joint.mValue ) };
 

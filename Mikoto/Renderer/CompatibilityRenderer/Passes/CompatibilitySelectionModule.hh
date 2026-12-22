@@ -22,6 +22,7 @@
 #include <Core/Types.hh>
 
 #include <Renderer/Core/FrameGraphTypes.hh>
+#include <Renderer/Core/OutlineSet.hh>
 #include <Renderer/Rhi/Texture.hh>
 #include <Renderer/ForwardRenderer/Passes/MousePickingModule.hh>
 
@@ -36,17 +37,12 @@ namespace mikoto::renderer {
     class CompatibilityGeometryModule;
     struct CompatibilityTargets;
 
-    /** Editor overlays: visible entity IDs ( picking, rectangle selection ) and the selection outline. */
+    /** Visible entity IDs ( picking, rectangle selection ), the scene's outlines and the selection's. */
     class CompatibilitySelectionModule {
     public:
         static constexpr eastl::string_view kSelectionPass{ "Compatibility.Selection" };
         static constexpr eastl::string_view kOutlinePass{ "Compatibility.Outline" };
 
-        struct OutlineSettings {
-            core::float4 mColor{};
-            core::f32 mWidth{};
-            bool mOutputForPreview{};
-        };
 
         /** Creates the ID targets and registers the ID and outline passes; the outline reads @p display. */
         auto Register( FrameGraph &graph, CompatibilityTargets &targets, FGTextureHandle display,
@@ -54,7 +50,11 @@ namespace mikoto::renderer {
             const CompatibilityFrameModule &frame ) -> void;
 
         auto SetDevice( rhi::IGpuDevice *device ) -> void { mDevice = device; }
-        auto SetOutline( const OutlineSettings &settings ) -> void { mOutline = settings; }
+        auto SetOutputForPreview( bool preview ) -> void { mOutputForPreview = preview; }
+
+        /** What the outline pass draws around; filled before every frame. */
+        MKT_NODISCARD auto GetSelection() -> OutlineSet & { return mSelection; }
+        MKT_NODISCARD auto GetSceneOutlines() -> OutlineSet & { return mSceneOutlines; }
 
         /** The executed graph's ID image, read back on the CPU after submission. */
         auto SetImage( rhi::TextureHandle image ) -> void;
@@ -76,7 +76,9 @@ namespace mikoto::renderer {
         rhi::IGpuDevice *mDevice{};
         rhi::TextureHandle mImage{};
         FGPipelineHandle mOutlinePipeline{};
-        OutlineSettings mOutline{};
+        OutlineSet mSelection{};
+        OutlineSet mSceneOutlines{};
+        bool mOutputForPreview{};
         eastl::optional<ReadPixelViewportInfo> mPending{};
     };
 }// namespace mikoto::renderer

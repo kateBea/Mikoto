@@ -35,7 +35,7 @@ namespace mikoto::filesystem {
 
     };
 
-    class FileService final : public core::IService, public core::Singleton<FileService> {
+    class FileService final : public core::ServiceBase, public core::Singleton<FileService> {
     public:
         explicit FileService( const FileServiceCreateInfo& options );
 

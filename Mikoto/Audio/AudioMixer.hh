@@ -26,7 +26,7 @@ namespace mikoto::audio {
     class AudioDevice;
     class AudioSource;
 
-    class AudioMixer final : public core::IService {
+    class AudioMixer final : public core::ServiceBase {
     public:
         explicit AudioMixer( AudioDevice* device );
 

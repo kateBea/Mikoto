@@ -39,8 +39,6 @@
 #include <Scene/World.hh>
 #include <Scene/Actor.hh>
 
-#include <Theme/Theme.hh>
-
 #include <Panels/Panel.hh>
 
 namespace mikoto::editor {

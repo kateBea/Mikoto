@@ -91,7 +91,7 @@ namespace mikoto::physics {
                 }
                 else {
                     state.mCharacter = mCharacterSimulation->CreateCharacter(
-                        PhysicsCharacterDescription{ .mSettings = &component, .mPose = { position, rotation }, .mUserData = tag.GetGuid() }, state.mError );
+                        PhysicsCharacterDescription{ .mSettings = &component, .mPose = { position, rotation }, .mUserData = tag.GetGuid(), .mLayer = tag.GetLayer() }, state.mError );
                 }
 
                 if ( !state.mCharacter.IsValid() ) {
@@ -169,7 +169,7 @@ namespace mikoto::physics {
 
             // A jump is applied by the first step after the request, or dropped if that step
             // finds the character off the ground.
-            const PhysicsCharacterMove move{ .mVelocity = component.GetMoveVelocity(), .mJump = component.ConsumeJump() };
+            const PhysicsCharacterMove move{ .mVelocity = component.GetMoveVelocity(), .mJump = component.ConsumeJump(), .mLayer = registry.get<scene::TagComponent>( entity ).GetLayer() };
             mCharacterSimulation->MoveCharacter( state.mCharacter, component, move, step );
         }
     }

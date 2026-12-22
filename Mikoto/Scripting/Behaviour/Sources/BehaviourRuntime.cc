@@ -12,13 +12,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <filesystem>
+#include <string_view>
+
 #include <EASTL/array.h>
 
 #include <Scene/Components/ScriptingComponents.hh>
 
 #include <Scripting/Behaviour/BehaviourRuntime.hh>
+#include <Scripting/Behaviour/ProjectScripts.hh>
 
 namespace mikoto::scripting {
+
+    static constexpr std::string_view kLuaExtension{ ".lua" };
 
     // One slot per language, indexed by ScriptLanguage; the services register at Initialize,
     // before any world runs.
@@ -67,6 +73,52 @@ namespace mikoto::scripting {
         }
 
         return eastl::string{ slot.mSource.GetStem() };
+    }
+
+    auto BehaviourRuntimes::ListProjectSources() -> eastl::vector<eastl::pair<ScriptLanguage, filesystem::Path>> {
+        eastl::vector<eastl::pair<ScriptLanguage, filesystem::Path>> sources{};
+        std::error_code error{};
+
+        const auto add = [&]( const ScriptLanguage language, const filesystem::Path &source ) {
+            if ( !source.IsEmpty() && std::filesystem::exists( source.GetPathTyped<std::filesystem::path>(), error ) ) {
+                sources.emplace_back( language, source );
+            }
+        };
+
+        add( ScriptLanguage::eCSharp, ProjectScripts::GetCSharpProject() );
+        add( ScriptLanguage::eNative, ProjectScripts::GetNativeScriptsDirectory() );
+
+        const auto lua{ ProjectScripts::GetLuaScriptsDirectory().GetPathTyped<std::filesystem::path>() };
+
+        if ( std::filesystem::is_directory( lua, error ) ) {
+            for ( const auto &entry: std::filesystem::recursive_directory_iterator{ lua, error } ) {
+                if ( entry.is_regular_file() && entry.path().extension() == kLuaExtension ) {
+                    sources.emplace_back( ScriptLanguage::eLua, filesystem::Path{ entry.path() } );
+                }
+            }
+        }
+
+        return sources;
+    }
+
+    auto BehaviourRuntimes::MakeSlot( const eastl::string_view className, const eastl::optional<ScriptLanguage> language ) -> eastl::optional<scene::BehaviourSlot> {
+        eastl::optional<scene::BehaviourSlot> slot{};
+
+        ForEachProjectClass( [&]( const ScriptLanguage found, const filesystem::Path &source, const BehaviourSchema &schema ) {
+            // A Lua file is its class.
+            const bool lua{ found == ScriptLanguage::eLua };
+            const auto name{ lua ? eastl::string{ source.GetStem() } : schema.mClassName };
+
+            if ( !slot && name == className && language.value_or( found ) == found && schema.mKind == BehaviourClassKind::eBehaviour ) {
+                slot = scene::BehaviourSlot{
+                    .mLanguage = found,
+                    .mSource = filesystem::Path{ ProjectScripts::MakeRelative( source ) },
+                    .mClassName = lua ? eastl::string{} : schema.mClassName,
+                };
+            }
+        } );
+
+        return slot;
     }
 
     auto BehaviourRuntimes::GetAll() -> eastl::span<IBehaviourRuntime *const> {

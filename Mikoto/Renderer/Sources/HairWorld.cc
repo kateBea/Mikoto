@@ -548,13 +548,13 @@ namespace mikoto::renderer {
         eastl::vector<Source> sources{};
         eastl::vector<const asset::MeshNode *> meshes{};
 
-        for ( const auto [entity, tag, transform, component]: registry.view<scene::TagComponent, scene::TransformComponent, scene::GroomComponent>().each() ) {
+        for ( const auto [entity, tag, transform, component, strands]: registry.view<scene::TagComponent, scene::TransformComponent, scene::GroomComponent, scene::GroomStrands>().each() ) {
             if ( !tag.IsActive() ) {
                 continue;
             }
 
             const auto *mesh{ registry.try_get<scene::MeshComponent>( entity ) };
-            const auto groom{ component.GetGroom( mesh ) };
+            const auto &groom{ strands.GetGroom() };
 
             if ( !groom || !groom->IsValid() ) {
                 continue;

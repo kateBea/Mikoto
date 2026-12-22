@@ -1,4 +1,4 @@
-/* The title screen: a card over the darkened world, with tabs. */
+/* The title screen: a card of frosted glass over the darkened world, with tabs. */
 
 body {
     width: 100%;
@@ -14,8 +14,10 @@ body {
     margin-left: -340dp;
     margin-top: -300dp;
     padding: 40dp;
-    background-color: #121620f0;
+    background-color: #121620a8;
     border-radius: 18dp;
+    backdrop-filter: blur( 14dp );
+    box-shadow: #000000a0 0 14dp 40dp 0;
     animation: rise 0.45s cubic-out;
 }
 
@@ -74,6 +76,140 @@ button.tab.active {
 .note {
     margin-top: 10dp;
     color: #7ee0a1;
+}
+
+/* The effects page: one tile per effect. */
+.sample {
+    display: inline-block;
+    width: 136dp;
+    margin: 0 10dp 6dp 0;
+    text-align: center;
+}
+
+.sample p {
+    margin: 4dp 0 0 0;
+    font-size: 15dp;
+    color: #b7bfcd;
+}
+
+.tile {
+    position: relative;
+    width: 96dp;
+    height: 72dp;
+    margin: 8dp auto 0 auto;
+    background-color: #24304a;
+    border-radius: 12dp;
+}
+
+.glyph {
+    font-size: 52dp;
+    font-weight: bold;
+    color: #ffd27a;
+}
+
+.shadow {
+    box-shadow: #000000d0 0 8dp 16dp 0, #3a6df080 0 0 6dp 2dp;
+}
+
+.inset {
+    box-shadow: #000000e0 0 4dp 12dp 2dp inset;
+}
+
+.drop .glyph {
+    display: inline-block;
+    filter: drop-shadow( #000000 5dp 6dp 3dp );
+}
+
+.blur .glyph {
+    display: inline-block;
+    filter: blur( 3dp );
+}
+
+/* The filter turns every colour in the tile, text included. */
+.colors {
+    animation: turn-hue 6s linear infinite;
+}
+
+.gray {
+    decorator: linear-gradient( 90deg, #ff5f6d, #ffc371 );
+    filter: grayscale( 1 );
+}
+
+/* The discs overlap, and fade as one shape. */
+.group {
+    filter: opacity( 0.5 );
+}
+
+.disc {
+    position: absolute;
+    top: 14dp;
+    width: 44dp;
+    height: 44dp;
+    border-radius: 22dp;
+    background-color: #ffd27a;
+}
+
+.disc.left {
+    left: 14dp;
+}
+
+.disc.right {
+    left: 38dp;
+}
+
+.mask {
+    decorator: linear-gradient( 90deg, #ff5f6d, #ffc371 );
+    mask-image: radial-gradient( circle closest-side, black 50%, transparent );
+}
+
+.stripes {
+    decorator: repeating-linear-gradient( 45deg, #ffd27a, #ffd27a 8dp, #24304a 8dp, #24304a 16dp );
+}
+
+.glass {
+    position: absolute;
+    left: 20dp;
+    top: 14dp;
+    width: 56dp;
+    height: 44dp;
+    border-radius: 10dp;
+    background-color: #ffffff20;
+    backdrop-filter: blur( 5dp );
+}
+
+/* What sticks out is cut to the parent's shape, not to its rectangle. */
+.round {
+    border-radius: 36dp;
+    overflow: hidden;
+}
+
+.turned {
+    position: absolute;
+    left: 20dp;
+    top: 10dp;
+    width: 56dp;
+    height: 52dp;
+    overflow: hidden;
+    clip: always;
+    transform: rotate(20deg);
+}
+
+.fill {
+    position: absolute;
+    left: -20dp;
+    top: -20dp;
+    width: 160dp;
+    height: 160dp;
+    decorator: linear-gradient( 135deg, #3a6df0, #7ee0a1 );
+}
+
+.glow {
+    filter: drop-shadow( #8fd3ff 0 0 10dp ) saturate( 1.6 );
+}
+
+@keyframes turn-hue {
+    from { filter: hue-rotate( 0deg ); }
+    to { filter: hue-rotate( 360deg ); }
 }
 
 /* The credits scroll when they run long. */

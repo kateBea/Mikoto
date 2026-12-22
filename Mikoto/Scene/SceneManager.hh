@@ -37,7 +37,7 @@ namespace mikoto::scene {
     
 
     // Manages scenes currently active. Scenes are identified uniquely by their name for now.
-    class SceneManager final : public core::IService, public core::Singleton<SceneManager> {
+    class SceneManager final : public core::ServiceBase, public core::Singleton<SceneManager> {
     public:
         auto Shutdown() -> void override;
         auto Initialize() -> void override;

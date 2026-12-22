@@ -42,7 +42,7 @@ namespace mikoto::audio {
     /**
      * @brief Owns the shared audio device and the pool of reusable listeners.
      */
-    class AudioService final : public core::IService, public core::Singleton<AudioService> {
+    class AudioService final : public core::ServiceBase, public core::Singleton<AudioService> {
     public:
         /**
          * @brief Stores device configuration for later initialization.

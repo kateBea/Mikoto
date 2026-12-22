@@ -36,7 +36,7 @@ namespace mikoto::core {
         auto WithDefaultUnit(core::TimeUnit unit) -> TimeServiceCreateInfo&;
     };
 
-    class TimeService final : public core::IService, public core::Singleton<TimeService> {
+    class TimeService final : public core::ServiceBase, public core::Singleton<TimeService> {
     public:
         // Conversion constants
         static constexpr core::u32 kSecPerHour{ 3'600 };        /**< Seconds per hour. */

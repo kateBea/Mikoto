@@ -112,6 +112,22 @@ namespace mikoto::scripting::api {
         RequirePhysics().SetGravity( value );
     }
 
+    static auto RequireLayer( const core::i32 layer ) -> core::u32 {
+        if ( layer < 0 || layer >= core::as<core::i32>( scene::kLayerCount ) ) {
+            ThrowScriptError( "a layer is a number from 0 to 31" );
+        }
+
+        return core::as<core::u32>( layer );
+    }
+
+    auto Physics::IgnoreLayerCollision( const core::i32 layerA, const core::i32 layerB, const bool ignore ) -> void {
+        RequirePhysics().SetLayersCollide( RequireLayer( layerA ), RequireLayer( layerB ), !ignore );
+    }
+
+    auto Physics::GetIgnoreLayerCollision( const core::i32 layerA, const core::i32 layerB ) -> bool {
+        return !RequirePhysics().DoLayersCollide( RequireLayer( layerA ), RequireLayer( layerB ) );
+    }
+
     auto Physics::Raycast( const core::float3 &origin, const core::float3 &direction, abi::RaycastHit &hit, core::f32 maxDistance, core::i32 layerMask ) -> bool {
         physics::PhysicsRay ray{};
         const auto query{ MakeQuery( layerMask ) };

@@ -297,6 +297,10 @@ namespace mikoto::audio {
         return mIsAllocated && ma_sound_is_playing( &mImpl->mSound ) == MA_TRUE;
     }
 
+    auto AudioSource::HasFinished() const -> bool {
+        return mIsAllocated && !IsPlaying() && ma_sound_at_end( &mImpl->mSound ) == MA_TRUE;
+    }
+
     auto AudioSource::SetPosition( float x, float y, float z ) -> void {
         MKT_BEGIN_PROFILER();
         SetPosition( core::float3{ x, y, z } );

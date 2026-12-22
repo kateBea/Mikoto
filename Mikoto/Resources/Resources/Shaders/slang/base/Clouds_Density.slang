@@ -300,11 +300,15 @@ static const float kCloudscapeStratusDetail = 0.4;
 static const float2 kCloudscapeDensityScale = float2( 0.35, 0.75 );
 
 // The height gradient for a type in [ 0, 1 ]: 0 stratus, 0.5 stratocumulus, 1 cumulus.
-float CloudscapeHeightGradient( float h, float type ) {
+static const float kCloudscapeFlatBaseRise = 0.15;// Part of the rise left at full flatness.
+
+float CloudscapeHeightGradient( float h, float type, float flatness ) {
     float4 gradient = type < 0.5 ? lerp( kCloudscapeStratus, kCloudscapeStratocumulus, type * 2 )
                                  : lerp( kCloudscapeStratocumulus, kCloudscapeCumulus, type * 2 - 1 );
 
-    return smoothstep( gradient.x, gradient.y, h ) * ( 1 - smoothstep( gradient.z, gradient.w, h ) );
+    float rise = lerp( gradient.x, gradient.y, lerp( 1, kCloudscapeFlatBaseRise, saturate( flatness ) ) );
+
+    return smoothstep( gradient.x, rise, h ) * ( 1 - smoothstep( gradient.z, gradient.w, h ) );
 }
 
 // The profile is Nubis's dimensional profile: 0 at the cloud's edge, rising to 1 inside. The
@@ -331,6 +335,10 @@ float CloudRemap( float value, float low, float high ) {
 //
 // G is the type's height gradient over the column, whose top the weather lowers. There is no
 // signed distance: x is zero, and the march finds empty space from the profile.
+//
+// The gradient's rise decides how flat bases are: over a tall rise, each cloud starts where its
+// own noise clears the coverage; over a short one, all of them start at the layer's floor. The
+// flatness setting shortens the rise.
 float4 CloudscapeField( CloudsFrameData frame, CloudRecord cloud, float3 local ) {
     if ( any( abs( local ) > 0.5 ) ) {
         return float4( CloudBoxSdf( local ) * cloud.mDistanceScale, 0, 0, 0 );
@@ -343,7 +351,7 @@ float4 CloudscapeField( CloudsFrameData frame, CloudRecord cloud, float3 local )
     float top = max( lerp( 1, weather.b, saturate( cloud.mWeather.w ) ), kCloudscapeMinimumTop );
     float h = CloudHeightFraction( local ) / top;
 
-    float gradient = h < 1 ? CloudscapeHeightGradient( h, type ) : 0;
+    float gradient = h < 1 ? CloudscapeHeightGradient( h, type, frame.mBaseFlatness ) : 0;
     float3 shapePosition = CloudShapeNoisePosition( cloud, metres );
     // Mip by the billow noise's texels per screen pixel, as for the detail erosion.
     float3 world = mul( cloud.mLocalToWorld, float4( local, 1 ) ).xyz;
@@ -471,11 +479,19 @@ float CloudNearness( CloudsFrameData frame, float distance ) {
     return 1 - smoothstep( kCloudNearFootprintFade.x, kCloudNearFootprintFade.y, pixel / max( frame.mNearDetailFootprint, kCloudEpsilon ) );
 }
 
+// The edge gain: density rises from a cloud's edge up to four times faster, which turns a soft
+// fade into the firm outline of a cumulus.
+static const float kCloudMaximumEdgeGain = 4.0;
+
+float CloudEdgeGain( CloudsFrameData frame ) {
+    return lerp( 1, kCloudMaximumEdgeGain, saturate( frame.mEdgeSharpness ) );
+}
+
 // Profile eroded by detail noise ( Nubis³ up-rez ):
 //
 //   wispy   = lerp( n.r, n.g, profile )          billowy = 0.3 lerp( n.b, n.a, profile^0.25 )
 //   erosion = lerp( wispy, billowy, detail type ), cut = erosion amount
-//   density = saturate( ( profile - cut ) / ( 1 - cut ) )
+//   density = saturate( gain ( profile - cut ) / ( 1 - cut ) )
 //
 // then sharpened by the density scale s: pow( density s^4, lerp( 0.3, 0.6, s^4 ) ). Near the
 // camera folded noise adds small detail and the sharpening softens, so flying into a cloud shows
@@ -505,7 +521,7 @@ float CloudErodedDensity( CloudsFrameData frame, CloudRecord cloud, float3 posit
 
     float amount = saturate( cloud.mErosion * frame.mDetailStrength );
     float cut = erosion * amount;
-    float density = saturate( ( profile - cut ) / max( 1 - cut, kCloudMinimumErosionRange ) );
+    float density = saturate( CloudEdgeGain( frame ) * ( profile - cut ) / max( 1 - cut, kCloudMinimumErosionRange ) );
 
     float densityScale = pow( saturate( field.z ), kCloudDensityScaleExponent );
     float sharpened = pow( max( density * densityScale, 0 ), lerp( kCloudSharpenExponent.x, kCloudSharpenExponent.y, densityScale ) );
@@ -566,7 +582,8 @@ float3 CloudCoarseExtinction( CloudsFrameData frame, float3 position, bool shado
         }
 
         float erosion = CloudUsesErosion( cloud ) ? saturate( cloud.mErosion * frame.mDetailStrength ) * kCloudCoarseErosionLoss : 0;
-        float density = field.w * field.z * ( 1 - erosion ) * max( cloud.mDensity, 0 ) * CloudInteractionMask( frame, position );
+        float profile = CloudUsesErosion( cloud ) ? saturate( field.w * CloudEdgeGain( frame ) ) : field.w;
+        float density = profile * field.z * ( 1 - erosion ) * max( cloud.mDensity, 0 ) * CloudInteractionMask( frame, position );
         extinction += density * cloud.mExtinction.rgb;
     }
 

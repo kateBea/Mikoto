@@ -145,13 +145,36 @@ namespace mikoto::editor {
             core::float3 mVertex{};
         };
 
-        // A decal box face handle: hovered ( -1 none ), then the drag from its start.
-        struct DecalHandleDrag {
+        // The volumes with face handles in the scene view.
+        enum class HandleVolume {
+            eDecal,
+            eProbeInfluence,
+            eProbeProxy,
+        };
+
+        // A volume with handles: a box of full size mSize in the frame mWorld, or a sphere's cube.
+        struct BoxHandles {
+            scene::Actor *mActor{};
+            HandleVolume mVolume{};
+            core::float4x4 mWorld{ 1.0f };
+            core::float3 mSize{};
+            bool mSphere{};
+        };
+
+        // A dragged face ( -1 none ), and the volume where the drag began.
+        struct BoxHandleDrag {
             core::u64 mActor{};
             core::i32 mFace{ -1 };
-            core::f32 mGrab{};           // the mouse's position along the face axis at the start
-            core::float3 mSize{};        // DecalComponent::mSize at the start
-            core::float4x4 mWorld{ 1.0f };// the decal's world transform at the start
+            core::f32 mGrab{};// the mouse's position along the face axis at the start
+            BoxHandles mStart{};
+            core::float3 mCapture{};// a probe's capture point in the world, which stays
+        };
+
+        // A point of the selected cloud's path, or the middle of the stretch after it, where a new
+        // point goes.
+        struct PathHandle {
+            core::i32 mPoint{ -1 };
+            bool mInsert{};
         };
 
     private:
@@ -161,6 +184,8 @@ namespace mikoto::editor {
         auto AddEntityWithModel( const asset::AssetRef<asset::Model> &model, scene::Actor *root ) -> void;
 
         auto DrawFinalImage() -> void;
+        auto DrawBoxHandles() -> void;
+        auto DrawCloudPath() -> void;
         auto DrawDecalBoxes() -> void;
         auto InitOverlayIcons() -> void;
         auto DrawCameraFrustum() -> void;
@@ -174,6 +199,13 @@ namespace mikoto::editor {
         auto UpdateTerrainTool() -> void;
         auto UpdateTextureDrop() -> void;
         auto ApplyPickingResult() -> void;
+
+        /** Asks for the actor under a click, or the next one behind it when the last click was here too. */
+        MKT_NODISCARD auto RequestStackedPick( const renderer::ReadPixelViewportInfo &viewport ) -> bool;
+
+        /** Remembers what a click hit; a click past the last actor starts over from the front.
+         * @return False when the result is not final: the front was asked for again. */
+        MKT_NODISCARD auto UpdatePickStack( core::u32 hit ) -> bool;
         auto UpdateSoftBodyTool() -> void;
         auto UpdateMaterialDrop() -> void;
         auto UpdateManipulation() -> void;
@@ -226,9 +258,27 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetCursorRay( core::float3 &origin, core::float3 &direction ) const -> bool;
         MKT_NODISCARD auto UpdateDecalPlacement() -> bool;
 
-        /** Dragging a face handle of the selected decal's box; true while hovering or dragging one,
-         * so the click does not also select. */
-        MKT_NODISCARD auto UpdateDecalHandles() -> bool;
+        /** Dragging a face handle of the selected decal's or reflection probe's volume; true while
+         * hovering or dragging one, so the click does not also select. */
+        MKT_NODISCARD auto UpdateBoxHandles() -> bool;
+
+        /** The volume whose faces can be dragged: the only selected actor's. A probe shows its
+         * influence, or its proxy while kProxyHandlesKey is held. */
+        MKT_NODISCARD auto FindBoxHandles() const -> eastl::optional<BoxHandles>;
+
+        /** The points of the selected cloud's path: drag one to move it over the ground plane, drag
+         * the middle of a stretch to add one there, Ctrl+click one to remove it. True while hovering
+         * or dragging one, so the click does not also select. */
+        MKT_NODISCARD auto UpdateCloudPath() -> bool;
+
+        /** The only selected actor, when it is a cloud with a path. */
+        MKT_NODISCARD auto FindCloudPath() const -> scene::Actor *;
+
+        /** A world position on screen; none behind the camera. */
+        MKT_NODISCARD auto GetScreenPosition( const core::float3 &world ) const -> eastl::optional<ImVec2>;
+
+        /** Where a face's handle is on screen; none behind the camera. */
+        MKT_NODISCARD auto GetHandlePosition( const BoxHandles &handles, core::i32 face ) const -> eastl::optional<ImVec2>;
 
         MKT_NODISCARD auto GetModalTransformView() const -> ModalTransformView;
 
@@ -297,8 +347,12 @@ namespace mikoto::editor {
         eastl::vector<eastl::pair<core::u64, core::float4x4>> mGizmoUndoPoses{};
         eastl::optional<ActorSnapshot> mGizmoUndoText{};
 
-        core::i32 mDecalHandleHovered{ -1 };
-        DecalHandleDrag mDecalHandleDrag{};
+        core::i32 mBoxHandleHovered{ -1 };
+        BoxHandleDrag mBoxHandleDrag{};
+
+        PathHandle mPathHandleHovered{};
+        core::u64 mPathDragActor{};
+        core::i32 mPathDragPoint{ -1 };
 
         ankerl::unordered_dense::map<core::u64, CachedMeshBounds> mGizmoMeshBounds{};
         const scene::World *mGizmoBoundsScene{};
@@ -314,6 +368,14 @@ namespace mikoto::editor {
         bool mPickAppend{};
         bool mPickForContext{};
         bool mPickRectangle{};
+
+        // Clicks on one spot step from the front actor to those behind it: the actors already
+        // stepped through, and what has to stay as it was for the next click to go on.
+        eastl::vector<core::u64> mPickStack{};
+        renderer::ReadPixelViewportInfo mPickStackViewport{};
+        core::float4x4 mPickStackView{ 1.0f };
+        const scene::World *mPickStackScene{};
+        core::RevisionTracked::Revision mPickStackRevision{};
 
         // Corners of a selection rectangle waiting to be read.
         renderer::ReadPixelViewportInfo mPendingRectangleFirst{};

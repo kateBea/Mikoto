@@ -354,7 +354,7 @@ namespace mikoto::editor {
                 ImGui::TextDisabled( "%s", parameter.mLink.c_str() );
             }
             else {
-                ImGui::PushStyleColor( ImGuiCol_Text, ImVec4{ 1.0f, 0.6f, 0.3f, 1.0f } );
+                ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eWarning ) );
                 ImGui::TextWrapped( MKT_LOC( "particle_link_missing" ).c_str(), parameter.mLink.c_str() );
                 ImGui::PopStyleColor();
             }

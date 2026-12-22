@@ -12,10 +12,63 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Encode valid silhouette seeds and decode their pixel coordinates. The reserved invalid value
-// lets jump flooding distinguish empty pixels from genuine boundary seeds.
+// Outline styles, the outline's silhouette, and the jump flood's seeds. A seed is an encoded
+// pixel position; a reserved invalid value tells empty pixels from genuine edges.
 
 #pragma once
+
+// Matches renderer::OutlineStyle.
+struct OutlineStyle {
+    float4 mColor;
+    float mWidth; // pixels
+    float mBehindObjects; // share of the opacity left where something is in front
+    float mPadding[2];
+};
+
+// What the silhouette holds for a pixel. Groups count from 1, higher ones draw over lower ones;
+// 0 is the background.
+struct OutlineMask {
+    float mCoverage;
+    uint mGroup;
+    uint mStyle;
+    float mDistance; // from the camera, in metres; 0 where something hides the group
+
+    __init( float coverage, uint group, uint style ) {
+        mCoverage = coverage;
+        mGroup = group;
+        mStyle = style;
+        mDistance = 0.0f;
+    }
+};
+
+// An outlined actor's number in the actor mask ( OutlineModule::PackActor ).
+OutlineMask UnpackOutlineActor( uint value ) {
+    return OutlineMask( 0.0f, value >> 16, value & 0xFFFFu );
+}
+
+// Half floats hold every integer up to 2048, and distances to 1 part in 2048.
+static const float kMaxOutlineDistance = 65504.0f;
+
+float4 EncodeOutlineMask( OutlineMask mask ) {
+    return float4( mask.mCoverage, float( mask.mGroup ), float( mask.mStyle ), min( mask.mDistance, kMaxOutlineDistance ) );
+}
+
+OutlineMask DecodeOutlineMask( float4 texel ) {
+    OutlineMask mask = OutlineMask( texel.x, uint( texel.y ), uint( texel.z ) );
+    mask.mDistance = texel.w;
+    return mask;
+}
+
+// How far in front something has to be to hide an outline: kMin metres plus kRelative of the
+// distance d. Less than that is the actor's own surface, or the floor its soles sink into.
+//
+//   tolerance( d ) = kMin + kRelative d
+static const float kMinOccluderGap = 0.05f;
+static const float kRelativeOccluderGap = 0.005f;
+
+float GetOccluderGap( float distance ) {
+    return kMinOccluderGap + kRelativeOccluderGap * distance;
+}
 
 // Ben Golus's RG16_SNORM encoding reserves y == -1 exclusively for invalid seeds.
 // Valid positions may have a negative x or y, so testing either coordinate < 0 is incorrect.

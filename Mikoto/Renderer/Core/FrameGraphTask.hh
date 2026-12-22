@@ -58,6 +58,7 @@ namespace mikoto::renderer {
         FGResourceType mType{ FGResourceType::eTexture };
         FGPipelineStage mStage{ FGPipelineStage::eUnknown };
         FGResourceAccess mAccess{ FGResourceAccess::eNone };
+        bool mSwitches{};// A raster target the task also reads while recording ( SwitchableTarget ).
     };
 
     class FGTask final {
@@ -102,6 +103,12 @@ namespace mikoto::renderer {
         auto VertexBuffer( FGBufferHandle buffer ) -> FGTask &;
         auto ColorAttachment( FGTextureHandle texture ) -> FGTask &;
         auto IndirectArguments( FGBufferHandle buffer ) -> FGTask &;
+
+        /** A colour target the task draws into, then samples or copies, as often as it likes while it
+         * records: layers that are filtered and composited, masks. RasterContext places the barriers
+         * between those uses; to every other pass it is a plain colour attachment. */
+        auto SwitchableTarget( FGTextureHandle texture ) -> FGTask &;
+
         auto DepthAttachment( FGTextureHandle texture, FGResourceAccess access = FGResourceAccess::eWrite ) -> FGTask &;
 
         /** Ray queries / trace rays against an acceleration structure. */

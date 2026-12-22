@@ -1,0 +1,285 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <EASTL/sort.h>
+
+#include <Core/Profiler.hh>
+#include <Core/String.hh>
+
+#include <Renderer/ForwardRenderer/Passes/ActorMaskPass.hh>
+#include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
+#include <Renderer/Rhi/Utility.hh>
+
+#include <Scene/Camera.hh>
+#include <Scene/World.hh>
+
+namespace mikoto::renderer {
+
+    static constexpr core::usize kInitialItems{ 16 };
+    static constexpr core::u32 kQuadVertices{ 6 };
+
+    ActorMaskPass::ActorMaskPass( eastl::string_view name, rhi::RenderResolution resolution )
+        : mName{ name }, mResolution{ resolution } {
+    }
+
+    auto ActorMaskPass::SetScene( const scene::World *world ) -> void {
+        mWorld = world;
+    }
+
+    auto ActorMaskPass::SetCamera( const scene::Camera *camera ) -> void {
+        mCamera = camera;
+    }
+
+    auto ActorMaskPass::SetGeometryManager( GeometryModule &geometry ) -> void {
+        mGeometry = &geometry;
+    }
+
+    auto ActorMaskPass::SetDrawers( eastl::vector<const IActorDrawer *> drawers ) -> void {
+        mDrawers = eastl::move( drawers );
+    }
+
+    // World extraction, which fills the instance slots, ends before the graph executes.
+    auto ActorMaskPass::Register( FrameGraph &graph, eastl::function<void( ActorMask & )> gather ) -> void {
+        MKT_BEGIN_PROFILER();
+        mGather = eastl::move( gather );
+
+        const auto createBuffer{ [&]( eastl::string_view name, rhi::BufferUsageFlags usage, core::usize stride ) {
+            return graph.Create( FGBufferDescription{}
+                .SetName( GetName( name ) )
+                .SetUsage( usage | rhi::BufferUsageFlagsBits::CopySource | rhi::BufferUsageFlagsBits::CopyDest )
+                .SetSizeBytes( kInitialItems * stride ) );
+        } };
+        mDrawBuffer = createBuffer( "Draws", rhi::BufferUsageFlagsBits::IndirectDraw, sizeof( DrawIndexedIndirectCommand ) );
+        mInstanceBuffer = createBuffer( "Instances", rhi::BufferUsageFlagsBits::Structured, sizeof( Instance ) );
+        mQuadBuffer = createBuffer( "Quads", rhi::BufferUsageFlagsBits::Structured, sizeof( ActorQuad ) );
+
+        // Two passes: growing a buffer replaces it, so the copies are recorded after.
+        graph.AddTask( FGTask::Transfer( GetName( "Prepare" ) )
+            .CopyDestination( mDrawBuffer )
+            .CopyDestination( mInstanceBuffer )
+            .CopyDestination( mQuadBuffer )
+            .Executes( [this]( TransferContext &context, core::Blackboard &blackboard ) {
+                mUploads.Clear();
+                mMask.Clear();
+                mGather( mMask );
+                GatherMeshes( blackboard.Get<GeometrySceneInfo>() );
+                GatherQuads( context );
+
+                const auto upload{ [&]( FGBufferHandle buffer, const auto &items ) {
+                    if ( !items.empty() ) {
+                        const auto bytes{ items.size() * sizeof( items[0] ) };
+                        context.EnsureBufferCapacity( buffer, bytes );
+                        mUploads.Upload( buffer, 0, items.data(), bytes );
+                    }
+                } };
+                upload( mDrawBuffer, mDraws );
+                upload( mInstanceBuffer, mInstances );
+                upload( mQuadBuffer, mQuads );
+            } ) );
+        graph.AddTask( FGTask::Transfer( GetName( "Upload" ) )
+            .CopyDestination( mDrawBuffer )
+            .CopyDestination( mInstanceBuffer )
+            .CopyDestination( mQuadBuffer )
+            .Executes( [this]( TransferContext &context ) {
+                mUploads.Submit( context );
+            } ) );
+    }
+
+    auto ActorMaskPass::RegisterDraw( FrameGraph &graph, const Description &description ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        const auto meshPipeline{ graph.Create( GetPipeline( "Meshes", description )
+            .PushShader( "ActorMesh_Vert.slang", FGStageType::eVertex )
+            .PushShader( "ActorMesh_Frag.slang", FGStageType::ePixel ) ) };
+        const auto quadPipeline{ graph.Create( GetPipeline( "Quads", description )
+            .PushShader( "ActorQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "ActorQuad_Frag.slang", FGStageType::ePixel ) ) };
+
+        // Mesh and quad draws.
+        const auto &scene{ graph.GetData<GeometrySceneInfo>() };
+        auto task{ FGTask::Raster( GetName( description.mName ) ) };
+        task.Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData );
+        task.IndexBuffer( scene.mIndexBuffer );
+        UseGeometryScene( task, scene, FGPipelineStage::eVertexShader );
+        task.Reads( scene.mMaterialBuffer )
+            .Reads( FGPipelineStage::eVertexShader, mInstanceBuffer )
+            .Reads( FGPipelineStage::eVertexShader, mQuadBuffer )
+            .Reads( mQuadBuffer )
+            .IndirectArguments( mDrawBuffer );
+
+        // Terrain, water and hair, where this view has them.
+        eastl::vector<DrawerPipeline> drawers{};
+
+        for ( const auto *drawer: mDrawers ) {
+            if ( !drawer->CanDrawActors( graph ) ) {
+                continue;
+            }
+
+            auto pipeline{ GetPipeline( string::Format( "Drawer{}", drawers.size() ), description ) };
+            drawer->SetActorShaders( pipeline );
+            drawer->DeclareActorReads( graph, task );
+            drawers.push_back( { .mDrawer = drawer, .mPipeline = graph.Create( pipeline ) } );
+        }
+
+        if ( description.mDepth.mHandle ) {
+            task.DepthAttachment( description.mDepth );
+        }
+
+        graph.AddTask( task
+            .ColorAttachment( description.mTarget )
+            .Executes( [this, description, meshPipeline, quadPipeline, drawers]( RasterContext &context, core::Blackboard &blackboard ) {
+                if ( !IsActive() || ( description.mIsNeeded && !description.mIsNeeded() ) ) {
+                    return;
+                }
+
+                const auto [width, height]{ rhi::InferDimensions( mResolution ) };
+                const auto getLoad{ []( const bool clear ) { return clear ? rhi::LoadOp::eClear : rhi::LoadOp::eLoad; } };
+                auto render{ RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
+                    .AddRenderTarget( description.mTarget, rhi::Color{ 0.0f }, getLoad( description.mClearTarget ) ) };
+
+                if ( description.mDepth.mHandle ) {
+                    render.AddDepthTarget( description.mDepth, getLoad( description.mClearDepth ) );
+                }
+
+                context.BeginRender( render );
+                context.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
+                    rhi::Viewport( core::as<core::f32>( width ), core::as<core::f32>( height ) ) ) );
+
+                // Without depth the last draw wins: landscapes first, then what stands on them.
+                for ( const auto &[drawer, pipeline]: drawers ) {
+                    context.Bind( pipeline );
+                    drawer->DrawActors( context, blackboard, mMask );
+                }
+
+                DrawQuads( context, blackboard, quadPipeline );
+                DrawMeshes( context, blackboard, meshPipeline );
+                context.EndRender();
+            } ) );
+    }
+
+    auto ActorMaskPass::IsActive() const -> bool {
+        return !mMask.IsEmpty();
+    }
+
+    auto ActorMaskPass::GatherMeshes( const GeometrySceneInfo &scene ) -> void {
+        mInstances.clear();
+        mDraws.clear();
+
+        if ( mMask.IsEmpty() || !mGeometry || !scene.mMeshesVisible ) {
+            return;
+        }
+
+        for ( const auto entity: mMask.mMeshes ) {
+            const auto slot{ mGeometry->FindInstanceSlot( entity ) };
+            const auto value{ slot == kGeometryInvalidIndex ? 0u : mMask.mGetValue( entity ) };
+
+            if ( value != 0 ) {
+                mInstances.push_back( { .mSlot = slot, .mValue = value } );
+            }
+        }
+
+        // Without depth the last draw wins: higher numbers cover lower ones.
+        eastl::sort( mInstances.begin(), mInstances.end(), []( const Instance &first, const Instance &second ) {
+            return first.mValue == second.mValue ? first.mSlot < second.mSlot : first.mValue < second.mValue;
+        } );
+
+        for ( core::u32 index{}; index < mInstances.size(); ++index ) {
+            mDraws.push_back( mGeometry->GetInstanceDraw( mInstances[index].mSlot, index ) );
+        }
+    }
+
+    auto ActorMaskPass::GatherQuads( TransferContext &context ) -> void {
+        mQuads.clear();
+
+        if ( mMask.IsEmpty() || !mWorld || !mCamera ) {
+            return;
+        }
+
+        GatherActorQuads( *mWorld, *mCamera, mMask.mGetValue, [&context]( const rhi::TextureHandle &texture ) {
+            return context.GetExternalSRV( texture );
+        }, mQuads );
+    }
+
+    auto ActorMaskPass::DrawMeshes( RasterContext &context, const core::Blackboard &blackboard, const FGPipelineHandle pipeline ) const -> void {
+        if ( mDraws.empty() ) {
+            return;
+        }
+
+        const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
+
+        // Matches ActorMesh_Vert DrawParams.
+        struct Parameters {
+            core::u64 mScene{};
+            core::u64 mInstances{};
+            core::u64 mCamera{};
+            core::u64 mMaterials{};
+            core::u32 mSampler{};
+        } parameters{
+            .mScene = context.GetAddress( scene.mSceneBuffer ),
+            .mInstances = context.GetAddress( mInstanceBuffer ),
+            .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+            .mMaterials = context.GetAddress( scene.mMaterialBuffer ),
+            .mSampler = context.GetSampler( scene.mMaterialSampler ),
+        };
+        context.Bind( pipeline );
+        context.SetParameters( parameters );
+        context.DrawIndexedIndirect( DrawIndexedIndirectState{}
+            .SetIndexBuffer( scene.mIndexBuffer )
+            .SetBuffer( mDrawBuffer )
+            .SetDrawCount( core::as<core::u32>( mDraws.size() ) ) );
+    }
+
+    auto ActorMaskPass::DrawQuads( RasterContext &context, const core::Blackboard &blackboard, const FGPipelineHandle pipeline ) const -> void {
+        if ( mQuads.empty() ) {
+            return;
+        }
+
+        // Matches ActorQuad_Vert DrawParams.
+        struct Parameters {
+            core::u64 mQuads{};
+            core::u32 mSampler{};
+        } parameters{
+            .mQuads = context.GetAddress( mQuadBuffer ),
+            .mSampler = context.GetSampler( blackboard.Get<GeometrySceneInfo>().mMaterialSampler ),
+        };
+        context.Bind( pipeline );
+        context.SetParameters( parameters );
+        context.Draw( kQuadVertices, core::as<core::u32>( mQuads.size() ) );
+    }
+
+    auto ActorMaskPass::GetName( eastl::string_view name ) const -> eastl::string {
+        return string::Format( "{}_{}", mName, name );
+    }
+
+    auto ActorMaskPass::GetPipeline( eastl::string_view name, const Description &description ) const -> FGPipelineDescription {
+        const bool depth{ description.mDepth.mHandle != 0 };
+        auto pipeline{ FGPipelineDescription{}
+            .SetName( GetName( string::Format( "{}_{}", description.mName, name ) ) )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetBlendEnable( false )
+            .SetDepthTest( depth )
+            .SetDepthWrite( depth )
+            .SetMultisampling( description.mSamples )
+            .AddColorFormat( kActorMaskFormat ) };
+
+        if ( depth ) {
+            pipeline.SetDepthFormat( rhi::Format::eD32 );
+        }
+
+        return pipeline;
+    }
+}// namespace mikoto::renderer

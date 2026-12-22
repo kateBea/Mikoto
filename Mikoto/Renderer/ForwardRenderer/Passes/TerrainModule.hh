@@ -21,6 +21,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Renderer/Core/ActorMask.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/MaterialGraphPayload.hh>
@@ -71,7 +72,7 @@ namespace mikoto::renderer {
         FGPipelineHandle mTerrainDepthPipeline{};
     };
 
-    class TerrainModule {
+    class TerrainModule final : public IActorDrawer {
     public:
         struct Terrain;
 
@@ -108,6 +109,11 @@ namespace mikoto::renderer {
         auto RegisterTerrainRendering( FrameGraph &graph, bool hdr = true, bool virtualTexture = false ) -> void;
         auto RegisterWaterRefraction( FrameGraph &graph, const WaterRefractionLayer &layer, core::u32 index ) -> void;
 
+        MKT_NODISCARD auto CanDrawActors( FrameGraph &graph ) const -> bool override;
+        auto SetActorShaders( FGPipelineDescription &pipeline ) const -> void override;
+        auto DeclareActorReads( FrameGraph &graph, FGTask &task ) const -> void override;
+        auto DrawActors( RasterContext &context, core::Blackboard &blackboard, const ActorMask &mask ) const -> void override;
+
         /** Landscapes this view draws, filtered once per frame by the terrain upload task. */
         MKT_NODISCARD auto GetTerrains() const -> const eastl::vector<Terrain> &;
         /** @brief Counts grid generations: it changes whenever TerrainModuleInfo::mVertices is rewritten. */
@@ -128,6 +134,9 @@ namespace mikoto::renderer {
         auto FilterTerrains() -> void;
         auto RegisterTerrainDrawPass( FrameGraph &graph, FGTextureHandle color, bool hdr,
             const WaterRefractionLayer &layer = {}, core::u32 index = 0 ) -> void;
+
+        /** Every landscape for the depth pass, or those @p mask names with their numbers. */
+        auto DrawPatches( RasterContext &ctx, core::Blackboard &b, const ActorMask *mask ) const -> void;
 
         auto RegisterNodeBounds( FrameGraph &graph ) -> void;
         auto RegisterHeightBounds( FrameGraph &graph ) -> void;

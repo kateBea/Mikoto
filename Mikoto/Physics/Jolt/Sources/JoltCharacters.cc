@@ -85,7 +85,7 @@ namespace mikoto::physics::jolt {
                 JPH::CharacterSettings settings{};
                 settings.mShape = shape.Get();
                 settings.mMaxSlopeAngle = component.GetMaxSlopeAngle();
-                settings.mLayer = kMovingLayer;
+                settings.mLayer = ToObjectLayer( CollisionLayer::eMoving, description.mLayer );
                 settings.mGravityFactor = component.GetGravityFactor();
                 settings.mFriction = kRigidCharacterFriction;
                 settings.mSupportingVolume = JPH::Plane{ JPH::Vec3::sAxisY(), -component.GetRadius() };
@@ -165,6 +165,7 @@ namespace mikoto::physics::jolt {
 
         auto &record{ found->second };
         auto &system{ mWorld.GetSystem() };
+        const auto layer{ ToObjectLayer( CollisionLayer::eMoving, move.mLayer ) };
 
         if ( record.mVirtual ) {
             // CharacterVirtualTest::HandleInput: inherit ground motion before jump and gravity.
@@ -192,7 +193,7 @@ namespace mikoto::physics::jolt {
             }
 
             controller.ExtendedUpdate( dt, system.GetGravity() * component.GetGravityFactor(), settings,
-                system.GetDefaultBroadPhaseLayerFilter( kMovingLayer ), system.GetDefaultLayerFilter( kMovingLayer ), {}, {}, mWorld.GetTempAllocator() );
+                system.GetDefaultBroadPhaseLayerFilter( layer ), system.GetDefaultLayerFilter( layer ), {}, {}, mWorld.GetTempAllocator() );
 
             // Virtual characters own no body in the rigid-body solver. Their contact snapshot
             // includes cached user data, including sensors; never dereference mCharacterB.
@@ -208,7 +209,16 @@ namespace mikoto::physics::jolt {
                 } ) };
 
                 if ( known == contacts.end() ) {
-                    contacts.push_back( { ContactEvent::Type::eEnter, controller.GetUserData(), contact.mUserData, contact.mIsSensorB } );
+                    contacts.push_back( {
+                        .mType = ContactEvent::Type::eEnter,
+                        .mEntityA = controller.GetUserData(),
+                        .mEntityB = contact.mUserData,
+                        .mIsTrigger = contact.mIsSensorB,
+                        .mPoint = core::double3{ contact.mPosition.GetX(), contact.mPosition.GetY(), contact.mPosition.GetZ() },
+                        // Jolt's points toward the character.
+                        .mNormal = -ToFloat3( contact.mContactNormal ),
+                        .mRelativeVelocity = ToFloat3( contact.mLinearVelocity - controller.GetLinearVelocity() ),
+                    } );
                 }
             }
 
@@ -218,6 +228,7 @@ namespace mikoto::physics::jolt {
         else if ( record.mRigid ) {
             // CharacterTest::HandleInput: project motion away from unwalkable surfaces.
             auto &controller{ *record.mRigid };
+            controller.SetLayer( layer );
             auto desired{ ToJolt( move.mVelocity ) };
             desired.SetY( 0 );
 

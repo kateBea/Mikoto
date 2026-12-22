@@ -39,6 +39,9 @@ namespace mikoto::physics {
     // A 2D body's bounds are this thick in Z, so 3D queries and debug boxes see it.
     static constexpr core::f32 kBoundsHalfDepth{ 0.5f };
 
+    // Above the 32 layer bits, in every shape's mask: a query meets shapes that collide with nothing.
+    static constexpr uint64_t kQueryBit{ uint64_t{ 1 } << 32 };
+
     // Queries see every shape; the static-only filter is applied in the callbacks.
     static constexpr b2QueryFilter kEverything{ .categoryBits = ~uint64_t{}, .maskBits = ~uint64_t{} };
 
@@ -117,6 +120,34 @@ namespace mikoto::physics {
         return found != mBodies.end() ? &found->second : nullptr;
     }
 
+    auto Box2DPhysicsWorld::MakeFilter( const core::u32 layer ) const -> b2Filter {
+        auto filter{ b2DefaultFilter() };
+        filter.categoryBits = uint64_t{ 1 } << layer;
+        filter.maskBits = mLayerCollisions[layer] | kQueryBit;
+        return filter;
+    }
+
+    auto Box2DPhysicsWorld::ApplyFilter( const Body &body ) -> void {
+        for ( const auto shape: body.mShapes ) {
+            b2Shape_SetFilter( shape, MakeFilter( body.mLayer ) );
+        }
+    }
+
+    auto Box2DPhysicsWorld::SetActorLayer( const PhysicsActorID actor, const core::u32 layer ) -> void {
+        if ( auto *body{ Find( actor ) }; body && body->mLayer != layer ) {
+            body->mLayer = layer;
+            ApplyFilter( *body );
+        }
+    }
+
+    auto Box2DPhysicsWorld::SetLayerCollisions( const eastl::span<const core::u32> collisions ) -> void {
+        eastl::copy_n( collisions.begin(), eastl::min( collisions.size(), mLayerCollisions.size() ), mLayerCollisions.begin() );
+
+        for ( const auto &[id, body]: mBodies ) {
+            ApplyFilter( body );
+        }
+    }
+
     auto Box2DPhysicsWorld::CreateShapes( Body &body ) -> void {
         if ( !body.mShape ) {
             return;
@@ -131,6 +162,7 @@ namespace mikoto::physics {
         definition.enableSensorEvents = true;
         definition.enableCustomFiltering = true;
         definition.updateBodyMass = false;
+        definition.filter = MakeFilter( body.mLayer );
 
         for ( const auto &primitive: static_cast<const Box2DShape &>( *body.mShape ).GetPrimitives() ) {
             b2ShapeId shape{};
@@ -209,6 +241,7 @@ namespace mikoto::physics {
                 .mId = b2CreateBody( mWorld, &definition ),
                 .mShape = description.mShape,
                 .mUserData = description.mUserData,
+                .mLayer = description.mLayer,
                 .mDepth = description.mPose.mPosition.z,
                 .mMass = description.mMass,
                 .mFriction = description.mFriction,
@@ -293,6 +326,7 @@ namespace mikoto::physics {
         state.mInverseMass = mass > 0.0f ? 1.0f / mass : 0.0f;
         state.mFriction = body->mFriction;
         state.mRestitution = body->mRestitution;
+        state.mLayer = body->mLayer;
         state.mActive = b2Body_IsAwake( body->mId );
         state.mTrigger = body->mTrigger;
         state.mFreezeRotation = b2Body_GetMotionLocks( body->mId ).angularZ;

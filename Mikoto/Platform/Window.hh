@@ -150,8 +150,7 @@ namespace mikoto::platform {
         /**
          * @brief Shows a window created with WindowProperties::mStartHidden.
          */
-        virtual auto Show() -> void {
-        }
+        virtual auto Show() -> void = 0;
 
         /**
          * @brief Enables custom title-bar handling or restores native decorations.

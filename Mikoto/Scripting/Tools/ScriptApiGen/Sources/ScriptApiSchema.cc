@@ -306,10 +306,12 @@ namespace mikoto::scriptgen {
                 }
 
                 for ( const auto &parameter: message.mParameters ) {
-                    const auto kind{ Find( parameter.mType ).mKind };
+                    const auto &parameterType{ Find( parameter.mType ) };
+                    const auto allowed{ parameterType.mKind == TypeKind::eObject || parameterType.mKind == TypeKind::eValue || parameterType.mPrimitive == Primitive::eBool ||
+                                        parameterType.mPrimitive == Primitive::eF32 || parameterType.mPrimitive == Primitive::eString };
 
-                    if ( kind != TypeKind::eObject && kind != TypeKind::eValue ) {
-                        Fail( type.mName + "." + message.mName + ": message parameters are objects or value types" );
+                    if ( !allowed ) {
+                        Fail( type.mName + "." + message.mName + ": message parameters are objects, value types, bool, f32 or string" );
                     }
 
                     CheckReference( type.mName + "." + message.mName, parameter.mType );

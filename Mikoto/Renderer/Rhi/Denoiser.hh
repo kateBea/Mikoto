@@ -99,9 +99,9 @@ namespace mikoto::renderer::rhi {
     // Owns one view's SDK feature, weights, scratch buffers and temporal history.
     // CreateDenoiser runs on a graph compilation worker and submits no GPU work.
     // Unsupported implementations remain valid resources and report IsReady=false.
-    class IDenoiser : public DeviceObject {
+    class DenoiserBase : public DeviceObject {
     public:
-        explicit IDenoiser( const DenoiserDescription &description );
+        explicit DenoiserBase( const DenoiserDescription &description );
 
         using DeviceObject::Initialize;
 
@@ -119,7 +119,7 @@ namespace mikoto::renderer::rhi {
         bool mReady{};
     };
 
-    using DenoiserHandle = core::Ref<IDenoiser>;
+    using DenoiserHandle = core::Ref<DenoiserBase>;
 }
 
 #endif// MIKOTO_RENDERER_RHI_DENOISER_HH

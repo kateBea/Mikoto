@@ -41,7 +41,8 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
     };
 
-    /** The animation phase: keyframed properties first, then the world's skeletal animators.
+    /** The animation phase: keyframed properties first, then the world's skeletal animators, sprites
+     * and decals.
      * It runs after scripts and before world matrices and physics, so ragdolls are driven
      * from this frame's pose. Keyframe previews in Idle use the same evaluator as Play;
      * animators run in every state unless suspended.
@@ -80,6 +81,14 @@ namespace mikoto::scene {
 
     /** Advances water simulations in every state, previews included. */
     class WaterSystem final : public WorldSystem {
+    public:
+        auto Update( WorldFrame &frame ) -> void override;
+
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
+    };
+
+    /** Builds grooms' strands when their shapes change, in every state. */
+    class GroomSystem final : public WorldSystem {
     public:
         auto Update( WorldFrame &frame ) -> void override;
 

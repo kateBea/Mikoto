@@ -312,6 +312,11 @@ namespace mikoto::physics {
         }
     }
 
+    auto Box2DJointSimulation::ReadJointForce( const PhysicsJointID joint, core::f32 ) const -> core::f32 {
+        const auto id{ joint.IsValid() ? b2LoadJointId( joint.mValue ) : b2_nullJointId };
+        return b2Joint_IsValid( id ) ? b2Length( b2Joint_GetConstraintForce( id ) ) : 0.0f;
+    }
+
     auto Box2DJointSimulation::DestroyJoint( const PhysicsJointID joint ) -> void {
         if ( joint.IsValid() ) {
             Destroy( b2LoadJointId( joint.mValue ) );

@@ -14,6 +14,7 @@
 
 #include <EASTL/algorithm.h>
 #include <EASTL/numeric_limits.h>
+#include <EASTL/optional.h>
 
 #include <glm/gtc/type_ptr.hpp>
 
@@ -52,6 +53,9 @@ namespace mikoto::ui {
     static auto Intersect( const glm::ivec4 &a, const glm::ivec4 &b ) -> glm::ivec4 {
         return { eastl::max( a.x, b.x ), eastl::max( a.y, b.y ), eastl::min( a.z, b.z ), eastl::min( a.w, b.w ) };
     }
+
+    // Layers are BGRA8, as the image they are composited on.
+    static constexpr usize kLayerTexelBytes{ 4 };
 
     static auto ToHandle( const u32 slot ) -> uintptr_t {
         return static_cast<uintptr_t>( slot ) + 1;
@@ -93,6 +97,8 @@ namespace mikoto::ui {
         mTransform = float4x4{ 1.0f };
         mScissorEnabled = false;
         mClipEnabled = false;
+        mClipLevel = 0;
+        mLayers.clear();
     }
 
     auto RmlRenderInterface::EndTarget() -> void {
@@ -114,6 +120,8 @@ namespace mikoto::ui {
         mFreeTextures.clear();
         mGradients.clear();
         mFreeGradients.clear();
+        mFilters.clear();
+        mFreeFilters.clear();
         mReleased.clear();
     }
 
@@ -174,14 +182,18 @@ namespace mikoto::ui {
         if ( texture.mRecordedPass != mPass ) {
             texture.mRecordedPass = mPass;
             texture.mListIndex = as<u32>( mList->mTextures.size() );
-            mList->mTextures.push_back( UiTextureRef{ .mTexture = texture.mTexture, .mFlags = texture.mFlags } );
+            mList->mTextures.push_back( UiTextureRef{
+                .mTexture = texture.mTexture,
+                .mFlags = texture.mFlags,
+                .mSavedLayer = texture.mSavedLayer,
+            } );
         }
 
         return texture.mListIndex;
     }
 
-    // The scissor a draw uses: RmlUi's scissor, narrowed by the clip mask's bounds, kept on the target.
-    auto RmlRenderInterface::CurrentScissor() const -> UiDrawCommand {
+    // The scissor a draw uses: RmlUi's, narrowed by the clip mask's bounds, kept on the target.
+    auto RmlRenderInterface::CurrentState() const -> UiDrawCommand {
         glm::ivec4 rect{ 0, 0, static_cast<i32>( mSize.x ), static_cast<i32>( mSize.y ) };
 
         if ( mScissorEnabled ) {
@@ -198,35 +210,45 @@ namespace mikoto::ui {
         return UiDrawCommand{
             .mScissor = uint4{ rect },
             .mScissorEnabled = mScissorEnabled || mClipEnabled,
+            .mClipLevel = mClipEnabled ? mClipLevel : 0,
         };
     }
 
-    auto RmlRenderInterface::PushCommand( Geometry &geometry, const Rml::Vector2f translation, const u32 texture, const u32 gradient ) -> void {
-        if ( geometry.mIndices.empty() ) {
-            return;
-        }
+    static auto IsClippedAway( const UiDrawCommand &command ) -> bool {
+        return command.mScissor.z == command.mScissor.x || command.mScissor.w == command.mScissor.y;
+    }
 
-        auto command{ CurrentScissor() };
+    auto RmlRenderInterface::PushCommand( const UiCommandKind kind ) -> UiDrawCommand & {
+        auto &command{ mList->mCommands.emplace_back( CurrentState() ) };
+        command.mKind = kind;
 
-        // Nothing of it can show.
-        if ( command.mScissor.z == command.mScissor.x || command.mScissor.w == command.mScissor.y ) {
-            return;
-        }
+        return command;
+    }
 
+    // The triangles a command draws, under the current transform.
+    auto RmlRenderInterface::SetGeometry( UiDrawCommand &command, const Geometry &geometry, const Rml::Vector2f translation ) const -> void {
         command.mTransform = mTransform;
         command.mTranslation = { translation.x, translation.y };
         command.mFirstIndex = geometry.mFirstIndex;
         command.mIndexCount = as<u32>( geometry.mIndices.size() );
         command.mFirstVertex = geometry.mFirstVertex;
+    }
+
+    auto RmlRenderInterface::PushDraw( const Geometry &geometry, const Rml::Vector2f translation, const u32 texture, const u32 gradient ) -> void {
+        // Nothing of it can show.
+        if ( geometry.mIndices.empty() || IsClippedAway( CurrentState() ) ) {
+            return;
+        }
+
+        auto &command{ PushCommand( UiCommandKind::eDraw ) };
+        SetGeometry( command, geometry, translation );
         command.mTexture = texture;
         command.mGradient = gradient;
-
-        mList->mCommands.push_back( command );
     }
 
     auto RmlRenderInterface::RenderGeometry( const Rml::CompiledGeometryHandle handle, const Rml::Vector2f translation, const Rml::TextureHandle texture ) -> void {
         if ( auto *geometry{ RecordGeometry( handle ) } ) {
-            PushCommand( *geometry, translation, RecordTexture( texture ), kUiInvalidIndex );
+            PushDraw( *geometry, translation, RecordTexture( texture ), kUiInvalidIndex );
         }
     }
 
@@ -307,25 +329,26 @@ namespace mikoto::ui {
 
     auto RmlRenderInterface::EnableClipMask( const bool enable ) -> void {
         mClipEnabled = enable;
+        mClipLevel = 0;
 
         if ( enable ) {
             mClip = { 0, 0, static_cast<i32>( mSize.x ), static_cast<i32>( mSize.y ) };
         }
     }
 
-    // The mask's pixels, under the current transform, bound a rectangle draws are clipped to:
-    // exact for the usual rectangles, the bounding box for rounded or transformed masks.
+    // The shape is drawn into the clip mask. Its bounds also narrow the rectangle draws are clipped
+    // to: exact for upright rectangles, and it saves pixels for any other shape.
     auto RmlRenderInterface::RenderToClipMask( const Rml::ClipMaskOperation operation, const Rml::CompiledGeometryHandle handle, const Rml::Vector2f translation ) -> void {
-        if ( handle == 0 ) {
+        const auto *geometry{ RecordGeometry( handle ) };
+
+        if ( !geometry ) {
             return;
         }
-
-        const auto &geometry{ mGeometries[ToSlot( handle )] };
 
         float2 minimum{ eastl::numeric_limits<f32>::max() };
         float2 maximum{ eastl::numeric_limits<f32>::lowest() };
 
-        for ( const auto &vertex: geometry.mVertices ) {
+        for ( const auto &vertex: geometry->mVertices ) {
             const auto point{ mTransform * float4{ float2{ vertex.mPositionUv } + float2{ translation.x, translation.y }, 0.0f, 1.0f } };
             const auto pixel{ float2{ point } / eastl::max( point.w, eastl::numeric_limits<f32>::epsilon() ) };
 
@@ -334,21 +357,34 @@ namespace mikoto::ui {
         }
 
         const glm::ivec4 bounds{ glm::floor( minimum ), glm::ceil( maximum ) };
+        UiClipOperation clip{};
 
         switch ( operation ) {
             case Rml::ClipMaskOperation::Set:
+                clip = UiClipOperation::eSet;
                 mClip = bounds;
+                mClipLevel = 1;
                 break;
 
-            case Rml::ClipMaskOperation::Intersect:
-                mClip = Intersect( mClip, bounds );
-                break;
-
-            // Drawing outside a shape needs a stencil: the whole target stays drawable.
             case Rml::ClipMaskOperation::SetInverse:
+                clip = UiClipOperation::eSetInverse;
                 mClip = { 0, 0, static_cast<i32>( mSize.x ), static_cast<i32>( mSize.y ) };
+                mClipLevel = 1;
+                break;
+
+            // Every shape adds one where it covers: a pixel all of them cover reaches the level.
+            case Rml::ClipMaskOperation::Intersect:
+                clip = UiClipOperation::eIntersect;
+                mClip = Intersect( mClip, bounds );
+                ++mClipLevel;
                 break;
         }
+
+        // The mask outlives the scissor it is drawn under, so it is drawn whole.
+        auto &command{ PushCommand( UiCommandKind::eClipMask ) };
+        SetGeometry( command, *geometry, translation );
+        command.mScissor = { 0, 0, mSize.x, mSize.y };
+        command.mClipOperation = clip;
     }
 
     auto RmlRenderInterface::SetTransform( const Rml::Matrix4f *transform ) -> void {
@@ -421,12 +457,274 @@ namespace mikoto::ui {
         const auto gradient{ as<u32>( mList->mGradients.size() ) };
         mList->mGradients.push_back( mGradients[ToSlot( shader )] );
 
-        PushCommand( *geometry, translation, kUiInvalidIndex, gradient );
+        PushDraw( *geometry, translation, kUiInvalidIndex, gradient );
     }
 
     auto RmlRenderInterface::ReleaseShader( const Rml::CompiledShaderHandle shader ) -> void {
         const auto slot{ ToSlot( shader ) };
         mFreeGradients.push_back( slot );
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Layers
+    // ---------------------------------------------------------------------------------------------
+
+    auto RmlRenderInterface::PushLayer() -> Rml::LayerHandle {
+        if ( !mList ) {
+            return {};
+        }
+
+        mLayers.push_back( Layer{ .mFirstCommand = mList->mCommands.size() } );
+        PushCommand( UiCommandKind::ePushLayer );
+
+        // The image is layer 0.
+        return mLayers.size();
+    }
+
+    auto RmlRenderInterface::PopLayer() -> void {
+        if ( !mList || mLayers.empty() ) {
+            return;
+        }
+
+        if ( !mLayers.back().mSaved ) {
+            PushCommand( UiCommandKind::ePopLayer );
+        }
+
+        mLayers.pop_back();
+    }
+
+    auto RmlRenderInterface::CompositeLayers( const Rml::LayerHandle source, const Rml::LayerHandle destination, const Rml::BlendMode blend,
+        const Rml::Span<const Rml::CompiledFilterHandle> filters ) -> void {
+        if ( !mList || IsClippedAway( CurrentState() ) ) {
+            return;
+        }
+
+        UiComposite composite{
+            .mSource = as<u32>( source ),
+            .mDestination = as<u32>( destination ),
+            .mFirstFilter = as<u32>( mList->mFilters.size() ),
+            .mReplace = blend == Rml::BlendMode::Replace,
+        };
+
+        for ( const auto handle: filters ) {
+            const auto &filter{ mFilters[ToSlot( handle )] };
+
+            // Colour filters in a row are one matrix: the later one applies to the earlier's result.
+            if ( filter.mKind == UiFilterKind::eColor && composite.mFilterCount > 0 && mList->mFilters.back().mKind == UiFilterKind::eColor ) {
+                mList->mFilters.back().mMatrix = filter.mMatrix * mList->mFilters.back().mMatrix;
+                continue;
+            }
+
+            mList->mFilters.push_back( filter );
+            ++composite.mFilterCount;
+        }
+
+        PushCommand( UiCommandKind::eComposite ).mComposite = as<u32>( mList->mComposites.size() );
+        mList->mComposites.push_back( composite );
+    }
+
+    auto RmlRenderInterface::SaveLayerAsMaskImage() -> Rml::CompiledFilterHandle {
+        if ( !mList || mLayers.empty() ) {
+            return {};
+        }
+
+        mList->mCommands[mLayers.back().mFirstCommand].mMaskLayer = true;
+        PushCommand( UiCommandKind::eSaveMask );
+
+        const auto slot{ Allocate( mFilters, mFreeFilters ) };
+        mFilters[slot] = UiFilter{ .mKind = UiFilterKind::eMaskImage };
+        return ToHandle( slot );
+    }
+
+    // RmlUi keeps the texture for as long as the element looks the same, so its draws can't be part
+    // of this frame's list: that one may never be shown. They become a list of their own, which the
+    // first view to show the texture runs.
+    auto RmlRenderInterface::SaveLayerAsTexture() -> Rml::TextureHandle {
+        MKT_BEGIN_PROFILER();
+
+        if ( !mDevice || !mList || mLayers.empty() ) {
+            return {};
+        }
+
+        const auto region{ CurrentState().mScissor };
+        const uint2 size{ region.z - region.x, region.w - region.y };
+
+        if ( size.x == 0 || size.y == 0 ) {
+            return {};
+        }
+
+        // Transparent until it is drawn. The format is the layers', so they can be copied to it.
+        const eastl::vector<ubyte> transparent( usize{ size.x } * size.y * kLayerTexelBytes, ubyte{} );
+        auto texture{ mDevice->CreateTexture( renderer::rhi::TextureCreateDescription{}
+                .SetWidth( size.x )
+                .SetHeight( size.y )
+                .SetDimensions( renderer::rhi::TextureDimension::eTexture2D )
+                .SetMultisampling( renderer::rhi::Multisampling::eMsaaX1 )
+                .SetUsage( renderer::rhi::TextureUsageFlagsBits::CopyDest | renderer::rhi::TextureUsageFlagsBits::ShaderResource )
+                .SetBufferData( memory::BufferSpanHandle::New( transparent.data(), transparent.size() ) )
+                .SetFormat( renderer::rhi::Format::eBGRA8_UNORM ) ) };
+
+        if ( !texture ) {
+            return {};
+        }
+
+        PushCommand( UiCommandKind::eSaveTexture );
+
+        auto saved{ eastl::make_shared<UiSavedLayer>() };
+        saved->mTexture = texture;
+        ExtractLayer( saved->mList );
+        mLayers.back().mSaved = true;
+
+        const auto slot{ Allocate( mTextures, mFreeTextures ) };
+        mTextures[slot] = Texture{ .mTexture = eastl::move( texture ), .mSavedLayer = eastl::move( saved ) };
+        return ToHandle( slot );
+    }
+
+    auto RmlRenderInterface::ExtractLayer( UiDrawList &list ) -> void {
+        const auto first{ mLayers.back().mFirstCommand };
+        const auto layersBelow{ as<u32>( mLayers.size() - 1 ) };
+        list.mSize = mSize;
+
+        for ( auto index{ first }; index < mList->mCommands.size(); ++index ) {
+            auto command{ mList->mCommands[index] };
+
+            if ( command.mKind == UiCommandKind::eDraw || command.mKind == UiCommandKind::eClipMask ) {
+                // Indices count from the geometry's first vertex, so the vertices up to the largest are its own.
+                const auto *indices{ mList->mIndices.data() + command.mFirstIndex };
+                const auto vertexCount{ *eastl::max_element( indices, indices + command.mIndexCount ) + 1 };
+                const auto *vertices{ mList->mVertices.data() + command.mFirstVertex };
+
+                command.mFirstIndex = as<u32>( list.mIndices.size() );
+                command.mFirstVertex = as<u32>( list.mVertices.size() );
+                list.mIndices.insert( list.mIndices.end(), indices, indices + command.mIndexCount );
+                list.mVertices.insert( list.mVertices.end(), vertices, vertices + vertexCount );
+            }
+
+            if ( command.mTexture != kUiInvalidIndex ) {
+                list.mTextures.push_back( mList->mTextures[command.mTexture] );
+                command.mTexture = as<u32>( list.mTextures.size() - 1 );
+            }
+
+            if ( command.mGradient != kUiInvalidIndex ) {
+                list.mGradients.push_back( mList->mGradients[command.mGradient] );
+                command.mGradient = as<u32>( list.mGradients.size() - 1 );
+            }
+
+            if ( command.mComposite != kUiInvalidIndex ) {
+                auto composite{ mList->mComposites[command.mComposite] };
+                const auto filters{ mList->mFilters.begin() + composite.mFirstFilter };
+
+                composite.mSource -= layersBelow;
+                composite.mDestination -= layersBelow;
+                composite.mFirstFilter = as<u32>( list.mFilters.size() );
+                list.mFilters.insert( list.mFilters.end(), filters, filters + composite.mFilterCount );
+                list.mComposites.push_back( composite );
+                command.mComposite = as<u32>( list.mComposites.size() - 1 );
+            }
+
+            list.mCommands.push_back( command );
+        }
+
+        mList->mCommands.resize( first );
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Filters
+    // ---------------------------------------------------------------------------------------------
+
+    // A colour matrix from its rows, acting on red, green, blue and alpha.
+    static auto FromRows( const float4 &red, const float4 &green, const float4 &blue ) -> float4x4 {
+        return glm::transpose( float4x4{ red, green, blue, float4{ 0.0f, 0.0f, 0.0f, 1.0f } } );
+    }
+
+    // CSS colour filters as matrices ( Filter Effects Module Level 1,
+    // https://www.w3.org/TR/filter-effects-1/#ShorthandEquivalents ). The fourth column is a
+    // constant, which a premultiplied colour takes times its alpha.
+    static auto MakeColorMatrix( const eastl::string_view name, const f32 value ) -> eastl::optional<float4x4> {
+        const auto rest{ 1.0f - value };
+
+        if ( name == "opacity" ) {
+            return float4x4{ value };
+        }
+
+        if ( name == "brightness" ) {
+            return FromRows( { value, 0, 0, 0 }, { 0, value, 0, 0 }, { 0, 0, value, 0 } );
+        }
+
+        if ( name == "contrast" ) {
+            const auto grey{ 0.5f * rest };
+            return FromRows( { value, 0, 0, grey }, { 0, value, 0, grey }, { 0, 0, value, grey } );
+        }
+
+        if ( name == "invert" ) {
+            const auto amount{ glm::clamp( value, 0.0f, 1.0f ) };
+            const auto scale{ 1.0f - 2.0f * amount };
+            return FromRows( { scale, 0, 0, amount }, { 0, scale, 0, amount }, { 0, 0, scale, amount } );
+        }
+
+        if ( name == "grayscale" ) {
+            const auto luminance{ value * float3{ 0.2126f, 0.7152f, 0.0722f } };
+            return FromRows( { luminance.x + rest, luminance.y, luminance.z, 0 },
+                { luminance.x, luminance.y + rest, luminance.z, 0 },
+                { luminance.x, luminance.y, luminance.z + rest, 0 } );
+        }
+
+        if ( name == "sepia" ) {
+            const auto red{ value * float3{ 0.393f, 0.769f, 0.189f } };
+            const auto green{ value * float3{ 0.349f, 0.686f, 0.168f } };
+            const auto blue{ value * float3{ 0.272f, 0.534f, 0.131f } };
+            return FromRows( { red.x + rest, red.y, red.z, 0 }, { green.x, green.y + rest, green.z, 0 }, { blue.x, blue.y, blue.z + rest, 0 } );
+        }
+
+        if ( name == "hue-rotate" ) {
+            const auto s{ glm::sin( value ) };
+            const auto c{ glm::cos( value ) };
+            return FromRows( { 0.213f + 0.787f * c - 0.213f * s, 0.715f - 0.715f * c - 0.715f * s, 0.072f - 0.072f * c + 0.928f * s, 0 },
+                { 0.213f - 0.213f * c + 0.143f * s, 0.715f + 0.285f * c + 0.140f * s, 0.072f - 0.072f * c - 0.283f * s, 0 },
+                { 0.213f - 0.213f * c - 0.787f * s, 0.715f - 0.715f * c + 0.715f * s, 0.072f + 0.928f * c + 0.072f * s, 0 } );
+        }
+
+        if ( name == "saturate" ) {
+            return FromRows( { 0.213f + 0.787f * value, 0.715f - 0.715f * value, 0.072f - 0.072f * value, 0 },
+                { 0.213f - 0.213f * value, 0.715f + 0.285f * value, 0.072f - 0.072f * value, 0 },
+                { 0.213f - 0.213f * value, 0.715f - 0.715f * value, 0.072f + 0.928f * value, 0 } );
+        }
+
+        return eastl::nullopt;
+    }
+
+    auto RmlRenderInterface::CompileFilter( const Rml::String &name, const Rml::Dictionary &parameters ) -> Rml::CompiledFilterHandle {
+        UiFilter filter{};
+
+        // Parameters as RmlUi's filters give them, the same as its GL3 backend reads them.
+        if ( name == "blur" ) {
+            filter.mKind = UiFilterKind::eBlur;
+            filter.mSigma = Rml::Get( parameters, "sigma", 1.0f );
+        }
+        else if ( name == "drop-shadow" ) {
+            const auto color{ Rml::Get( parameters, "color", Rml::Colourb() ).ToPremultiplied() };
+            const auto offset{ Rml::Get( parameters, "offset", Rml::Vector2f{ 0.0f } ) };
+
+            filter.mKind = UiFilterKind::eDropShadow;
+            filter.mSigma = Rml::Get( parameters, "sigma", 0.0f );
+            filter.mColor = float4{ color.red, color.green, color.blue, color.alpha } * kColorByteScale;
+            filter.mOffset = { offset.x, offset.y };
+        }
+        else if ( const auto matrix{ MakeColorMatrix( { name.data(), name.size() }, Rml::Get( parameters, "value", 1.0f ) ) } ) {
+            filter.mMatrix = *matrix;
+        }
+        else {
+            Rml::Log::Message( Rml::Log::LT_WARNING, "UI: the filter '%s' is not supported.", name.c_str() );
+            return {};
+        }
+
+        const auto slot{ Allocate( mFilters, mFreeFilters ) };
+        mFilters[slot] = filter;
+        return ToHandle( slot );
+    }
+
+    auto RmlRenderInterface::ReleaseFilter( const Rml::CompiledFilterHandle filter ) -> void {
+        mFreeFilters.push_back( ToSlot( filter ) );
     }
 
 }// namespace mikoto::ui

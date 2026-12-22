@@ -82,18 +82,14 @@ namespace mikoto::scripting {
         virtual auto Send( BehaviourMessage message, const void *argument ) -> void = 0;
 
         /** Applies saved field values ( the slot's JSON ) to the running script: the Inspector
-         * edits fields during Play, as Unity's does. Languages without it keep the default.
+         * edits fields during Play, as Unity's does.
          */
-        virtual auto SetFields( eastl::string_view fields ) -> void {
-            ( void )fields;
-        }
+        virtual auto SetFields( eastl::string_view fields ) -> void = 0;
 
         /** The script's current field values in the saved form, for hot reload: the new
-         * instance gets them. Nothing for languages without it ( the slot's saved fields are used ).
+         * instance gets them. Nothing when it cannot tell ( the slot's saved fields are used ).
          */
-        MKT_NODISCARD virtual auto CaptureFields() -> eastl::optional<eastl::string> {
-            return eastl::nullopt;
-        }
+        MKT_NODISCARD virtual auto CaptureFields() -> eastl::optional<eastl::string> = 0;
 
         virtual ~IBehaviourInstance() = default;
     };
@@ -121,20 +117,15 @@ namespace mikoto::scripting {
         virtual auto EndSession( scene::World &world ) -> void = 0;
 
         /** Resumes the coroutines and awaits due at this point of the frame; true if any ran
-         * ( they can move actors ). Languages without coroutines keep the default.
+         * ( they can move actors ).
          */
-        virtual auto Tick( scene::World &world, BehaviourTick tick ) -> bool {
-            ( void )world;
-            ( void )tick;
-            return false;
-        }
+        virtual auto Tick( scene::World &world, BehaviourTick tick ) -> bool = 0;
 
         /** Reads again the scripts that changed on disk since they loaded ( hot reload ), and
          * counts up GetGeneration when any did. Existing instances keep their old classes until
          * the behaviour system recreates them.
          */
-        virtual auto Reload() -> void {
-        }
+        virtual auto Reload() -> void = 0;
 
         MKT_NODISCARD virtual auto GetLanguage() const -> ScriptLanguage = 0;
 
@@ -146,18 +137,14 @@ namespace mikoto::scripting {
          */
         MKT_NODISCARD virtual auto Create( const BehaviourCreateInfo &info ) -> eastl::unique_ptr<IBehaviourInstance> = 0;
 
-        MKT_NODISCARD virtual auto GetGeneration() const -> core::u64 {
-            return 0;
-        }
+        /** Counts the reloads that changed a class. */
+        MKT_NODISCARD virtual auto GetGeneration() const -> core::u64 = 0;
 
         /** The behaviour and scriptable asset classes @p source declares, with their fields and
          * attributes, for the editor. Works outside any world; a source that changed on disk is
          * read again. Empty when it cannot be read ( logged ).
          */
-        MKT_NODISCARD virtual auto ListClasses( const filesystem::Path &source ) -> eastl::vector<BehaviourSchema> {
-            ( void )source;
-            return {};
-        }
+        MKT_NODISCARD virtual auto ListClasses( const filesystem::Path &source ) -> eastl::vector<BehaviourSchema> = 0;
 
         virtual ~IBehaviourRuntime() = default;
     };
@@ -173,6 +160,25 @@ namespace mikoto::scripting {
         /** The class @p className of @p source ( empty for Lua, whose file is the class ). */
         MKT_NODISCARD static auto FindSchema( ScriptLanguage language, const filesystem::Path &source, eastl::string_view className ) -> eastl::optional<BehaviourSchema>;
 
+        /** Calls @p function with the language, source and schema of every class the open
+         * project's scripts have: the C# project, the C++ folder and every Lua file.
+         */
+        template<typename Function>
+        static auto ForEachProjectClass( Function &&function ) -> void {
+            for ( const auto &[language, source]: ListProjectSources() ) {
+                if ( auto *runtime{ Find( language ) } ) {
+                    for ( const auto &schema: runtime->ListClasses( source ) ) {
+                        function( language, source, schema );
+                    }
+                }
+            }
+        }
+
+        /** A slot for the project's behaviour class called @p className ( Lua: a file's name
+         * without extension ) in @p language, or in any; nothing when there is none.
+         */
+        MKT_NODISCARD static auto MakeSlot( eastl::string_view className, eastl::optional<ScriptLanguage> language = {} ) -> eastl::optional<scene::BehaviourSlot>;
+
         /** Every registered runtime, for sessions. */
         template<typename Function>
         static auto ForEach( Function &&function ) -> void {
@@ -186,6 +192,7 @@ namespace mikoto::scripting {
     private:
         // [Internal usage]
         static auto GetAll() -> eastl::span<IBehaviourRuntime *const>;
+        MKT_NODISCARD static auto ListProjectSources() -> eastl::vector<eastl::pair<ScriptLanguage, filesystem::Path>>;
     };
 
     /** The bit of @p message in BehaviourMessages. */

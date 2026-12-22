@@ -48,7 +48,7 @@ namespace mikoto::engine {
 
         node.mService = eastl::make_unique<Type>( eastl::forward<Args>( args )... );
         auto* instance{ static_cast<Type*>( node.mService.get() ) };
-        if constexpr ( std::derived_from<Type, core::ISubsystem> ) {
+        if constexpr ( std::derived_from<Type, core::SubsystemBase> ) {
             node.mSubsystem = instance;
         }
 

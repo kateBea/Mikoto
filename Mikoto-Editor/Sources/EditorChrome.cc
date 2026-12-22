@@ -313,8 +313,8 @@ namespace mikoto::editor {
             };
 
             constexpr eastl::array<const char *, 3> stateIcons{ ICON_MD_CHECK_CIRCLE, ICON_MD_PLAY_ARROW, ICON_MD_BOLT };
-            constexpr eastl::array<ImVec4, 3> stateColors{
-                ImVec4{ 0.55f, 0.76f, 0.48f, 1.0f }, ImVec4{ 0.35f, 0.82f, 0.46f, 1.0f }, ImVec4{ 0.30f, 0.64f, 0.96f, 1.0f }
+            const eastl::array<ImVec4, 3> stateColors{
+                imgui::GetColor( imgui::ThemeColor::eSuccess ), imgui::GetColor( imgui::ThemeColor::eSuccess ), imgui::GetColor( imgui::ThemeColor::eInfo )
             };
 
             const WorldState state{ mContext.mEditorState->mRuntimeActive || ( activeScene && activeScene->IsPlaying() ) ?
@@ -358,10 +358,10 @@ namespace mikoto::editor {
                 "runtime_console_error"
             };
 
-            constexpr eastl::array colors{
-                ImVec4{ 0.35f, 0.72f, 0.92f, 1.0f },
-                ImVec4{ 0.95f, 0.74f, 0.32f, 1.0f },
-                ImVec4{ 0.95f, 0.35f, 0.35f, 1.0f }
+            const eastl::array colors{
+                imgui::GetColor( imgui::ThemeColor::eInfo ),
+                imgui::GetColor( imgui::ThemeColor::eWarning ),
+                imgui::GetColor( imgui::ThemeColor::eError )
             };
 
             for ( core::usize index{}; index < levels.size(); ++index ) {
@@ -870,12 +870,12 @@ namespace mikoto::editor {
             const bool hovered{ ImGui::IsItemHovered() };
 
             if ( hovered ) {
-                draw->AddRectFilled( min, max, index == 2 ? IM_COL32( 190, 45, 55, 255 ) : ImGui::GetColorU32( ImGuiCol_ButtonHovered ) );
+                draw->AddRectFilled( min, max, index == 2 ? imgui::GetColorU32( imgui::ThemeColor::eError ) : ImGui::GetColorU32( ImGuiCol_ButtonHovered ) );
                 mikoto::imgui::widget::ItemTooltip( "%s", labels[index] );
                 ImGui::SetMouseCursor( ImGuiMouseCursor_Hand );
             }
 
-            const ImU32 color{ hovered && index == 2 ? IM_COL32( 255, 255, 255, 255 ) : ImGui::GetColorU32( ImGuiCol_Text ) };
+            const ImU32 color{ hovered && index == 2 ? imgui::GetColorU32( imgui::ThemeColor::eOverlayText ) : ImGui::GetColorU32( ImGuiCol_Text ) };
             const ImVec2 center{ ( min.x + max.x ) * 0.5f, ( min.y + max.y ) * 0.5f };
             const float radius{ ImGui::GetFontSize() * 0.28f };
 

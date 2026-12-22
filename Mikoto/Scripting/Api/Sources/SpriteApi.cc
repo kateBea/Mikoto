@@ -41,6 +41,11 @@ namespace mikoto::scripting::api {
         return Require<scene::SpriteRendererComponent>( self, "SpriteRenderer" );
     }
 
+    static auto RequirePlayback( scene::Actor &self ) -> scene::SpritePlayback & {
+        ( void )RequireSprite( self );
+        return self.GetOrEmplace<scene::SpritePlayback>();
+    }
+
     static auto RequireTilemap( scene::Actor &self ) -> scene::TilemapComponent & {
         return Require<scene::TilemapComponent>( self, "Tilemap" );
     }
@@ -90,19 +95,19 @@ namespace mikoto::scripting::api {
     }
 
     auto SpriteRenderer::Play( scene::Actor &self, eastl::string_view animation ) -> bool {
-        return RequireSprite( self ).Play( animation );
+        return RequirePlayback( self ).Play( RequireSprite( self ), animation );
     }
 
     auto SpriteRenderer::Stop( scene::Actor &self ) -> void {
-        RequireSprite( self ).Stop();
+        RequirePlayback( self ).Stop();
     }
 
     auto SpriteRenderer::GetIsPlaying( scene::Actor &self ) -> bool {
-        return RequireSprite( self ).IsPlaying();
+        return RequirePlayback( self ).IsPlaying();
     }
 
     auto SpriteRenderer::GetAnimation( scene::Actor &self ) -> eastl::string {
-        return RequireSprite( self ).GetAnimation();
+        return RequirePlayback( self ).GetAnimation();
     }
 
     auto Tilemap::Exists( scene::Actor &self ) -> bool {

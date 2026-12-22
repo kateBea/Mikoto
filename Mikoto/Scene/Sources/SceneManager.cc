@@ -28,6 +28,7 @@
 
 #include <Animation/AnimationWorld.hh>
 
+#include <Scene/Components/AudioRuntime.hh>
 #include <Scene/SceneManager.hh>
 #include <Scene/Systems/SceneSystems.hh>
 
@@ -139,8 +140,8 @@ namespace mikoto::scene {
                 }
             }
 
-            for ( auto [entity, component]: scene->GetRegistry().view<AudioSourceComponent>().each() ) {
-                if ( auto source{ component.GetSource() } ) {
+            for ( auto [entity, voice]: scene->GetRegistry().view<AudioVoice>().each() ) {
+                if ( auto source{ voice.GetSource() } ) {
                     source->Stop();
                 }
             }

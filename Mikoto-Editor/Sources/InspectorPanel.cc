@@ -96,6 +96,9 @@
 #include <Particles/ParticleWorldSystem.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 
+#include <Scene/Components/TextureCapture.hh>
+#include <Scene/Components/VideoScreen.hh>
+#include <Scene/Components/AudioRuntime.hh>
 #include <Scene/Component.hh>
 #include <Scene/Actor.hh>
 #include <Scene/World.hh>
@@ -152,7 +155,7 @@ namespace mikoto::editor {
 
             for ( const auto &entry: physics::kPhysicsCapabilityNames ) {
                 if ( static_cast<bool>( missing & entry.mCapability ) ) {
-                    ImGui::PushStyleColor( ImGuiCol_Text, ImVec4{ 1.0f, 0.6f, 0.3f, 1.0f } );
+                    ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eWarning ) );
                     ImGui::TextWrapped( MKT_LOC( "inspector_physics_unsupported" ).c_str(), bridge->GetEngine().GetName().data(), entry.mName );
                     ImGui::PopStyleColor();
                     return;
@@ -2317,9 +2320,7 @@ namespace mikoto::editor {
         }
 
         // Statistics of the built strands.
-        const auto *mesh{ actor.HasComponent<scene::MeshComponent>() ? &actor.GetComponent<scene::MeshComponent>() : nullptr };
-
-        if ( const auto built{ groom.GetGroom( mesh ) } ) {
+        if ( const auto built{ actor.HasComponent<scene::GroomStrands>() ? actor.GetComponent<scene::GroomStrands>().GetGroom() : asset::GroomHandle{} } ) {
             const auto bytes{ core::as<core::f64>( built->mPoints.size() * 3 * sizeof( core::float4 ) ) / ( 1024.0 * 1024.0 ) };
             ImGui::TextDisabled( "%s", string::Format( fmt::runtime( MKT_LOC( "groom_statistics" ).c_str() ),
                 built->GetStrandCount(), built->GetGuideCount(), built->mPointsPerStrand, bytes ).c_str() );
@@ -2677,7 +2678,7 @@ namespace mikoto::editor {
         }
 
         // Style
-        ImGui::PushStyleColor( ImGuiCol_ChildBg, ImVec4{ 0.1f, 0.1f, 0.1f, 0.5f } );
+        ImGui::PushStyleColor( ImGuiCol_ChildBg, ImGui::GetStyleColorVec4( ImGuiCol_FrameBg ) );
         ImGui::PushStyleVar( ImGuiStyleVar_ChildRounding, 6.0f );
 
         const core::f32 height{ ImGui::GetTextLineHeightWithSpacing() * 15.0f };
@@ -4144,7 +4145,7 @@ namespace mikoto::editor {
 
     // Reflection probes: the section is ReflectionProbeInspector's; edits mark the scene unsaved.
     auto InspectorPanel::DrawReflectionProbeComponentTab( scene::Actor &entity ) -> void {
-        if ( ReflectionProbeInspector::DrawReflectionProbe( entity.GetComponent<scene::ReflectionProbeComponent>() ) ) {
+        if ( ReflectionProbeInspector::DrawReflectionProbe( *mState->mActiveScene, entity ) ) {
             mState->mHasUnsavedChanges = true;
         }
     }
@@ -4161,6 +4162,28 @@ namespace mikoto::editor {
         const auto owner{ entity.GetComponent<scene::TagComponent>().GetGuid() };
 
         if ( CameraShakeInspector::DrawSource( entity.GetComponent<scene::CameraShakeSourceComponent>(), mState->mActiveScene, owner ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
+    // The group field's buttons step by one.
+    static constexpr core::u32 kOutlineGroupStep{ 1 };
+
+    auto InspectorPanel::DrawOutlineComponentTab( scene::Actor &entity ) -> void {
+        auto &outline{ entity.GetComponent<scene::OutlineComponent>() };
+        bool changed{ imgui::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_enabled", "Enabled" ).c_str(), outline.mEnabled ) };
+
+        ImGui::BeginDisabled( !outline.mEnabled );
+        changed |= ImGui::ColorEdit4( MKT_LOC( "outline_color" ).c_str(), glm::value_ptr( outline.mColor ), ImGuiColorEditFlags_AlphaBar );
+        changed |= ImGui::SliderFloat( MKT_LOC( "outline_width" ).c_str(), &outline.mWidth, scene::OutlineComponent::kMinWidth, scene::OutlineComponent::kMaxWidth, "%.1f px" );
+        changed |= ImGui::SliderFloat( MKT_LOC( "outline_behind_objects" ).c_str(), &outline.mBehindObjects, 0.0f, 1.0f, "%.2f" );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "outline_behind_objects_help" ).c_str() );
+        changed |= ImGui::InputScalar( MKT_LOC( "outline_group" ).c_str(), ImGuiDataType_U32, &outline.mGroup, &kOutlineGroupStep );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "outline_group_help" ).c_str() );
+        ImGui::EndDisabled();
+
+        if ( changed ) {
+            outline.Sanitize();
             mState->mHasUnsavedChanges = true;
         }
     }
@@ -4186,18 +4209,20 @@ namespace mikoto::editor {
 
         mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_enabled_listeners_can_hear_3d_sources_sources_use_the_closest" ).c_str() );
 
-        if ( !component.IsActive() ) {
+        const auto *slot{ entity.HasComponent<scene::AudioListenerSlot>() ? entity.GetComponent<scene::AudioListenerSlot>().GetListener() : nullptr };
+
+        if ( !slot ) {
             ImGui::TextDisabled( "%s", MKT_LOC( "inspector_no_listener_slot_allocated" ).c_str() );
 
+            // The audio system asks the device for a slot again.
             if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_allocate_listener", "Allocate listener" ).c_str() ) ) {
-                const auto &transform{ entity.GetComponent<scene::TransformComponent>() };
-                component.SetListener( audio::AudioService::Get()->CreateListener( transform.GetTranslation() ) );
+                entity.RemoveComponent<scene::AudioListenerSlot>();
             }
 
             return;
         }
 
-        const auto &listener{ component.GetListener() };
+        const auto &listener{ *slot };
         const auto &position{ listener.GetPosition() };
         ImGui::Text( MKT_LOC( "inspector_listener" ).c_str(), listener.GetIndex() + 1 );
         ImGui::Text( MKT_LOC( "inspector_position" ).c_str(), position.x, position.y, position.z );
@@ -4420,7 +4445,8 @@ namespace mikoto::editor {
         }
 
         // The material file: dropped from the Content Browser, created from a preset, or the default.
-        auto resource{ component.GetMaterialResource() };
+        const auto *screen{ entity.HasComponent<scene::VideoScreen>() ? &entity.GetComponent<scene::VideoScreen>() : nullptr };
+        auto resource{ screen ? screen->GetMaterialResource() : VideoMaterialHandle{} };
         const ImVec2 iconSize{ ImGui::GetFrameHeight(), ImGui::GetFrameHeight() };
         const float icons{ ( iconSize.x + ImGui::GetStyle().ItemSpacing.x ) * kMaterialIconCount };
         const bool hasAsset{ !component.GetMaterialAsset().IsEmpty() };
@@ -4502,7 +4528,7 @@ namespace mikoto::editor {
         ImGui::EndDisabled();
 
         if ( ImGui::Button( string::Format( "{} {}", ICON_MD_LIGHTBULB, MKT_LOC( "video_material_add_light" ) ).c_str(), ImVec2{ -FLT_MIN, 0.0f } ) && mState->mActiveScene ) {
-            if ( auto *light{ AddVideoScreenLight( *mState->mActiveScene, entity, component.GetMaterial() ) } ) {
+            if ( auto *light{ AddVideoScreenLight( *mState->mActiveScene, entity, screen ? screen->GetMaterial() : VideoMaterialDescription{} ) } ) {
                 RecordCreatedActor( *mState, *light );
             }
         }
@@ -4528,7 +4554,7 @@ namespace mikoto::editor {
         using mediaplayer::PlaybackState;
 
         auto &component{ entity.GetComponent<scene::VideoComponent>() };
-        auto playback{ component.GetPlayback() };
+        auto playback{ entity.HasComponent<scene::VideoScreen>() ? entity.GetComponent<scene::VideoScreen>().GetPlayback() : mediaplayer::VideoPlaybackHandle{} };
         const auto clip{ playback ? playback->GetClip() : core::Ref<asset::VideoClip>{} };
         const auto state{ playback ? playback->GetState() : PlaybackState::eLoading };
         const bool failed{ state == PlaybackState::eFailed };
@@ -4638,7 +4664,7 @@ namespace mikoto::editor {
 
         if ( failed ) {
             ImGui::PushTextWrapPos( 0.0f );
-            ImGui::TextColored( ImVec4{ 0.95f, 0.45f, 0.45f, 1.0f }, "%s", playback->GetError().c_str() );
+            ImGui::TextColored( imgui::GetColor( imgui::ThemeColor::eError ), "%s", playback->GetError().c_str() );
             ImGui::PopTextWrapPos();
         }
         else if ( hasClip && !ready ) {
@@ -4741,7 +4767,7 @@ namespace mikoto::editor {
             }
         }
 
-        auto source{ component.GetSource() };
+        auto source{ entity.GetOrEmplace<scene::AudioVoice>().Follow( component ) };
         DrawAudioRoutingField( MKT_LOC( "audio_output" ).c_str(), component.mOutputID );
 
         if ( !source || !source->IsReady() ) {
@@ -4856,30 +4882,14 @@ namespace mikoto::editor {
         ImGui::PushID( fieldID.c_str() );
 
         eastl::string cameraName{ MKT_LOC( "texture_render_no_camera" ) };
-        const scene::Camera *selectedCamera{};
 
-        if ( scene ) {
-            for ( auto &&entry: scene->GetRegistry().view<scene::TagComponent, scene::CameraComponent>().each() ) {
-                auto &tag{ std::get<1>( entry ) };
-                auto &camera{ std::get<2>( entry ) };
-
-                if ( camera.HasCamera() && ( component.GetCameraEntityID() ? tag.GetGuid() == component.GetCameraEntityID() : &camera.GetCamera() == component.GetCamera() ) ) {
-                    selectedCamera = &camera.GetCamera();
-                    component.SetCamera( selectedCamera, tag.GetGuid() );
-                    cameraName = tag.GetTag();
-                    break;
-                }
-            }
-        }
-
-        // The exposed reference is a pointer; validate it through live scene cameras.
-        if ( component.GetCamera() && !selectedCamera ) {
-            component.SetCamera( nullptr );
+        if ( const auto *camera{ scene ? scene->FindByID( component.GetCameraEntityID() ) : nullptr }; camera && camera->HasComponent<scene::CameraComponent>() ) {
+            cameraName = camera->GetComponent<scene::TagComponent>().GetTag();
         }
 
         if ( ImGui::BeginCombo( MKT_LOC( "texture_render_camera" ).c_str(), cameraName.c_str() ) ) {
-            if ( ImGui::Selectable( MKT_LOC( "texture_render_no_camera" ).c_str(), !selectedCamera ) ) {
-                component.SetCamera( nullptr );
+            if ( ImGui::Selectable( MKT_LOC( "texture_render_no_camera" ).c_str(), component.GetCameraEntityID() == 0 ) ) {
+                component.SetCameraEntityID( 0 );
             }
 
             if ( scene ) {
@@ -4895,7 +4905,7 @@ namespace mikoto::editor {
                     ImGui::PushID( as<i32>( handle ) );
 
                     if ( ImGui::Selectable( tag.GetTag().c_str(), tag.GetGuid() == component.GetCameraEntityID() ) ) {
-                        component.SetCamera( &camera.GetCamera(), tag.GetGuid() );
+                        component.SetCameraEntityID( tag.GetGuid() );
                     }
 
                     ImGui::PopID();
@@ -4910,11 +4920,7 @@ namespace mikoto::editor {
                 auto *candidate{ scene->FindByID( *static_cast<const u64 *>( payload->Data ) ) };
 
                 if ( candidate && candidate->HasComponent<scene::CameraComponent>() ) {
-                    auto &camera{ candidate->GetComponent<scene::CameraComponent>() };
-
-                    if ( camera.HasCamera() ) {
-                        component.SetCamera( &camera.GetCamera(), candidate->GetComponent<scene::TagComponent>().GetGuid() );
-                    }
+                    component.SetCameraEntityID( candidate->GetComponent<scene::TagComponent>().GetGuid() );
                 }
             }
 
@@ -4957,7 +4963,7 @@ namespace mikoto::editor {
             component.SetRenderOutput( as<TextureRenderOutput>( output ) );
         }
 
-        const auto material{ component.GetMaterial() };
+        const auto material{ entity.HasComponent<scene::TextureCapture>() ? entity.GetComponent<scene::TextureCapture>().GetMaterial() : material::MaterialHandle{} };
         ImGui::Text( "%s: %s", MKT_LOC( "texture_render_material" ).c_str(),
             material ? material->GetName().c_str() : MKT_LOC( "texture_render_no_material" ).c_str() );
 
@@ -6126,6 +6132,7 @@ namespace mikoto::editor {
 
         RegisterComponent<scene::CameraComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_camera" ).c_str() ), ICON_MD_CAMERA_ALT ), &InspectorPanel::DrawCameraComponentTab, "Rendering" );
         RegisterComponent<scene::SpringArmComponent>( string::Format( "{} {}", ICON_MD_VIDEOCAM, MKT_LOC( "inspector_spring_arm" ) ), &InspectorPanel::DrawSpringArmComponentTab, "Rendering" );
+        RegisterComponent<scene::OutlineComponent>( string::Format( "{} {}", ICON_MD_BORDER_OUTER, MKT_LOC( "outline_component" ) ), &InspectorPanel::DrawOutlineComponentTab, "Rendering" );
         RegisterComponent<scene::CameraShakeSourceComponent>( string::Format( "{} {}", ICON_MD_VIBRATION, MKT_LOC( "camera_shake_source" ) ), &InspectorPanel::DrawCameraShakeSourceComponentTab, "Rendering" );
 
         RegisterComponent<scene::BehaviourComponent>( string::Format( "{} {}", ICON_MD_CODE, MKT_LOC( "inspector_behaviours" ) ), &InspectorPanel::DrawBehavioursComponentTab, "Scripting" );
@@ -6382,7 +6389,7 @@ namespace mikoto::editor {
             ImGui::TextDisabled( "%s", found->GetComponent<scene::TagComponent>().GetTag().c_str() );
         }
         else {
-            ImGui::PushStyleColor( ImGuiCol_Text, ImVec4{ 1.0f, 0.6f, 0.3f, 1.0f } );
+            ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eWarning ) );
             ImGui::TextWrapped( "%s", MKT_LOC( "particle_mesh_none" ).c_str() );
             ImGui::PopStyleColor();
         }

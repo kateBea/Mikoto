@@ -20,6 +20,8 @@
 
 #include <ankerl/unordered_dense.h>
 
+#include <nlohmann/json.hpp>
+
 #include <Assets/Prefab.hh>
 
 #include <Physics/PhysicsComponentCapabilities.hh>
@@ -32,6 +34,8 @@
 #include <Scene/World.hh>
 
 #include <Scripting/Api/ScriptContext.hh>
+#include <Scripting/Behaviour/BehaviourRuntime.hh>
+#include <Scripting/Behaviour/BehaviourWorldSystem.hh>
 #include <Scripting/Behaviour/ProjectScripts.hh>
 
 #include "ScriptApiImplementation.g.hh"
@@ -222,6 +226,7 @@ namespace mikoto::scripting::api {
             case ComponentType::eReflectionProbe: return visit.template operator()<scene::ReflectionProbeComponent>();
             case ComponentType::eSpringArm: return visit.template operator()<scene::SpringArmComponent>();
             case ComponentType::eCameraShakeSource: return visit.template operator()<scene::CameraShakeSourceComponent>();
+            case ComponentType::eOutline: return visit.template operator()<scene::OutlineComponent>();
             case ComponentType::eUiDocument: return visit.template operator()<scene::UiDocumentComponent>();
             default: return false;
         }
@@ -247,6 +252,141 @@ namespace mikoto::scripting::api {
             ( void )scene::AddDefaultComponent<Component>( self );
             return true;
         } );
+    }
+
+    static auto ToLanguage( const BehaviourLanguage language ) -> eastl::optional<ScriptLanguage> {
+        switch ( language ) {
+            case BehaviourLanguage::eCSharp: return ScriptLanguage::eCSharp;
+            case BehaviourLanguage::eLua: return ScriptLanguage::eLua;
+            case BehaviourLanguage::eCpp: return ScriptLanguage::eNative;
+            default: return eastl::nullopt;
+        }
+    }
+
+    /** The actor's first behaviour of the class called @p className, or null. */
+    static auto FindBehaviourSlot( scene::Actor &self, const eastl::string_view className, const eastl::optional<ScriptLanguage> language = {} ) -> const scene::BehaviourSlot * {
+        if ( !self.HasComponent<scene::BehaviourComponent>() ) {
+            return nullptr;
+        }
+
+        for ( const auto &slot: self.GetComponent<scene::BehaviourComponent>().GetSlots() ) {
+            if ( GetBehaviourClassName( slot ) == className && language.value_or( slot.mLanguage ) == slot.mLanguage ) {
+                return &slot;
+            }
+        }
+
+        return nullptr;
+    }
+
+    static auto RequireBehaviourSlot( scene::Actor &self, const eastl::string_view className ) -> const scene::BehaviourSlot & {
+        const auto *slot{ FindBehaviourSlot( self, className ) };
+
+        if ( slot == nullptr ) {
+            ThrowScriptError( std::string{ "the actor has no behaviour called '" } + std::string{ className.data(), className.size() } + "'" );
+        }
+
+        return *slot;
+    }
+
+    static auto RequireBehaviours() -> BehaviourWorldSystem & {
+        auto *system{ BehaviourWorldSystem::Find( ScriptContext::RequireCurrent() ) };
+
+        if ( system == nullptr ) {
+            ThrowScriptError( "this world runs no behaviours" );
+        }
+
+        return *system;
+    }
+
+    /** All the behaviour's fields as they are now, with @p field in them. */
+    static auto ReadBehaviourFields( scene::Actor &self, const eastl::string_view className, const eastl::string_view field ) -> nlohmann::json {
+        const auto &slot{ RequireBehaviourSlot( self, className ) };
+        const auto text{ RequireBehaviours().ReadFields( ScriptContext::GetActorId( self ), slot ) };
+        auto fields{ nlohmann::json::parse( text.c_str(), nullptr, false ) };
+
+        if ( !fields.is_object() || !fields.contains( std::string{ field.data(), field.size() } ) ) {
+            ThrowScriptError( std::string{ "the behaviour '" } + std::string{ className.data(), className.size() } + "' has no saved field called '" + std::string{ field.data(), field.size() } + "'" );
+        }
+
+        return fields;
+    }
+
+    template<typename Value>
+    static auto ReadBehaviourField( scene::Actor &self, const eastl::string_view className, const eastl::string_view field, bool ( nlohmann::json::*isKind )() const noexcept ) -> Value {
+        const auto fields{ ReadBehaviourFields( self, className, field ) };
+        const auto &value{ fields[std::string{ field.data(), field.size() }] };
+
+        if ( !( value.*isKind )() ) {
+            ThrowScriptError( std::string{ "the field '" } + std::string{ field.data(), field.size() } + "' holds another kind of value" );
+        }
+
+        return value.get<Value>();
+    }
+
+    template<typename Value>
+    static auto WriteBehaviourField( scene::Actor &self, const eastl::string_view className, const eastl::string_view field, const Value &value ) -> void {
+        auto fields{ ReadBehaviourFields( self, className, field ) };
+        fields[std::string{ field.data(), field.size() }] = value;
+
+        const auto slot{ RequireBehaviourSlot( self, className ).mId };
+        ( void )self.GetComponent<scene::BehaviourComponent>().SetFields( slot, fields.dump().c_str() );
+        RequireBehaviours().RefreshFields( ScriptContext::GetActorId( self ), slot );
+    }
+
+    auto Actor::AddBehaviour( scene::Actor &self, const eastl::string_view className, const BehaviourLanguage language ) -> bool {
+        auto slot{ BehaviourRuntimes::MakeSlot( className, ToLanguage( language ) ) };
+
+        if ( !slot ) {
+            return false;
+        }
+
+        ( void )self.GetOrEmplace<scene::BehaviourComponent>().Add( eastl::move( *slot ) );
+        RequireBehaviours().RefreshActor( ScriptContext::GetActorId( self ) );
+        return true;
+    }
+
+    auto Actor::RemoveBehaviour( scene::Actor &self, const eastl::string_view className, const BehaviourLanguage language ) -> bool {
+        const auto *slot{ FindBehaviourSlot( self, className, ToLanguage( language ) ) };
+        return slot != nullptr && self.GetComponent<scene::BehaviourComponent>().Remove( slot->mId );
+    }
+
+    auto Actor::HasBehaviour( scene::Actor &self, const eastl::string_view className, const BehaviourLanguage language ) -> bool {
+        return FindBehaviourSlot( self, className, ToLanguage( language ) ) != nullptr;
+    }
+
+    auto Actor::GetBehaviourEnabled( scene::Actor &self, const eastl::string_view className ) -> bool {
+        const auto *slot{ FindBehaviourSlot( self, className ) };
+        return slot != nullptr && slot->mEnabled;
+    }
+
+    auto Actor::SetBehaviourEnabled( scene::Actor &self, const eastl::string_view className, const bool value ) -> void {
+        const auto slot{ RequireBehaviourSlot( self, className ).mId };
+        ( void )self.GetComponent<scene::BehaviourComponent>().SetEnabled( slot, value );
+        RequireBehaviours().RefreshSlot( ScriptContext::GetActorId( self ), slot );
+    }
+
+    auto Actor::GetBehaviourFloat( scene::Actor &self, const eastl::string_view className, const eastl::string_view field ) -> core::f32 {
+        return ReadBehaviourField<core::f32>( self, className, field, &nlohmann::json::is_number );
+    }
+
+    auto Actor::SetBehaviourFloat( scene::Actor &self, const eastl::string_view className, const eastl::string_view field, const core::f32 value ) -> void {
+        WriteBehaviourField( self, className, field, value );
+    }
+
+    auto Actor::GetBehaviourBool( scene::Actor &self, const eastl::string_view className, const eastl::string_view field ) -> bool {
+        return ReadBehaviourField<bool>( self, className, field, &nlohmann::json::is_boolean );
+    }
+
+    auto Actor::SetBehaviourBool( scene::Actor &self, const eastl::string_view className, const eastl::string_view field, const bool value ) -> void {
+        WriteBehaviourField( self, className, field, value );
+    }
+
+    auto Actor::GetBehaviourString( scene::Actor &self, const eastl::string_view className, const eastl::string_view field ) -> eastl::string {
+        return ReadBehaviourField<std::string>( self, className, field, &nlohmann::json::is_string ).c_str();
+    }
+
+    auto Actor::SetBehaviourString( scene::Actor &self, const eastl::string_view className, const eastl::string_view field, const eastl::string_view value ) -> void {
+        WriteBehaviourField( self, className, field, std::string{ value.data(), value.size() } );
     }
 
     auto Actor::RemoveEngineComponent( scene::Actor &self, ComponentType type ) -> bool {

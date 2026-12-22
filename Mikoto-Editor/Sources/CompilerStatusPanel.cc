@@ -47,7 +47,6 @@ namespace mikoto::editor {
 
     // A build reports no percentage: a segment this share of the bar sweeps across it instead.
     static constexpr float kProgressSegment{ 0.28f };
-    static constexpr ImU32 kFailedColor{ IM_COL32( 204, 62, 62, 255 ) };
 
     static auto GetLanguageName( ScriptBuilder::Language language ) -> eastl::string {
         return MKT_LOC( language == ScriptBuilder::Language::eCSharp ? "compiler_status_csharp_scripts" : "compiler_status_cpp_scripts" );
@@ -201,7 +200,7 @@ namespace mikoto::editor {
                     ImGui::GetColorU32( ImGuiCol_PlotHistogram ), kProgressRounding );
             }
             else {
-                draw->AddRectFilled( position, { position.x + width, position.y + kProgressHeight }, kFailedColor, kProgressRounding );
+                draw->AddRectFilled( position, { position.x + width, position.y + kProgressHeight }, imgui::GetColorU32( imgui::ThemeColor::eError ), kProgressRounding );
             }
 
             ImGui::Dummy( { width, kProgressHeight * 2.0f } );

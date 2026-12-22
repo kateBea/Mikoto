@@ -251,66 +251,23 @@ namespace mikoto::scene {
      * its own playback and player. The surface material stays the screen's own ( glass, bezel );
      * the video material says how the picture shows on it.
      */
+    /** A video on the actor's mesh: the clip, how it plays and the material that shows it. VideoScreen
+     * plays it. The revision changes with any of them. */
     class VideoComponent : public core::RevisionTracked {
     public:
-        VideoComponent() = default;
-        VideoComponent( const VideoComponent &other );
-        VideoComponent( VideoComponent && ) noexcept = default;
-
-        auto operator=( const VideoComponent &other ) -> VideoComponent &;
-        auto operator=( VideoComponent &&other ) noexcept -> VideoComponent &;
-
         auto SetClip( const asset::AssetRef<asset::VideoClip> &clip ) -> void;
         auto SetPlaybackSettings( const mediaplayer::PlaybackSettings &settings ) -> void;
         /** A video material file ( .mktmtl, Type VideoMaterial ); empty uses the built-in default. */
         auto SetMaterialAsset( const filesystem::Path &path ) -> void;
-        auto ClearMaterialOverride() -> void;
-        auto UpdatePlayback( core::f64 timeStep, bool preview, bool active, core::float3 position ) -> void;
-        auto ReleasePlayback() -> void;
-
-        /** This screen's own copy of the video material, made on first use ( scripts change it at runtime ).
-         * @details Not saved; setting the asset again or ClearMaterialOverride returns to the asset. */
-        MKT_NODISCARD auto EditMaterial() -> material::VideoMaterialDescription &;
 
         MKT_NODISCARD auto GetClip() const -> const asset::AssetRef<asset::VideoClip> &;
         MKT_NODISCARD auto GetPlaybackSettings() const -> const mediaplayer::PlaybackSettings &;
         MKT_NODISCARD auto GetMaterialAsset() const -> const filesystem::Path &;
-        /** The video material in use: this screen's override, else the material file's settings ( with its
-         * graph applied ) when it loads, else the default. */
-        MKT_NODISCARD auto GetMaterial() const -> const material::VideoMaterialDescription &;
-        /** The loaded video material, shared by every screen using the file; editing it changes them all. */
-        MKT_NODISCARD auto GetMaterialResource() const -> material::VideoMaterialHandle;
-        /** Changes whenever the video material in use changes. */
-        MKT_NODISCARD auto GetMaterialRevision() const -> core::u64;
-        MKT_NODISCARD auto GetPlayback() const -> mediaplayer::VideoPlaybackHandle;
-        MKT_NODISCARD auto GetPlayer() const -> mediaplayer::VideoPlayerHandle;
-        /** 0 shows the off state, 1 the picture; eases over the material's fade time. */
-        MKT_NODISCARD auto GetFade() const -> core::f32;
-
-        ~VideoComponent();
-
-    private:
-        // [Internal usage]
-        auto RefreshMaterial() const -> void;
 
     private:
         mediaplayer::PlaybackSettings mPlaybackSettings{};
         asset::AssetRef<asset::VideoClip> mClip{};
         filesystem::Path mMaterialAsset{};
-
-        // Playback, made while the component is in use.
-        mediaplayer::VideoPlaybackHandle mPlayback{};
-        mediaplayer::VideoPlayerHandle mPlayer{};
-
-        core::f32 mFade{};
-        eastl::optional<material::VideoMaterialDescription> mMaterialOverride{};
-
-        // The material file in use, loaded through the registry and shared like any material.
-        mutable asset::AssetHandle<asset::Material> mMaterialRequest{};
-        mutable material::VideoMaterialHandle mMaterialData{};
-        mutable filesystem::Path mLoadedMaterial{};
-        mutable core::u64 mLoadedSettingsRevision{};
-        mutable core::u64 mMaterialRevision{ 1 };
     };
 
     enum class TextureRenderOutput {
@@ -329,68 +286,29 @@ namespace mikoto::scene {
         ePathTracing,
     };
 
-    class TextureRenderComponent final {
+    /** Shows what an actor's camera sees on this actor's material. TextureCapture draws it. The revision
+     * changes with the settings. */
+    class TextureRenderComponent final : public core::RevisionTracked {
     public:
-        TextureRenderComponent();
-
-        TextureRenderComponent( const TextureRenderComponent &other );
-        TextureRenderComponent( TextureRenderComponent &&other ) noexcept;
-
-        auto operator=( TextureRenderComponent &&other ) noexcept -> TextureRenderComponent &;
-        auto operator=( const TextureRenderComponent &other ) -> TextureRenderComponent &;
-
+        auto SetCameraEntityID( core::u64 entityID ) -> void;
         auto SetRenderRate( TextureRenderRate rate ) -> void;
         auto SetRenderPath( TextureRenderPath path ) -> void;
         auto SetRenderOutput( TextureRenderOutput output ) -> void;
-
         auto SetResolution( renderer::rhi::RenderResolution resolution ) -> void;
-        auto SetCamera( const scene::Camera *camera, core::u64 entityID = 0 ) -> void;
 
-        /** Prepares the stable rendering material before any capture extracts the world.
-         *
-         * @param source Authored material to clone; the asset itself remains unchanged.
-         */
-        auto PrepareMaterial( const material::MaterialHandle &source ) -> void;
-
-        auto Update( World &scene, const CameraComponent &camera, const core::float4x4 &cameraWorld,
-            const material::MaterialHandle &source, core::f32 timeStep ) -> void;
-
-        MKT_NODISCARD auto GetRenderer() -> renderer::ISceneRenderer *;
+        MKT_NODISCARD auto GetCameraEntityID() const -> core::u64;
         MKT_NODISCARD auto GetRenderRate() const -> TextureRenderRate;
         MKT_NODISCARD auto GetRenderPath() const -> TextureRenderPath;
-        MKT_NODISCARD auto GetCamera() const -> const scene::Camera *;
-        MKT_NODISCARD auto GetCameraEntityID() const -> core::u64;
         MKT_NODISCARD auto GetRenderOutput() const -> TextureRenderOutput;
-        /** Retrieves the canonical capture material, independent of the current view.
-         *
-         * @return Rendering-only material, or empty when no capture material is available.
-         */
-        MKT_NODISCARD auto GetMaterial() const -> material::MaterialHandle;
-        /** Retrieves the material visible in the currently rendered view.
-         *
-         * @return Capture material, or empty during self-capture to use the authored fallback.
-         */
-        MKT_NODISCARD auto GetViewMaterial() const -> material::MaterialHandle;
-        MKT_NODISCARD auto GetTexture() const -> renderer::rhi::TextureHandle;
-        MKT_NODISCARD auto GetTextureRevision() const -> core::u64;
         MKT_NODISCARD auto GetResolution() const -> renderer::rhi::RenderResolution;
 
-        ~TextureRenderComponent();
-
     private:
-        // [Internal types]
-        struct Runtime;
-
-    private:
-        const scene::Camera *mCamera{};
         core::u64 mCameraEntityID{};
-        eastl::unique_ptr<Runtime> mRuntime{};
         renderer::rhi::RenderResolution mResolution{ renderer::rhi::RenderResolution::e1080P };
 
         TextureRenderRate mRenderRate{ TextureRenderRate::e30FPS };
         TextureRenderPath mRenderPath{ TextureRenderPath::eRasterization };
         TextureRenderOutput mRenderOutput{ TextureRenderOutput::eBaseColor };
-        bool mCaptureDirty{ true };
     };
 
     class CameraComponent {

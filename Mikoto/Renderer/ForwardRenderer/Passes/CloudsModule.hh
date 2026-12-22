@@ -55,6 +55,8 @@ namespace mikoto::renderer {
         FGBufferHandle mAmbient{};
 
         FGBufferHandle mPaths{};
+        FGBufferHandle mBlueNoise{};
+        bool mHasBlueNoise{};// False when its file is missing.
 
         // Baked once: noise and weather.
         FGTextureHandle mDetailNoise{};
@@ -84,6 +86,15 @@ namespace mikoto::renderer {
         FGTextureHandle mTransmittance{};
         FGTextureHandle mRadianceHistory{};
         FGTextureHandle mTransmittanceHistory{};
+
+        // The near layer's own set, when it is traced apart.
+        FGTextureHandle mNearRawRadiance{};
+        FGTextureHandle mNearRawTransmittance{};
+
+        FGTextureHandle mNearRadiance{};
+        FGTextureHandle mNearTransmittance{};
+        FGTextureHandle mNearRadianceHistory{};
+        FGTextureHandle mNearTransmittanceHistory{};
 
         FGTextureHandle mSceneCopy{};
         FGTextureHandle mComposite{};
@@ -226,6 +237,7 @@ namespace mikoto::renderer {
         auto GatherClouds() -> void;
         auto GatherCloud( entt::entity entity ) -> void;
         auto GatherGrids() -> void;
+        auto RegisterViewTargets( FrameGraph &graph ) -> void;
         auto PrepareFrame( const AtmosphereData *atmosphere, bool aerialPerspective ) -> void;
         auto PrepareHistory() -> void;
         auto Upload( TransferContext &ctx, core::Blackboard &blackboard ) -> void;
@@ -245,7 +257,9 @@ namespace mikoto::renderer {
         auto RegisterLightCaches( FrameGraph &graph ) -> void;
         auto RegisterAmbient( FrameGraph &graph ) -> void;
         auto RegisterTrace( FrameGraph &graph ) -> void;
+        auto RegisterNearTrace( FrameGraph &graph ) -> void;
         auto RegisterTemporal( FrameGraph &graph ) -> void;
+        auto RegisterUpscale( FrameGraph &graph ) -> void;
         auto RegisterComposite( FrameGraph &graph ) -> void;
 
         // The cloud shadow map ( CloudShadowMap.cc ).
@@ -255,6 +269,7 @@ namespace mikoto::renderer {
         auto UpdateDensityHash() -> void;
 
         MKT_NODISCARD auto HasField( core::u32 index ) const -> bool;
+        MKT_NODISCARD auto HasNearLayer() const -> bool;
 
     private:
         rhi::RenderResolution mResolution{};

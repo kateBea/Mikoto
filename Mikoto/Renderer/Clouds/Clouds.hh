@@ -47,6 +47,14 @@ namespace mikoto::renderer {
 
     inline constexpr core::u32 kCloudShadowCascades{ 3 };
 
+    // The near layer traces one pixel of every block of this many a side ( kCloudNearBlock ).
+    inline constexpr core::u32 kCloudNearBlock{ 4 };
+
+    // Spatiotemporal blue noise: slices of side x side texels, a byte each ( Resources/Noise/README.md ).
+    inline constexpr core::cstr kCloudBlueNoisePath{ "Resources/Noise/SpatiotemporalBlueNoise.bin" };
+    inline constexpr core::u32 kCloudBlueNoiseSide{ 128 };
+    inline constexpr core::u32 kCloudBlueNoiseSlices{ 64 };
+
     enum class CloudForm : core::u32 {
         eStratus,
         eStratocumulus,
@@ -71,11 +79,15 @@ namespace mikoto::renderer {
         eMarchSteps
     };
 
-    /** Resolution of the camera march against the output. */
+    /** Resolution of the camera march against the output. The last one marches twice: clouds nearer
+     * than CloudsSettings::mLayerDistance at a quarter of the resolution, rebuilt over 16 frames,
+     * and those behind at full resolution ( Frostnova's near and far clouds ).
+     */
     enum class CloudTraceResolution : core::u32 {
         eFull,
         eHalf,
-        eQuarter
+        eQuarter,
+        eNearQuarter
     };
 
     /** 38b: the phase function. Legacy is 0.85 HG( g ) + 0.15 HG( -0.2 ); droplet is Jendersie and
@@ -101,10 +113,11 @@ namespace mikoto::renderer {
         ePerSegment
     };
 
-    /** 38e: march jitter, golden-ratio rotation or interleaved gradient noise. */
+    /** March jitter: golden-ratio rotation, interleaved gradient noise or spatiotemporal blue noise. */
     enum class CloudJitterModel : core::u32 {
         eGoldenRatio,
-        eInterleavedGradient
+        eInterleavedGradient,
+        eBlueNoise
     };
 
     /** Raster cloud quality. Shapes and optical properties live in CloudComponent and VolumeMaterial.
@@ -115,6 +128,7 @@ namespace mikoto::renderer {
         bool mCastSurfaceShadows{ true };
         bool mDistanceFieldEnabled{ true };
         CloudTraceResolution mTraceResolution{ CloudTraceResolution::eHalf };
+        core::f32 mLayerDistance{ 350.0f };// Metres where the near layer ends ( eNearQuarter ).
 
         // Ray marching.
         core::u32 mFieldResolution{ 128 };
@@ -133,6 +147,12 @@ namespace mikoto::renderer {
         core::f32 mEdgeDarkening{ 0.4f };
         core::f32 mInnerGlow{ 0.5f };
 
+        // How fast density rises from the edges, how flat the bases of sky layers are and how much
+        // ambient light bases lose, each 0 to 1. At 0 they change nothing.
+        core::f32 mEdgeSharpness{ 0.3f };
+        core::f32 mBaseFlatness{ 0.5f };
+        core::f32 mBaseDarkness{ 0.3f };
+
         core::f32 mDetailMipBias{};
         core::f32 mAnimatedJitterDistance{ 250.0f };
 
@@ -141,7 +161,7 @@ namespace mikoto::renderer {
         CloudPhaseModel mPhaseModel{ CloudPhaseModel::eDroplet };
         CloudAmbientModel mAmbientModel{ CloudAmbientModel::eAtmosphere };
         CloudAerialModel mAerialModel{ CloudAerialModel::ePerSegment };
-        CloudJitterModel mJitterModel{ CloudJitterModel::eInterleavedGradient };
+        CloudJitterModel mJitterModel{ CloudJitterModel::eBlueNoise };
 
         // 38f: metres per screen pixel below which near-camera detail fades in. At 1080p, 0.09
         // matches the previous 50 to 150 m fade.
@@ -389,6 +409,15 @@ namespace mikoto::renderer {
         core::f32 mNearDetailFootprint{};
         core::f32 mSplitDistance{};
 
+        // The near layer, when it is traced apart.
+        core::float2 mNearTraceSize{};
+        core::uint2 mNearSample{};
+
+        core::f32 mLayerDistance{};
+        core::f32 mEdgeSharpness{};
+        core::f32 mBaseFlatness{};
+        core::f32 mBaseDarkness{};
+
         // Buffer addresses.
         core::u64 mModels{};
         core::u64 mInteractions{};
@@ -403,6 +432,7 @@ namespace mikoto::renderer {
         core::u64 mTerrainBounds{};
         core::u64 mAmbient{};
         core::u64 mPaths{};// Cloud path points ( xyz in cloud-local units ), 38j.
+        core::u64 mBlueNoise{};
     };
 
     /** Sky and ground light for the ambient term, written on the GPU. */

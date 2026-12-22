@@ -72,8 +72,9 @@ VSOutput main( VSInput input ) {
 
     BufferReference<CameraInfo> camera = ( BufferReference<CameraInfo> )parameters.mCameraBda;
 
-    // Final position
-    o.mPosition = CameraClipPosition( worldPos, camera[0] );
+    // Final position; an actor that can't be picked collapses to a point outside the view.
+    static const float4 kOutsideView = float4( 2, 2, 2, 1 );
+    o.mPosition = ( meshInfo.mFlags & kGeometryUnpickableBit ) != 0 ? kOutsideView : CameraClipPosition( worldPos, camera[0] );
 
     o.mObjectID = meshInfo.mObjectID;
     o.mMaterialIndex = meshInfo.mMaterialIndex;

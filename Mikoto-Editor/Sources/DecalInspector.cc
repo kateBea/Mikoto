@@ -292,9 +292,11 @@ namespace mikoto::editor {
         changed |= DrawPathField( MKT_LOC( "decal_asset" ).c_str(), decal.mAsset, kDecalDragPayload, "decal_asset_help" );
 
         if ( ImGui::Button( string::Format( "{} {}", ICON_MD_SAVE, MKT_LOC( "decal_save_as_asset" ).c_str() ).c_str() ) ) {
+            const auto current{ decal.mAsset.IsEmpty() ? nullptr : scene::DecalAsset::Load( decal.mAsset ) };
+            const auto look{ current ? current->GetSettings() : decal.mSettings };
             const auto path{ filesystem::SaveFileDialog( "Decal.mktdecal", { { MKT_LOC( "decal_asset" ).c_str(), "mktdecal" } } ) };
 
-            if ( !path.IsEmpty() && scene::DecalAsset::Save( path, decal.GetLook() ) ) {
+            if ( !path.IsEmpty() && scene::DecalAsset::Save( path, look ) ) {
                 decal.mAsset = path;
                 changed = true;
             }
@@ -313,6 +315,8 @@ namespace mikoto::editor {
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_place_help" ).c_str() );
         ImGui::Separator();
 
+        const auto asset{ decal.mAsset.IsEmpty() ? nullptr : scene::DecalAsset::Load( decal.mAsset ) };
+
         // The box and how this decal stacks.
         if ( ImGui::DragFloat3( MKT_LOC( "decal_size" ).c_str(), &decal.mSize.x, kSizeSpeed, kMinDecalSize, kMaxDistance ) ) {
             decal.mSize = glm::max( decal.mSize, core::float3{ kMinDecalSize } );
@@ -328,7 +332,7 @@ namespace mikoto::editor {
         changed |= ImGui::DragFloat( MKT_LOC( "decal_fade_length" ).c_str(), &decal.mFadeLength, kFadeSpeed, 0.0f, kMaxDistance );
 
         // The decal's own frame of an atlas ( -1 keeps the look's ).
-        if ( decal.GetLook().mFrames.mSource != scene::DecalFrameSource::eNone ) {
+        if ( ( asset ? asset->GetSettings() : decal.mSettings ).mFrames.mSource != scene::DecalFrameSource::eNone ) {
             changed |= ImGui::DragInt( MKT_LOC( "decal_frame" ).c_str(), &decal.mFrame, 1.0f, -1, kMaxFrame );
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_frame_help" ).c_str() );
         }
@@ -339,7 +343,7 @@ namespace mikoto::editor {
         ImGui::Separator();
 
         // The look: the asset's, saved as it changes, or this decal's own.
-        if ( const auto asset{ decal.GetAsset() } ) {
+        if ( asset ) {
             ImGui::TextDisabled( "%s", MKT_LOC( "decal_editing_asset" ).c_str() );
             auto settings{ asset->GetSettings() };
 

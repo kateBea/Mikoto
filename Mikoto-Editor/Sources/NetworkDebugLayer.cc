@@ -210,7 +210,7 @@ namespace mikoto::editor {
 
         if ( mResponseReady && mClient->GetResponse().mStatus != "0" ) {
             const auto &response{ mClient->GetResponse() };
-            ImGui::TextColored( response.IsStatusOK() ? ImVec4{ .3f, .85f, .45f, 1 } : ImVec4{ 1, .7f, .25f, 1 },
+            ImGui::TextColored( imgui::GetColor( response.IsStatusOK() ? imgui::ThemeColor::eSuccess : imgui::ThemeColor::eWarning ),
                 "HTTP %s %s", response.mStatus.c_str(), response.mReason.c_str() );
 
             if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "network_debug_layer_response_headers", "Response headers" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {

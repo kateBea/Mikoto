@@ -12,8 +12,8 @@ button.wide {
 }
 
 @keyframes rise {
-    from { transform: translateY( 40dp ); opacity: 0; }
-    to { transform: translateY( 0dp ); opacity: 1; }
+    from { transform: translateY(40dp); opacity: 0; }
+    to { transform: translateY(0dp); opacity: 1; }
 }
 
 @keyframes fade-in {
@@ -22,8 +22,8 @@ button.wide {
 }
 
 @keyframes toast-in {
-    from { transform: translateX( 60dp ); opacity: 0; }
-    to { transform: translateX( 0dp ); opacity: 1; }
+    from { transform: translateX(60dp); opacity: 0; }
+    to { transform: translateX(0dp); opacity: 1; }
 }
 
 @keyframes pulse {

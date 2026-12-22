@@ -347,6 +347,17 @@ namespace mikoto::renderer {
         auto SetViewport( const rhi::ViewportState &viewport ) -> void;
         auto BeginRender( const RenderBeginDescription &description ) -> void;
 
+        // Targets declared with FGTask::SwitchableTarget change use while the task records.
+        // BeginRender makes one an attachment again; these two need every render scope closed.
+
+        /** Makes a target readable by pixel shaders.
+         * @return Its descriptor index. */
+        MKT_NODISCARD auto SampleTarget( FGTextureHandle target ) -> core::u32;
+
+        /** Copies a region of a target into the corner of a texture its owner keeps outside the
+         * graph, shader-readable before and after ( GetExternalSRV ). */
+        auto CopyTarget( FGTextureHandle target, const rhi::TextureSlice &region, const rhi::TextureHandle &destination ) -> void;
+
         /** Wide lines are optional hardware support (Vulkan only, device dependent). */
         auto SetLineWidth( core::f32 width ) -> void;
 

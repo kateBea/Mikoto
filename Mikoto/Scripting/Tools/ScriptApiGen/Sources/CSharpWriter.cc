@@ -368,13 +368,19 @@ namespace mikoto::scriptgen {
         }
     }
 
+    /** A message parameter's type: never null, so without the public type's question mark. */
+    static auto MessageType( const Schema &schema, const Message &message ) -> std::string {
+        const auto &type{ message.mParameters.front().mType };
+        return schema.Find( type ).mKind == TypeKind::ePrimitive ? PublicType( schema, type ) : type;
+    }
+
     // C# finds messages by name, as Unity does: a script declares only the methods it needs, at
     // any access level. The names are in the ABI's order, so an index here is the engine's.
-    static auto WriteMessages( const Type &type, std::ostream &out ) -> void {
+    static auto WriteMessages( const Schema &schema, const Type &type, std::ostream &out ) -> void {
         out << "/// <summary>The messages the engine sends a " << type.mName << ", by ABI index.</summary>\n/// <remarks>\n";
 
         for ( const auto &message: type.mMessages ) {
-            out << "/// " << message.mName << ( message.mParameters.empty() ? "()" : "(" + message.mParameters.front().mType + " " + message.mParameters.front().mName + ")" )
+            out << "/// " << message.mName << ( message.mParameters.empty() ? "()" : "(" + MessageType( schema, message ) + " " + message.mParameters.front().mName + ")" )
                 << ": " << message.mDoc << "<br/>\n";
         }
 
@@ -389,7 +395,7 @@ namespace mikoto::scriptgen {
             << Indent( 1 ) << "internal static readonly System.Type?[] Parameters =\n" << Indent( 1 ) << "{\n";
 
         for ( const auto &message: type.mMessages ) {
-            out << Indent( 2 ) << ( message.mParameters.empty() ? std::string{ "null" } : "typeof(" + message.mParameters.front().mType + ")" ) << ",\n";
+            out << Indent( 2 ) << ( message.mParameters.empty() ? std::string{ "null" } : "typeof(" + MessageType( schema, message ) + ")" ) << ",\n";
         }
 
         out << Indent( 1 ) << "};\n}\n";
@@ -444,7 +450,7 @@ namespace mikoto::scriptgen {
                             << Indent( 1 ) << "protected " << type.mName << "() : base(default)\n" << Indent( 1 ) << "{\n" << Indent( 1 ) << "}\n";
                         WriteMembers( schema, type, out );
                         out << "}\n\n";
-                        WriteMessages( type, out );
+                        WriteMessages( schema, type, out );
                         break;
                     }
 

@@ -66,7 +66,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetGraphInspection() const -> const IGraphInspection * override { return this; }
 
         // IScenePicking
-        MKT_NODISCARD auto RequestPick( const ReadPixelViewportInfo& viewport ) -> bool override;
+        MKT_NODISCARD auto RequestPick( const ReadPixelViewportInfo& viewport, eastl::span<const core::u64> behind ) -> bool override;
         MKT_NODISCARD auto GetPickResult() -> eastl::optional<core::u32> override;
         MKT_NODISCARD auto ReadSelectionRectangle(
             const ReadPixelViewportInfo& first,
@@ -101,7 +101,6 @@ namespace mikoto::renderer {
             core::uint2 mSize{};
             core::u32 mShadowResolution{};
             bool mAberration{};
-            bool mOverlays{};
 
             auto operator==( const GraphKey & ) const -> bool = default;
         };

@@ -73,11 +73,9 @@ namespace mikoto::physics {
         virtual auto SetActorPose( PhysicsActorID actor, const PhysicsPose &pose, PhysicsActivation activation ) -> void = 0;
 
         /** Moves a kinematic actor to @p pose over the next step of @p step seconds as a velocity,
-         * so bodies and characters resting on it are carried along. Backends without it teleport. */
-        virtual auto MoveActorKinematic( const PhysicsActorID actor, const PhysicsPose &pose, const core::f32 step ) -> void {
-            ( void )step;
-            SetActorPose( actor, pose, PhysicsActivation::eActivate );
-        }
+         * so bodies and characters resting on it are carried along.
+         */
+        virtual auto MoveActorKinematic( PhysicsActorID actor, const PhysicsPose &pose, core::f32 step ) -> void = 0;
 
         virtual auto SetActorTrigger( PhysicsActorID actor, bool trigger ) -> void = 0;
         virtual auto SetActorGravityFactor( PhysicsActorID actor, core::f32 factor ) -> void = 0;
@@ -86,11 +84,14 @@ namespace mikoto::physics {
         virtual auto SetActorMotion( PhysicsActorID actor, PhysicsMotionType motion, PhysicsActivation activation ) -> void = 0;
         virtual auto SetActorVelocity( PhysicsActorID actor, const core::float3 &linear, const core::float3 &angular ) -> void = 0;
 
-        /** Keeps a body from turning. Backends without it ignore the call and report
-         * the lock unset in ReadActor ( Jolt: pending ).
-         */
-        virtual auto SetActorFreezeRotation( PhysicsActorID, bool ) -> void {
-        }
+        /** Moves a body to another layer; what it touches is looked at again in the next step. */
+        virtual auto SetActorLayer( PhysicsActorID actor, core::u32 layer ) -> void = 0;
+
+        /** One row per layer: a bit for each layer its bodies collide with. */
+        virtual auto SetLayerCollisions( eastl::span<const core::u32> collisions ) -> void = 0;
+
+        /** Keeps a body from turning. */
+        virtual auto SetActorFreezeRotation( PhysicsActorID actor, bool frozen ) -> void = 0;
 
         /** Scales the shape's mass properties to @p mass ( dynamic actors ). */
         virtual auto SetActorMass( PhysicsActorID actor, core::f32 mass ) -> void = 0;

@@ -58,6 +58,8 @@ namespace mikoto::renderer {
         eLuminance,               // the grey of each pixel's luminance
         eLightness,               // the grey that looks as bright as its colour ( Lightness.slang )
         eLightnessDifference,     // stops between the two
+        eReflectionProbes,        // every surface a mirror that sees only the reflection probes
+        eReflectionProbeCoverage, // which probes cover each pixel, a colour each
         eCount,
     };
 

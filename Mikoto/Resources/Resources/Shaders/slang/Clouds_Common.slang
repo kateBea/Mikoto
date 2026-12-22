@@ -32,6 +32,9 @@ struct CloudsParameters {
     uint mHistoryMetadata;
     uint mDepth;
     uint mVolume;
+    uint mNear;
+    uint mNearMetadata;
+    uint mLayer;
 };
 
 MKT_DECLARE_TEXTURE_UAV( RWTexture2D<float4> ) cloudOutputs;
@@ -40,6 +43,53 @@ MKT_DECLARE_PUSH_CONSTANT( CloudsParameters, parameters );
 
 CloudsFrameData LoadFrame() {
     return LoadCloudsFrame( parameters.mFrame );
+}
+
+// The view targets are half floats: their distances are kept in kilometres, within a half's range
+// and with eleven significant bits at any distance.
+static const float kCloudMetresPerUnit = 1000.0;
+
+float StoreCloudDistance( float metres ) {
+    return metres / kCloudMetresPerUnit;
+}
+
+float LoadCloudDistance( float stored ) {
+    return stored * kCloudMetresPerUnit;
+}
+
+// The layer a march covers. Traced apart ( CloudTraceResolution::eNearQuarter ), the near layer
+// ends at the layer distance and the far one starts there; otherwise one march covers everything.
+static const uint kCloudLayerAll = 0u;
+static const uint kCloudLayerNear = 1u;
+static const uint kCloudLayerFar = 2u;
+
+// The near layer traces one pixel of every block of this many pixels a side.
+static const uint kCloudNearBlock = 4u;
+
+bool HasNearCloudLayer( CloudsFrameData frame ) {
+    return frame.mNearTraceSize.x > 0;
+}
+
+// The screen pixel a near-layer texel traces this frame.
+uint2 CloudNearSamplePixel( CloudsFrameData frame, uint2 texel ) {
+    return min( texel * kCloudNearBlock + frame.mNearSample, uint2( frame.mScreenSize ) - 1 );
+}
+
+// How well a sample belongs to a pixel, by the surfaces behind them:
+// exp( -| d_sample - d_pixel | / max( 1 m, 1% of d_pixel ) ).
+static const float kCloudDepthWeightMetres = 1.0;
+static const float kCloudDepthWeightFraction = 0.01;
+
+float CloudDepthWeight( float sampleSurface, float surface ) {
+    return exp( -abs( sampleSurface - surface ) / max( kCloudDepthWeightMetres, surface * kCloudDepthWeightFraction ) );
+}
+
+// Catmull-Rom weights of the four texels around a sample at fraction f, per axis.
+void CloudCatmullRomWeights( float2 f, out float2 w0, out float2 w1, out float2 w2, out float2 w3 ) {
+    w0 = f * ( -0.5 + f * ( 1.0 - 0.5 * f ) );
+    w1 = 1.0 + f * f * ( -2.5 + 1.5 * f );
+    w2 = f * ( 0.5 + f * ( 2.0 - 1.5 * f ) );
+    w3 = f * f * ( -0.5 + 0.5 * f );
 }
 
 // The camera ray through a uv. The two points are subtracted in view space and only rotated into

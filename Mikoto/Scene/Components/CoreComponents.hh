@@ -87,6 +87,10 @@ namespace mikoto::scene {
          * only them, so moving props leave no ghost in the probes. */
         auto SetStatic( bool value ) -> void;
 
+        /** Whether a click in the editor's Scene view can select the actor; off for a landscape or
+         * an ocean that would get in the way. The Hierarchy still selects it. */
+        auto SetPickable( bool value ) -> void;
+
         /** The actor's tag ( Unity's GameObject.tag ), one of the project's tags; empty is Untagged.
          * Not to be confused with GetTag, the actor's name. */
         auto SetActorTag( eastl::string_view tag ) -> void;
@@ -95,6 +99,8 @@ namespace mikoto::scene {
         auto SetLayer( core::u32 layer ) -> void;
 
         MKT_NODISCARD auto IsStatic() const -> bool;
+
+        MKT_NODISCARD auto IsPickable() const -> bool;
 
         MKT_NODISCARD auto GetActorTag() const -> const eastl::string &;
 
@@ -120,18 +126,7 @@ namespace mikoto::scene {
 
         bool mIsActive{};
         bool mIsStatic{};
-    };
-
-    // Used to identify objects that must be highlighted or
-    // should be part of outline, highlight passes
-    class HighlightComponent final : public GeometryChangeSource {
-    public:
-        auto SetHighlighted( bool value ) -> void;
-
-        MKT_NODISCARD auto IsHighlighted() const -> bool;
-
-    private:
-        bool mIsHighlighted{ false };
+        bool mIsPickable{ true };
     };
 
     /** A pose for large worlds: a double-precision position and a float basis ( rotation
@@ -243,7 +238,8 @@ namespace mikoto::scene {
         // or sounds, and nothing global ( cameras, scripts, players, environment, joints ) or
         // moving ( dynamic or kinematic bodies, soft bodies, cloth ).
         eAutomatic,
-        // Streams with the cell its root starts in, even if it moves out of it while playing.
+        // Streams with the cell its root is in, which changes as it moves; once it has left its
+        // first cell it comes back where it was. One spawned while playing joins the same way.
         eSpatial,
         eAlwaysLoaded,
         eCount,

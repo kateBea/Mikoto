@@ -36,7 +36,7 @@ namespace mikoto::asset {
         renderer::rhi::IGpuDevice* mDevice{};
     };
 
-    class FontFactory final : public core::IService, public core::Singleton<FontFactory> {
+    class FontFactory final : public core::ServiceBase, public core::Singleton<FontFactory> {
     public:
         explicit FontFactory( const FontFactoryCreateInfo& options );
 

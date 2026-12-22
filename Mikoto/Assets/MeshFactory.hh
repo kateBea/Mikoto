@@ -35,7 +35,7 @@ namespace mikoto::asset {
         renderer::rhi::IGpuDevice* mDevice{ nullptr };
     };
 
-    class MeshFactory final : public core::Singleton<MeshFactory>, public core::IService {
+    class MeshFactory final : public core::Singleton<MeshFactory>, public core::ServiceBase {
     public:
         explicit MeshFactory(const MeshFactoryCreateInfo& createInfo);
 

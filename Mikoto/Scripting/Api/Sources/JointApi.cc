@@ -84,6 +84,14 @@ namespace mikoto::scripting::api {
         return self.HasComponent<scene::HingeJointComponent>();
     }
 
+    auto HingeJoint::GetBreakForce( scene::Actor &self ) -> core::f32 {
+        return RequireJoint<scene::HingeJointComponent>( self ).GetBreakForce();
+    }
+
+    auto HingeJoint::SetBreakForce( scene::Actor &self, core::f32 value ) -> void {
+        RequireJoint<scene::HingeJointComponent>( self ).SetBreakForce( value );
+    }
+
     auto HingeJoint::GetEnabled( scene::Actor &self ) -> bool {
         return RequireJoint<scene::HingeJointComponent>( self ).IsEnabled();
     }
@@ -197,6 +205,14 @@ namespace mikoto::scripting::api {
         return self.HasComponent<scene::SliderJointComponent>();
     }
 
+    auto SliderJoint::GetBreakForce( scene::Actor &self ) -> core::f32 {
+        return RequireJoint<scene::SliderJointComponent>( self ).GetBreakForce();
+    }
+
+    auto SliderJoint::SetBreakForce( scene::Actor &self, core::f32 value ) -> void {
+        RequireJoint<scene::SliderJointComponent>( self ).SetBreakForce( value );
+    }
+
     auto SliderJoint::GetEnabled( scene::Actor &self ) -> bool {
         return RequireJoint<scene::SliderJointComponent>( self ).IsEnabled();
     }
@@ -308,6 +324,14 @@ namespace mikoto::scripting::api {
 
     auto DistanceJoint::Exists( scene::Actor &self ) -> bool {
         return self.HasComponent<scene::DistanceJointComponent>();
+    }
+
+    auto DistanceJoint::GetBreakForce( scene::Actor &self ) -> core::f32 {
+        return RequireJoint<scene::DistanceJointComponent>( self ).GetBreakForce();
+    }
+
+    auto DistanceJoint::SetBreakForce( scene::Actor &self, core::f32 value ) -> void {
+        RequireJoint<scene::DistanceJointComponent>( self ).SetBreakForce( value );
     }
 
     auto DistanceJoint::GetEnabled( scene::Actor &self ) -> bool {

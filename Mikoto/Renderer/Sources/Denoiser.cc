@@ -15,27 +15,27 @@
 #include <Renderer/Rhi/Denoiser.hh>
 
 namespace mikoto::renderer::rhi {
-    IDenoiser::IDenoiser( const DenoiserDescription &description )
+    DenoiserBase::DenoiserBase( const DenoiserDescription &description )
         : mDescription{ description } {
     }
 
-    auto IDenoiser::GetDescription() const -> const DenoiserDescription & {
+    auto DenoiserBase::GetDescription() const -> const DenoiserDescription & {
         return mDescription;
     }
 
-    auto IDenoiser::GetError() const -> const eastl::string & {
+    auto DenoiserBase::GetError() const -> const eastl::string & {
         return mError;
     }
 
-    auto IDenoiser::IsReady() const -> bool {
+    auto DenoiserBase::IsReady() const -> bool {
         return mReady;
     }
 
-    auto IDenoiser::Initialize() -> void {
+    auto DenoiserBase::Initialize() -> void {
         mError = "The selected denoiser is not implemented by this graphics backend.";
     }
 
-    auto IDenoiser::Destroy() -> void {
+    auto DenoiserBase::Destroy() -> void {
         mReady = false;
     }
 }

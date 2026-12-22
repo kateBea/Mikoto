@@ -1301,10 +1301,10 @@ namespace mikoto::renderer::rhi {
          *       owns command-list lifetime, submission and synchronization from setup
          *       writes to evaluation reads/writes. This call does not submit or wait.
          * @note Currently implemented on Vulkan; D3D11, D3D12 and OpenGL return false.
-         *       IDenoiser::GetError() provides preparation diagnostics when available.
+         *       DenoiserBase::GetError() provides preparation diagnostics when available.
          * @see IGpuDevice::CreateDenoiser(), DispatchDenoiser()
          */
-        MKT_NODISCARD virtual auto InitializeDenoiser( IDenoiser *denoiser ) -> bool = 0;
+        MKT_NODISCARD virtual auto InitializeDenoiser( DenoiserBase *denoiser ) -> bool = 0;
 
         /**
          * @brief Records one denoiser evaluation using the supplied images and view data.
@@ -1316,7 +1316,7 @@ namespace mikoto::renderer::rhi {
          * @returns eSuccess when evaluation commands were recorded; eBusy when the SDK
          *          is temporarily occupied and evaluation was skipped; eUnavailable when
          *          unsupported, unready or still awaiting initialization recording;
-         *          eFailed on SDK failure, with diagnostics in IDenoiser::GetError().
+         *          eFailed on SDK failure, with diagnostics in DenoiserBase::GetError().
          * @pre This graphics command list is recording outside a render pass.
          *      Initialization commands are ordered before evaluation. All required
          *      images are valid storage images in unordered-access layout, with producer
@@ -1332,7 +1332,7 @@ namespace mikoto::renderer::rhi {
          * @note Currently implemented on Vulkan; D3D11, D3D12 and OpenGL return eUnavailable.
          * @see InitializeDenoiser(), DenoiserDispatch, DenoiserFrameParameters
          */
-        MKT_NODISCARD virtual auto DispatchDenoiser( IDenoiser *denoiser, const DenoiserDispatch &dispatch ) -> DenoiserResult = 0;
+        MKT_NODISCARD virtual auto DispatchDenoiser( DenoiserBase *denoiser, const DenoiserDispatch &dispatch ) -> DenoiserResult = 0;
 
         /**
          * Returns the queue type that executes this command list.

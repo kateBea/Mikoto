@@ -31,6 +31,7 @@
 
 #include <Renderer/Core/SceneRenderer.hh>
 
+#include <Scene/GameView.hh>
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
 #include <Scene/SceneCamera.hh>
@@ -132,32 +133,6 @@ namespace mikoto::editor::mcp {
         return folder / fmt::format( "capture-{}.png", std::chrono::steady_clock::now().time_since_epoch().count() );
     }
 
-    // The bounds of the actor's meshes and its descendants', in the world's origin-relative space.
-    static auto GetActorBounds( const scene::World& world, const core::u64 id, math::Bounds& bounds ) -> void {
-        const auto* actor{ world.FindByID( id ) };
-
-        if ( !actor ) {
-            return;
-        }
-
-        const auto& transform{ actor->GetComponent<scene::TransformComponent>() };
-
-        if ( actor->HasComponent<scene::MeshComponent>() ) {
-            const auto& mesh{ actor->GetComponent<scene::MeshComponent>() };
-
-            if ( mesh.HasMesh() ) {
-                if ( const auto meshBounds{ mesh.GetMesh()->GetTransformedBounds( transform.GetWorldTransform() ) }; meshBounds.mIsValid ) {
-                    bounds.Include( meshBounds.mMinimum );
-                    bounds.Include( meshBounds.mMaximum );
-                }
-            }
-        }
-
-        for ( const auto child: actor->GetComponent<scene::RelationComponent>().GetChildren() ) {
-            GetActorBounds( world, child, bounds );
-        }
-    }
-
     static auto RegisterCaptureTools( Catalog& catalog, EditorContext& context ) -> void {
         catalog.Register( Tool{
             .mName = "screenshot",
@@ -242,8 +217,7 @@ namespace mikoto::editor::mcp {
                     return;
                 }
 
-                math::Bounds bounds{};
-                GetActorBounds( *world, id, bounds );
+                const auto bounds{ scene::GetActorBounds( *world, id ) };
 
                 const auto& transform{ world->FindByID( id )->GetComponent<scene::TransformComponent>() };
                 const core::float3 center{ bounds.mIsValid ? ( bounds.mMinimum + bounds.mMaximum ) * 0.5f : core::float3{ transform.GetWorldTransform()[3] } };

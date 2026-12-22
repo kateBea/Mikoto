@@ -134,6 +134,14 @@ namespace mikoto::scene {
             ( void )actor;
         }
 
+        /** Called before a running actor is saved to be created again later ( a moved actor whose
+         * world partition cell unloads ), so its components hold what it should come back with.
+         */
+        virtual auto OnActorStoring( World &world, Actor &actor ) -> void {
+            ( void )world;
+            ( void )actor;
+        }
+
         /** Called before the world destroys every entity (Clear, reload, destruction). */
         virtual auto OnClear( World &world ) -> void {
             ( void )world;

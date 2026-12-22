@@ -77,7 +77,7 @@ namespace mikoto::scriptgen {
     /** Something the engine calls on a script class ( Unity's Awake, Update, OnTriggerEnter ). */
     struct Message {
         std::string mName{};
-        std::vector<Parameter> mParameters{};// at most one: an object, or a value passed by pointer
+        std::vector<Parameter> mParameters{};// at most one; Send passes a pointer to it, for a string its characters
         std::string mDoc{};
     };
 

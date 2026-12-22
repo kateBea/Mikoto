@@ -15,6 +15,8 @@
 #ifndef MIKOTO_RENDERER_FORWARD_RENDERER_REFLECTION_PROBE_MODULE_HH
 #define MIKOTO_RENDERER_FORWARD_RENDERER_REFLECTION_PROBE_MODULE_HH
 
+#include <EASTL/optional.h>
+#include <EASTL/span.h>
 #include <EASTL/vector.h>
 
 #include <Core/Core.hh>
@@ -22,6 +24,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::scene {
     class World;
@@ -33,8 +36,16 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kReflectionProbeSphereBit{ 1u << 0 };
     inline constexpr core::u32 kReflectionProbeBoxProjectionBit{ 1u << 1 };
 
-    // The most probes a view shades with: those beyond are left out, lowest priority first.
+    // The most probes a view shades with: those beyond are left out, lowest priority first. A
+    // cluster keeps a bit for each ( base/ReflectionProbe_Helpers.slang ).
     inline constexpr core::u32 kMaxReflectionProbes{ 64 };
+
+    // What the probes' debug overlay replaces the image with ( ReflectionProbeDebug_Frag ).
+    enum class ReflectionProbeDebugView : core::u32 {
+        eNone,
+        eReflections,
+        eCoverage,
+    };
 
     // The float4s lead: glm's float4 aligns to 4 bytes, std430 to 16, so they sit where both agree.
     struct alignas( 16 ) ReflectionProbeRecord {
@@ -55,15 +66,22 @@ namespace mikoto::renderer {
         core::f32 mBlendDistance{};
     };
 
-    struct ReflectionProbeFrame {
+    struct alignas( 16 ) ReflectionProbeFrame {
+        core::float4 mGridSize{};// the view's cluster grid
+
+        // Buffer addresses.
         core::u64 mRecords{};
+        core::u64 mClusters{};
+
         core::u32 mCount{};
-        core::u32 mPadding{};
+        core::u32 mClusterCount{};
+        core::u32 mPadding[2]{};
     };
 
     struct ReflectionProbeModuleInfo {
         FGBufferHandle mFrame{};  // ReflectionProbeFrame; CameraData::mReflectionProbes points at it
         FGBufferHandle mRecords{};// ReflectionProbeRecord per probe, in priority order
+        FGBufferHandle mClusters{};// a mask of kMaxReflectionProbes bits per view cluster
     };
 
     /** Declares that a task reads the reflection probes: it then runs after their upload. */
@@ -76,13 +94,30 @@ namespace mikoto::renderer {
      */
     class ReflectionProbeModule {
     public:
+        explicit ReflectionProbeModule( rhi::RenderResolution resolution );
+
         auto SetScene( const scene::World *scene ) -> void;
+
+        /** The debug overlay: @p view over the image, and a mirror ball at the capture point of the
+         * first probe among @p selection. */
+        auto SetDebug( ReflectionProbeDebugView view, eastl::span<const core::u64> selection ) -> void;
 
         /** The records' buffers and their upload. Before the camera, which hands the frame to shading. */
         auto RegisterResources( FrameGraph &graph ) -> void;
 
+        /** Which probes each view cluster touches. After the clusters are built. */
+        auto RegisterCulling( FrameGraph &graph ) -> void;
+
+        /** The debug overlay, over the presented image. */
+        auto RegisterDebugOverlay( FrameGraph &graph ) -> void;
+
     private:
         // [Internal types]
+        struct MirrorBall {
+            core::float3 mCenter{};
+            core::u32 mCube{};// bindless index
+        };
+
         struct Gathered {
             ReflectionProbeRecord mRecord{};
             core::i32 mPriority{};
@@ -94,7 +129,14 @@ namespace mikoto::renderer {
         auto Gather( TransferContext &ctx ) -> void;
 
     private:
+        rhi::RenderResolution mResolution{};
         const scene::World *mScene{};
+
+        // The debug overlay.
+        ReflectionProbeDebugView mDebugView{};
+        core::u64 mBallProbe{};
+        eastl::optional<MirrorBall> mBall{};
+
         eastl::vector<Gathered> mGathered{};
         eastl::vector<ReflectionProbeRecord> mRecords{};
     };

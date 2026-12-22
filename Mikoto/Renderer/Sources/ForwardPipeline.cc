@@ -76,10 +76,6 @@ namespace mikoto::renderer {
         context.mState.mRenderPrepass.RegisterFractalBrownianMotion( context.mGraph );
     }
 
-    static auto RegisterWind( PipelineContext &context ) -> void {
-        context.mState.mWeatherModule.RegisterWindSimulation( context.mGraph );
-    }
-
     // Cloud sunlight queries the generated terrain independently of the shadow cascades.
     static auto RegisterTerrainGeneration( PipelineContext &context ) -> void {
         context.mState.mTerrainModule.RegisterTerrainGeneration( context.mGraph );
@@ -137,6 +133,11 @@ namespace mikoto::renderer {
         context.mState.mRenderPrepass.RegisterAabb( context.mGraph );
         context.mState.mRenderPrepass.RegisterLightCulling( context.mGraph );
         context.mState.mDecalModule.RegisterCulling( context.mGraph );
+
+        if ( context.mGraph.Exists<ReflectionProbeModuleInfo>() ) {
+            context.mState.mReflectionProbeModule.RegisterCulling( context.mGraph );
+        }
+
         context.mState.mRenderPrepass.RegisterDepthPrepass( context.mGraph );
     }
 
@@ -225,19 +226,11 @@ namespace mikoto::renderer {
         RegisterViewFeatures( context, ViewFeatureStage::eSimulation );
     }
 
+    // After everything the actor drawers read ( terrain patches, water surfaces, hair ).
     static auto RegisterSelection( PipelineContext &context ) -> void {
         context.mState.mMousePickingModule.RegisterSelectionBuffer( context.mGraph );
     }
 
-    // Highlighted geometry owns its mask and distances, independently of picking.
-    static auto RegisterOutlineMasks( PipelineContext &context ) -> void {
-        auto &outline{ context.mState.mOutlineModule };
-        outline.RegisterHighlightFilter( context.mGraph );
-        outline.RegisterInteriorMask( context.mGraph, context.GetMultisampling() );
-        outline.RegisterSilhouette( context.mGraph, context.GetMultisampling() );
-        outline.RegisterSeedInit( context.mGraph );
-        outline.RegisterJumpFlood( context.mGraph );
-    }
 
     // Screen-space AO reads the resolved G-buffer before lighting. Each method publishes
     // one visibility texture, which ray-traced AO can replace; none publishes nothing.
@@ -356,10 +349,6 @@ namespace mikoto::renderer {
         if ( context.mKey.mMultisampling != rhi::Multisampling::eMsaaX1 && !context.mKey.mFog ) {
             context.mState.mGeometryShading.RegisterTransparentPass( context.mGraph );
         }
-    }
-
-    static auto RegisterOutline( PipelineContext &context ) -> void {
-        context.mState.mOutlineModule.RegisterOutline( context.mGraph, context.GetMultisampling() );
     }
 
     static auto RegisterResolve( PipelineContext &context ) -> void {
@@ -576,7 +565,18 @@ namespace mikoto::renderer {
         context.mState.mDebugPasses.RegisterOverdrawDebugView( context.mGraph );
         context.mState.mDebugPasses.RegisterMeshletDebugView( context.mGraph );
         context.mState.mPresentationModule.RegisterFullQuadRender( context.mGraph );
-        context.mState.mOutlineModule.RegisterComposite( context.mGraph );
+        context.mState.mReflectionProbeModule.RegisterDebugOverlay( context.mGraph );
+    }
+
+    // Over the final image, so atmosphere and fog cannot cover them: the scene's outlines, then
+    // the editor's selection.
+    static auto RegisterOutlines( PipelineContext &context ) -> void {
+        for ( auto *outlines: { &context.mState.mSceneOutlines, &context.mState.mSelectionOutline } ) {
+            outlines->RegisterMasks( context.mGraph, context.GetMultisampling() );
+            outlines->RegisterOverlay( context.mGraph );
+        }
+
+        context.mState.mMousePickingModule.RegisterDropHover( context.mGraph );
     }
 
     static auto RegisterDebugOverlays( PipelineContext &context ) -> void {
@@ -592,7 +592,7 @@ namespace mikoto::renderer {
         context.mState.mGuiModule.RegisterRenderPass( context.mGraph );
         context.mState.mTextRendering.RegisterScreenPass( context.mGraph );
         context.mState.mGameUiModule.RegisterUploadPass( context.mGraph );
-        context.mState.mGameUiModule.RegisterRenderPass( context.mGraph );
+        context.mState.mGameUiModule.RegisterRenderPass( context.mGraph, context.mKey.mGameUiLayers );
     }
 
     static auto RegisterVideoMaterials( PipelineContext &context ) -> void {
@@ -624,7 +624,6 @@ namespace mikoto::renderer {
         RegisterVideoDecode,
         RegisterVolumeUpload,
         RegisterProceduralNoise,
-        RegisterWind,
         RegisterTerrainGeneration,
         RegisterCloudModel,
         RegisterGraphTests,
@@ -642,8 +641,6 @@ namespace mikoto::renderer {
         RegisterShadows,
         RegisterCloudLighting,
         RegisterFeatureSimulation,
-        RegisterSelection,
-        RegisterOutlineMasks,
         RegisterAmbientOcclusion,
         RegisterAtmosphereLuts,
         RegisterAerialPerspective,
@@ -658,7 +655,6 @@ namespace mikoto::renderer {
         RegisterSubsurface,
         RegisterRasterContours,
         RegisterMultisampledTransparency,
-        RegisterOutline,
         RegisterResolve,
         RegisterTransparencyGrid,
         RegisterTerrainColor,
@@ -683,6 +679,8 @@ namespace mikoto::renderer {
         RegisterDisplayPostProcess,
         RegisterImageBlit,
         RegisterPresentation,
+        RegisterSelection,
+        RegisterOutlines,
         RegisterDebugOverlays,
         RegisterGui,
         RegisterVideoMaterials,
@@ -698,7 +696,6 @@ namespace mikoto::renderer {
         RegisterVideoDecode,
         RegisterVolumeUpload,
         RegisterProceduralNoise,
-        RegisterWind,
         RegisterHairPreparation,
         RegisterDecalResources,
         RegisterCamera,
@@ -708,7 +705,6 @@ namespace mikoto::renderer {
         RegisterTerrainGeneration,
         RegisterCloudModel,
         RegisterTerrainSurface,
-        RegisterSelection,
         RegisterAtmosphereLuts,
         RegisterBrdfLut,
         RegisterOpenPbrTables,
@@ -732,9 +728,9 @@ namespace mikoto::renderer {
         RegisterDisplayEffects,
         RegisterDisplayPostProcess,
         PublishPathTracedOutput,
-        RegisterOutlineMasks,
-        RegisterOutline,
         RegisterPresentation,
+        RegisterSelection,
+        RegisterOutlines,
         RegisterGui,
         RegisterDebugOverlays,
         RegisterVideoMaterials,

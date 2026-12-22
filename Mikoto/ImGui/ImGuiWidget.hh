@@ -24,12 +24,10 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <ImGui/Theme.hh>
 #include <ImGui/Utility.hh>
 
 namespace mikoto::imgui {
-
-    /** The editor's selection accent ( gold ): selected rows and cards, check marks, switches that are on. */
-    inline constexpr ImVec4 kSelectionAccent{ 232.0f / 255.0f, 191.0f / 255.0f, 124.0f / 255.0f, 1.0f };
 
     /**
      * @brief Draws an image button with an explicit interaction identifier.
@@ -58,7 +56,7 @@ namespace mikoto::imgui {
     auto CheckBox( eastl::string_view label, bool &value ) -> bool;
 
     /**
-     * @brief Draws an on/off switch: a pill whose track fills with kSelectionAccent when on and
+     * @brief Draws an on/off switch: a pill whose track fills with the accent when on and
      * whose knob slides across. Same behaviour as CheckBox; a visible label follows the switch.
      * @param label Visible widget label and interaction identifier.
      * @param value Value to inspect or edit.

@@ -44,7 +44,7 @@ namespace mikoto::platform {
         platform::IWindow* mWindow{ nullptr };
     };
 
-    class InputSystem final : public core::ISubsystem, public core::Singleton<InputSystem> {
+    class InputSystem final : public core::SubsystemBase, public core::Singleton<InputSystem> {
     public:
         explicit InputSystem( const InputServiceCreateInfo& options );
 

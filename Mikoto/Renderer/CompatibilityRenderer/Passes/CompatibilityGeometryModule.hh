@@ -37,6 +37,7 @@ namespace mikoto::renderer {
     class RasterContext;
     class CompatibilityEnvironmentModule;
     class CompatibilityMeshArena;
+    class OutlineSet;
     struct CompatibilityFrameConstants;
     struct CompatibilityTargets;
 
@@ -48,8 +49,11 @@ namespace mikoto::renderer {
         /** Creates the mesh pipelines in the graph; draws read their meshes from @p meshes. */
         auto Register( FrameGraph &graph, const CompatibilityMeshArena &meshes ) -> void;
 
-        /** Gathers this frame's opaque and blended draws and marks their meshes in the arena. */
-        auto Prepare( const scene::World &scene, const scene::Camera &camera, core::u32 hoverID, CompatibilityMeshArena &meshes ) -> void;
+        /** Gathers this frame's opaque and blended draws and marks their meshes in the arena.
+         * @param hoverID is outlined with @p selection.
+         */
+        auto Prepare( const scene::World &scene, const scene::Camera &camera, core::u32 hoverID, const OutlineSet &selection,
+            const OutlineSet &outlines, CompatibilityMeshArena &meshes ) -> void;
 
         /** Declares the arena buffers a pass that draws meshes reads. */
         auto DeclareMeshReads( FGTask &task ) const -> void;
@@ -63,7 +67,7 @@ namespace mikoto::renderer {
         auto DrawShadows( RasterContext &context, const CompatibilityTargets &targets, const CompatibilityEnvironmentModule &environment,
             const CompatibilityFrameConstants &frame ) const -> void;
 
-        MKT_NODISCARD auto HasHighlights() const -> bool { return mHasHighlights; }
+        MKT_NODISCARD auto HasOutlines() const -> bool { return mHasOutlines; }
         MKT_NODISCARD auto GetDrawCount() const -> core::usize { return mOpaque.size() + mTransparent.size(); }
 
     private:
@@ -77,7 +81,7 @@ namespace mikoto::renderer {
 
             core::u32 mID{};
             core::f32 mDepth{};// View-space depth of the mesh's sort center.
-            bool mHighlighted{};
+            core::u32 mOutline{};// PackCompatibilityOutline
         };
 
     private:
@@ -99,7 +103,7 @@ namespace mikoto::renderer {
 
         eastl::vector<Draw> mOpaque{};
         eastl::vector<Draw> mTransparent{};// Sorted back to front.
-        bool mHasHighlights{};
+        bool mHasOutlines{};
     };
 }// namespace mikoto::renderer
 

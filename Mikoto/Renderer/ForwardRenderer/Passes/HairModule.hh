@@ -22,6 +22,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <Renderer/Core/ActorMask.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Hair/HairWorld.hh>
 #include <Renderer/Rhi/Types.hh>
@@ -94,7 +95,7 @@ namespace mikoto::renderer {
         }
     };
 
-    class HairModule {
+    class HairModule final : public IActorDrawer {
     public:
         explicit HairModule( rhi::RenderResolution resolution );
 
@@ -118,6 +119,11 @@ namespace mikoto::renderer {
 
         /** The strands into the sun's opacity shadow maps ( HairOpacityInfo ), after the casters. */
         auto RegisterHairShadows( FrameGraph &graph ) -> void;
+
+        MKT_NODISCARD auto CanDrawActors( FrameGraph &graph ) const -> bool override;
+        auto SetActorShaders( FGPipelineDescription &pipeline ) const -> void override;
+        auto DeclareActorReads( FrameGraph &graph, FGTask &task ) const -> void override;
+        auto DrawActors( RasterContext &context, core::Blackboard &blackboard, const ActorMask &mask ) const -> void override;
 
         /** The world's hair, or null while the scene has none. */
         MKT_NODISCARD auto GetWorld() const -> const HairWorld *;
@@ -144,6 +150,7 @@ namespace mikoto::renderer {
 
         /** Draws every selected groom with @p parameters, filling in each draw's own fields. */
         auto DrawStrands( RasterContext &ctx, HairRasterParameters parameters ) const -> void;
+        static auto DrawStrands( RasterContext &ctx, HairRasterParameters parameters, const HairDraw &draw ) -> void;
 
     private:
         // The view.

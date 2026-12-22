@@ -20,6 +20,7 @@
 
 #include <Scene/Actor.hh>
 #include <Scene/Components/RenderingComponents.hh>
+#include <Scene/Components/VideoScreen.hh>
 
 #include <Scripting/Api/ScriptContext.hh>
 #include <Scripting/Behaviour/ProjectScripts.hh>
@@ -46,6 +47,14 @@ namespace mikoto::scripting::api {
         }
 
         return self.GetComponent<scene::VideoComponent>();
+    }
+
+    // What the component plays, made here when a script asks before the first update.
+    static auto RequireScreen( scene::Actor &self ) -> scene::VideoScreen & {
+        const auto &video{ RequireVideo( self ) };
+        auto &screen{ self.GetOrEmplace<scene::VideoScreen>() };
+        screen.FollowMaterial( video );
+        return screen;
     }
 
     // Changes one playback setting and hands the result back to the component.
@@ -80,28 +89,28 @@ namespace mikoto::scripting::api {
     }
 
     auto VideoPlayer::GetIsPlaying( scene::Actor &self ) -> bool {
-        const auto playback{ RequireVideo( self ).GetPlayback() };
+        const auto playback{ RequireScreen( self ).GetPlayback() };
         return playback && playback->GetState() == PlaybackState::ePlaying;
     }
 
     auto VideoPlayer::GetIsPrepared( scene::Actor &self ) -> bool {
-        const auto playback{ RequireVideo( self ).GetPlayback() };
+        const auto playback{ RequireScreen( self ).GetPlayback() };
         return playback && playback->GetClip();
     }
 
     auto VideoPlayer::GetTime( scene::Actor &self ) -> core::f64 {
-        const auto playback{ RequireVideo( self ).GetPlayback() };
+        const auto playback{ RequireScreen( self ).GetPlayback() };
         return playback ? playback->GetTimeSeconds() : 0.0;
     }
 
     auto VideoPlayer::SetTime( scene::Actor &self, core::f64 value ) -> void {
-        if ( auto playback{ RequireVideo( self ).GetPlayback() } ) {
+        if ( auto playback{ RequireScreen( self ).GetPlayback() } ) {
             playback->Seek( glm::max( value, 0.0 ) );
         }
     }
 
     auto VideoPlayer::GetLength( scene::Actor &self ) -> core::f64 {
-        const auto playback{ RequireVideo( self ).GetPlayback() };
+        const auto playback{ RequireScreen( self ).GetPlayback() };
         const auto clip{ playback ? playback->GetClip() : core::Ref<asset::VideoClip>{} };
         return clip ? clip->GetInfo().mDurationSeconds : 0.0;
     }
@@ -155,65 +164,65 @@ namespace mikoto::scripting::api {
     }
 
     auto VideoPlayer::GetBrightness( scene::Actor &self ) -> core::f32 {
-        return RequireVideo( self ).GetMaterial().mLuminance;
+        return RequireScreen( self ).GetMaterial().mLuminance;
     }
 
     auto VideoPlayer::SetBrightness( scene::Actor &self, core::f32 value ) -> void {
-        RequireVideo( self ).EditMaterial().mLuminance = glm::clamp( value, 0.0f, kMaxBrightnessNits );
+        RequireScreen( self ).EditMaterial().mLuminance = glm::clamp( value, 0.0f, kMaxBrightnessNits );
     }
 
     auto VideoPlayer::GetTint( scene::Actor &self ) -> core::float4 {
-        return core::float4{ RequireVideo( self ).GetMaterial().mTint, 1.0f };
+        return core::float4{ RequireScreen( self ).GetMaterial().mTint, 1.0f };
     }
 
     auto VideoPlayer::SetTint( scene::Actor &self, const core::float4 &value ) -> void {
-        RequireVideo( self ).EditMaterial().mTint = glm::max( core::float3{ value }, core::float3{ 0.0f } );
+        RequireScreen( self ).EditMaterial().mTint = glm::max( core::float3{ value }, core::float3{ 0.0f } );
     }
 
     auto VideoPlayer::GetExposure( scene::Actor &self ) -> core::f32 {
-        return RequireVideo( self ).GetMaterial().mExposure;
+        return RequireScreen( self ).GetMaterial().mExposure;
     }
 
     auto VideoPlayer::SetExposure( scene::Actor &self, core::f32 value ) -> void {
-        RequireVideo( self ).EditMaterial().mExposure = glm::clamp( value, -kMaxExposureStops, kMaxExposureStops );
+        RequireScreen( self ).EditMaterial().mExposure = glm::clamp( value, -kMaxExposureStops, kMaxExposureStops );
     }
 
     auto VideoPlayer::GetContrast( scene::Actor &self ) -> core::f32 {
-        return RequireVideo( self ).GetMaterial().mContrast;
+        return RequireScreen( self ).GetMaterial().mContrast;
     }
 
     auto VideoPlayer::SetContrast( scene::Actor &self, core::f32 value ) -> void {
-        RequireVideo( self ).EditMaterial().mContrast = glm::max( value, 0.0f );
+        RequireScreen( self ).EditMaterial().mContrast = glm::max( value, 0.0f );
     }
 
     auto VideoPlayer::GetSaturation( scene::Actor &self ) -> core::f32 {
-        return RequireVideo( self ).GetMaterial().mSaturation;
+        return RequireScreen( self ).GetMaterial().mSaturation;
     }
 
     auto VideoPlayer::SetSaturation( scene::Actor &self, core::f32 value ) -> void {
-        RequireVideo( self ).EditMaterial().mSaturation = glm::max( value, 0.0f );
+        RequireScreen( self ).EditMaterial().mSaturation = glm::max( value, 0.0f );
     }
 
     // The script enum lists the looks in the engine's order.
     auto VideoPlayer::GetLook( scene::Actor &self ) -> VideoDisplayLook {
-        return static_cast<VideoDisplayLook>( RequireVideo( self ).GetMaterial().mLook );
+        return static_cast<VideoDisplayLook>( RequireScreen( self ).GetMaterial().mLook );
     }
 
     auto VideoPlayer::SetLook( scene::Actor &self, VideoDisplayLook value ) -> void {
-        RequireVideo( self ).EditMaterial().mLook = static_cast<material::VideoDisplayLook>( value );
+        RequireScreen( self ).EditMaterial().mLook = static_cast<material::VideoDisplayLook>( value );
     }
 
     auto VideoPlayer::GetLookStrength( scene::Actor &self ) -> core::f32 {
-        return RequireVideo( self ).GetMaterial().mLookStrength;
+        return RequireScreen( self ).GetMaterial().mLookStrength;
     }
 
     auto VideoPlayer::SetLookStrength( scene::Actor &self, core::f32 value ) -> void {
-        RequireVideo( self ).EditMaterial().mLookStrength = glm::clamp( value, 0.0f, 1.0f );
+        RequireScreen( self ).EditMaterial().mLookStrength = glm::clamp( value, 0.0f, 1.0f );
     }
 
     // Before the playback exists ( the clip is still loading ), play and stop decide how it starts.
     auto VideoPlayer::Play( scene::Actor &self ) -> void {
-        if ( auto playback{ RequireVideo( self ).GetPlayback() } ) {
+        if ( auto playback{ RequireScreen( self ).GetPlayback() } ) {
             playback->Play();
         }
         else {
@@ -222,13 +231,13 @@ namespace mikoto::scripting::api {
     }
 
     auto VideoPlayer::Pause( scene::Actor &self ) -> void {
-        if ( auto playback{ RequireVideo( self ).GetPlayback() } ) {
+        if ( auto playback{ RequireScreen( self ).GetPlayback() } ) {
             playback->Pause();
         }
     }
 
     auto VideoPlayer::Stop( scene::Actor &self ) -> void {
-        if ( auto playback{ RequireVideo( self ).GetPlayback() } ) {
+        if ( auto playback{ RequireScreen( self ).GetPlayback() } ) {
             playback->Stop();
         }
         else {
@@ -237,6 +246,6 @@ namespace mikoto::scripting::api {
     }
 
     auto VideoPlayer::ResetMaterial( scene::Actor &self ) -> void {
-        RequireVideo( self ).ClearMaterialOverride();
+        RequireScreen( self ).ClearMaterialOverride();
     }
 }// namespace mikoto::scripting::api

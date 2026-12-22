@@ -215,8 +215,8 @@ namespace mikoto::editor {
 
         for ( int i{}; i <= 4; ++i ) {
             const float t{ i * .25f };
-            draw->AddLine( pixel( { t, 0 } ), pixel( { t, 1 } ), IM_COL32( 95, 95, 95, 80 ) );
-            draw->AddLine( pixel( { 0, t } ), pixel( { 1, t } ), IM_COL32( 95, 95, 95, 80 ) );
+            draw->AddLine( pixel( { t, 0 } ), pixel( { t, 1 } ), imgui::GetColorU32( imgui::ThemeColor::eTimelineLine ) );
+            draw->AddLine( pixel( { 0, t } ), pixel( { 1, t } ), imgui::GetColorU32( imgui::ThemeColor::eTimelineLine ) );
             const auto label{ string::Format( "{:.0f}", settings.mMaxDistance * t ) };
             draw->AddText( { start.x + extent.x * t - 8, start.y + extent.y + 5 }, ImGui::GetColorU32( ImGuiCol_TextDisabled ), label.c_str() );
         }
@@ -231,7 +231,7 @@ namespace mikoto::editor {
                 continue;
             }
 
-            const ImU32 color{ plotted.mEnabled ? colors[c] : IM_COL32( 140, 140, 140, 150 ) };
+            const ImU32 color{ plotted.mEnabled ? colors[c] : ImGui::GetColorU32( ImGuiCol_TextDisabled ) };
             // Sample the same evaluator used by the audio thread.
             const int segments{ glm::max( 1, static_cast<int>( extent.x / 2.f ) ) };
             auto previous{ pixel( { 0.f, plotted.Evaluate( 0.f ) } ) };
@@ -434,7 +434,7 @@ namespace mikoto::editor {
                 start, { start.x + size.x, start.y + size.y } );
         }
         else {
-            ImGui::GetWindowDrawList()->AddRectFilled( start, { start.x + size.x, start.y + size.y }, IM_COL32( 0, 0, 0, 255 ) );
+            ImGui::GetWindowDrawList()->AddRectFilled( start, { start.x + size.x, start.y + size.y }, imgui::GetColorU32( imgui::ThemeColor::eViewportBackground ) );
             const auto& message{ MKT_LOC( mWaveformLoad ? "audio_panel_loading_waveform" : "audio_panel_choose_clip" ) };
             ImGui::GetWindowDrawList()->AddText( { start.x + 12, start.y + 12 }, ImGui::GetColorU32( ImGuiCol_Text ), message.c_str() );
         }

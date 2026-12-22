@@ -164,7 +164,6 @@ namespace mikoto::editor {
         if ( mSelectedEntityID ) {
             mSelectedEntityIDs.push_back( mSelectedEntityID );
         }
-        RefreshHighlights();
     }
 
     auto EditorState::SelectEntities( const eastl::vector<core::u64> &ids, bool append ) -> void {
@@ -178,8 +177,6 @@ namespace mikoto::editor {
         SelectEntity( selection.empty() ? nullptr : mActiveScene->FindByID( selection.front() ) );
 
         mSelectedEntityIDs = eastl::move( selection );
-
-        RefreshHighlights();
     }
 
     auto EditorState::HasWorkspace() const -> bool {
@@ -224,7 +221,7 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorState::RefreshHighlights() -> void {
+    auto EditorState::RefreshSelection() -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !mActiveScene ) {
@@ -239,7 +236,20 @@ namespace mikoto::editor {
             mSelectedEntityID = mSelectedEntityIDs.front();
             mSelectedEntity = mActiveScene->FindByID( mSelectedEntityID );
         }
+    }
 
-        mActiveScene->SetHighlightRoots( mSelectedEntityIDs );
+    auto CollectActorTree( const scene::World &world, core::u64 root ) -> eastl::vector<core::u64> {
+        eastl::vector<core::u64> ids{ root };
+
+        // The list is its own queue: each actor adds its children behind it.
+        for ( core::usize index{}; index < ids.size(); ++index ) {
+            if ( const auto *actor{ world.FindByID( ids[index] ) } ) {
+                for ( const auto child: actor->GetComponent<scene::RelationComponent>().GetChildren() ) {
+                    ids.push_back( child );
+                }
+            }
+        }
+
+        return ids;
     }
 }// namespace mikoto::editor

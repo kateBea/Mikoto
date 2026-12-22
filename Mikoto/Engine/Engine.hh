@@ -99,8 +99,8 @@ namespace mikoto::engine {
         struct ServiceNode {
             std::type_index mType{ typeid( void ) };
 
-            core::ISubsystem* mSubsystem{};
-            eastl::unique_ptr<core::IService> mService{};
+            core::SubsystemBase* mSubsystem{};
+            eastl::unique_ptr<core::ServiceBase> mService{};
 
             // Service dependencies
             eastl::vector<std::type_index> mUpdateAfter{};

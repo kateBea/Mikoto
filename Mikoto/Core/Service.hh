@@ -23,7 +23,7 @@ namespace mikoto::core {
     /**
     * @brief Base class for services following the singleton pattern.
     */
-    class IService : public INonCopyable, public INonMoveable {
+    class ServiceBase : public INonCopyable, public INonMoveable {
     public:
         /**
          * @brief Initializes the service.
@@ -72,14 +72,14 @@ namespace mikoto::core {
          * @brief Default virtual destructor.
          * Ensures proper cleanup of derived service instances.
          */
-        virtual ~IService() = default;
+        virtual ~ServiceBase() = default;
 
     protected:
         bool mIsSleeping{ false };
         bool mIsInitialized{ false };
     };
 
-    class ISubsystem : public IService {
+    class SubsystemBase : public ServiceBase {
     public:
         virtual auto Update(float ts) -> void = 0;
     };

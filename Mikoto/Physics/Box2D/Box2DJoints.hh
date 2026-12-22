@@ -40,6 +40,7 @@ namespace mikoto::physics {
         auto DestroyChain( PhysicsChainID chain ) -> void override;
 
         MKT_NODISCARD auto ReadJoint( PhysicsJointID joint, core::f32 &position ) const -> bool override;
+        MKT_NODISCARD auto ReadJointForce( PhysicsJointID joint, core::f32 step ) const -> core::f32 override;
         MKT_NODISCARD auto UpdateJoint( PhysicsJointID joint, const PhysicsJointSettings &settings ) -> bool override;
         MKT_NODISCARD auto CreateChain( eastl::span<const PhysicsChainLink> links, core::u64 group ) -> PhysicsChainID override;
         MKT_NODISCARD auto CreateJoint( const PhysicsJointDescription &description, eastl::string &error ) -> PhysicsJointID override;

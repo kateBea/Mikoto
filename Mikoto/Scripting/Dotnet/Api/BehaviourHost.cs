@@ -242,7 +242,7 @@ public static unsafe class BehaviourHost
         ByActor.TryGetValue(actor, out var list) ? list : Array.Empty<Behaviour>();
 
     // How each message's argument arrives: objects as an ActorRef ( wrapped by the type's Wrap ),
-    // values as their struct.
+    // values as their struct, strings as their UTF-8 characters.
     private static readonly Func<nint, object?>?[] ArgumentReaders = CreateArgumentReaders();
 
     private static Func<nint, object?>?[] CreateArgumentReaders()
@@ -255,6 +255,19 @@ public static unsafe class BehaviourHost
 
             if (type == null)
             {
+                continue;
+            }
+
+            if (type == typeof(string))
+            {
+                readers[index] = pointer => Marshal.PtrToStringUTF8(pointer);
+                continue;
+            }
+
+            // A C++ bool is one byte; Marshal would read four.
+            if (type == typeof(bool))
+            {
+                readers[index] = pointer => *(byte*)pointer != 0;
                 continue;
             }
 

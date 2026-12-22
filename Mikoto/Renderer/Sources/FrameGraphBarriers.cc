@@ -316,7 +316,7 @@ namespace mikoto::renderer {
 
             switch ( resource.mType ) {
                 case FGResourceType::eDenoiser: {
-                    if ( !core::checked_cast<rhi::IDenoiser *>( deviceResource )->IsReady() ) {
+                    if ( !core::checked_cast<rhi::DenoiserBase *>( deviceResource )->IsReady() ) {
                         break;
                     }
                     // The SDK owns hidden weights/scratch/history allocations.

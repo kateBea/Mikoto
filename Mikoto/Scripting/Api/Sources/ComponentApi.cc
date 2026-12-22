@@ -32,6 +32,7 @@
 
 #include <Material/SurfaceMaterial.hh>
 
+#include <Scene/Components/AudioRuntime.hh>
 #include <Scene/Actor.hh>
 #include <Scene/World.hh>
 
@@ -272,6 +273,12 @@ namespace mikoto::scripting::api {
         return Require<scene::AudioSourceComponent>( self, "AudioSource" );
     }
 
+    // The voice, up to date with the component; empty without a clip.
+    static auto RequireVoice( scene::Actor &self ) -> audio::AudioSourceHandle {
+        const auto &component{ RequireAudio( self ) };
+        return self.GetOrEmplace<scene::AudioVoice>().Follow( component );
+    }
+
     auto AudioSource::Exists( scene::Actor &self ) -> bool {
         return self.HasComponent<scene::AudioSourceComponent>();
     }
@@ -300,18 +307,18 @@ namespace mikoto::scripting::api {
     }
 
     auto AudioSource::GetIsPlaying( scene::Actor &self ) -> bool {
-        const auto source{ RequireAudio( self ).GetSource() };
+        const auto source{ RequireVoice( self ) };
         return source && source->IsPlaying();
     }
 
     auto AudioSource::Play( scene::Actor &self ) -> void {
-        if ( auto source{ RequireAudio( self ).GetSource() }; source && !source->IsPlaying() ) {
+        if ( auto source{ RequireVoice( self ) }; source && !source->IsPlaying() ) {
             source->Play();
         }
     }
 
     auto AudioSource::Stop( scene::Actor &self ) -> void {
-        if ( auto source{ RequireAudio( self ).GetSource() }; source && source->IsPlaying() ) {
+        if ( auto source{ RequireVoice( self ) }; source && source->IsPlaying() ) {
             source->Stop();
         }
     }
@@ -332,7 +339,7 @@ namespace mikoto::scripting::api {
 
         component.SetClip( clip );
 
-        if ( auto source{ component.GetSource() } ) {
+        if ( auto source{ RequireVoice( self ) } ) {
             source->Play();
         }
     }

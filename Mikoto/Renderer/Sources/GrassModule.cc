@@ -31,13 +31,13 @@
 
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GrassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
-#include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
 #include <Renderer/Rhi/Utility.hh>
 
 namespace mikoto::renderer {
@@ -444,7 +444,7 @@ namespace mikoto::renderer {
                 grass.mOcclusionEnabled ? 1u : 0u, glm::floatBitsToUint( glm::max( grass.mWindDistance, 1.0f ) ) };
             description.mPalette = source.mPalette;
             description.mSurface = ctx.GetAddress( info.mTerrainSurfaces ) + source.mTerrain * TerrainModule::GetSurfaceRecordSize();
-            description.mWindField = ctx.GetAddress( b.Get<WeatherModuleInfo>().mWindField );
+            description.mWindField = ctx.GetAddress( b.Get<GeometrySceneInfo>().mWindFieldBuffer );
             descriptions.push_back( description );
             for ( core::u32 lod{}; lod < kGrassLodCount; ++lod ) {
                 const core::u32 vertices{ description.mMesh.y ? description.mMesh.y : ( lod == 0 ? kGrassHighBladeVertexCount : kGrassLowBladeVertexCount ) };
@@ -577,7 +577,7 @@ namespace mikoto::renderer {
 
             auto task{ FGTask::Transfer( "Grass_Upload" ) };
 
-            task.CopySource( graph.GetData<WeatherModuleInfo>().mWindField );
+            task.CopySource( graph.GetData<GeometrySceneInfo>().mWindFieldBuffer );
             // Terrain upload/filtering must finish before recording its surface address.
             task.CopySource( data.mTerrainSurfaces )
                 .CopySource( data.mTerrainVertices );
@@ -646,7 +646,7 @@ namespace mikoto::renderer {
             const auto &data{ graph.GetData<GrassModuleInfo>() };
             auto task{ FGTask::Compute( name ) };
 
-            task.Reads( graph.GetData<WeatherModuleInfo>().mWindField );
+            task.Reads( graph.GetData<GeometrySceneInfo>().mWindFieldBuffer );
 
             for ( const auto buffer: { data.mGrassDescriptions, data.mGrassTiles, data.mTerrainVertices, data.mTerrainSurfaces, data.mTerrainPaintWeights, data.mGrassHiZ,
                       graph.GetData<CameraModuleInfo>().mCameraData } ) {

@@ -2104,11 +2104,11 @@ namespace mikoto::renderer::d3d12 {
     }
 
     // SDK denoiser recording is unavailable on this backend.
-    auto CommandList::InitializeDenoiser( rhi::IDenoiser* ) -> bool {
+    auto CommandList::InitializeDenoiser( rhi::DenoiserBase* ) -> bool {
         return false;
     }
 
-    auto CommandList::DispatchDenoiser( rhi::IDenoiser*, const rhi::DenoiserDispatch& ) -> rhi::DenoiserResult {
+    auto CommandList::DispatchDenoiser( rhi::DenoiserBase*, const rhi::DenoiserDispatch& ) -> rhi::DenoiserResult {
         return rhi::DenoiserResult::eUnavailable;
     }
 

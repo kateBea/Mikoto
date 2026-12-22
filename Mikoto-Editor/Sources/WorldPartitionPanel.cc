@@ -46,14 +46,7 @@ namespace mikoto::editor {
     static constexpr f32 kRingThickness{ 1.5f };
     static constexpr i32 kRingSegments{ 64 };
 
-    static constexpr ImU32 kCellEmpty{ IM_COL32( 40, 42, 46, 255 ) };
-    static constexpr ImU32 kCellContent{ IM_COL32( 70, 74, 82, 255 ) };
-    static constexpr ImU32 kCellLoaded{ IM_COL32( 60, 120, 90, 255 ) };
-    static constexpr ImU32 kCellLine{ IM_COL32( 20, 20, 22, 255 ) };
-    static constexpr ImU32 kCellText{ IM_COL32( 230, 230, 230, 255 ) };
-    static constexpr ImU32 kLoadRing{ IM_COL32( 120, 220, 160, 255 ) };
-    static constexpr ImU32 kUnloadRing{ IM_COL32( 220, 160, 90, 255 ) };
-    static constexpr ImU32 kCameraMarker{ IM_COL32( 255, 255, 255, 255 ) };
+    static constexpr f32 kMovedMarkerRadius{ 3.0f };
 
     WorldPartitionPanel::WorldPartitionPanel( const WorldPartitionPanelCreateInfo &info )
         : Panel{ "World Partition", "Panel", info.mGroup, info.mIsToggleable },
@@ -157,6 +150,7 @@ namespace mikoto::editor {
             statistics.mLoadedCells, statistics.mCells, statistics.mPendingLoads ).c_str() );
         ImGui::TextUnformatted( string::Format( fmt::runtime( MKT_LOC( "world_partition_statistics_actors" ).c_str() ),
             statistics.mStreamedActors, statistics.mLastUpdateMilliseconds ).c_str() );
+        ImGui::TextUnformatted( string::Format( fmt::runtime( MKT_LOC( "world_partition_statistics_moved" ).c_str() ), statistics.mMovedActors ).c_str() );
     }
 
     // Top-down map of the cells around the camera: the cells within the load radius of the
@@ -201,14 +195,14 @@ namespace mikoto::editor {
                 const ImVec2 maximum{ minimum.x + cellPixels, minimum.y + cellPixels };
                 const auto found{ counts.find( cell.GetKey() ) };
                 const bool inRange{ cell.DistanceTo( position, settings.mCellSize ) <= settings.mLoadRadius };
-                const auto fill{ found == counts.end() ? kCellEmpty : inRange ? kCellLoaded : kCellContent };
+                const auto fill{ found == counts.end() ? imgui::GetColorU32( imgui::ThemeColor::eMapEmpty ) : inRange ? imgui::GetColorU32( imgui::ThemeColor::eMapLoaded ) : imgui::GetColorU32( imgui::ThemeColor::eMapContent ) };
 
                 draw->AddRectFilled( minimum, maximum, fill );
-                draw->AddRect( minimum, maximum, kCellLine );
+                draw->AddRect( minimum, maximum, imgui::GetColorU32( imgui::ThemeColor::eOverlayOutline ) );
 
                 if ( found != counts.end() ) {
                     const auto label{ string::Format( "{}", found->second ) };
-                    draw->AddText( { minimum.x + ImGui::GetStyle().FramePadding.x, minimum.y }, kCellText, label.c_str() );
+                    draw->AddText( { minimum.x + ImGui::GetStyle().FramePadding.x, minimum.y }, imgui::GetColorU32( imgui::ThemeColor::eOverlayText ), label.c_str() );
                 }
             }
         }
@@ -217,15 +211,25 @@ namespace mikoto::editor {
         const auto metresToPixels{ cellPixels / static_cast<f32>( settings.mCellSize ) };
         const auto cellMinimumX{ static_cast<f64>( center.mX - kPreviewReach ) * settings.mCellSize };
         const auto cellMinimumZ{ static_cast<f64>( center.mZ - kPreviewReach ) * settings.mCellSize };
-        const ImVec2 marker{
-            origin.x + static_cast<f32>( position.x - cellMinimumX ) * metresToPixels,
-            origin.y + static_cast<f32>( position.z - cellMinimumZ ) * metresToPixels,
+        const auto toMap = [&]( const core::double3 &point ) -> ImVec2 {
+            return {
+                origin.x + static_cast<f32>( point.x - cellMinimumX ) * metresToPixels,
+                origin.y + static_cast<f32>( point.z - cellMinimumZ ) * metresToPixels,
+            };
         };
+        const auto marker{ toMap( position ) };
 
         draw->PushClipRect( origin, { origin.x + size, origin.y + size }, true );
-        draw->AddCircle( marker, static_cast<f32>( settings.mLoadRadius ) * metresToPixels, kLoadRing, kRingSegments, kRingThickness );
-        draw->AddCircle( marker, static_cast<f32>( settings.mUnloadRadius ) * metresToPixels, kUnloadRing, kRingSegments, kRingThickness );
-        draw->AddCircleFilled( marker, kCameraMarkerRadius, kCameraMarker );
+
+        for ( const auto root: world.GetPartition().GetMovedRoots() ) {
+            if ( const auto *actor{ world.FindByID( root ) } ) {
+                draw->AddCircleFilled( toMap( actor->GetComponent<scene::TransformComponent>().GetWorldPosition() ), kMovedMarkerRadius, imgui::GetColorU32( imgui::ThemeColor::eInfo ) );
+            }
+        }
+
+        draw->AddCircle( marker, static_cast<f32>( settings.mLoadRadius ) * metresToPixels, imgui::GetColorU32( imgui::ThemeColor::eSuccess ), kRingSegments, kRingThickness );
+        draw->AddCircle( marker, static_cast<f32>( settings.mUnloadRadius ) * metresToPixels, imgui::GetColorU32( imgui::ThemeColor::eWarning ), kRingSegments, kRingThickness );
+        draw->AddCircleFilled( marker, kCameraMarkerRadius, imgui::GetColorU32( imgui::ThemeColor::eOverlayText ) );
         draw->PopClipRect();
 
         ImGui::Dummy( { size, size } );

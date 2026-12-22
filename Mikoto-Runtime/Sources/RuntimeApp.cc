@@ -36,6 +36,7 @@
 
 #include <Renderer/Core/RenderSystem.hh>
 
+#include <Scripting/ScriptingService.hh>
 #include <Scripting/Game/GameFlow.hh>
 
 namespace mikoto::runtime {
@@ -101,8 +102,11 @@ namespace mikoto::runtime {
 
         if ( mWindow->IsMinimized() || mWindow->GetWidth() <= 0 || mWindow->GetHeight() <= 0 ) {
             mGame->CancelInput();
+            scripting::ScriptingService::Get()->SetPaused( true );
             return;
         }
+
+        scripting::ScriptingService::Get()->SetPaused( false );
 
         const core::f32 timeStep{ eastl::min( core::as<core::f32>( core::TimeService::Get()->GetTimeStep() ), 0.1f ) };
         auto* render{ renderer::RenderSystem::GetPtr() };

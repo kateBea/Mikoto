@@ -37,6 +37,7 @@ namespace mikoto::physics {
 
         PhysicsPose mPose{};
         core::u64 mUserData{};
+        core::u32 mLayer{};
 
         // Stiffness.
         core::f32 mEdgeCompliance{};

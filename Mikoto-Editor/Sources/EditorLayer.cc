@@ -1241,12 +1241,13 @@ namespace mikoto::editor {
 
         if ( requested && mContext.mEditorRenderer->IsRenderAvailable() ) {
             mContext.mEditorState->ValidateSelection();
-            mContext.mEditorState->RefreshHighlights();
+            mContext.mEditorState->RefreshSelection();
             const auto &view{ mContext.mEditorState->mViewSettings };
 
             EditRendererSettings( *mContext.mEditorRenderer, [&]( renderer::SceneRenderSettings &settings ) {
                 auto &options{ settings.mView };
                 options.mEditorOverlays = true;
+                options.mSelection = mContext.mEditorState->mSelectedEntityIDs;
                 options.mOutputForPreview = true;
                 options.mInfiniteGrid = view.mShowGrid;
                 options.mWireframeOverlay = mContext.mShowPolygonComplexity;

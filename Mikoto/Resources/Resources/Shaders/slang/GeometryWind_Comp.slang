@@ -23,7 +23,7 @@
 
 struct WindParameters {
     uint64_t mScene;
-    uint64_t mField;    // WeatherModuleInfo::mWindField, 0 = calm
+    uint64_t mField;    // GeometrySceneInfo::mWindFieldBuffer
     uint64_t mInstances;// instance slot per wind slot
     uint64_t mWind;     // float4 per wind slot
     uint mCount;

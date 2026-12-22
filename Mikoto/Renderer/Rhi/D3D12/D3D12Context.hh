@@ -92,7 +92,7 @@ namespace mikoto::renderer::d3d12 {
     };
 
     // https://github.com/microsoft/DirectXShaderCompiler/wiki/Using-dxc.exe-and-dxcompiler.dll
-    class ShaderCompiler final : public core::Singleton<ShaderCompiler>, public core::IService {
+    class ShaderCompiler final : public core::Singleton<ShaderCompiler>, public core::ServiceBase {
     public:
         explicit ShaderCompiler() = default;
 

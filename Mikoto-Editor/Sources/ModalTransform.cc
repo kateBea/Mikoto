@@ -24,6 +24,7 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <ImGui/Theme.hh>
 #include <Core/String.hh>
 #include <Text/LocalizationService.hh>
 
@@ -32,6 +33,7 @@
 namespace mikoto::editor {
 
     // Clip-space w below this is behind the eye: axis lines are cut there before projecting.
+    static constexpr eastl::array kAxisColors{ imgui::ThemeColor::eAxisX, imgui::ThemeColor::eAxisY, imgui::ThemeColor::eAxisZ };
     static constexpr core::f32 kNearClipW{ 1e-3f };
 
     // Half the length of a drawn axis line, metres: long enough to cross any view.
@@ -55,10 +57,6 @@ namespace mikoto::editor {
     static constexpr core::f32 kStatusMargin{ 12.0f };
 
     // X, Y and Z as the gizmo colours them, and the faint guide to the mouse.
-    static constexpr eastl::array<ImU32, 3> kAxisColors{ IM_COL32( 230, 72, 72, 255 ), IM_COL32( 110, 200, 70, 255 ), IM_COL32( 70, 130, 240, 255 ) };
-    static constexpr ImU32 kGuideColor{ IM_COL32( 230, 230, 230, 160 ) };
-    static constexpr ImU32 kStatusBackground{ IM_COL32( 16, 18, 22, 210 ) };
-    static constexpr ImU32 kStatusText{ IM_COL32( 240, 240, 240, 255 ) };
 
     static constexpr eastl::array<core::cstr, 3> kAxisNames{ "X", "Y", "Z" };
     static constexpr eastl::array<ImGuiKey, 3> kAxisKeys{ ImGuiKey_X, ImGuiKey_Y, ImGuiKey_Z };
@@ -519,7 +517,7 @@ namespace mikoto::editor {
 
             const auto a{ ClipToScreen( view, from ) };
             const auto b{ ClipToScreen( view, to ) };
-            drawList.AddLine( { a.x, a.y }, { b.x, b.y }, kAxisColors[index], kAxisLineThickness );
+            drawList.AddLine( { a.x, a.y }, { b.x, b.y }, imgui::GetColorU32( kAxisColors[index] ), kAxisLineThickness );
         };
 
         if ( mConstraint == Constraint::eAxis ) {
@@ -533,7 +531,7 @@ namespace mikoto::editor {
         core::float2 center{};
 
         if ( ToScreen( view, pivot, center ) ) {
-            drawList.AddCircleFilled( { center.x, center.y }, kPivotRadius, kGuideColor );
+            drawList.AddCircleFilled( { center.x, center.y }, kPivotRadius, imgui::GetColorU32( imgui::ThemeColor::eGizmoGuide ) );
 
             // Turning and scaling work by the mouse's place about the pivot: a dashed guide shows it.
             if ( mKind != ModalTransformKind::eMove ) {
@@ -543,7 +541,7 @@ namespace mikoto::editor {
                 for ( core::f32 start{}; start < length; start += 2.0f * kDashLength ) {
                     const auto a{ center + span * ( start / length ) };
                     const auto b{ center + span * ( glm::min( start + kDashLength, length ) / length ) };
-                    drawList.AddLine( { a.x, a.y }, { b.x, b.y }, kGuideColor );
+                    drawList.AddLine( { a.x, a.y }, { b.x, b.y }, imgui::GetColorU32( imgui::ThemeColor::eGizmoGuide ) );
                 }
             }
         }
@@ -551,9 +549,9 @@ namespace mikoto::editor {
         const auto status{ GetStatusText() };
         const auto size{ ImGui::CalcTextSize( status.c_str() ) };
         const ImVec2 position{ rect.x + kStatusMargin, rect.y + rect.w - kStatusMargin - size.y - 2.0f * kStatusPadding };
-        drawList.AddRectFilled( position, { position.x + size.x + 2.0f * kStatusPadding, position.y + size.y + 2.0f * kStatusPadding }, kStatusBackground,
+        drawList.AddRectFilled( position, { position.x + size.x + 2.0f * kStatusPadding, position.y + size.y + 2.0f * kStatusPadding }, imgui::GetColorU32( imgui::ThemeColor::eOverlayBackground ),
             kStatusPadding );
-        drawList.AddText( { position.x + kStatusPadding, position.y + kStatusPadding }, kStatusText, status.c_str() );
+        drawList.AddText( { position.x + kStatusPadding, position.y + kStatusPadding }, imgui::GetColorU32( imgui::ThemeColor::eOverlayText ), status.c_str() );
         drawList.PopClipRect();
     }
 }// namespace mikoto::editor

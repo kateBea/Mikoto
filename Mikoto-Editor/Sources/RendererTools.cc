@@ -39,7 +39,7 @@ namespace mikoto::editor {
     public:
         auto CancelPick() -> void override {}
         auto GetPickResult() -> eastl::optional<core::u32> override { return eastl::nullopt; }
-        auto RequestPick( const renderer::ReadPixelViewportInfo & ) -> bool override { return false; }
+        auto RequestPick( const renderer::ReadPixelViewportInfo &, eastl::span<const core::u64> ) -> bool override { return false; }
 
         auto ReadSelectionRectangle( const renderer::ReadPixelViewportInfo &, const renderer::ReadPixelViewportInfo & ) const
             -> eastl::vector<core::u32> override {

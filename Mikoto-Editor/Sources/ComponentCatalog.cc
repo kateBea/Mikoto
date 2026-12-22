@@ -81,6 +81,7 @@ namespace mikoto::editor {
             MakeEntry<scene::CameraComponent>( eRendering, "CameraComponent", "Camera", "component_menu_camera" ),
             MakeEntry<scene::SpringArmComponent>( eRendering, "SpringArmComponent", "Spring arm", "inspector_spring_arm" ),
             MakeEntry<scene::CameraShakeSourceComponent>( eRendering, "CameraShakeSourceComponent", "Camera shake source", "camera_shake_source" ),
+            MakeEntry<scene::OutlineComponent>( eRendering, "OutlineComponent", "Outline", "outline_component" ),
             MakeEntry<scene::LightComponent>( eRendering, "LightComponent", "Lighting", "component_menu_lighting" ),
             MakeEntry<scene::SkyLightComponent>( eRendering, "SkyLightComponent", "Sky Light", "hierarchy_sky_light" ),
             MakeEntry<scene::AnimatorComponent>( eRendering, "AnimatorComponent", "Animator", "component_menu_animator" ),

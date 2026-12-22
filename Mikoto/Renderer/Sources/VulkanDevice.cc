@@ -2298,12 +2298,12 @@ namespace mikoto::renderer::vulkan {
         return denoiser;
     }
 
-    auto CommandList::InitializeDenoiser( IDenoiser *denoiser ) -> bool {
+    auto CommandList::InitializeDenoiser( DenoiserBase *denoiser ) -> bool {
         RetainResource( denoiser );
         return core::checked_cast<Denoiser *>( denoiser )->RecordInitialization( mCurrentCommandBuffer );
     }
 
-    auto CommandList::DispatchDenoiser( IDenoiser *denoiser, const DenoiserDispatch &dispatch ) -> DenoiserResult {
+    auto CommandList::DispatchDenoiser( DenoiserBase *denoiser, const DenoiserDispatch &dispatch ) -> DenoiserResult {
         RetainResource( denoiser );
         const eastl::array<ITexture *, 7> textures{
             dispatch.mColor,

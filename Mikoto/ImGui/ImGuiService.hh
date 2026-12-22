@@ -98,7 +98,7 @@ namespace mikoto::imgui {
         renderer::rhi::GraphicsAPI mApi{ renderer::rhi::GraphicsAPI::eVulkan };
     };
 
-    class ImGuiService final : public core::IService, public core::Singleton<ImGuiService> {
+    class ImGuiService final : public core::ServiceBase, public core::Singleton<ImGuiService> {
     public:
         explicit ImGuiService(const ImGuiServiceDescription& options);
 
@@ -124,8 +124,6 @@ namespace mikoto::imgui {
         auto QueueConsoleFont( const filesystem::Path &path, core::u32 faceIndex = 0 ) -> void;
         auto SetConsoleFontScale( core::f32 scale ) -> void;
 
-        auto SetThemeDarkModeAlt() -> void;
-        auto SetThemeDarkModeDefault() -> void;
 
         auto SetImGuiBackGroundClearColor(const core::float4& color) -> void;
 

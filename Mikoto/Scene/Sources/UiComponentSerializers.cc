@@ -1,0 +1,634 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <cfloat>
+#include <string>
+
+#include <Assets/AssetRegistryService.hh>
+
+#include <Core/Exception.hh>
+#include <Core/Profiler.hh>
+
+#include <Material/TextMaterial.hh>
+
+#include <Renderer/Gui/Canvas.hh>
+
+#include <Scene/Component.hh>
+#include <Scene/ComponentSerializer.hh>
+#include <Scene/World.hh>
+#include <Scene/YamlTypes.hh>
+
+#include <Text/Utility.hh>
+
+namespace mikoto::scene {
+
+    static auto CanvasVector( core::float2 value ) -> YAML::Node {
+        YAML::Node n;
+        n.push_back( value.x );
+        n.push_back( value.y );
+        return n;
+    }
+
+    static auto CanvasScalar( const YAML::Node &n, float fallback = 0 ) -> float {
+        float value = n ? n.as<float>() : fallback;
+        return value;
+    }
+
+    static auto CanvasVector( const YAML::Node &n, core::float2 fallback = {} ) -> core::float2 {
+        if ( !n ) {
+            return fallback;
+        }
+
+        if ( !n.IsSequence() || n.size() != 2 ) {
+            MKT_THROW_RUNTIME_ERROR( "Canvas vector must contain two numbers." );
+        }
+
+        return { CanvasScalar( n[0] ), CanvasScalar( n[1] ) };
+    }
+
+    static auto SerializeCanvas( const renderer::Canvas &canvas ) -> YAML::Node {
+        YAML::Node n;
+        n["Version"] = 2;
+        n["Overlay"] = canvas.IsOverlay();
+        n["ReferenceSize"] = CanvasVector( canvas.GetReferenceSize() );
+        n["WorldScale"] = canvas.GetWorldScale();
+        n["SortOrder"] = canvas.GetSortOrder();
+        n["Elements"] = YAML::Node( YAML::NodeType::Sequence );
+
+        for ( const auto &command: canvas.GetCommands() ) {
+            YAML::Node c;
+            c["Id"] = command.mId;
+            c["Parent"] = command.mParentId;
+            c["Name"] = command.mName.c_str();
+            c["Interactable"] = command.mInteractable;
+            c["Type"] = static_cast<int>( command.mType );
+            c["Visible"] = command.mVisible;
+            c["Enabled"] = command.mEnabled;
+            const auto &t = command.mTransform;
+            c["Layout"] = static_cast<int>( t.mLayoutMode );
+            c["UniformResize"] = t.mUniformResize;
+            c["AnchorMin"] = CanvasVector( t.mAnchorMin );
+            c["AnchorMax"] = CanvasVector( t.mAnchorMax );
+            c["Pivot"] = CanvasVector( t.mPivot );
+            c["Position"] = CanvasVector( t.mAnchoredPosition );
+            c["Size"] = CanvasVector( t.mSizeDelta );
+            c["Scale"] = CanvasVector( t.mScale );
+            c["Rotation"] = t.mRotation;
+            c["Edges"].push_back( t.mEdges.mLeft );
+            c["Edges"].push_back( t.mEdges.mTop );
+            c["Edges"].push_back( t.mEdges.mRight );
+            c["Edges"].push_back( t.mEdges.mBottom );
+            c["Color"].push_back( command.mColor.mR );
+            c["Color"].push_back( command.mColor.mG );
+            c["Color"].push_back( command.mColor.mB );
+            c["Color"].push_back( command.mColor.mA );
+            c["Start"] = CanvasVector( command.mStart );
+            c["End"] = CanvasVector( command.mEnd );
+            c["Text"] = command.mText.c_str();
+            c["FontSize"] = command.mFontSize;
+            c["OutlineWidth"] = command.mOutlineWidth;
+
+            for ( core::u32 channel{}; channel < 4; ++channel ) {
+                c["OutlineColor"].push_back( command.mOutlineColor[channel] );
+            }
+
+            c["Thickness"] = command.mThickness;
+            c["Rounding"] = command.mRounding;
+            c["Value"] = command.mValue;
+
+            if ( command.mType == renderer::CanvasCommandType::eDropdown || command.mType == renderer::CanvasCommandType::eList ) {
+                c["Selected"] = command.mSelected;
+            }
+
+            if ( !command.GetTextureAsset().GetRef().GetPath().IsEmpty() ) {
+                c["TexturePath"] = command.GetTextureAsset().GetRef().GetPath().GetC_Str();
+            }
+
+            if ( !command.mFont.IsEmpty() ) {
+                c["FontPath"] = command.mFont->GetPath().GetC_Str();
+            }
+
+            n["Elements"].push_back( c );
+        }
+
+        return n;
+    }
+
+    static auto DeserializeCanvas( const YAML::Node &n ) -> renderer::Canvas {
+        renderer::Canvas result;
+        const auto version{ n["Version"].as<core::u32>( 1 ) };
+
+        if ( version < 1 || version > 2 ) {
+            MKT_THROW_RUNTIME_ERROR( "Unsupported Canvas version." );
+        }
+
+        result.SetOverlay( n["Overlay"].as<bool>( true ) );
+        result.SetReferenceSize( CanvasVector( n["ReferenceSize"], { 1920, 1080 } ) );
+        result.SetWorldScale( CanvasScalar( n["WorldScale"], 0.001f ) );
+        result.SetSortOrder( n["SortOrder"].as<int>( 0 ) );
+        const auto elements = n["Elements"];
+
+        if ( !elements ) {
+            return result;
+        }
+
+        if ( !elements.IsSequence() || elements.size() > 65536 ) {
+            MKT_THROW_RUNTIME_ERROR( "Invalid Canvas element list." );
+        }
+
+        for ( const auto &c: elements ) {
+            renderer::CanvasCommand command;
+
+            if ( version >= 2 ) {
+                command.mId = c["Id"].as<renderer::CanvasElementId>();
+                command.mParentId = c["Parent"].as<renderer::CanvasElementId>( 0 );
+
+                if ( !command.mId ) {
+                    MKT_THROW_RUNTIME_ERROR( "Canvas widget requires a nonzero ID." );
+                }
+            }
+
+            command.mName = c["Name"].as<std::string>( "" ).c_str();
+            const int type = c["Type"].as<int>();
+            const int layout = c["Layout"].as<int>( 0 );
+
+            if ( type < 0 || type > static_cast<int>( renderer::CanvasCommandType::eList ) || layout < 0 || layout > 2 ) {
+                MKT_THROW_RUNTIME_ERROR( "Invalid Canvas element type or layout." );
+            }
+
+            command.mType = static_cast<renderer::CanvasCommandType>( type );
+            command.mInteractable = c["Interactable"].as<bool>( version >= 2 || command.mType >= renderer::CanvasCommandType::eButton );
+            command.mVisible = c["Visible"].as<bool>( true );
+            command.mEnabled = c["Enabled"].as<bool>( true );
+            auto &t = command.mTransform;
+            t.mLayoutMode = static_cast<renderer::CanvasLayoutMode>( layout );
+            t.mUniformResize = c["UniformResize"].as<bool>( false );
+            t.mAnchorMin = CanvasVector( c["AnchorMin"] );
+            t.mAnchorMax = CanvasVector( c["AnchorMax"] );
+            t.mPivot = CanvasVector( c["Pivot"], { 0.5f, 0.5f } );
+            t.mAnchoredPosition = CanvasVector( c["Position"] );
+            t.mSizeDelta = CanvasVector( c["Size"] );
+            t.mScale = CanvasVector( c["Scale"], { 1, 1 } );
+            t.mRotation = CanvasScalar( c["Rotation"] );
+
+            if ( const auto edges = c["Edges"] ) {
+                if ( !edges.IsSequence() || edges.size() != 4 ) {
+                    MKT_THROW_RUNTIME_ERROR( "Canvas edges require four numbers." );
+                }
+
+                t.mEdges = { CanvasScalar( edges[0] ), CanvasScalar( edges[1] ), CanvasScalar( edges[2] ), CanvasScalar( edges[3] ) };
+            }
+
+            if ( const auto color = c["Color"] ) {
+                if ( !color.IsSequence() || color.size() != 4 ) {
+                    MKT_THROW_RUNTIME_ERROR( "Canvas color requires four numbers." );
+                }
+
+                command.mColor = { CanvasScalar( color[0] ), CanvasScalar( color[1] ), CanvasScalar( color[2] ), CanvasScalar( color[3] ) };
+            }
+
+            command.mStart = CanvasVector( c["Start"] );
+            command.mEnd = CanvasVector( c["End"] );
+            // Legacy lines stored endpoints in canvas coordinates. New widgets
+            // store them locally so parenting does not apply translation twice.
+            if ( version == 1 && command.mType == renderer::CanvasCommandType::eLine ) {
+                const auto origin{ t.Resolve( result.GetReferenceSize() ).mPosition };
+                command.mStart -= origin;
+                command.mEnd -= origin;
+            }
+
+            command.mText = c["Text"].as<std::string>( "" ).c_str();
+            command.mFontSize = glm::clamp( CanvasScalar( c["FontSize"], 24 ), 1.0f, 2048.0f );
+
+            // Older canvases retain a disabled outline; width is in target pixels.
+            command.mOutlineWidth = glm::clamp( CanvasScalar( c["OutlineWidth"] ), 0.0f, 8.0f );
+
+            if ( const auto outline = c["OutlineColor"] ) {
+                if ( !outline.IsSequence() || outline.size() != 4 ) {
+                    MKT_THROW_RUNTIME_ERROR( "Canvas outline color requires four numbers." );
+                }
+
+                for ( core::u32 channel{}; channel < 4; ++channel ) {
+                    command.mOutlineColor[channel] = glm::clamp( CanvasScalar( outline[channel] ), 0.0f, 1.0f );
+                }
+            }
+
+            command.mThickness = glm::max( 0.0f, CanvasScalar( c["Thickness"] ) );
+            command.mRounding = glm::max( 0.0f, CanvasScalar( c["Rounding"] ) );
+            command.mValue = glm::clamp( CanvasScalar( c["Value"] ), 0.0f, 1.0f );
+            command.mSelected = glm::max( 0, c["Selected"].as<int>( 0 ) );
+            const auto texture = c["TexturePath"].as<std::string>( "" );
+            const auto font = c["FontPath"].as<std::string>( "" );
+
+            if ( !texture.empty() ) {
+                command.SetTexture( asset::AssetRegistryService::Get()->LoadNow<asset::Texture>( filesystem::Path{ texture.c_str() }, renderer::rhi::TextureDimension::eTexture2D ) );
+            }
+
+            if ( !font.empty() ) {
+                command.mFont = asset::AssetRegistryService::Get()->LoadNow<asset::Font>( filesystem::Path{ font.c_str() } ).GetResource();
+            }
+
+            result.GetEditableCommands().push_back( command );
+        }
+        // Reject ambiguous IDs, missing parents and cycles at the load boundary.
+        // Transient hover/focus/capture state deliberately never enters YAML.
+        if ( !result.IsHierarchyValid() ) {
+            MKT_THROW_RUNTIME_ERROR( "Invalid Canvas widget hierarchy." );
+        }
+
+        return result;
+    }
+
+    static auto SerializeComponent( const CanvasComponent &component, YAML::Emitter &emitter ) -> void {
+        emitter << SerializeCanvas( component.GetCanvas() );
+    }
+
+    static auto SerializeComponent( const TextComponent &textComponent, YAML::Emitter &emitter, ActorMaterialFiles &materialFiles ) -> void {
+        MKT_BEGIN_PROFILER();
+        emitter << YAML::BeginMap;
+
+        emitter << YAML::Key << "Contents" << YAML::Value << textComponent.GetContents().c_str();
+        emitter << YAML::Key << "Color" << YAML::Value << textComponent.GetColor();
+        emitter << YAML::Key << "OutlineWidth" << YAML::Value << textComponent.GetOutlineWidth();
+        emitter << YAML::Key << "OutlineColor" << YAML::Value << textComponent.GetOutlineColor();
+        emitter << YAML::Key << "BackgroundColor" << YAML::Value << textComponent.GetBackground();
+        emitter << YAML::Key << "BackgroundPadding" << YAML::Value << textComponent.GetBackgroundPadding();
+
+        if ( const auto material{ textComponent.GetMaterial() } ) {
+            emitter << YAML::Key << "MaterialPath" << YAML::Value << materialFiles.Save( material ).GetC_Str();
+        }
+
+        emitter << YAML::Key << "IsWorldText" << YAML::Value << textComponent.IsWorldText();
+        emitter << YAML::Key << "Size" << YAML::Value << textComponent.GetSize();
+        emitter << YAML::Key << "Spacing" << YAML::Value << textComponent.GetSpacing();
+        emitter << YAML::Key << "WorldSize" << YAML::Value << textComponent.GetSize( true );
+        emitter << YAML::Key << "ScreenSize" << YAML::Value << textComponent.GetSize( false );
+        emitter << YAML::Key << "WorldSpacing" << YAML::Value << textComponent.GetSpacing( true );
+        emitter << YAML::Key << "ScreenSpacing" << YAML::Value << textComponent.GetSpacing( false );
+
+        const auto &screen = textComponent.GetScreenPlacement();
+        emitter << YAML::Key << "ScreenPosition" << YAML::Value << mikoto::core::float3{ screen.mPosition, 0 };
+        emitter << YAML::Key << "ScreenScale" << YAML::Value << mikoto::core::float3{ screen.mScale, 1 };
+        emitter << YAML::Key << "ScreenRotation" << YAML::Value << screen.mRotation;
+        emitter << YAML::Key << "LineSpacing" << YAML::Value << textComponent.GetLineSpacing();
+        emitter << YAML::Key << "Alignment" << YAML::Value << static_cast<int>( textComponent.GetAlignment() );
+        emitter << YAML::Key << "Backend" << YAML::Value << static_cast<int>( textComponent.GetBackend() );
+
+        if ( textComponent.HasFont() ) {
+            emitter << YAML::Key << "FontPath" << YAML::Value << textComponent.GetFont()->GetPath().GetC_Str();
+        }
+
+        emitter << YAML::EndMap;
+    }
+
+    // Sources use the TexturePath key, which ConvertSceneAssetPaths keeps relative to the scene.
+    static auto SerializeComponent( const SpriteRendererComponent &sprite, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "TexturePath" << YAML::Value << sprite.mSource.GetC_Str();
+        emitter << YAML::Key << "Frame" << YAML::Value << sprite.mFrame.c_str();
+        emitter << YAML::Key << "Color" << YAML::Value;
+        EmitFloats( emitter, { sprite.mColor.r, sprite.mColor.g, sprite.mColor.b, sprite.mColor.a } );
+        emitter << YAML::Key << "PixelsPerUnit" << YAML::Value << sprite.mPixelsPerUnit;
+        emitter << YAML::Key << "Pivot" << YAML::Value;
+        EmitFloats( emitter, { sprite.mPivot.x, sprite.mPivot.y } );
+        emitter << YAML::Key << "SortingOrder" << YAML::Value << sprite.mSortingOrder;
+        emitter << YAML::Key << "FlipX" << YAML::Value << sprite.mFlipX;
+        emitter << YAML::Key << "FlipY" << YAML::Value << sprite.mFlipY;
+        emitter << YAML::Key << "DefaultAnimation" << YAML::Value << sprite.mDefaultAnimation.c_str();
+        emitter << YAML::Key << "Animations" << YAML::Value << YAML::BeginSeq;
+
+        for ( const auto &animation: sprite.mAnimations ) {
+            emitter << YAML::BeginMap;
+            emitter << YAML::Key << "Name" << YAML::Value << animation.mName.c_str();
+            emitter << YAML::Key << "Frames" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+
+            for ( const auto &frame: animation.mFrames ) {
+                emitter << frame.c_str();
+            }
+
+            emitter << YAML::EndSeq;
+            emitter << YAML::Key << "FramesPerSecond" << YAML::Value << animation.mFramesPerSecond;
+            emitter << YAML::Key << "Looping" << YAML::Value << animation.mLooping;
+            emitter << YAML::EndMap;
+        }
+
+        emitter << YAML::EndSeq << YAML::EndMap;
+    }
+
+    static auto DeserializeSprite( const YAML::Node &node ) -> SpriteRendererComponent {
+        SpriteRendererComponent sprite{};
+        sprite.mSource = filesystem::Path{ node["TexturePath"].as<std::string>( "" ).c_str() };
+        sprite.mFrame = node["Frame"].as<std::string>( "" ).c_str();
+        sprite.mColor = ReadFloat4( node["Color"], core::float4{ 1.0f } );
+        sprite.mPixelsPerUnit = std::max( node["PixelsPerUnit"].as<core::f32>( sprite.mPixelsPerUnit ), 0.001f );
+
+        if ( const auto pivot{ node["Pivot"] }; pivot && pivot.IsSequence() && pivot.size() == 2 ) {
+            sprite.mPivot = { pivot[0].as<core::f32>(), pivot[1].as<core::f32>() };
+        }
+
+        sprite.mSortingOrder = node["SortingOrder"].as<core::i32>( 0 );
+        sprite.mFlipX = node["FlipX"].as<bool>( false );
+        sprite.mFlipY = node["FlipY"].as<bool>( false );
+        sprite.mDefaultAnimation = node["DefaultAnimation"].as<std::string>( "" ).c_str();
+
+        if ( const auto animations{ node["Animations"] }; animations && animations.IsSequence() ) {
+            for ( const auto &entry: animations ) {
+                SpriteAnimation animation{
+                    .mName = entry["Name"].as<std::string>( "" ).c_str(),
+                    .mFramesPerSecond = entry["FramesPerSecond"].as<core::f32>( 10.0f ),
+                    .mLooping = entry["Looping"].as<bool>( true ),
+                };
+
+                for ( const auto &frame: entry["Frames"] ) {
+                    animation.mFrames.push_back( frame.as<std::string>( "" ).c_str() );
+                }
+
+                sprite.mAnimations.push_back( eastl::move( animation ) );
+            }
+        }
+
+        return sprite;
+    }
+
+    static auto SerializeComponent( const TilemapComponent &tilemap, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "TexturePath" << YAML::Value << tilemap.mSource.GetC_Str();
+        emitter << YAML::Key << "CellSize" << YAML::Value << tilemap.mCellSize;
+        emitter << YAML::Key << "Color" << YAML::Value;
+        EmitFloats( emitter, { tilemap.mColor.r, tilemap.mColor.g, tilemap.mColor.b, tilemap.mColor.a } );
+        emitter << YAML::Key << "SortingOrder" << YAML::Value << tilemap.mSortingOrder;
+        emitter << YAML::Key << "Legend" << YAML::Value << YAML::BeginSeq;
+
+        for ( const auto &entry: tilemap.mLegend ) {
+            emitter << YAML::Flow << YAML::BeginMap;
+            emitter << YAML::Key << "Symbol" << YAML::Value << std::string( 1, entry.mSymbol );
+            emitter << YAML::Key << "Frame" << YAML::Value << entry.mFrame.c_str();
+            emitter << YAML::Key << "Solid" << YAML::Value << entry.mSolid;
+            emitter << YAML::EndMap;
+        }
+
+        emitter << YAML::EndSeq;
+        emitter << YAML::Key << "Rows" << YAML::Value << YAML::BeginSeq;
+
+        // Quoted, so leading spaces survive.
+        for ( const auto &row: tilemap.mRows ) {
+            emitter << YAML::DoubleQuoted << row.c_str();
+        }
+
+        emitter << YAML::EndSeq << YAML::EndMap;
+    }
+
+    static auto DeserializeTilemap( const YAML::Node &node ) -> TilemapComponent {
+        TilemapComponent tilemap{};
+        tilemap.mSource = filesystem::Path{ node["TexturePath"].as<std::string>( "" ).c_str() };
+        tilemap.mCellSize = std::max( node["CellSize"].as<core::f32>( 1.0f ), 0.001f );
+        tilemap.mColor = ReadFloat4( node["Color"], core::float4{ 1.0f } );
+        tilemap.mSortingOrder = node["SortingOrder"].as<core::i32>( 0 );
+
+        if ( const auto legend{ node["Legend"] }; legend && legend.IsSequence() ) {
+            for ( const auto &entry: legend ) {
+                const auto symbol{ entry["Symbol"].as<std::string>( "" ) };
+
+                if ( !symbol.empty() ) {
+                    tilemap.mLegend.push_back( { .mSymbol = symbol.front(), .mFrame = entry["Frame"].as<std::string>( "" ).c_str(), .mSolid = entry["Solid"].as<bool>( true ) } );
+                }
+            }
+        }
+
+        if ( const auto rows{ node["Rows"] }; rows && rows.IsSequence() ) {
+            for ( const auto &row: rows ) {
+                tilemap.mRows.push_back( row.as<std::string>( "" ).c_str() );
+            }
+        }
+
+        return tilemap;
+    }
+
+    static auto SerializeComponent( const UiDocumentComponent &document, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "Path" << YAML::Value << document.mPath.c_str();
+        emitter << YAML::Key << "Order" << YAML::Value << document.mOrder;
+        emitter << YAML::Key << "Visible" << YAML::Value << document.mVisible;
+        emitter << YAML::Key << "Space" << YAML::Value << static_cast<core::u32>( document.mSpace );
+        emitter << YAML::Key << "WorldWidth" << YAML::Value << document.mWorldSize.x;
+        emitter << YAML::Key << "WorldHeight" << YAML::Value << document.mWorldSize.y;
+        emitter << YAML::Key << "ResolutionX" << YAML::Value << document.mResolution.x;
+        emitter << YAML::Key << "ResolutionY" << YAML::Value << document.mResolution.y;
+        emitter << YAML::Key << "Interactive" << YAML::Value << document.mInteractive;
+        emitter << YAML::EndMap;
+    }
+
+    static auto DeserializeUiDocument( const YAML::Node &node ) -> UiDocumentComponent {
+        UiDocumentComponent document{};
+        document.mPath = node["Path"].as<std::string>( "" ).c_str();
+        document.mOrder = node["Order"].as<core::i32>( 0 );
+        document.mVisible = node["Visible"].as<bool>( true );
+        document.mSpace = node["Space"].as<core::u32>( 0 ) == static_cast<core::u32>( UiDocumentSpace::eWorld ) ? UiDocumentSpace::eWorld : UiDocumentSpace::eScreen;
+        document.mWorldSize.x = node["WorldWidth"].as<core::f32>( kUiPanelDefaultSize.x );
+        document.mWorldSize.y = node["WorldHeight"].as<core::f32>( kUiPanelDefaultSize.y );
+        document.mResolution.x = eastl::clamp( node["ResolutionX"].as<core::u32>( kUiPanelDefaultResolution.x ), 1u, kUiPanelMaxResolution );
+        document.mResolution.y = eastl::clamp( node["ResolutionY"].as<core::u32>( kUiPanelDefaultResolution.y ), 1u, kUiPanelMaxResolution );
+        document.mInteractive = node["Interactive"].as<bool>( true );
+        return document;
+    }
+
+    static auto ReadText( const ComponentReader &reader ) -> ComponentInstaller {
+        MKT_BEGIN_PROFILER();
+        const auto &text{ reader.mNode };
+        auto &materialFiles{ reader.mMaterialFiles };
+        TextComponent component{ text["Contents"].as<std::string>().c_str(), text["Size"].as<float>(),
+            text["Spacing"].as<float>(), text["IsWorldText"].as<bool>() };
+
+        if ( text["WorldSize"] ) {
+            component.SetSize( text["WorldSize"].as<float>(), true );
+        }
+
+        if ( text["ScreenSize"] ) {
+            component.SetSize( text["ScreenSize"].as<float>(), false );
+        }
+
+        if ( text["WorldSpacing"] ) {
+            component.SetSpacing( text["WorldSpacing"].as<float>(), true );
+        }
+
+        if ( text["ScreenSpacing"] ) {
+            component.SetSpacing( text["ScreenSpacing"].as<float>(), false );
+        }
+
+        auto &screenPlacement = component.GetScreenPlacement();
+
+        if ( text["ScreenPosition"] ) {
+            screenPlacement.mPosition = mikoto::core::float2{ ReadVector( text["ScreenPosition"] ) };
+
+            if ( text["ScreenScale"] ) {
+                screenPlacement.mScale = mikoto::core::float2{ ReadVector( text["ScreenScale"] ) };
+            }
+
+            if ( text["ScreenRotation"] ) {
+                screenPlacement.mRotation = ReadScalar( text["ScreenRotation"], -FLT_MAX, FLT_MAX );
+            }
+        }
+
+        // Older screen text used the actor's accumulated transform: its 2D placement is made from it
+        // once, when its actor stands in the hierarchy. World Z no longer clips it.
+        const bool placeFromTransform{ !text["ScreenPosition"] && !component.IsWorldText() };
+
+        if ( text["Color"] ) {
+            component.SetColor( text["Color"].as<mikoto::core::float4>() );
+        }
+
+        if ( text["MaterialPath"] || text["Material"] ) {
+            auto loaded{ text["MaterialPath"] ? materialFiles.Load( text ) : materialFiles.ImportLegacy( text["Material"], "TextMaterial" ) };
+
+            if ( !dynamic_cast<material::TextMaterial *>( loaded.GetPtr() ) ) {
+                MKT_THROW_RUNTIME_ERROR( "Text component requires a text material." );
+            }
+
+            component.SetMaterial( loaded.As<material::TextMaterial>() );
+        }
+
+        // Older scenes retain the default disabled outline.
+        if ( text["OutlineWidth"] ) {
+            component.SetOutlineWidth( text["OutlineWidth"].as<float>() );
+        }
+
+        if ( text["OutlineColor"] ) {
+            component.SetOutlineColor( text["OutlineColor"].as<mikoto::core::float4>() );
+        }
+
+        if ( text["BackgroundColor"] ) {
+            component.SetBackground( text["BackgroundColor"].as<mikoto::core::float4>() );
+        }
+
+        if ( text["BackgroundPadding"] ) {
+            component.SetBackgroundPadding( text["BackgroundPadding"].as<float>() );
+        }
+
+        if ( text["LineSpacing"] ) {
+            component.SetLineSpacing( text["LineSpacing"].as<float>() );
+        }
+
+        if ( text["Alignment"] ) {
+            const int alignment = text["Alignment"].as<int>();
+
+            if ( alignment < 0 || alignment > 2 ) {
+                MKT_THROW_RUNTIME_ERROR( "Invalid text alignment." );
+            }
+
+            component.SetAlignment( static_cast<TextAlignment>( alignment ) );
+        }
+
+        if ( text["FontPath"] ) {
+            const auto path = text["FontPath"].as<std::string>();
+
+            if ( !path.empty() ) {
+                component.SetFont(
+                    asset::AssetRegistryService::Get()->LoadNow<asset::Font>( filesystem::Path{ path.c_str() } ).GetResource() );
+            }
+        }
+
+        if ( text["Backend"] ) {
+            const int backend = text["Backend"].as<int>();
+
+            if ( backend < 0 || backend > 1 ) {
+                MKT_THROW_RUNTIME_ERROR( "Invalid text backend." );
+            }
+
+            component.SetBackend( static_cast<TextBackend>( backend ) );
+        }
+
+        return [component = eastl::move( component ), placeFromTransform]( ComponentTarget &target ) {
+            auto &result{ target.mActor.AddComponent<TextComponent>( component ) };
+
+            if ( !placeFromTransform ) {
+                return;
+            }
+
+            auto model{ target.mActor.GetComponent<TransformComponent>().GetTransform() };
+            auto parent{ target.mActor.GetComponent<RelationComponent>().GetParent() };
+
+            while ( parent ) {
+                const auto *ancestor{ target.mWorld.FindByID( *parent ) };
+                model = ancestor->GetComponent<TransformComponent>().GetTransform() * model;
+                parent = ancestor->GetComponent<RelationComponent>().GetParent();
+            }
+
+            text::SetScreenTextModel( result.GetScreenPlacement(), model );
+        };
+    }
+
+    static auto ReadCanvas( const ComponentReader &reader ) -> ComponentInstaller {
+        CanvasComponent component{};
+        component.GetCanvas() = DeserializeCanvas( reader.mNode );
+        return InstallComponent( component );
+    }
+
+    auto AddUiSerializers( ComponentSerializers &serializers ) -> void {
+        serializers.Add( {
+            .mKey = "SpriteRendererComponent",
+            .mHas = &HasComponentToWrite<SpriteRendererComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<SpriteRendererComponent>(), writer.mOutput );
+            },
+            .mRead = []( const ComponentReader &reader ) {
+                return InstallComponent( DeserializeSprite( reader.mNode ) );
+            },
+            .mCopy = &CopyComponent<SpriteRendererComponent>,
+        } );
+
+        serializers.Add( {
+            .mKey = "TilemapComponent",
+            .mHas = &HasComponentToWrite<TilemapComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<TilemapComponent>(), writer.mOutput );
+            },
+            .mRead = []( const ComponentReader &reader ) {
+                return InstallComponent( DeserializeTilemap( reader.mNode ) );
+            },
+            .mCopy = &CopyComponent<TilemapComponent>,
+        } );
+
+        serializers.Add( {
+            .mKey = "UiDocumentComponent",
+            .mHas = &HasComponentToWrite<UiDocumentComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<UiDocumentComponent>(), writer.mOutput );
+            },
+            .mRead = []( const ComponentReader &reader ) {
+                return InstallComponent( DeserializeUiDocument( reader.mNode ) );
+            },
+            .mCopy = &CopyComponent<UiDocumentComponent>,
+        } );
+
+        serializers.Add( {
+            .mKey = "TextComponent",
+            .mHas = &HasComponentToWrite<TextComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<TextComponent>(), writer.mOutput, writer.mMaterialFiles );
+            },
+            .mRead = &ReadText,
+            .mCopy = &CopyComponent<TextComponent>,
+        } );
+
+        serializers.Add( {
+            .mKey = "CanvasComponent",
+            .mHas = &HasComponentToWrite<CanvasComponent>,
+            .mWrite = []( ComponentWriter &writer ) {
+                SerializeComponent( writer.mActor.GetComponent<CanvasComponent>(), writer.mOutput );
+            },
+            .mRead = &ReadCanvas,
+            .mCopy = &CopyComponent<CanvasComponent>,
+        } );
+    }
+}// namespace mikoto::scene

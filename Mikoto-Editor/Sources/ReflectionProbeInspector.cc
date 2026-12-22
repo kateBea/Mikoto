@@ -21,6 +21,14 @@
 #include <ImGui/ImGuiWidget.hh>
 #include <Text/LocalizationService.hh>
 
+#include <Renderer/Core/WorldRenderState.hh>
+#include <Renderer/ReflectionProbes/ReflectionProbeWorld.hh>
+
+#include <Scene/Actor.hh>
+#include <Scene/Components/CoreComponents.hh>
+#include <Scene/Components/ReflectionProbeComponent.hh>
+#include <Scene/World.hh>
+
 #include <Application/ReflectionProbeInspector.hh>
 
 namespace mikoto::editor {
@@ -30,6 +38,7 @@ namespace mikoto::editor {
     static constexpr core::f32 kMaxDistance{ 100'000.0f };
     static constexpr core::f32 kMaxIntensity{ 16.0f };
     static constexpr core::i32 kPrioritySpeed{ 1 };
+    static constexpr ImVec4 kBakeWarningColor{ 1.0f, 0.72f, 0.3f, 1.0f };
 
     static constexpr eastl::array<const char *, 2> kShapeKeys{ "reflection_probe_shape_box", "reflection_probe_shape_sphere" };
     static constexpr eastl::array<const char *, 2> kModeKeys{ "reflection_probe_mode_baked", "reflection_probe_mode_realtime" };
@@ -63,7 +72,54 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto ReflectionProbeInspector::DrawReflectionProbe( scene::ReflectionProbeComponent &probe ) -> bool {
+    // Whether a baked probe has its file, and the buttons that make it: for this one, or for all the
+    // scene's.
+    static auto DrawBake( scene::World &world, scene::ReflectionProbeComponent &probe, core::u64 id ) -> void {
+        const auto *probes{ world.GetRenderState()->FindReflectionProbes() };
+        const auto state{ probes ? probes->GetBakeState( id ) : renderer::ReflectionProbeBakeState::eMissing };
+        const bool saved{ !world.GetSourcePath().IsEmpty() };
+
+        ImGui::BeginDisabled( !saved || state == renderer::ReflectionProbeBakeState::eBaking );
+
+        if ( ImGui::Button( string::Format( "{} {}", ICON_MD_SAVE, MKT_LOC( "reflection_probe_bake" ) ).c_str() ) ) {
+            probe.RequestBake();
+        }
+
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled( !saved );
+
+        if ( ImGui::Button( MKT_LOC( "reflection_probe_bake_all" ).c_str() ) ) {
+            for ( auto [entity, other]: world.GetRegistry().view<scene::ReflectionProbeComponent>().each() ) {
+                if ( other.mMode == scene::ReflectionProbeMode::eBaked ) {
+                    other.RequestBake();
+                }
+            }
+        }
+
+        ImGui::EndDisabled();
+
+        const auto line = []( const char *key, bool warning ) {
+            ImGui::PushStyleColor( ImGuiCol_Text, warning ? kBakeWarningColor : ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
+            ImGui::TextWrapped( "%s", ( warning ? string::Format( "{} {}", ICON_MD_WARNING, MKT_LOC( key ) ) : MKT_LOC( key ) ).c_str() );
+            ImGui::PopStyleColor();
+        };
+
+        if ( !saved ) {
+            line( "reflection_probe_bake_unsaved_scene", true );
+            return;
+        }
+
+        switch ( state ) {
+            case renderer::ReflectionProbeBakeState::eMissing: line( "reflection_probe_bake_missing", true ); break;
+            case renderer::ReflectionProbeBakeState::eOutOfDate: line( "reflection_probe_bake_out_of_date", true ); break;
+            case renderer::ReflectionProbeBakeState::eBaking: line( "reflection_probe_bake_running", false ); break;
+            case renderer::ReflectionProbeBakeState::eSaved: line( "reflection_probe_bake_saved", false ); break;
+        }
+    }
+
+    auto ReflectionProbeInspector::DrawReflectionProbe( scene::World &world, scene::Actor &actor ) -> bool {
+        auto &probe{ actor.GetComponent<scene::ReflectionProbeComponent>() };
         bool changed{};
         ImGui::PushID( "ReflectionProbe" );
 
@@ -104,7 +160,10 @@ namespace mikoto::editor {
         changed |= ImGui::DragFloat( MKT_LOC( "reflection_probe_near_plane" ).c_str(), &probe.mNearPlane, kPlaneSpeed, scene::kReflectionProbeMinSize, kMaxDistance );
         changed |= ImGui::DragFloat( MKT_LOC( "reflection_probe_far_plane" ).c_str(), &probe.mFarPlane, kSizeSpeed, scene::kReflectionProbeMinSize, kMaxDistance );
 
-        if ( ImGui::Button( string::Format( "{} {}", ICON_MD_CAMERA, MKT_LOC( "reflection_probe_capture_now" ) ).c_str() ) ) {
+        if ( probe.mMode == scene::ReflectionProbeMode::eBaked ) {
+            DrawBake( world, probe, static_cast<core::u64>( actor.GetComponent<scene::TagComponent>().GetGuid() ) );
+        }
+        else if ( ImGui::Button( string::Format( "{} {}", ICON_MD_CAMERA, MKT_LOC( "reflection_probe_capture_now" ) ).c_str() ) ) {
             probe.RequestCapture();
         }
 

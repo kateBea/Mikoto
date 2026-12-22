@@ -194,17 +194,9 @@ namespace mikoto::scene {
      * actor's space, centred on it, and projects along its local -Y: X across, Y the projection
      * depth, Z along. The actor's scale scales the box.
      */
-    class DecalComponent {
-    public:
-        auto operator==( const DecalComponent &other ) const -> bool;
+    struct DecalComponent {
+        auto operator==( const DecalComponent & ) const -> bool = default;
 
-        /** The settings in use: the asset's when it reads, else the component's own. */
-        MKT_NODISCARD auto GetLook() const -> const DecalSettings &;
-
-        /** The asset, read on first use and again when mAsset changes; null without one. */
-        MKT_NODISCARD auto GetAsset() const -> eastl::shared_ptr<const DecalAsset>;
-
-    public:
         /** A decal asset; empty uses mSettings. */
         filesystem::Path mAsset{};
         DecalSettings mSettings{};
@@ -225,21 +217,35 @@ namespace mikoto::scene {
 
         /** The first frame of the look's atlas, replacing the look's; -1 keeps it. */
         core::i32 mFrame{ -1 };
-
-        /** Seconds its flipbook has played in Play ( SceneSystems ); not saved. */
-        core::f32 mAnimationTime{};
-
-    private:
-        mutable filesystem::Path mLoadedAsset{};
-        mutable core::u64 mLoadedRevision{};
-        mutable eastl::shared_ptr<const DecalAsset> mAssetData{};
     };
 
+    /**
+     * A decal's asset, read, and its flipbook's time. Runtime state, a component of its own on the same
+     * entity ( as in AudioRuntime.hh ), kept by AnimationWorldSystem; pooled decals carry theirs.
+     */
+    class DecalPlayback {
+    public:
+        /** Reads the asset when the decal names another one, or any was saved since. */
+        auto Follow( const DecalComponent &decal ) -> void;
+
+        /** The settings in use: the asset's when it reads, else the component's own. */
+        MKT_NODISCARD auto GetLook( const DecalComponent &decal ) const -> const DecalSettings &;
+
+    public:
+        /** Seconds the flipbook has played in Play. */
+        core::f32 mTime{};
+
+    private:
+        filesystem::Path mLoadedAsset{};
+        core::u64 mLoadedRevision{};
+        eastl::shared_ptr<const DecalAsset> mAsset{};
+    };
 
     /** One decal spawned at runtime ( DecalPool ). */
     struct PooledDecal {
         core::float4x4 mTransform{ 1.0f };// box to world, the size included
         DecalComponent mDecal{};          // look and options; its mSize is folded into mTransform
+        DecalPlayback mPlayback{};
         core::f32 mAge{};
         core::f32 mLifetime{};            // 0 lives until recycled
         core::f32 mFadeOut{};             // seconds at the end of its life over which it fades

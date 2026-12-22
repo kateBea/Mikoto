@@ -32,6 +32,9 @@ namespace mikoto::renderer {
     inline constexpr rhi::Format kCompatibilityShadowFormat{ rhi::Format::eR32_FLOAT };
     inline constexpr core::u32 kFullscreenTriangleVertexCount{ 3 };
 
+    // Matches CompatibilityOutline_Frag.slang; further styles share the last one.
+    inline constexpr core::u32 kMaxCompatibilityOutlineStyles{ 32 };
+
     // Fixed slots shared by the compatibility shaders (Shaders/compatibility/slang).
     inline constexpr core::u32 kCompatibilityFrameSlot{};// CompatibilityFrame.slang ( b0 )
 
@@ -63,7 +66,7 @@ namespace mikoto::renderer {
         // Final image.
         FGTextureHandle mToneMapped{};
         FGTextureHandle mAberration{};// Chromatic aberration ( when enabled ).
-        FGTextureHandle mOutline{};// Selection outline ( editor overlays only ).
+        FGTextureHandle mOutline{};// Scene outlines and the selection.
 
         FGTextureHandle mFallback{};// White texel bound in every unused texture slot.
         FGTextureHandle mBrdfLut{};
@@ -73,7 +76,6 @@ namespace mikoto::renderer {
         FGSamplerHandle mMaterialSampler{};
 
         bool mAberrationEnabled{};
-        bool mOverlaysEnabled{};
     };
 
     /** A fullscreen pipeline drawn by CompatibilityFullscreen_Vert.slang with the fixed

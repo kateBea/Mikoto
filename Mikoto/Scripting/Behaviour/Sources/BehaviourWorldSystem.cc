@@ -146,6 +146,73 @@ namespace mikoto::scripting {
         }
     }
 
+    auto BehaviourWorldSystem::OnActorStoring( scene::World &world, scene::Actor &actor ) -> void {
+        const auto found{ mActors.find( actor.GetComponent<scene::TagComponent>().GetGuid() ) };
+
+        if ( mSession == Session::eNone || found == mActors.end() || !actor.HasComponent<scene::BehaviourComponent>() ) {
+            return;
+        }
+
+        ScriptContext::Scope scope{ world };
+        auto &component{ actor.GetComponent<scene::BehaviourComponent>() };
+
+        for ( auto *instance: found->second.mInstances ) {
+            if ( instance->mDestroyed || !instance->mObject ) {
+                continue;
+            }
+
+            if ( const auto fields{ instance->mObject->CaptureFields() } ) {
+                component.SetFields( instance->mSlot, *fields );
+            }
+        }
+    }
+
+    auto BehaviourWorldSystem::RefreshActor( const core::u64 actor ) -> void {
+        auto *owner{ mSession == Session::eNone || !mWorld ? nullptr : mWorld->FindByID( actor ) };
+
+        if ( !owner || !owner->HasComponent<scene::BehaviourComponent>() ) {
+            return;
+        }
+
+        ScriptContext::Scope scope{ *mWorld };
+        Reconcile( *mWorld, *owner, actor );
+
+        for ( auto *instance: eastl::vector<Instance *>{ mActors[actor].mInstances } ) {
+            UpdateActivation( *mWorld, *instance );
+        }
+    }
+
+    auto BehaviourWorldSystem::ReadFields( const core::u64 actor, const scene::BehaviourSlot &slot ) -> eastl::string {
+        if ( const auto found{ mActors.find( actor ) }; found != mActors.end() ) {
+            for ( auto *instance: found->second.mInstances ) {
+                if ( instance->mSlot != slot.mId || !instance->mObject ) {
+                    continue;
+                }
+
+                if ( auto fields{ instance->mObject->CaptureFields() } ) {
+                    return eastl::move( *fields );
+                }
+            }
+        }
+
+        return slot.mFields;
+    }
+
+    auto BehaviourWorldSystem::NotifySceneLoaded( const eastl::string_view path ) -> void {
+        if ( mSession == Session::ePlay && HasListeners( BehaviourMessage::eOnSceneLoaded ) ) {
+            mLoadedScenes.emplace_back( path );
+        }
+    }
+
+    auto BehaviourWorldSystem::SetApplicationPaused( const bool paused ) -> void {
+        for ( auto &[world, system]: sSystems ) {
+            if ( system->mSession == Session::ePlay ) {
+                ScriptContext::Scope scope{ *system->mWorld };
+                system->SendToAll( BehaviourMessage::eOnApplicationPause, &paused );
+            }
+        }
+    }
+
     auto BehaviourWorldSystem::SetHotReloadEnabled( bool enabled ) -> void {
         sHotReloadEnabled = enabled;
     }
@@ -160,6 +227,8 @@ namespace mikoto::scripting {
         } );
 
         mSession = session;
+        mEvents.Reset();
+        mLoadedScenes.clear();
     }
 
     auto BehaviourWorldSystem::CheckHotReload( scene::World &world ) -> void {
@@ -220,6 +289,7 @@ namespace mikoto::scripting {
             // The runtime logged why; the record goes at the Compact below.
             if ( !instance->mObject ) {
                 instance->mDestroyed = true;
+                CountListeners( *instance, false );
 
                 if ( const auto found{ mActors.find( instance->mActor ) }; found != mActors.end() ) {
                     eastl::erase( found->second.mInstances, instance );
@@ -236,7 +306,9 @@ namespace mikoto::scripting {
                 info->mExecutionOrder = *order;
             }
 
+            CountListeners( *instance, false );
             instance->mInfo = *info;
+            CountListeners( *instance, true );
 
             if ( wasEnabled ) {
                 instance->mEnabled = true;
@@ -263,6 +335,11 @@ namespace mikoto::scripting {
 
         {
             ScriptContext::Scope scope{ world };
+
+            if ( mSession == Session::ePlay ) {
+                SendToAll( BehaviourMessage::eOnApplicationQuit );
+            }
+
             TakeSnapshot();
 
             for ( auto *instance: mSnapshot ) {
@@ -312,6 +389,10 @@ namespace mikoto::scripting {
         UpdateActivation( world );
         DispatchContacts( world );
 
+        if ( mSession == Session::ePlay ) {
+            mEvents.Dispatch( world );
+        }
+
         // Every new instance's Start runs before any Update of the frame.
         TakeSnapshot();
         mDispatching = true;
@@ -324,7 +405,12 @@ namespace mikoto::scripting {
         }
 
         mDispatching = false;
-        Broadcast( BehaviourMessage::eUpdate );
+
+        for ( const auto &path: eastl::exchange( mLoadedScenes, {} ) ) {
+            SendToAll( BehaviourMessage::eOnSceneLoaded, path.c_str() );
+        }
+
+        SendToAll( BehaviourMessage::eUpdate );
         TickRuntimes( world, BehaviourTick::eAfterUpdate );
         Compact();
     }
@@ -338,7 +424,7 @@ namespace mikoto::scripting {
 
         ScriptContext::Scope scope{ frame.mWorld };
         ScriptContext::FixedScope fixed{ frame.mWorld };
-        Broadcast( BehaviourMessage::eFixedUpdate );
+        SendToAll( BehaviourMessage::eFixedUpdate );
         TickRuntimes( frame.mWorld, BehaviourTick::eAfterFixedUpdate );
         Compact();
     }
@@ -352,7 +438,7 @@ namespace mikoto::scripting {
 
         // A camera that follows what moved changes transforms after the world computed them; so
         // can a coroutine waiting for the end of the frame.
-        const auto lateRan{ Broadcast( BehaviourMessage::eLateUpdate ) };
+        const auto lateRan{ SendToAll( BehaviourMessage::eLateUpdate ) };
         const auto endOfFrameRan{ TickRuntimes( frame.mWorld, BehaviourTick::eEndOfFrame ) };
 
         if ( lateRan || endOfFrameRan ) {
@@ -523,6 +609,7 @@ namespace mikoto::scripting {
             return a->mInfo.mExecutionOrder != b->mInfo.mExecutionOrder ? a->mInfo.mExecutionOrder < b->mInfo.mExecutionOrder : a->mSequence < b->mSequence;
         } ) };
 
+        CountListeners( *instance, true );
         mActors[actorId].mInstances.push_back( instance.get() );
         mInstances.insert( position, eastl::move( instance ) );
     }
@@ -544,6 +631,7 @@ namespace mikoto::scripting {
         // Released now; the record stays until Compact, so running loops can skip it.
         instance.mDestroyed = true;
         instance.mObject.reset();
+        CountListeners( instance, false );
 
         if ( const auto found{ mActors.find( instance.mActor ) }; found != mActors.end() ) {
             eastl::erase( found->second.mInstances, &instance );
@@ -651,10 +739,10 @@ namespace mikoto::scripting {
                 api::ToAbi( event.mRelativeVelocity * side, collision.mRelativeVelocity );
                 const void *argument{ event.mIsTrigger ? static_cast<const void *>( &otherReference ) : static_cast<const void *>( &collision ) };
 
-                for ( auto *instance: eastl::vector<Instance *>{ found->second.mInstances } ) {
-                    if ( IsRunning( *instance ) && instance->mStarted ) {
-                        Send( *instance, message, argument );
-                    }
+                SendTo( self, message, argument );
+
+                if ( !event.mIsTrigger && event.mType != physics::ContactEvent::Type::eExit && HasListeners( BehaviourMessage::eOnControllerColliderHit ) ) {
+                    DispatchControllerHit( world, self, collision );
                 }
             }
         }
@@ -662,14 +750,82 @@ namespace mikoto::scripting {
         mDispatching = false;
     }
 
-    auto BehaviourWorldSystem::Broadcast( BehaviourMessage message ) -> bool {
+    auto BehaviourWorldSystem::DispatchControllerHit( scene::World &world, const core::u64 actor, const abi::Collision &collision ) -> void {
+        const auto *character{ world.FindByID( actor ) };
+
+        if ( !character || !character->HasComponent<scene::CharacterControllerComponent>() ) {
+            return;
+        }
+
+        // The collision sees the other move toward the character: the character goes the other way.
+        const auto normal{ -api::FromAbi( collision.mNormal ) };
+        const auto motion{ -api::FromAbi( collision.mRelativeVelocity ) };
+        const auto speed{ glm::length( motion ) };
+
+        abi::ControllerHit hit{ .mActor = collision.mActor, .mPoint = collision.mPoint };
+        api::ToAbi( normal, hit.mNormal );
+        api::ToAbi( speed > 0.0f ? motion / speed : core::float3{}, hit.mMoveDirection );
+        SendTo( actor, BehaviourMessage::eOnControllerColliderHit, &hit );
+    }
+
+    auto BehaviourWorldSystem::CountListeners( const Instance &instance, const bool added ) -> void {
+        for ( core::usize index{}; index < mListeners.size(); ++index ) {
+            if ( instance.mInfo.mMessages.test( index ) ) {
+                mListeners[index] += added ? 1 : -1;
+            }
+        }
+    }
+
+    auto BehaviourWorldSystem::HasListeners( const BehaviourMessage message ) const -> bool {
+        return mListeners[GetMessageIndex( message )] != 0;
+    }
+
+    auto BehaviourWorldSystem::GetListeners( const BehaviourMessage message ) const -> eastl::vector<core::u64> {
+        eastl::vector<core::u64> actors{};
+
+        if ( !HasListeners( message ) ) {
+            return actors;
+        }
+
+        for ( const auto &[actor, entry]: mActors ) {
+            if ( eastl::any_of( entry.mInstances.begin(), entry.mInstances.end(), [&]( const Instance *instance ) { return instance->mInfo.mMessages.test( GetMessageIndex( message ) ); } ) ) {
+                actors.push_back( actor );
+            }
+        }
+
+        return actors;
+    }
+
+    auto BehaviourWorldSystem::SendTo( const core::u64 actor, const BehaviourMessage message, const void *argument ) -> void {
+        const auto found{ HasListeners( message ) ? mActors.find( actor ) : mActors.end() };
+
+        if ( found == mActors.end() ) {
+            return;
+        }
+
+        const auto outer{ eastl::exchange( mDispatching, true ) };
+
+        for ( auto *instance: eastl::vector<Instance *>{ found->second.mInstances } ) {
+            if ( IsRunning( *instance ) && instance->mStarted ) {
+                Send( *instance, message, argument );
+            }
+        }
+
+        mDispatching = outer;
+    }
+
+    auto BehaviourWorldSystem::SendToAll( BehaviourMessage message, const void *argument ) -> bool {
+        if ( !HasListeners( message ) ) {
+            return false;
+        }
+
         TakeSnapshot();
         mDispatching = true;
         bool sent{};
 
         for ( auto *instance: mSnapshot ) {
             if ( IsRunning( *instance ) && instance->mStarted && instance->mInfo.mMessages.test( GetMessageIndex( message ) ) ) {
-                Send( *instance, message );
+                Send( *instance, message, argument );
                 sent = true;
             }
         }

@@ -20,8 +20,8 @@ body {
 }
 
 @keyframes slide-in {
-    from { transform: translateY( 40dp ); opacity: 0; }
-    to { transform: translateY( 0dp ); opacity: 1; }
+    from { transform: translateY(40dp); opacity: 0; }
+    to { transform: translateY(0dp); opacity: 1; }
 }
 
 .title {

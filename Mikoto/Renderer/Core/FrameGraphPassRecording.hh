@@ -16,6 +16,8 @@
 #define MIKOTO_RENDERER_CORE_FRAME_GRAPH_PASS_RECORDING_HH
 
 #include <EASTL/array.h>
+#include <EASTL/fixed_vector.h>
+#include <EASTL/utility.h>
 #include <EASTL/vector.h>
 
 #include <Core/Core.hh>
@@ -43,6 +45,13 @@ namespace mikoto::renderer {
 
     /** Push-constant writes are made of 32-bit values on every backend. */
     inline constexpr core::u32 kParameterAlignment{ 4 };
+
+    /** What a switchable target ( FGTask::SwitchableTarget ) is while its pass records. */
+    enum class FGTargetUse {
+        eAttachment,
+        eSampled,
+        eCopySource,
+    };
 
     /** What one pass execution records into. The batch recorder builds it on the stack
      * for each pass; the typed contexts handed to the task are views over it.
@@ -92,6 +101,13 @@ namespace mikoto::renderer {
         /** Binds a table of the current slots if they changed since the last draw. */
         auto FlushBindings() -> void;
 
+        /** Moves a switchable target to its next use with the barrier that takes, outside a render
+         * scope. Any other target of the pass stays an attachment: only that use is allowed. */
+        auto SwitchTarget( FGTextureHandle target, FGTargetUse use ) -> void;
+
+        /** Ends the pass: switched targets go back to attachments, the state the graph expects. */
+        auto RestoreTargets() -> void;
+
         /** Everything a draw or dispatch needs bound: parameters, then fixed slots. */
         auto PrepareWork() -> void;
 
@@ -118,6 +134,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto LookUpTexture( FGTextureHandle handle ) -> rhi::ITexture *;
 
     private:
+        static constexpr core::u32 kMaxSwitchableTargets{ 32 };
+
         // The pass being recorded.
         FrameGraphPass &mPass;
         const FGNodeControl &mControl;
@@ -128,6 +146,9 @@ namespace mikoto::renderer {
 
         rhi::IPipelineLayout *mLayout{};
         rhi::ICommandList &mCommands;
+
+        // Where each switchable target that was used stands.
+        eastl::fixed_vector<eastl::pair<FGTextureHandle, FGTargetUse>, kMaxSwitchableTargets> mTargetUses{};
 
         // Fixed-slot state (graphs without bindless tables).
         rhi::IPipeline *mExplicitPipeline{};

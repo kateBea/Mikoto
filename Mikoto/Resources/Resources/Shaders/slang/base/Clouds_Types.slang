@@ -184,9 +184,17 @@ struct CloudsFrameData {
     uint mAmbientModel;// 38c: 0 the constant sky colour, 1 sky and ground irradiance from the atmosphere.
 
     uint mAerialModel;// 38d: 0 at the cloud's mean distance, 1 per march segment.
-    uint mJitterModel;// 38e: 0 golden-ratio rotation, 1 interleaved gradient noise.
+    uint mJitterModel;// 0 golden-ratio rotation, 1 interleaved gradient noise, 2 spatiotemporal blue noise.
     float mNearDetailFootprint;// 38f: metres per detail texel below which near-camera detail fades in.
     float mSplitDistance;      // 38e: near/far split distance in metres, 0 when off.
+
+    float2 mNearTraceSize;// Texels of the near layer's trace, 0 when one march covers everything.
+    uint2 mNearSample;    // The pixel of every block the near layer traces this frame.
+
+    float mLayerDistance;// Metres where the near layer ends and the far one starts.
+    float mEdgeSharpness;// How fast density rises from a cloud's edge, 0 to 1.
+    float mBaseFlatness; // How flat the bases of sky layers are, 0 to 1.
+    float mBaseDarkness; // How much ambient light the bases lose, 0 to 1.
 
     uint64_t mModels;
     uint64_t mInteractions;
@@ -201,6 +209,7 @@ struct CloudsFrameData {
     uint64_t mTerrainBounds;
     uint64_t mAmbient;// 38c: CloudAmbientLight, written on the GPU each frame.
     uint64_t mPaths;  // 38j: path points, xyz in cloud-local units.
+    uint64_t mBlueNoise;// Spatiotemporal blue noise, a byte a texel; 0 when its file is missing.
 };
 
 // Sky irradiance above and ground irradiance below the clouds, from the atmosphere.

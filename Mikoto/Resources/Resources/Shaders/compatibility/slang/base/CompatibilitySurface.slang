@@ -22,7 +22,7 @@ struct DrawParameters {
     float4 BaseColor;
     float4 Emission;
     float4 Surface; // metallic, roughness, normal map scale, alpha cutoff
-    uint4 Object; // entity ID, highlight, alpha mode, transparent pass
+    uint4 Object; // entity ID, outline bits, alpha mode, transparent pass
     float4 UVTransform;
     uint4 UVSets; // base color, metallic-roughness, normal, occlusion
     uint4 Material; // emissive UV set, face flags, shading model, sRGB formats

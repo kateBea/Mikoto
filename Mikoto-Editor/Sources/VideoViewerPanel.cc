@@ -33,6 +33,7 @@
 
 #include <Material/VideoMaterial.hh>
 
+#include <Scene/Components/VideoScreen.hh>
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
 
@@ -202,6 +203,10 @@ namespace mikoto::editor {
         return mWorld && mScreen != entt::null ? mWorld->GetRegistry().try_get<scene::VideoComponent>( mScreen ) : nullptr;
     }
 
+    auto VideoViewerPanel::GetScreen() const -> const scene::VideoScreen * {
+        return mWorld && mScreen != entt::null ? mWorld->GetRegistry().try_get<scene::VideoScreen>( mScreen ) : nullptr;
+    }
+
     auto VideoViewerPanel::Open( const filesystem::Path &clip ) -> void {
         if ( !EnsureWorld() ) {
             return;
@@ -209,6 +214,7 @@ namespace mikoto::editor {
 
         mClip = clip;
         auto *video{ GetVideo() };
+        const auto *screen{ GetScreen() };
 
         // The viewer plays the soundtrack as is, not from the screen's position.
         mediaplayer::PlaybackSettings settings{ video->GetPlaybackSettings() };
@@ -219,7 +225,8 @@ namespace mikoto::editor {
 
     auto VideoViewerPanel::DrawControls() -> void {
         auto *video{ GetVideo() };
-        auto playback{ video ? video->GetPlayback() : mediaplayer::VideoPlaybackHandle{} };
+        const auto *screen{ GetScreen() };
+        auto playback{ screen ? screen->GetPlayback() : mediaplayer::VideoPlaybackHandle{} };
         const auto clip{ playback ? playback->GetClip() : core::Ref<asset::VideoClip>{} };
         const bool ready{ clip && playback->GetState() != PlaybackState::eFailed };
         const auto state{ playback ? playback->GetState() : PlaybackState::eLoading };
@@ -309,7 +316,7 @@ namespace mikoto::editor {
     }
 
     auto VideoViewerPanel::DrawPicture( f32 timeStep ) -> void {
-        auto *video{ GetVideo() };
+        const auto *screen{ GetScreen() };
 
         ImGui::RadioButton( MKT_LOC( "video_viewer_on_screen" ).c_str(), reinterpret_cast<int *>( &mView ), static_cast<int>( View::eScreen ) );
         ImGui::SameLine();
@@ -351,7 +358,7 @@ namespace mikoto::editor {
         }
 
         if ( mView != View::eScreen ) {
-            const auto player{ video ? video->GetPlayer() : mediaplayer::VideoPlayerHandle{} };
+            const auto player{ screen ? screen->GetPlayer() : mediaplayer::VideoPlayerHandle{} };
 
             if ( player && player->HasPicture() ) {
                 // Fit the composed frame inside the area, keeping its aspect.
@@ -367,8 +374,8 @@ namespace mikoto::editor {
     }
 
     auto VideoViewerPanel::DrawDetails() -> void {
-        auto *video{ GetVideo() };
-        const auto playback{ video ? video->GetPlayback() : mediaplayer::VideoPlaybackHandle{} };
+        const auto *screen{ GetScreen() };
+        const auto playback{ screen ? screen->GetPlayback() : mediaplayer::VideoPlaybackHandle{} };
         const auto clip{ playback ? playback->GetClip() : core::Ref<asset::VideoClip>{} };
 
         if ( !clip || !ImGui::CollapsingHeader( MKT_LOC( "video_viewer_details" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
@@ -395,13 +402,14 @@ namespace mikoto::editor {
             ImGui::TextDisabled( "%s", MKT_LOC( "video_viewer_no_audio" ).c_str() );
         }
 
-        if ( const auto player{ video->GetPlayer() } ) {
+        if ( const auto player{ screen->GetPlayer() } ) {
             ImGui::TextDisabled( "%s: %llu", MKT_LOC( "video_viewer_skipped" ).c_str(), static_cast<unsigned long long>( player->GetSkippedPictureCount() ) );
         }
     }
 
     auto VideoViewerPanel::DrawMaterial() -> void {
         auto *video{ GetVideo() };
+        const auto *screen{ GetScreen() };
 
         if ( !video || !ImGui::CollapsingHeader( MKT_LOC( "video_material" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
             return;
@@ -425,10 +433,10 @@ namespace mikoto::editor {
 
         if ( ImGui::Button( MKT_LOC( "video_viewer_create_material" ).c_str() ) ) {
             // Start from the material in use, shaped like the clip so it fills a matching screen.
-            const auto current{ video->GetMaterialResource() };
-            material::VideoMaterial created{ current ? material::VideoMaterial{ *current } : material::VideoMaterial{ "Video", video->GetMaterial() } };
+            const auto current{ screen ? screen->GetMaterialResource() : material::VideoMaterialHandle{} };
+            material::VideoMaterial created{ current ? material::VideoMaterial{ *current } : material::VideoMaterial{ "Video", screen ? screen->GetMaterial() : material::VideoMaterialDescription{} } };
             auto settings{ created.GetAuthored() };
-            const auto playback{ video->GetPlayback() };
+            const auto playback{ screen ? screen->GetPlayback() : mediaplayer::VideoPlaybackHandle{} };
 
             if ( const auto clip{ playback ? playback->GetClip() : core::Ref<asset::VideoClip>{} } ) {
                 const auto &info{ clip->GetInfo().mVideo };
@@ -460,6 +468,7 @@ namespace mikoto::editor {
 
     auto VideoViewerPanel::AddToScene() -> void {
         auto *video{ GetVideo() };
+        const auto *screen{ GetScreen() };
         auto &scene{ *mState->mActiveScene };
 
         try {

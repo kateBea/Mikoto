@@ -26,7 +26,7 @@
 
 namespace mikoto::core {
 
-    class SystemStats final : public core::ISubsystem, public core::Singleton<SystemStats> {
+    class SystemStats final : public core::SubsystemBase, public core::Singleton<SystemStats> {
     public:
         auto Shutdown() -> void override;
         auto Initialize() -> void override;

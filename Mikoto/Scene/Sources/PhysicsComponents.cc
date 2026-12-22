@@ -1009,6 +1009,15 @@ namespace mikoto::scene {
         }
     }
 
+    // The running joint does not change, so its revision does not either.
+    auto JointComponent::SetBreakForce( const core::f32 value ) -> void {
+        mBreakForce = eastl::max( value, 0.0f );
+    }
+
+    auto JointComponent::GetBreakForce() const -> core::f32 {
+        return mBreakForce;
+    }
+
     auto JointComponent::IsEnabled() const -> bool {
         MKT_BEGIN_PROFILER();
         return mEnabled;

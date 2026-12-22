@@ -46,10 +46,16 @@ public sealed partial class Actor
     /// <summary>
     /// The actor's engine component of type T, added with the values the editor's Add Component
     /// menu starts with when it has none; null when T cannot be added ( Transform, Collider,
-    /// Renderer, behaviours, or a physics component the scene's engine cannot simulate ).
+    /// Renderer, or a physics component the scene's engine cannot simulate ). A behaviour class is
+    /// always added, once more if the actor has one; its Awake and OnEnable have run on return.
     /// </summary>
     public T? AddComponent<T>() where T : Component
     {
+        if (typeof(Behaviour).IsAssignableFrom(typeof(T)))
+        {
+            return AddBehaviour(typeof(T).FullName!, BehaviourLanguage.CSharp) ? GetComponents<T>()[^1] : null;
+        }
+
         if (ComponentTypes.TryGet(typeof(T), out var kind, out var wrap))
         {
             return AddEngineComponent(kind) ? (T)wrap(Reference) : null;

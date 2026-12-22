@@ -63,7 +63,7 @@ namespace mikoto::engine {
         core::usize mMaxLogEntries{ 10000 };
     };
 
-    class RuntimeConsole final : public core::IService, public core::Singleton<RuntimeConsole> {
+    class RuntimeConsole final : public core::ServiceBase, public core::Singleton<RuntimeConsole> {
     public:
         struct CommandInfo {
             eastl::string mName{};

@@ -30,7 +30,7 @@ namespace mikoto::platform {
 
     struct WindowsServiceCreateInfo {};
 
-    class WindowsService final : public core::IService, public core::Singleton<WindowsService> {
+    class WindowsService final : public core::ServiceBase, public core::Singleton<WindowsService> {
     public:
         explicit WindowsService( WindowsServiceCreateInfo const& serviceCreateInfo );
 

@@ -71,6 +71,11 @@ float3 CameraViewFromDepth( CameraInfo camera, float2 ndc, float depth ) {
     return view.xyz / view.w;
 }
 
+// Distance along the view axis of a depth-buffer sample, in metres.
+float CameraDistanceFromDepth( CameraInfo camera, float depth ) {
+    return abs( CameraViewFromDepth( camera, float2( 0.0 ), depth ).z );
+}
+
 // World position of a depth-buffer sample, in two steps: view space through the inverse
 // projection, then world through the view's rotation R and translation t, x = Rᵀ( v - t ).
 // One inverse view-projection matrix mixes the camera's position into the projection's large

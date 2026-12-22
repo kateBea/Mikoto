@@ -21,6 +21,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
+#include <ImGui/Theme.hh>
 #include <ImGui/Sequencer.hh>
 
 namespace mikoto::imgui {
@@ -175,23 +176,23 @@ namespace mikoto::imgui {
 
         auto* draw{ ImGui::GetWindowDrawList() };
         draw->PushClipRect( origin, maximum, true );
-        draw->AddRectFilled( origin, maximum, IM_COL32( 23, 24, 27, 255 ), 4.0f * scale );
-        draw->AddRectFilled( origin, { maximum.x, origin.y + rulerHeight }, IM_COL32( 36, 38, 42, 255 ) );
+        draw->AddRectFilled( origin, maximum, GetColorU32( ThemeColor::eTimelineBackground ), 4.0f * scale );
+        draw->AddRectFilled( origin, { maximum.x, origin.y + rulerHeight }, GetColorU32( ThemeColor::eTimelineRuler ) );
 
         for ( core::usize track{}; track < visibleTracks; ++track ) {
             const core::f32 top{ origin.y + rulerHeight + static_cast<core::f32>( track ) * rowHeight };
 
             if ( track == mSelectedTrack ) {
-                draw->AddRectFilled( { origin.x, top }, { maximum.x, top + rowHeight }, IM_COL32( 41, 49, 57, 255 ) );
+                draw->AddRectFilled( { origin.x, top }, { maximum.x, top + rowHeight }, GetColorU32( ThemeColor::eTimelineSelectedRow ) );
             }
 
             draw->AddText( { origin.x + 10.0f * scale, top + ( rowHeight - ImGui::GetFontSize() ) * 0.5f },
-                IM_COL32( 205, 208, 214, 255 ), animation::KeyframeClip::ChannelName( static_cast<animation::KeyframeChannel>( track ) ) );
-            draw->AddLine( { origin.x, top + rowHeight }, { maximum.x, top + rowHeight }, IM_COL32( 47, 49, 54, 255 ) );
+                GetColorU32( ThemeColor::eTimelineText ), animation::KeyframeClip::ChannelName( static_cast<animation::KeyframeChannel>( track ) ) );
+            draw->AddLine( { origin.x, top + rowHeight }, { maximum.x, top + rowHeight }, GetColorU32( ThemeColor::eTimelineLine ) );
         }
 
-        draw->AddLine( { timelineX, origin.y }, { timelineX, maximum.y }, IM_COL32( 66, 69, 75, 255 ) );
-        draw->AddText( { origin.x + 10.0f * scale, origin.y + 6.0f * scale }, IM_COL32( 157, 162, 173, 255 ), "Property / frame" );
+        draw->AddLine( { timelineX, origin.y }, { timelineX, maximum.y }, GetColorU32( ThemeColor::eTimelineLine ) );
+        draw->AddText( { origin.x + 10.0f * scale, origin.y + 6.0f * scale }, GetColorU32( ThemeColor::eTimelineText ), "Property / frame" );
         draw->PushClipRect( { timelineX, origin.y }, maximum, true );
         core::i32 tickStep{ 1 };
 
@@ -208,9 +209,9 @@ namespace mikoto::imgui {
                 break;
             }
 
-            draw->AddLine( { x, origin.y + rulerHeight - 6.0f * scale }, { x, maximum.y }, IM_COL32( 52, 55, 60, 255 ) );
+            draw->AddLine( { x, origin.y + rulerHeight - 6.0f * scale }, { x, maximum.y }, GetColorU32( ThemeColor::eTimelineLine ) );
             const auto text{ string::Format( "{}", tick ) };
-            draw->AddText( { x + 4.0f * scale, origin.y + 6.0f * scale }, IM_COL32( 165, 173, 184, 255 ), text.c_str() );
+            draw->AddText( { x + 4.0f * scale, origin.y + 6.0f * scale }, GetColorU32( ThemeColor::eTimelineText ), text.c_str() );
         }
 
         const core::f32 diamond{ 5.5f * scale };
@@ -237,14 +238,14 @@ namespace mikoto::imgui {
                 const core::f32 y{ origin.y + rulerHeight + ( static_cast<core::f32>( track ) + 0.5f ) * rowHeight };
                 const bool selected{ track == mSelectedTrack && key->mFrame == mSelectedFrame };
                 draw->AddQuadFilled( { x, y - diamond }, { x + diamond, y }, { x, y + diamond }, { x - diamond, y },
-                    selected ? IM_COL32( 255, 192, 92, 255 ) : IM_COL32( 104, 175, 206, 255 ) );
+                    GetColorU32( selected ? ThemeColor::eTimelineSelectedKey : ThemeColor::eTimelineKey ) );
             }
         }
 
         const core::f32 playhead{ timelineX + static_cast<core::f32>( frame - mFirstFrame ) * mPixelsPerFrame };
-        draw->AddLine( { playhead, origin.y }, { playhead, maximum.y }, IM_COL32( 246, 111, 94, 255 ), 2.0f * scale );
+        draw->AddLine( { playhead, origin.y }, { playhead, maximum.y }, GetColorU32( ThemeColor::eTimelinePlayhead ), 2.0f * scale );
         draw->AddTriangleFilled( { playhead - 5.0f * scale, origin.y }, { playhead + 5.0f * scale, origin.y },
-            { playhead, origin.y + 8.0f * scale }, IM_COL32( 246, 111, 94, 255 ) );
+            { playhead, origin.y + 8.0f * scale }, GetColorU32( ThemeColor::eTimelinePlayhead ) );
         draw->PopClipRect();
         draw->PopClipRect();
         return result;

@@ -558,6 +558,7 @@ namespace mikoto::renderer {
         core::Timer timer{ false };
 
         pass.mExecuteCallback( recording, mBlackboard );
+        recording.RestoreTargets();
 
         if ( profile ) {
             mGpuProfiler->EndPass( commands );

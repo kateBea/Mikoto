@@ -129,11 +129,6 @@ namespace mikoto::scene {
         /** Changes with the strands themselves ( source, shape, file ), not with appearance. */
         MKT_NODISCARD auto GetShapeRevision() const -> core::u64 { return mShapeRevision; }
 
-        /** The strands, built on first use and after shape changes; null when they cannot be
-         * built ( the reason is logged once ). Fur reads @p mesh.
-         */
-        MKT_NODISCARD auto GetGroom( const MeshComponent *mesh ) const -> asset::GroomHandle;
-
     private:
         // [Internal usage]
         auto ChangeShape() -> void;
@@ -152,9 +147,21 @@ namespace mikoto::scene {
         GroomLod mLod{};
 
         core::u64 mShapeRevision{ 1 };
+    };
 
-        mutable asset::GroomHandle mGroom{};
-        mutable core::u64 mBuiltRevision{};
+    /** The strands of a GroomComponent. Runtime state, a component of its own on the same entity ( as in
+     * AudioRuntime.hh ), kept by GroomSystem. */
+    class GroomStrands {
+    public:
+        /** Builds the strands after shape changes; without any when they cannot be built ( the reason is
+         * logged once ). Fur reads @p mesh. */
+        auto Follow( const GroomComponent &component, const MeshComponent *mesh ) -> void;
+
+        MKT_NODISCARD auto GetGroom() const -> const asset::GroomHandle & { return mGroom; }
+
+    private:
+        asset::GroomHandle mGroom{};
+        core::u64 mBuiltRevision{};
     };
 }// namespace mikoto::scene
 

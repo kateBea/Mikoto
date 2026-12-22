@@ -144,7 +144,7 @@ namespace mikoto::editor {
         ImGui::PushStyleColor( ImGuiCol_Header, selection );
         ImGui::PushStyleColor( ImGuiCol_HeaderHovered, selection );
         ImGui::PushStyleColor( ImGuiCol_HeaderActive, selection );
-        ImGui::PushStyleColor( ImGuiCol_Border, ImVec4{ 0.07f, 0.07f, 0.07f, 1.0f } );
+        ImGui::PushStyleColor( ImGuiCol_Border, imgui::GetColor( imgui::ThemeColor::ePopupBorder ) );
 
         if ( ImGui::BeginMenuBar() ) {
             ImGui::PushStyleVar( ImGuiStyleVar_PopupBorderSize, 1.0f );

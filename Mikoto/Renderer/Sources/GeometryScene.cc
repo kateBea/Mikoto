@@ -42,6 +42,8 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryScene.hh>
 
+#include <Scene/Components/TextureCapture.hh>
+#include <Scene/Components/VideoScreen.hh>
 #include <Scene/Component.hh>
 #include <Scene/Components/DecalComponent.hh>
 #include <Scene/World.hh>
@@ -109,6 +111,13 @@ namespace mikoto::renderer {
             .SetBufferUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopySource | rhi::BufferUsageFlagsBits::CopyDest )
             .SetHeapType( rhi::HeapType::eDeviceLocal )
             .SetCpuAccessType( rhi::AccessType::eRead );
+    }
+
+    static auto CreateComputePipeline( FrameGraph &graph, eastl::string_view name, eastl::string_view shader ) -> FGPipelineHandle {
+        return graph.Create( FGPipelineDescription{}
+            .SetName( name )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( shader, FGStageType::eCompute ) );
     }
 
     template<typename T>
@@ -202,6 +211,7 @@ namespace mikoto::renderer {
         mSimulationStorage->mDescription = GetRecordDescription( "GeometrySimulation" );
         mWindStorage->mDescription = GetRecordDescription( "GeometryWind" );
         mWindListStorage->mDescription = GetRecordDescription( "GeometryWindInstances" );
+        mWindFieldStorage->mDescription = GetRecordDescription( "GeometryWindField" );
         mCameraDrawStorage->mDescription = GetRecordDescription( "GeometryCameraDraws" );
         mLightDrawStorage->mDescription = GetRecordDescription( "GeometryLightDraws" );
     }
@@ -391,6 +401,7 @@ namespace mikoto::renderer {
 
         ensure( info.mWindBuffer, mWindInstances.size() * sizeof( float4 ) );
         mWindListDirty |= ensure( info.mWindListBuffer, mWindInstances.size() * sizeof( u32 ) );
+        ensure( info.mWindFieldBuffer, scene::kWindFieldBytes );
         mDrawTablesDirty |= ensure( info.mCameraDrawBuffer, mCameraDraws.mDraws.size() * sizeof( GeometryDrawRecord ) );
         mDrawTablesDirty |= ensure( info.mLightDrawBuffer, mLightDraws.mDraws.size() * sizeof( GeometryDrawRecord ) );
 
@@ -574,8 +585,8 @@ namespace mikoto::renderer {
         }
 
         // Presentations override the authored material: a capture replaces it, a video goes on top.
-        const auto *video{ registry.try_get<scene::VideoComponent>( entity ) };
-        const auto *capture{ registry.try_get<scene::TextureRenderComponent>( entity ) };
+        const auto *video{ registry.try_get<scene::VideoScreen>( entity ) };
+        const auto *capture{ registry.try_get<scene::TextureCapture>( entity ) };
         const auto capturedMaterial{ capture ? capture->GetMaterial() : material::MaterialHandle{} };
         const bool videoShown{ !capturedMaterial && video && video->GetPlayer() };
 
@@ -606,10 +617,9 @@ namespace mikoto::renderer {
         instance.mPalette = palette;
         instance.mJob = job;
 
-        const auto *highlight{ registry.try_get<scene::HighlightComponent>( entity ) };
-        instance.mHighlighted = highlight && highlight->IsHighlighted();
         instance.mObjectID = tag.GetGuid();
         instance.mActorStatic = tag.IsStatic();
+        instance.mPickable = tag.IsPickable();
 
         // Automatic decal layers: the default layer for still meshes; none for skinned ones, on which
         // projected decals would swim as they deform. A mesh decal takes none.
@@ -685,7 +695,7 @@ namespace mikoto::renderer {
         flags |= instance.mDecalBuffer ? kGeometryDecalBufferBit : 0u;
         flags |= instance.mActorStatic ? kGeometryActorStaticBit : 0u;
         flags |= derived.mMirrored ? kGeometryMirroredBit : 0u;
-        flags |= instance.mHighlighted ? kGeometryHighlightedBit : 0u;
+        flags |= instance.mPickable ? 0u : kGeometryUnpickableBit;
         flags |= cullable ? kGeometryCullableBit : 0u;
         flags |= isStatic ? kGeometryStaticBit : 0u;
         flags |= wind ? kGeometryWindBit : 0u;
@@ -783,7 +793,7 @@ namespace mikoto::renderer {
         return slot;
     }
 
-    auto GeometryWorld::ResolveVideoMaterial( const material::MaterialHandle &source, const scene::VideoComponent &video ) -> u32 {
+    auto GeometryWorld::ResolveVideoMaterial( const material::MaterialHandle &source, const scene::VideoScreen &video ) -> u32 {
         const auto player{ video.GetPlayer() };
         auto [found, inserted]{ mVideoMaterialSlots.try_emplace( VideoMaterialKey{ source.GetPtr(), player.GetPtr() }, kGeometryInvalidIndex ) };
 
@@ -1619,10 +1629,26 @@ namespace mikoto::renderer {
         info.mSimulationBuffer = import( "GeometrySimulation", &GeometryWorld::mSimulationStorage );
         info.mWindBuffer = import( "GeometryWind", &GeometryWorld::mWindStorage );
         info.mWindListBuffer = import( "GeometryWindInstances", &GeometryWorld::mWindListStorage );
+        info.mWindFieldBuffer = import( "GeometryWindField", &GeometryWorld::mWindFieldStorage );
         info.mCameraDrawBuffer = import( "GeometryCameraDraws", &GeometryWorld::mCameraDrawStorage );
         info.mLightDrawBuffer = import( "GeometryLightDraws", &GeometryWorld::mLightDrawStorage );
 
+        info.mSceneBuffer = graph.Create( FGBufferDescription{}
+            .SetName( "WorldGeometrySceneRecord" )
+            .SetUsage( rhi::BufferUsageFlagsBits::Structured | rhi::BufferUsageFlagsBits::CopySource | rhi::BufferUsageFlagsBits::CopyDest )
+            .SetSizeBytes( sizeof( GeometrySceneRecord ) )
+            .SetHeapType( rhi::HeapType::eDeviceLocal ) );
+
+        // Height maps are sampled as the material shades them.
+        info.mMaterialSampler = graph.Create( FGSamplerDescription{}
+            .SetName( "WorldGeometry_HeightSampler" )
+            .SetMipLevels( 32.0f )
+            .SetFilter( rhi::SamplerFilter::eLinear )
+            .SetWrap( rhi::SamplerWrapMode::eRepeat )
+            .SetBorderColor( rhi::kColorWhite ) );
+
         auto task{ FGTask::Transfer( "WorldGeometryUpload" ) };
+        task.CopyDestination( info.mSceneBuffer ).CopyDestination( info.mWindFieldBuffer );
 
         for ( const auto buffer: { info.mAttributeBuffer, info.mIndexBuffer, info.mMeshBuffer, info.mShadowLodBuffer, info.mInstanceBuffer,
                   info.mTransformBuffer, info.mMaterialDeformBuffer, info.mSubsurfaceBuffer, info.mPaletteBuffer, info.mSimulationBuffer,
@@ -1635,7 +1661,30 @@ namespace mikoto::renderer {
         }
 
         graph.AddTask( task.Executes( [this]( TransferContext &context, core::Blackboard &blackboard ) {
-            ( void )Upload( context, blackboard.Get<GeometrySceneInfo>() );
+            const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
+            ( void )Upload( context, scene );
+            UploadSceneRecord( context, scene );
+            UploadWind( context, scene );
+        } ) );
+
+        mWindPipeline = CreateComputePipeline( graph, "GeometryWind_Pipeline", "GeometryWind_Comp.slang" );
+        mDeformPipeline = CreateComputePipeline( graph, "GeometryDeform_Pipeline", "GeometryDeform_Comp.slang" );
+
+        // Not the two tables it writes: a pass may not both read and write one resource.
+        auto deform{ FGTask::Compute( "GeometryDeform" ) };
+
+        for ( const auto buffer: { info.mSceneBuffer, info.mAttributeBuffer, info.mIndexBuffer, info.mMeshBuffer, info.mInstanceBuffer,
+                  info.mTransformBuffer, info.mMaterialDeformBuffer, info.mPaletteBuffer, info.mSimulationBuffer, info.mWindListBuffer,
+                  info.mWindFieldBuffer } ) {
+            deform.Reads( FGPipelineStage::eComputeShader, buffer );
+        }
+
+        deform.Writes( info.mWindBuffer ).Writes( info.mDeformationBuffer );
+
+        graph.AddTask( deform.Executes( [this]( ComputeContext &context, core::Blackboard &blackboard ) {
+            const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
+            SampleWind( context, scene );
+            Deform( context, scene );
         } ) );
     }
 
@@ -1730,7 +1779,70 @@ namespace mikoto::renderer {
         return true;
     }
 
-    auto GeometryWorld::Deform( ComputeContext &context, const GeometrySceneInfo &info, FGPipelineHandle pipeline ) -> void {
+    auto GeometryWorld::UploadWind( TransferContext &context, const GeometrySceneInfo &info ) const -> void {
+        // Layout read by base/Wind_Helpers.slang: header, area records, emitter records.
+        static const scene::WindField kCalm{};
+        const auto &wind{ mGraphWorld ? mGraphWorld->GetWindField() : kCalm };
+        const auto &areas{ wind.GetAreas() };
+        const auto &emitters{ wind.GetEmitters() };
+
+        context.UploadValue( info.mWindFieldBuffer, 0, wind.GetHeader() );
+
+        if ( !areas.empty() ) {
+            context.Upload( info.mWindFieldBuffer, scene::kWindFieldAreasOffset, areas.data(), areas.size() * sizeof( scene::WindAreaData ) );
+        }
+
+        if ( !emitters.empty() ) {
+            context.Upload( info.mWindFieldBuffer, scene::kWindFieldEmittersOffset, emitters.data(), emitters.size() * sizeof( scene::WindEmitterData ) );
+        }
+    }
+
+    auto GeometryWorld::UploadSceneRecord( TransferContext &context, const GeometrySceneInfo &info ) const -> void {
+        const GeometrySceneRecord record{
+            .mInstances = context.GetAddress( info.mInstanceBuffer ),
+            .mTransforms = context.GetAddress( info.mTransformBuffer ),
+            .mMeshes = context.GetAddress( info.mMeshBuffer ),
+            .mAttributes = context.GetAddress( info.mAttributeBuffer ),
+            .mIndices = context.GetAddress( info.mIndexBuffer ),
+            .mMaterialDeforms = context.GetAddress( info.mMaterialDeformBuffer ),
+            .mPalettes = context.GetAddress( info.mPaletteBuffer ),
+            .mDeformation = context.GetAddress( info.mDeformationBuffer ),
+            .mWind = context.GetAddress( info.mWindBuffer ),
+            .mShadowLods = context.GetAddress( info.mShadowLodBuffer ),
+            .mInstanceCount = as<u32>( mInstances.size() ),
+        };
+
+        context.UploadValue( info.mSceneBuffer, 0, record );
+    }
+
+    auto GeometryWorld::SampleWind( ComputeContext &context, const GeometrySceneInfo &info ) const -> void {
+        if ( mWindInstances.empty() ) {
+            return;
+        }
+
+        // Mirrored by GeometryWind_Comp.slang.
+        struct Parameters {
+            u64 mScene{};
+            u64 mField{};
+            u64 mInstances{};
+            u64 mWind{};
+            u32 mCount{};
+        };
+
+        const auto count{ as<u32>( mWindInstances.size() ) };
+
+        context.Bind( mWindPipeline );
+        context.SetParameters( Parameters{
+            .mScene = context.GetAddress( info.mSceneBuffer ),
+            .mField = context.GetAddress( info.mWindFieldBuffer ),
+            .mInstances = context.GetAddress( info.mWindListBuffer ),
+            .mWind = context.GetAddress( info.mWindBuffer ),
+            .mCount = count,
+        } );
+        context.Dispatch( ( count + kGeometryCullGroupSize - 1 ) / kGeometryCullGroupSize, 1, 1 );
+    }
+
+    auto GeometryWorld::Deform( ComputeContext &context, const GeometrySceneInfo &info ) -> void {
         if ( !IsDeformationPending() ) {
             return;
         }
@@ -1743,9 +1855,12 @@ namespace mikoto::renderer {
             u64 mSimulation{};// region address, 0 = none
             u32 mMesh{};
             u32 mPalette{};  // first palette matrix + 1, 0 = none
-            u32 mMaterial{}; // slot + 1, 0 = no displacement
             u32 mOffset{};
             u32 mVertexCount{};
+            float4 mUvTransform{};
+            float2 mHeightMapping{};// scale, midlevel
+            i32 mHeightTexture{ kInvalidTextureID };// none = no displacement
+            u32 mHeightUvSet{};
             u32 mSampler{};
         };
 
@@ -1754,7 +1869,7 @@ namespace mikoto::renderer {
         const auto simulations{ context.GetAddress( info.mSimulationBuffer ) };
         const auto sampler{ context.GetSampler( info.mMaterialSampler ) };
 
-        context.Bind( pipeline );
+        context.Bind( mDeformPipeline );
 
         for ( auto &job: mJobs ) {
             if ( job.mDeformedRevision == job.mInputRevision || job.mOffset == kGeometryInvalidIndex ) {
@@ -1776,16 +1891,31 @@ namespace mikoto::renderer {
                 simulation = simulations + u64{ source.mOffset } * sizeof( u32 );
             }
 
-            context.SetParameters( Parameters{
+            Parameters parameters{
                 .mScene = scene,
                 .mSimulation = simulation,
                 .mMesh = job.mMesh,
                 .mPalette = GetPaletteReference( job.mPalette ),
-                .mMaterial = job.mMaterial == kGeometryInvalidIndex ? 0u : job.mMaterial + 1,
                 .mOffset = job.mOffset,
                 .mVertexCount = job.mVertexCount,
                 .mSampler = sampler,
-            } );
+            };
+
+            if ( const auto *surface{ job.mMaterial == kGeometryInvalidIndex ? nullptr : mMaterials[job.mMaterial].mSurface } ) {
+                // Loads the map when nothing else asked for it yet. Its arrival changes the
+                // material's revision, which runs this job again.
+                const_cast<material::SurfaceMaterial *>( surface )->UpdateTextureResidency();
+                const auto &height{ surface->GetHeightMapping() };
+
+                if ( const auto texture{ surface->GetTexture( material::MapType::eHeight ) }; texture && height.mMode == material::HeightMappingMode::eDisplacement ) {
+                    parameters.mUvTransform = surface->GetUvTransform();
+                    parameters.mHeightMapping = { height.mScale, height.mMidlevel };
+                    parameters.mHeightTexture = as<i32>( context.GetExternalSRV( texture ) );
+                    parameters.mHeightUvSet = as<u32>( surface->GetUvSet( material::MapType::eHeight ) );
+                }
+            }
+
+            context.SetParameters( parameters );
             context.Dispatch( ( job.mVertexCount + groupSize - 1 ) / groupSize, 1, 1 );
             job.mDeformedRevision = job.mInputRevision;
         }

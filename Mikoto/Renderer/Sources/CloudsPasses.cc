@@ -40,6 +40,16 @@ namespace mikoto::renderer {
         u32 mHistoryMetadata{};
         u32 mDepth{};
         u32 mVolume{};
+        u32 mNear{};
+        u32 mNearMetadata{};
+        u32 mLayer{};
+    };
+
+    // CloudsParameters::mLayer, as kCloudLayer* in Clouds_Common.slang.
+    enum class CloudLayer : u32 {
+        eAll,
+        eNear,
+        eFar
     };
 
     // Group sizes of the cloud shaders ( ShaderConstants.slang ).
@@ -393,41 +403,94 @@ namespace mikoto::renderer {
 
     auto CloudsModule::RegisterViewPasses( FrameGraph &graph ) -> void {
         RegisterAmbient( graph );
+
+        if ( HasNearLayer() ) {
+            RegisterNearTrace( graph );
+        }
+
         RegisterTrace( graph );
         RegisterTemporal( graph );
+
+        if ( HasNearLayer() ) {
+            RegisterUpscale( graph );
+        }
+
         RegisterComposite( graph );
         RegisterBolts( graph );
     }
 
-    auto CloudsModule::RegisterTrace( FrameGraph &graph ) -> void {
-        const auto pipeline{ Pipeline( graph, "Clouds_TracePipeline", "CloudsTrace_Comp.slang" ) };
+    // What every march reads: the clouds, their light, the scene's depth and the air in between.
+    static auto TraceTask( FrameGraph &graph, cstr name ) -> FGTask {
         const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
         const auto &atmosphere{ graph.GetData<AtmosphereModuleInfo>() };
-        auto task{ FGTask::Compute( "Pass_Clouds_Trace" ) };
+        auto task{ FGTask::Compute( name ) };
 
         ReadsLighting( task, graph )
             .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
             .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
             .Reads( atmosphere.mAerialRadiance )
-            .Reads( atmosphere.mAerialTransmittance )
-            .Writes( clouds.mRawRadiance )
-            .Writes( clouds.mRawTransmittance );
+            .Reads( atmosphere.mAerialTransmittance );
 
-        graph.AddTask( task.Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
-            const auto &clouds{ b.Get<CloudsModuleInfo>() };
-            auto parameters{ ViewParameters( ctx, b ) };
-            parameters.mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget );
-            parameters.mOutput = ctx.GetUAV( clouds.mRawRadiance );
-            parameters.mMetadata = ctx.GetUAV( clouds.mRawTransmittance );
+        if ( clouds.mHasBlueNoise ) {
+            task.Reads( clouds.mBlueNoise );
+        }
 
-            ctx.Bind( pipeline );
-            ctx.SetParameters( parameters );
-            ctx.Dispatch( Groups( as<u32>( mFrame.mTraceSize.x ), kImageGroupSide ), Groups( as<u32>( mFrame.mTraceSize.y ), kImageGroupSide ), 1 );
-        } ) );
+        return task;
     }
 
-    // The filtered result swaps storage with its history after this pass, instead of copying two
-    // RGBA32F images ( about 1.4 ms at 4K ) every frame.
+    auto CloudsModule::RegisterTrace( FrameGraph &graph ) -> void {
+        const auto pipeline{ Pipeline( graph, "Clouds_TracePipeline", "CloudsTrace_Comp.slang" ) };
+        const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
+        auto task{ TraceTask( graph, "Pass_Clouds_Trace" ) };
+
+        // Behind the near layer, the march skips what that one already hides.
+        if ( HasNearLayer() ) {
+            task.Reads( clouds.mNearRawTransmittance );
+        }
+
+        graph.AddTask( task.Writes( clouds.mRawRadiance )
+            .Writes( clouds.mRawTransmittance )
+            .Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
+                const auto &clouds{ b.Get<CloudsModuleInfo>() };
+                auto parameters{ ViewParameters( ctx, b ) };
+                parameters.mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget );
+                parameters.mOutput = ctx.GetUAV( clouds.mRawRadiance );
+                parameters.mMetadata = ctx.GetUAV( clouds.mRawTransmittance );
+
+                if ( HasNearLayer() ) {
+                    parameters.mNearMetadata = ctx.GetSRV( clouds.mNearRawTransmittance );
+                    parameters.mLayer = as<u32>( CloudLayer::eFar );
+                }
+
+                ctx.Bind( pipeline );
+                ctx.SetParameters( parameters );
+                ctx.Dispatch( Groups( as<u32>( mFrame.mTraceSize.x ), kImageGroupSide ), Groups( as<u32>( mFrame.mTraceSize.y ), kImageGroupSide ), 1 );
+            } ) );
+    }
+
+    auto CloudsModule::RegisterNearTrace( FrameGraph &graph ) -> void {
+        const auto pipeline{ Pipeline( graph, "Clouds_NearTracePipeline", "CloudsTrace_Comp.slang" ) };
+        const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
+        auto task{ TraceTask( graph, "Pass_Clouds_NearTrace" ) };
+
+        graph.AddTask( task.Writes( clouds.mNearRawRadiance )
+            .Writes( clouds.mNearRawTransmittance )
+            .Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
+                const auto &clouds{ b.Get<CloudsModuleInfo>() };
+                auto parameters{ ViewParameters( ctx, b ) };
+                parameters.mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget );
+                parameters.mOutput = ctx.GetUAV( clouds.mNearRawRadiance );
+                parameters.mMetadata = ctx.GetUAV( clouds.mNearRawTransmittance );
+                parameters.mLayer = as<u32>( CloudLayer::eNear );
+
+                ctx.Bind( pipeline );
+                ctx.SetParameters( parameters );
+                ctx.Dispatch( Groups( as<u32>( mFrame.mNearTraceSize.x ), kImageGroupSide ), Groups( as<u32>( mFrame.mNearTraceSize.y ), kImageGroupSide ), 1 );
+            } ) );
+    }
+
+    // The filtered result swaps storage with its history after this pass, instead of copying both
+    // images every frame.
     auto CloudsModule::RegisterTemporal( FrameGraph &graph ) -> void {
         const auto pipeline{ Pipeline( graph, "Clouds_TemporalPipeline", "CloudsTemporal_Comp.slang" ) };
         const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
@@ -462,6 +525,43 @@ namespace mikoto::renderer {
         graph.SwapTexturesAfterPass( "Pass_Clouds_Temporal", clouds.mTransmittance, clouds.mTransmittanceHistory );
     }
 
+    // The near layer's samples spread over the screen and into its own history ( CloudsUpscale_Comp ).
+    auto CloudsModule::RegisterUpscale( FrameGraph &graph ) -> void {
+        const auto pipeline{ Pipeline( graph, "Clouds_UpscalePipeline", "CloudsUpscale_Comp.slang" ) };
+        const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
+        auto task{ FGTask::Compute( "Pass_Clouds_Upscale" ) };
+
+        task.Reads( clouds.mFrame )
+            .Reads( clouds.mModels )
+            .Reads( graph.GetData<CameraModuleInfo>().mCameraData );
+
+        for ( const auto input: { clouds.mNearRawRadiance, clouds.mNearRawTransmittance, clouds.mNearRadianceHistory, clouds.mNearTransmittanceHistory,
+                  graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget } ) {
+            task.Reads( input );
+        }
+
+        graph.AddTask( task.Writes( clouds.mNearRadiance )
+            .Writes( clouds.mNearTransmittance )
+            .Executes( [this, pipeline]( ComputeContext &ctx, Blackboard &b ) {
+                const auto &clouds{ b.Get<CloudsModuleInfo>() };
+                auto parameters{ ViewParameters( ctx, b ) };
+                parameters.mInput = ctx.GetSRV( clouds.mNearRawRadiance );
+                parameters.mInputMetadata = ctx.GetSRV( clouds.mNearRawTransmittance );
+                parameters.mHistory = ctx.GetSRV( clouds.mNearRadianceHistory );
+                parameters.mHistoryMetadata = ctx.GetSRV( clouds.mNearTransmittanceHistory );
+                parameters.mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget );
+                parameters.mOutput = ctx.GetUAV( clouds.mNearRadiance );
+                parameters.mMetadata = ctx.GetUAV( clouds.mNearTransmittance );
+
+                ctx.Bind( pipeline );
+                ctx.SetParameters( parameters );
+                ctx.Dispatch( Groups( as<u32>( mFrame.mScreenSize.x ), kImageGroupSide ), Groups( as<u32>( mFrame.mScreenSize.y ), kImageGroupSide ), 1 );
+            } ) );
+
+        graph.SwapTexturesAfterPass( "Pass_Clouds_Upscale", clouds.mNearRadiance, clouds.mNearRadianceHistory );
+        graph.SwapTexturesAfterPass( "Pass_Clouds_Upscale", clouds.mNearTransmittance, clouds.mNearTransmittanceHistory );
+    }
+
     // Copy the scene out, composite the clouds over it, and copy the result back.
     auto CloudsModule::RegisterComposite( FrameGraph &graph ) -> void {
         const auto &clouds{ graph.GetData<CloudsModuleInfo>() };
@@ -489,6 +589,11 @@ namespace mikoto::renderer {
 
         task.Reads( atmosphere.mParameters );
 
+        if ( HasNearLayer() ) {
+            task.Reads( clouds.mNearRadiance )
+                .Reads( clouds.mNearTransmittance );
+        }
+
         if ( const auto *fog{ graph.TryGetData<FogModuleInfo>() } ) {
             task.Reads( fog->mFrame )
                 .Reads( fog->mRadiance )
@@ -504,6 +609,11 @@ namespace mikoto::renderer {
                 parameters.mHistoryMetadata = ctx.GetSRV( clouds.mTransmittance );
                 parameters.mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget );
                 parameters.mOutput = ctx.GetUAV( clouds.mComposite );
+
+                if ( HasNearLayer() ) {
+                    parameters.mNear = ctx.GetSRV( clouds.mNearRadiance );
+                    parameters.mNearMetadata = ctx.GetSRV( clouds.mNearTransmittance );
+                }
 
                 ctx.Bind( pipeline );
                 ctx.SetParameters( parameters );

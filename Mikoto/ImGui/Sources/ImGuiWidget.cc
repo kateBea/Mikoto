@@ -36,6 +36,10 @@
 
 namespace mikoto::imgui {
 
+    // How far a checkbox's fill moves toward the text colour under the pointer and when pressed.
+    static constexpr core::f32 kCheckboxHoverLift{ 0.065f };
+    static constexpr core::f32 kCheckboxPressLift{ 0.04f };
+
     using namespace mikoto::core;
 
     static auto DrawRoundedCheckMark( ImDrawList& draw, ImVec2 origin, ImU32 color, float size ) -> void {
@@ -92,11 +96,13 @@ namespace mikoto::imgui {
 
         // Checked and unchecked boxes share the dark fill; hover only lifts it slightly.
         // https://github.com/ocornut/imgui/blob/master/imgui_widgets.cpp
-        ImGuiScopedColor background{ ImGuiCol_FrameBg, ImVec4{ 0.045f, 0.045f, 0.045f, 1.0f } };
-        ImGuiScopedColor selected{ ImGuiCol_CheckboxSelectedBg, ImVec4{ 0.045f, 0.045f, 0.045f, 1.0f } };
-        ImGuiScopedColor hovered{ ImGuiCol_FrameBgHovered, ImVec4{ 0.10f, 0.10f, 0.10f, 1.0f } };
-        ImGuiScopedColor pressed{ ImGuiCol_FrameBgActive, ImVec4{ 0.08f, 0.08f, 0.08f, 1.0f } };
-        const ImU32 checkColor{ ImGui::GetColorU32( kSelectionAccent ) };
+        const auto &fill{ GetColor( ThemeColor::eCheckbox ) };
+        const auto &text{ ImGui::GetStyleColorVec4( ImGuiCol_Text ) };
+        ImGuiScopedColor background{ ImGuiCol_FrameBg, fill };
+        ImGuiScopedColor selected{ ImGuiCol_CheckboxSelectedBg, fill };
+        ImGuiScopedColor hovered{ ImGuiCol_FrameBgHovered, ImLerp( fill, text, kCheckboxHoverLift ) };
+        ImGuiScopedColor pressed{ ImGuiCol_FrameBgActive, ImLerp( fill, text, kCheckboxPressLift ) };
+        const ImU32 checkColor{ GetColorU32( ThemeColor::eAccent ) };
         const float squareSize{ ImGui::GetFrameHeight() };
 
         // Keep native behavior and replace only the mark's rendering, including mixed values.
@@ -129,7 +135,7 @@ namespace mikoto::imgui {
      * The switch, h = kToggleHeight × the frame height, centred in it:
      *
      *   track    a pill h tall and kToggleAspect × h wide, its colour blended from grey ( off ) to
-     *            kSelectionAccent ( on ) by the slide s
+     *            the accent ( on ) by the slide s
      *   knob     a circle of radius h/2 − kToggleKnobInset at x = left + h/2 + s · ( width − h )
      *   slide    t moves linearly towards the value over kToggleSlideSeconds, kept per switch in the
      *            window's state storage; s = t² ( 3 − 2t ) eases both ends
@@ -198,7 +204,8 @@ namespace mikoto::imgui {
         const float eased{ slide * slide * ( 3.0f - 2.0f * slide ) };
 
         const ImVec4 offTrack{ hovered ? kToggleOffTrackHovered : kToggleOffTrack };
-        const ImVec4 onTrack{ hovered ? ImLerp( kSelectionAccent, kWhite, kToggleHoverLift ) : kSelectionAccent };
+        const auto &accent{ GetColor( ThemeColor::eAccent ) };
+        const ImVec4 onTrack{ hovered ? ImLerp( accent, kWhite, kToggleHoverLift ) : accent };
         const ImVec2 trackMin{ position.x, position.y + ImFloor( ( frameHeight - height ) * .5f ) };
         const ImVec2 trackMax{ trackMin.x + width, trackMin.y + height };
         const float radius{ height * .5f };
@@ -451,6 +458,17 @@ namespace mikoto::imgui {
         return label;
     }
 
+    // The style's own colour, under whatever is pushed over it now.
+    static auto GetBaseColor( const ImGuiCol color ) -> ImVec4 {
+        for ( const auto &pushed: ImGui::GetCurrentContext()->ColorStack ) {
+            if ( pushed.Col == color ) {
+                return pushed.BackupValue;
+            }
+        }
+
+        return ImGui::GetStyleColorVec4( color );
+    }
+
     auto widget::BeginItemTooltip( float delay ) -> bool {
         auto &style{ ImGui::GetStyle() };
         const float savedDelay{ style.HoverDelayNormal };
@@ -486,12 +504,15 @@ namespace mikoto::imgui {
             return false;
         }
 
+        // A selected row's text colour suits its accent, not the tooltip's background.
+        ImGui::PushStyleColor( ImGuiCol_Text, GetBaseColor( ImGuiCol_Text ) );
         ImGui::PushTextWrapPos( ImGui::GetFontSize() * 35.0f );
         return true;
     }
 
     auto widget::EndItemTooltip() -> void {
         ImGui::PopTextWrapPos();
+        ImGui::PopStyleColor();
         ImGui::EndTooltip();
         ImGui::PopStyleVar( 2 );
     }

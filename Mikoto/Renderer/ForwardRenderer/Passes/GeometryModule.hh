@@ -65,6 +65,7 @@ namespace mikoto::renderer {
         FGBufferHandle mDeformationBuffer{};
         FGBufferHandle mWindBuffer{};
         FGBufferHandle mWindListBuffer{};
+        FGBufferHandle mWindFieldBuffer{};// the world's wind ( scene::WindField ), read by base/Wind_Helpers.slang
 
         FGBufferHandle mCameraDrawBuffer{};
         FGBufferHandle mLightDrawBuffer{};
@@ -328,15 +329,11 @@ namespace mikoto::renderer {
         auto SetStaticActorsOnly( bool enabled ) -> void;
         auto SetOcclusionCullingEnabled( bool enabled ) -> void;
         auto SetMeshesVisible( bool visible ) -> void;
-        auto SetFoliageWindEnabled( bool enabled ) -> void;
         auto SetMeshShadersAllowed( bool allowed ) -> void;
         auto SetAccelerationBuildInputEnabled( bool enabled ) -> void;
 
         /** World extraction and table sizing, once per frame before execution. */
         auto PrepareWorld( FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void;
-
-        /** Highlighted instances as single-instance draws ( outline ); slots go to @p instances. */
-        auto AppendHighlightedDraws( eastl::vector<DrawIndexedIndirectCommand> &commands, eastl::vector<core::u32> &instances ) const -> void;
 
         MKT_NODISCARD auto IsOcclusionCullingEnabled() const -> bool;
         MKT_NODISCARD auto HasStylizedContours() const -> bool;
@@ -351,6 +348,12 @@ namespace mikoto::renderer {
 
         /** Instance slot of @p entity in the world geometry, or kGeometryInvalidIndex. */
         MKT_NODISCARD auto FindInstanceSlot( entt::entity entity ) const -> core::u32;
+
+        /** The instances a ray may hit: bounds it crosses, and those whose bounds don't hold every pose. */
+        auto FindInstancesOnRay( const core::float3 &origin, const core::float3 &direction, eastl::vector<entt::entity> &entities ) const -> void;
+
+        /** One draw of the instance's whole mesh, with @p firstInstance as its instance id. */
+        MKT_NODISCARD auto GetInstanceDraw( core::u32 slot, core::u32 firstInstance ) const -> DrawIndexedIndirectCommand;
         /** The slot's object-to-world transform, exactly as geometry shaders read it. */
         MKT_NODISCARD auto GetInstanceTransform( core::u32 slot ) const -> core::float4x4;
         /** Changes whenever the slot's deformation cache output ( skinning, displacement ) changes; zero if it has none. */
@@ -362,7 +365,6 @@ namespace mikoto::renderer {
         // [Internal usage]
         auto RegisterSceneImports( FrameGraph &graph ) -> void;
         auto RegisterSceneUpload( FrameGraph &graph ) -> void;
-        auto RegisterDeformation( FrameGraph &graph ) -> void;
         auto RegisterViewLists( FrameGraph &graph ) -> void;
         auto RegisterCull( FrameGraph &graph, eastl::string_view name, GeometryStream stream, bool finalCull ) -> void;
         auto RegisterFinalize( FrameGraph &graph, GeometryStream stream ) -> void;
@@ -419,7 +421,6 @@ namespace mikoto::renderer {
 
         // What to draw.
         bool mMeshesVisible{ true };
-        bool mFoliageWindEnabled{ true };
 
         // Paths the device allows.
         bool mMeshShadersAllowed{ true };
@@ -427,8 +428,6 @@ namespace mikoto::renderer {
         bool mIndirectCount{};
         bool mUseMeshShaders{};
 
-        FGPipelineHandle mWindPipeline{};
-        FGPipelineHandle mDeformPipeline{};
         FGPipelineHandle mResetPipeline{};
         FGPipelineHandle mCullPipeline{};
         FGPipelineHandle mFinalizePipeline{};

@@ -25,7 +25,7 @@
 
 namespace mikoto::threading {
 
-    class TaskManager final : public core::IService {
+    class TaskManager final : public core::ServiceBase {
     public:
         explicit TaskManager( tf::Executor* executor );
 

@@ -164,6 +164,32 @@ namespace mikoto::physics {
         return found != mJoints.end() && mJointSimulation && mJointSimulation->ReadJoint( found->second.mJoint, position );
     }
 
+    // A broken joint is disabled: the next Synchronize removes it from the simulation.
+    auto PhysicsSceneBridge::BreakJoints( const core::f32 step ) -> void {
+        if ( !mJointSimulation ) {
+            return;
+        }
+
+        scene::ForEachJointComponent( [&]<typename T>( const char * ) {
+            for ( auto [entity, joint, tag]: mScene.GetRegistry().view<T, scene::TagComponent>().each() ) {
+                const auto found{ joint.IsEnabled() && joint.GetBreakForce() > 0.0f ? mJoints.find( entity ) : mJoints.end() };
+
+                if ( found == mJoints.end() || found->second.mType != entt::type_hash<T>::value() ) {
+                    continue;
+                }
+
+                if ( const auto force{ mJointSimulation->ReadJointForce( found->second.mJoint, step ) }; force > joint.GetBreakForce() ) {
+                    joint.SetEnabled( false );
+                    mBrokenJoints.push_back( { .mActor = tag.GetGuid(), .mForce = force } );
+                }
+            }
+        } );
+    }
+
+    auto PhysicsSceneBridge::TakeBrokenJoints() -> eastl::vector<BrokenJoint> {
+        return eastl::exchange( mBrokenJoints, {} );
+    }
+
     auto PhysicsSceneBridge::SynchronizeJoints() -> void {
         auto &registry{ mScene.GetRegistry() };
         std::set<entt::entity> present{};

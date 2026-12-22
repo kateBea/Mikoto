@@ -47,7 +47,7 @@ namespace mikoto::scripting {
      * Initialize/Shutdown follow the engine service lifetime; every world's behaviours end
      * before the runtimes go. All of it runs on the engine thread.
      */
-    class ScriptingService final : public core::ISubsystem, public core::Singleton<ScriptingService> {
+    class ScriptingService final : public core::SubsystemBase, public core::Singleton<ScriptingService> {
     public:
         explicit ScriptingService();
 
@@ -62,6 +62,17 @@ namespace mikoto::scripting {
 
         /** Route gameplay input to the focused game view, independently of editor navigation. */
         auto SetInputFocus( bool focused, bool pointerOver ) -> void;
+
+        /** Where the game is on screen: the pointer in it, from ( 0, 0 ) at the top left to
+         * ( 1, 1 ), and its size in pixels.
+         */
+        auto SetGameView( const core::float2 &pointer, const core::float2 &size ) -> void;
+
+        /** The game stops running ( its window is minimized ) or runs again; scripts hear of a change. */
+        auto SetPaused( bool paused ) -> void;
+
+        MKT_NODISCARD auto GetPointer() const -> const core::float2 &;
+        MKT_NODISCARD auto GetViewSize() const -> const core::float2 &;
 
         MKT_NODISCARD auto HasInputFocus() const -> bool;
         MKT_NODISCARD auto IsPointerOverInput() const -> bool;
@@ -89,6 +100,10 @@ namespace mikoto::scripting {
     private:
         bool mInputFocused{ true };
         bool mPointerOverInput{ true };
+        bool mPaused{};
+
+        core::float2 mPointer{};
+        core::float2 mViewSize{ 1.0f };
 
         eastl::unique_ptr<LuaBehaviourRuntime> mLuaBehaviours{};
         eastl::unique_ptr<DotnetBehaviourRuntime> mDotnetBehaviours{};

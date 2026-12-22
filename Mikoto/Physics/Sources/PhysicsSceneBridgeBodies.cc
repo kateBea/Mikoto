@@ -306,6 +306,7 @@ namespace mikoto::physics {
 
         if ( const auto *tag{ registry.try_get<scene::TagComponent>( entity ) } ) {
             description.mUserData = tag->GetGuid();
+            description.mLayer = tag->GetLayer();
         }
 
         return description;
@@ -709,6 +710,11 @@ namespace mikoto::physics {
             state.mPreviousPose = state.mSimulatedPose = PhysicsPose{ position, rotation };
         }
 
+        if ( const auto layer{ mScene.GetRegistry().get<scene::TagComponent>( entity ).GetLayer() }; current.mLayer != layer ) {
+            mWorld->SetActorLayer( state.mActor, layer );
+            propertiesEdited = true;
+        }
+
         if ( rb ) {
             rb->SetBodyID( state.mActor.mValue );
 
@@ -728,7 +734,6 @@ namespace mikoto::physics {
                     propertiesEdited = true;
                 }
 
-                // Asked every synchronization; a backend without locks keeps reporting false.
                 if ( current.mFreezeRotation != rb->IsRotationFrozen() ) {
                     mWorld->SetActorFreezeRotation( state.mActor, rb->IsRotationFrozen() );
                 }

@@ -17,25 +17,25 @@
 
 namespace mikoto::core {
 
-    auto IService::IsInitialized() const -> bool {
+    auto ServiceBase::IsInitialized() const -> bool {
         MKT_BEGIN_PROFILER();
         return mIsInitialized;
     }
 
 
-    auto IService::Sleeping() const -> bool {
+    auto ServiceBase::Sleeping() const -> bool {
         MKT_BEGIN_PROFILER();
         return mIsSleeping;
     }
 
 
-    auto IService::Sleep() -> void {
+    auto ServiceBase::Sleep() -> void {
         MKT_BEGIN_PROFILER();
         mIsSleeping = true;
     }
 
 
-    auto IService::Wake() -> void {
+    auto ServiceBase::Wake() -> void {
         MKT_BEGIN_PROFILER();
         mIsSleeping = false;
     }

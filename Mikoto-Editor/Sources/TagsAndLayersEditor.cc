@@ -119,6 +119,63 @@ namespace mikoto::editor {
         return changed;
     }
 
+    // Unity's Layer Collision Matrix: a cell per pair of named layers. The columns run the other
+    // way round, so the pairs form a triangle with no pair twice.
+    static auto DrawCollisions( scene::TagsAndLayers &edited ) -> bool {
+        eastl::vector<core::u32> layers{};
+
+        for ( core::u32 layer{}; layer < scene::kLayerCount; ++layer ) {
+            if ( !edited.mLayers[layer].empty() ) {
+                layers.push_back( layer );
+            }
+        }
+
+        bool changed{};
+        const auto columns{ static_cast<int>( layers.size() ) + 1 };
+
+        if ( !ImGui::BeginTable( "##collisions", columns, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_ScrollX, { 0.0f, ImGui::GetFrameHeightWithSpacing() * static_cast<core::f32>( layers.size() + 2 ) } ) ) {
+            return false;
+        }
+
+        ImGui::TableSetupScrollFreeze( 1, 0 );
+        ImGui::TableSetupColumn( "" );
+
+        for ( auto column{ layers.rbegin() }; column != layers.rend(); ++column ) {
+            ImGui::TableSetupColumn( edited.mLayers[*column].c_str() );
+        }
+
+        ImGui::TableHeadersRow();
+
+        for ( core::usize row{}; row < layers.size(); ++row ) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted( edited.mLayers[layers[row]].c_str() );
+
+            for ( auto column{ layers.size() }; column-- > row; ) {
+                const auto a{ layers[row] };
+                const auto b{ layers[column] };
+                bool collide{ scene::DoLayersCollide( edited.mCollisions, a, b ) };
+
+                ImGui::TableNextColumn();
+                ImGui::PushID( static_cast<int>( a * scene::kLayerCount + b ) );
+
+                if ( ImGui::Checkbox( "##collide", &collide ) ) {
+                    scene::SetLayersCollide( edited.mCollisions, a, b, collide );
+                    changed = true;
+                }
+
+                if ( ImGui::IsItemHovered() ) {
+                    ImGui::SetTooltip( "%s / %s", edited.mLayers[a].c_str(), edited.mLayers[b].c_str() );
+                }
+
+                ImGui::PopID();
+            }
+        }
+
+        ImGui::EndTable();
+        return changed;
+    }
+
     auto TagsAndLayersEditor::Draw( const scene::TagsAndLayers &table, bool editable ) -> eastl::optional<scene::TagsAndLayers> {
         auto edited{ table };
         bool changed{};
@@ -128,6 +185,8 @@ namespace mikoto::editor {
         changed |= DrawTags( edited, mNewTag );
         ImGui::TextDisabled( "%s", MKT_LOC( "preferences_layers" ).c_str() );
         changed |= DrawLayers( edited );
+        ImGui::TextDisabled( "%s", MKT_LOC( "preferences_layer_collisions" ).c_str() );
+        changed |= DrawCollisions( edited );
         ImGui::EndDisabled();
 
         return changed ? eastl::optional<scene::TagsAndLayers>{ eastl::move( edited ) } : eastl::nullopt;

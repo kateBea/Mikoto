@@ -223,8 +223,8 @@ namespace mikoto::editor {
 
             requests.push_back( asset::AssetRegistryService::Get()->Load<asset::Texture>( asset::TextureLoadDescription{
                 .mPath = program.mTextures[instruction.mOperation.z],
-                .mDimension = cube ? renderer::rhi::TextureDimension::eTextureCube : renderer::rhi::TextureDimension::eTexture2D,
-                .mPriority = LoadPriority::eBackground } ) );
+                .mPriority = LoadPriority::eBackground,
+                .mDimension = cube ? renderer::rhi::TextureDimension::eTextureCube : renderer::rhi::TextureDimension::eTexture2D } ) );
         }
 
         return requests;

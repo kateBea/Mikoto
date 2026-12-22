@@ -53,6 +53,8 @@
 #include <Renderer/RayTracing/OpacityMicromapBaker.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 
+#include <Scene/Components/TextureCapture.hh>
+#include <Scene/Components/VideoScreen.hh>
 #include <Scene/Camera.hh>
 #include <Scene/Components/DecalComponent.hh>
 #include <Scene/World.hh>
@@ -522,8 +524,8 @@ namespace mikoto::renderer {
             }
 
             // A camera capture replaces the authored material; a video goes on top of it.
-            const auto *videoComponent{ registry.try_get<scene::VideoComponent>( entity ) };
-            const auto *capture{ registry.try_get<scene::TextureRenderComponent>( entity ) };
+            const auto *videoComponent{ registry.try_get<scene::VideoScreen>( entity ) };
+            const auto *capture{ registry.try_get<scene::TextureCapture>( entity ) };
             const auto capturedMaterial{ capture ? capture->GetViewMaterial() : material::MaterialHandle{} };
             const auto videoPlayer{ !capturedMaterial && videoComponent ? videoComponent->GetPlayer() : mediaplayer::VideoPlayerHandle{} };
             auto renderMaterial{ capturedMaterial ? capturedMaterial : material.GetMaterialReference() };
@@ -910,13 +912,13 @@ namespace mikoto::renderer {
         // ( HairWorld ) in world space. Bounds are the rest box in the entity's pose, widened by
         // the groom's size, which bounds where simulation can carry a strand.
         if ( mHair && mHasHair ) {
-            for ( const auto [entity, tag, transform, component]:
-                registry.view<scene::TagComponent, scene::TransformComponent, scene::GroomComponent>().each() ) {
+            for ( const auto [entity, tag, transform, component, strands]:
+                registry.view<scene::TagComponent, scene::TransformComponent, scene::GroomComponent, scene::GroomStrands>().each() ) {
                 if ( !tag.IsActive() ) {
                     continue;
                 }
 
-                const auto groom{ component.GetGroom( registry.try_get<scene::MeshComponent>( entity ) ) };
+                const auto &groom{ strands.GetGroom() };
 
                 if ( !groom || !groom->IsValid() || groom->mPointsPerStrand < 2 ) {
                     continue;

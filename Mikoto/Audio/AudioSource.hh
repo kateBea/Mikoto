@@ -260,6 +260,9 @@ namespace mikoto::audio {
          */
         MKT_NODISCARD auto IsPlaying() const -> bool;
 
+        /** @brief Whether it stopped by itself at the end of its audio; playing or stopping it clears that. */
+        MKT_NODISCARD auto HasFinished() const -> bool;
+
         /**
          * @brief Gets the configured pitch multiplier.
          *

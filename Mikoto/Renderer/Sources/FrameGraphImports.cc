@@ -1008,7 +1008,12 @@ namespace mikoto::renderer {
 
         mFramePassOrder = eastl::move( ordered );
 
-        MKT_CORE_LOGGER_INFO( "Frame graph ordered {} passes into {} levels.", mFramePassOrder.size(), highest + 1 );
+        // Once per compiled graph: per-frame declarations may change the order every few frames
+        // ( a realtime reflection probe filters in some frames and only collects faces in others ).
+        if ( mReportsFrameOrder ) {
+            MKT_CORE_LOGGER_INFO( "Frame graph ordered {} passes into {} levels.", mFramePassOrder.size(), highest + 1 );
+            mReportsFrameOrder = false;
+        }
     }
 
     auto FrameGraph::GetUndeclaredUseCount() const -> core::usize {

@@ -882,6 +882,7 @@ namespace mikoto::editor {
                 }, true },
                 { mContext.mProject ? MKT_LOC( "editor_layer_saving_project_and_renderer_settings" ).c_str() : MKT_LOC( "editor_layer_finishing_scene_save" ).c_str(), [this, target]() {
                     mContext.mEditorState->mActiveScenePath = target;
+                    mContext.mEditorState->mActiveScene->SetSourcePath( target );
                     mContext.mEditorState->mSavedSceneCompression = mContext.mEditorState->mActiveScene->IsCompressionEnabled();
                     mContext.mEditorState->mUndo.MarkSaved( { .mKind = UndoDocumentKind::eScene } );
 
@@ -1289,7 +1290,7 @@ namespace mikoto::editor {
             }
             else {
                 draw->AddRectFilled( position, { position.x + width, position.y + 7.0f },
-                    failed ? IM_COL32( 204, 62, 62, 255 ) : IM_COL32( 45, 151, 100, 255 ), 3.5f );
+                    imgui::GetColorU32( failed ? imgui::ThemeColor::eError : imgui::ThemeColor::eSuccess ), 3.5f );
             }
 
             ImGui::Dummy( { width, 13.0f } );

@@ -26,6 +26,7 @@
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Gui/CanvasInput.hh>
 
+#include <Scene/GameView.hh>
 #include <Scene/SceneManager.hh>
 #include <Scene/TagsAndLayers.hh>
 #include <Scene/World.hh>
@@ -113,24 +114,9 @@ namespace mikoto::runtime {
     auto RuntimeLayer::UpdateCamera() -> void {
         MKT_BEGIN_PROFILER();
 
-        const auto *actor{ mScene->GetMainCamera() };
-
-        if ( !actor ) {
+        if ( !scene::UpdateGameView( *mScene, { core::as<core::f32>( mWindow->GetWidth() ), core::as<core::f32>( mWindow->GetHeight() ) }, mCamera ) ) {
             MKT_THROW_RUNTIME_ERROR( "No active Main Camera in the game scene." );
         }
-
-        const auto &camera{ actor->GetComponent<scene::CameraComponent>() };
-        mCamera.CopyView( camera.GetCamera() );
-
-        if ( !camera.IsAspectRatioFixed() ) {
-            mCamera.SetViewportSize( mWindow->GetWidth(), mWindow->GetHeight() );
-        }
-
-        // Share the editor/renderer's orthonormal pose extraction: nested
-        // nonuniformly scaled nodes must not introduce camera scale or shear.
-        // Camera shakes move the view only, on top of the camera actor's pose.
-        const auto pose{ scene::Camera::ExtractRenderPose( actor->GetComponent<scene::TransformComponent>().GetWorldTransform() ) };
-        scene::ApplyCameraShake( mCamera, pose, mScene->GetCameraShakes().GetOffset() );
     }
 
     auto RuntimeLayer::OnUpdate( float timeStep ) -> void {
@@ -160,6 +146,7 @@ namespace mikoto::runtime {
         } ) };
 
         scripting::ScriptingService::Get()->SetInputFocus( !ui.mKeyboard, inside && !ui.mPointer );
+        scripting::ScriptingService::Get()->SetGameView( uv, { core::as<core::f32>( mWindow->GetWidth() ), core::as<core::f32>( mWindow->GetHeight() ) } );
 
         renderer::UpdateCanvasInput( *mScene, mCamera, uv, down, down && !mPointerDown, !down && mPointerDown, inside && !ui.mPointer );
         mPointerDown = down;

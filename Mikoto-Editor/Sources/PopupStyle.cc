@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <ImGui/Theme.hh>
 #include <Theme/PopupStyle.hh>
 
 namespace mikoto::editor {
@@ -23,7 +24,7 @@ namespace mikoto::editor {
         ImGui::PushStyleVar( ImGuiStyleVar_PopupRounding, 4.0f );
         ImGui::PushStyleVar( ImGuiStyleVar_WindowBorderSize, 1.0f );
         ImGui::PushStyleVar( ImGuiStyleVar_PopupBorderSize, 1.0f );
-        ImGui::PushStyleColor( ImGuiCol_Border, ImVec4{ 0.07f, 0.07f, 0.07f, 1.0f } );
+        ImGui::PushStyleColor( ImGuiCol_Border, imgui::GetColor( imgui::ThemeColor::ePopupBorder ) );
     }
 
     PopupStyle::~PopupStyle() {

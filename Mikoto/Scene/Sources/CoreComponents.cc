@@ -68,7 +68,7 @@ namespace mikoto::scene {
     }
 
     TagComponent::TagComponent( const TagComponent &other )
-        : mTag{ other.mTag }, mActorTag{ other.mActorTag }, mGuid{ other.mGuid }, mLayer{ other.mLayer }, mIsActive{ other.mIsActive }, mIsStatic{ other.mIsStatic } {
+        : mTag{ other.mTag }, mActorTag{ other.mActorTag }, mGuid{ other.mGuid }, mLayer{ other.mLayer }, mIsActive{ other.mIsActive }, mIsStatic{ other.mIsStatic }, mIsPickable{ other.mIsPickable } {
     }
 
     TagComponent::TagComponent( TagComponent &&other ) noexcept
@@ -79,7 +79,8 @@ namespace mikoto::scene {
           mGuid{ other.mGuid },
           mLayer{ other.mLayer },
           mIsActive{ other.mIsActive },
-          mIsStatic{ other.mIsStatic } {
+          mIsStatic{ other.mIsStatic },
+          mIsPickable{ other.mIsPickable } {
         other.mScene = nullptr;
     }
 
@@ -92,6 +93,7 @@ namespace mikoto::scene {
             mLayer = other.mLayer;
             mIsActive = other.mIsActive;
             mIsStatic = other.mIsStatic;
+            mIsPickable = other.mIsPickable;
             GeometryChangeSource::operator=( other );
         }
 
@@ -110,6 +112,7 @@ namespace mikoto::scene {
             mLayer = other.mLayer;
             mIsActive = other.mIsActive;
             mIsStatic = other.mIsStatic;
+            mIsPickable = other.mIsPickable;
             other.mScene = nullptr;
         }
 
@@ -209,6 +212,17 @@ namespace mikoto::scene {
         return mIsStatic;
     }
 
+    auto TagComponent::SetPickable( bool value ) -> void {
+        if ( mIsPickable != value ) {
+            mIsPickable = value;
+            NotifyGeometryChanged( false );
+        }
+    }
+
+    auto TagComponent::IsPickable() const -> bool {
+        return mIsPickable;
+    }
+
     auto TagComponent::SetActorTag( const eastl::string_view tag ) -> void {
         mActorTag = tag == kUntagged ? eastl::string_view{} : tag;
     }
@@ -223,18 +237,6 @@ namespace mikoto::scene {
 
     auto TagComponent::GetLayer() const -> core::u32 {
         return mLayer;
-    }
-
-    auto HighlightComponent::SetHighlighted( bool value ) -> void {
-        MKT_BEGIN_PROFILER();
-        if ( mIsHighlighted != value ) {
-            mIsHighlighted = value;
-            NotifyGeometryChanged( false );
-        }
-    }
-
-    auto HighlightComponent::IsHighlighted() const -> bool {
-        return mIsHighlighted;
     }
 
     auto TransformPose::ToRelativeMatrix( const core::double3 &origin ) const -> core::float4x4 {

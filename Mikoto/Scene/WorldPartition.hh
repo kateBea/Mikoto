@@ -17,6 +17,8 @@
 // cells on the XZ plane. Hierarchies that stream ( StreamingComponent, or the automatic rule )
 // live in their root's cell; the rest is always loaded. While playing, cells near the
 // streaming sources ( the main camera and characters ) are loaded and the far ones unloaded.
+// A hierarchy that moves belongs to the cell it is in, and comes back where it was left; one that
+// never left its cell comes back as authored.
 // Cooking writes each cell to its own file beside the scene; a runtime that loads a scene with
 // a current cook leaves the streamed hierarchies out and reads cells on worker threads.
 // References: Unreal Engine World Partition ( runtime grid, spatially loaded actors ) and
@@ -36,6 +38,8 @@
 #include <EASTL/vector.h>
 
 #include <ankerl/unordered_dense.h>
+
+#include <entt/entt.hpp>
 
 #include <yaml-cpp/yaml.h>
 
@@ -105,6 +109,7 @@ namespace mikoto::scene {
         core::usize mPendingLoads{};
         core::usize mReadingCells{};// cell files being read on worker threads
         core::usize mStreamedActors{};// Root hierarchies kept in cells.
+        core::usize mMovedActors{};   // of those, the ones that left their first cell or were spawned
         core::f64 mLastUpdateMilliseconds{};
     };
 
@@ -118,8 +123,8 @@ namespace mikoto::scene {
         auto Build( World &world, eastl::span<const core::double3> sources ) -> void;
 
         /** Loads the cells near @p sources ( nearest first, within the per-frame budget ) and
-         * unloads those beyond the unload radius of every source. Unloading discards runtime
-         * changes: a reloaded cell starts from its authored state.
+         * unloads those beyond the unload radius of every source. Hierarchies that crossed into
+         * another cell are kept as they are, the rest start from their authored state again.
          */
         auto Update( World &world, eastl::span<const core::double3> sources ) -> void;
 
@@ -127,6 +132,9 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto IsBuilt() const -> bool;
         MKT_NODISCARD auto GetStatistics() const -> const WorldPartitionStatistics &;
+
+        /** The loaded hierarchies that are not in the cell they were placed in. */
+        MKT_NODISCARD auto GetMovedRoots() const -> eastl::vector<core::u64>;
 
         /** Whether the hierarchy under @p root streams with its cell. */
         MKT_NODISCARD static auto IsSpatiallyLoaded( const World &world, const Actor &root ) -> bool;
@@ -161,6 +169,20 @@ namespace mikoto::scene {
             eastl::string mError{};
         };
 
+        /** Moved hierarchies of an unloaded cell, as they were when it unloaded. */
+        struct StoredActors {
+            ActorArchive mArchive{};
+            core::usize mCount{};
+        };
+
+        /** A loaded streamed hierarchy and the cell it belongs to. */
+        struct Member {
+            core::u64 mCell{};
+            core::u64 mRevision{};// of its world transform when it was last looked at
+            entt::entity mEntity{ entt::null };
+            bool mMoved{};
+        };
+
         struct Cell {
             CellCoordinates mCoordinates{};
 
@@ -173,6 +195,13 @@ namespace mikoto::scene {
             eastl::vector<core::u64> mRoots{}; // Loaded root actors; empty while unloaded.
             core::usize mRootCount{};
             bool mLoaded{};
+
+            // What moved in. A moved actor can be here before the cell itself has loaded.
+            eastl::vector<core::u64> mMoved{};
+            eastl::vector<StoredActors> mStored{};
+
+            MKT_NODISCARD auto IsEmpty() const -> bool;
+            MKT_NODISCARD auto CanLoad() const -> bool;
         };
 
     private:
@@ -182,10 +211,21 @@ namespace mikoto::scene {
         auto Load( World &world, Cell &cell ) -> void;
         auto Unload( World &world, Cell &cell ) -> void;
 
+        auto UpdateStatistics() -> void;
+
+        /** Moves the hierarchies that crossed an edge to the cell they are in, and takes in the
+         * ones spawned with the Spatial policy.
+         */
+        auto FollowActors( World &world ) -> void;
+
+        /** Makes @p root a hierarchy of the cell at @p coordinates, which is created if needed. */
+        auto Join( World &world, const CellCoordinates &coordinates, core::u64 root, bool moved ) -> void;
+
         MKT_NODISCARD auto GetDistance( const Cell &cell, eastl::span<const core::double3> sources ) const -> core::f64;
 
     private:
         ankerl::unordered_dense::map<core::u64, Cell> mCells{};
+        ankerl::unordered_dense::map<core::u64, Member> mMembers{};// by root, only the loaded ones
         WorldPartitionSettings mSettings{};
         WorldPartitionStatistics mStatistics{};
         bool mBuilt{};

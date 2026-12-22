@@ -17,7 +17,10 @@
 
 #include <Core/Core.hh>
 
-#include <Scene/Components/ReflectionProbeComponent.hh>
+namespace mikoto::scene {
+    class Actor;
+    class World;
+}
 
 namespace mikoto::editor {
 
@@ -25,7 +28,7 @@ namespace mikoto::editor {
     class ReflectionProbeInspector final {
     public:
         /** True in the frame a value of the component changed. */
-        static auto DrawReflectionProbe( scene::ReflectionProbeComponent &probe ) -> bool;
+        static auto DrawReflectionProbe( scene::World &world, scene::Actor &actor ) -> bool;
     };
 }// namespace mikoto::editor
 

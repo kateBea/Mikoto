@@ -18,6 +18,7 @@
 #pragma once
 
 #include "Base.slang"
+#include "GameUi_Clip.slang"
 #include "Memory_Helpers.slang"
 
 static const uint kGameUiNone = 0xFFFFFFFF;
@@ -54,7 +55,8 @@ struct GameUiDraw {
     uint mTextureFlags;
     uint mGradient;
     uint mIndexCount;
-    uint mPadding[2];
+    uint mClipLevel;// clip-mask shapes that must cover a pixel, 0 for none; for a shape, what it adds
+    uint mPadding;
 };
 
 struct GameUiGradient {
@@ -73,6 +75,7 @@ struct GameUiParameters {
     Pointer mGradients;
     uint mDraw;
     uint mSamplerID;
+    uint mClipMask;
 };
 
 MKT_DECLARE_PUSH_CONSTANT( GameUiParameters, parameters );

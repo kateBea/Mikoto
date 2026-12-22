@@ -47,7 +47,7 @@ namespace mikoto::logging {
         eFile,    ///< Persistent storage file logging.
     };
 
-    class ILogger : public core::IService, public core::Singleton<ILogger> {
+    class ILogger : public core::ServiceBase, public core::Singleton<ILogger> {
     public:
         /** @brief Dispatches a raw text message at the specified severity level.
          *

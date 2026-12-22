@@ -42,6 +42,7 @@
 #include <Platform/Utility.hh>
 
 #include <Core/String.hh>
+#include <Scripting/ScriptingService.hh>
 #include <Renderer/Core/RenderSystem.hh>
 
 namespace mikoto::editor {
@@ -89,13 +90,6 @@ namespace mikoto::editor {
 
         mEngine = eastl::make_unique<engine::Engine>( config );
         mEngine->Initialize();
-
-        if ( mStartupProgressTask ) {
-            mStartupProgressTask( kStartupThemeProgress, "Loading the theme" );
-        }
-
-        mThemeManager = eastl::make_unique<ThemeManager>();
-        mThemeManager->Initialize();
 
         // TODO: Find a cleaner way to do this
         // Used by the APP to display in the window header
@@ -164,19 +158,6 @@ namespace mikoto::editor {
             failure = std::current_exception();
         }
 
-        // Themes must still be released if a layer's OnDestroy throws.
-        if ( mThemeManager ) {
-            try {
-                mThemeManager->Shutdown();
-            } catch ( ... ) {
-                if ( !failure ) {
-                    failure = std::current_exception();
-                }
-            }
-
-            mThemeManager.reset();
-        }
-
         if ( failure ) {
             std::rethrow_exception( failure );
         }
@@ -192,6 +173,8 @@ namespace mikoto::editor {
             network::NetworkService::GetPtr()->PollTasks();
         }
 #endif
+
+        scripting::ScriptingService::Get()->SetPaused( mWindow->IsMinimized() );
 
         if ( !mWindow->IsMinimized() ) {
             const double timeStep{ core::TimeService::Get()->GetTimeStep() };

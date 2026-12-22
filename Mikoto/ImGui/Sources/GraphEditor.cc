@@ -22,6 +22,7 @@
 #include <Core/Core.hh>
 #include <Core/Profiler.hh>
 
+#include <ImGui/Theme.hh>
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/GraphEditor.hh>
@@ -381,7 +382,7 @@ namespace mikoto::imgui {
                     }
 
                     const auto shortName{ resource.mName.substr( 0, 38 ) };
-                    ImGui::TextColored( resource.mWrite ? ImVec4{ 0.76f, 0.65f, 0.46f, 1.0f } : ImVec4{ 0.4f, 0.68f, 0.69f, 1.0f },
+                    ImGui::TextColored( GetColor( resource.mWrite ? ThemeColor::eGraphWrite : ThemeColor::eGraphRead ),
                         "%s  %s%s", resource.mRead && resource.mWrite ? "RW" : ( resource.mWrite ? "W " : "R " ), shortName.c_str(), resource.mName.size() > 38 ? "..." : "" );
                 }
 

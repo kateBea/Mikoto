@@ -29,11 +29,9 @@
 // Displacement: GPU Gems 2, chapter 18, "Using Vertex Texture Displacement for Realistic Water Rendering".
 
 #include "base/Geometry_Types.slang"
-#include "base/MaterialParameters.slang"
 #include "base/Memory_Helpers.slang"
 
 static const uint kDeformGroupSize = 128;
-static const uint kDisplacementMode = 3;
 static const float kDegenerateNormalSquared = 1e-16;// below this the gathered normal has no direction
 
 struct DeformParameters {
@@ -41,9 +39,12 @@ struct DeformParameters {
     uint64_t mSimulation;// [ positions: float4 x V ][ offsets: uint x V + 1 ][ triangles: uint ], 0 = none
     uint mMesh;
     uint mPalette; // first palette matrix + 1, 0 = none
-    uint mMaterial;// slot + 1, 0 = no displacement
     uint mOffset;
     uint mVertexCount;
+    float4 mUvTransform;
+    float2 mHeightMapping;// scale, midlevel
+    int mHeightTexture;   // negative = no displacement
+    uint mHeightUvSet;
     uint mSampler;
 };
 MKT_DECLARE_PUSH_CONSTANT( DeformParameters, parameters );
@@ -96,19 +97,13 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         normal = GatherSimulatedNormal( scene, mesh, vertex, normal );
     }
 
-    if ( parameters.mMaterial != 0 ) {
-        MaterialParameters material = LoadMaterial( scene.mMaterials, parameters.mMaterial - 1 );
+    if ( parameters.mHeightTexture >= 0 ) {
+        uint uvOffset = parameters.mHeightUvSet == 0 ? mesh.mUv0Offset : mesh.mUv1Offset;
+        float2 uv = LoadBufferValue<float2>( scene.mAttributes + uvOffset, vertex * sizeof( float2 ) );
+        uv = uv * parameters.mUvTransform.xy + parameters.mUvTransform.zw;
 
-        int heightTexture = GetMaterialTexture( material, MaterialMapHeight );
-        float4 heightMapping = heightTexture >= 0 ? LoadMaterialSurfaceDetail( material ).mHeightMapping : float4( 0.0 );
-        if ( heightTexture >= 0 && uint( heightMapping.z ) == kDisplacementMode ) {
-            uint uvOffset = GetMaterialUvSet( material, MaterialMapHeight ) == 0 ? mesh.mUv0Offset : mesh.mUv1Offset;
-            float2 uv = LoadBufferValue<float2>( scene.mAttributes + uvOffset, vertex * sizeof( float2 ) );
-            uv = uv * material.mUvTransform.xy + material.mUvTransform.zw;
-
-            float height = textures[NonUniformResourceIndex( heightTexture )].SampleLevel( samplers[parameters.mSampler], uv, 0 ).r;
-            position += normalize( normal ) * ( height - heightMapping.y ) * heightMapping.x;
-        }
+        float height = textures[NonUniformResourceIndex( parameters.mHeightTexture )].SampleLevel( samplers[parameters.mSampler], uv, 0 ).r;
+        position += normalize( normal ) * ( height - parameters.mHeightMapping.y ) * parameters.mHeightMapping.x;
     }
 
     if ( parameters.mPalette != 0 && mesh.mJoints0Offset != 0 ) {

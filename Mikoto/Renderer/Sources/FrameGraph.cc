@@ -210,6 +210,7 @@ namespace mikoto::renderer {
         mExecutionPlan = mGraphCompiler->Compile( *this );
         mFramePassOrder = mExecutionPlan->mSortedPasses;
         mFrameOrderDirty = true;
+        mReportsFrameOrder = true;
 
         // Static declarations only; PrepareFrameResources refines this once
         // per-frame declarations exist (mFrameOrderDirty is set above).
@@ -414,6 +415,15 @@ namespace mikoto::renderer {
                 case FGResourceType::eTexture:
                     builder.UseResource( FGTextureHandle{ .mHandle = use.mHandle }, use.mStage, use.mAccess );
                     AddDeclaredTextureUsage( use );
+
+                    if ( use.mSwitches ) {
+                        for ( const auto stage: { FGPipelineStage::ePixelShader, FGPipelineStage::eCopy } ) {
+                            AddDeclaredTextureUsage( FGTaskUse{ .mHandle = use.mHandle, .mType = use.mType, .mStage = stage, .mAccess = FGResourceAccess::eRead } );
+                        }
+
+                        node.mSwitchableTargets.push_back( use.mHandle );
+                    }
+
                     break;
 
                 case FGResourceType::eBuffer:

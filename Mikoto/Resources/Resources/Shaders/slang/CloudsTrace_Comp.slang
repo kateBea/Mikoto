@@ -14,7 +14,8 @@
 
 // March camera rays through the clouds up to the first opaque surface. Writes radiance with the
 // opacity-weighted cloud distance in alpha ( for reprojection ), and rgb transmittance with the
-// surface distance in alpha.
+// surface distance in alpha. Traced in two layers, the near march ends at the layer distance and
+// the far one starts there.
 //
 // Each segment is integrated analytically for constant extinction sigma_t and source S over its
 // length l ( Hillaire, "Physically Based Sky, Atmosphere and Cloud Rendering in Frostbite", 2016 ):
@@ -32,13 +33,19 @@ static const float kCloudMinimumExtinction = 1e-7;
 // a low-discrepancy sequence in time. Interleaved gradient noise ( Jimenez, "Next Generation
 // Post Processing in Call of Duty: Advanced Warfare", SIGGRAPH 2014 ) is blue-noise-like in
 // space and shifts by 5.588238 pixels per frame, which the 3x3 temporal filter resolves faster.
-// Spatiotemporal blue-noise textures ( Wolfe et al., EGSR 2022 ) would be better still and can
-// replace it when the textures are added to the repository.
+// Spatiotemporal blue noise ( Wolfe et al., "Spatiotemporal Blue Noise Masks", EGSR 2022 ) is
+// blue in space and in time: its error is all high frequency for both filters. Every 64 frames
+// the noise repeats; a golden-ratio shift keeps it blue and gives each turn new offsets.
 static const uint kCloudJitterPeriod = 1024u;
 static const float kCloudGoldenRatio = 0.61803398875;
 static const float3 kCloudInterleavedGradient = float3( 0.06711056, 0.00583715, 52.9829189 );
 static const float kCloudInterleavedFrameShift = 5.588238;
 static const uint kCloudJitterGolden = 0u;
+static const uint kCloudJitterBlueNoise = 2u;
+static const uint kCloudBlueNoiseSide = 128u;
+static const uint kCloudBlueNoiseSlices = 64u;
+static const uint kCloudBlueNoiseBits = 8u;// A byte a texel, four to a word.
+static const uint kCloudBlueNoiseValues = 1u << kCloudBlueNoiseBits;
 static const uint2 kCloudPixelSeed = uint2( 1973u, 9277u );
 
 // Empty-space skipping: a voxel-field distance more than two steps ahead skips whole segments,
@@ -59,7 +66,23 @@ static const float kCloudDebugBlueTint = 0.3;
 
 static const uint kCloudAerialPerSegment = 1u;
 
+float CloudBlueNoise( CloudsFrameData frame, uint2 pixel ) {
+    uint2 tile = pixel % kCloudBlueNoiseSide;
+    uint slice = frame.mFrameIndex % kCloudBlueNoiseSlices;
+    uint turn = frame.mFrameIndex / kCloudBlueNoiseSlices;
+
+    uint texel = tile.x + kCloudBlueNoiseSide * ( tile.y + kCloudBlueNoiseSide * slice );
+    uint word = LoadBufferValue<uint>( frame.mBlueNoise, texel & ~3u );
+    uint value = ( word >> ( ( texel & 3u ) * kCloudBlueNoiseBits ) ) & ( kCloudBlueNoiseValues - 1 );
+
+    return frac( ( float( value ) + 0.5 ) / float( kCloudBlueNoiseValues ) + float( turn % kCloudJitterPeriod ) * kCloudGoldenRatio );
+}
+
 float CloudJitter( CloudsFrameData frame, uint2 pixel, float staticOffset ) {
+    if ( frame.mJitterModel == kCloudJitterBlueNoise && frame.mBlueNoise != 0 ) {
+        return CloudBlueNoise( frame, pixel );
+    }
+
     if ( frame.mJitterModel == kCloudJitterGolden ) {
         return frac( staticOffset + float( frame.mFrameIndex % kCloudJitterPeriod ) * kCloudGoldenRatio );
     }
@@ -69,18 +92,38 @@ float CloudJitter( CloudsFrameData frame, uint2 pixel, float staticOffset ) {
     return frac( kCloudInterleavedGradient.z * frac( dot( shifted, kCloudInterleavedGradient.xy ) ) );
 }
 
+// The far march is skipped behind a near layer that is opaque all around the pixel.
+bool IsHiddenByNearClouds( CloudsFrameData frame, uint2 pixel ) {
+    int2 center = int2( pixel / kCloudNearBlock );
+
+    for ( int y = -1; y <= 1; ++y ) {
+        for ( int x = -1; x <= 1; ++x ) {
+            int2 tap = clamp( center + int2( x, y ), int2( 0 ), int2( frame.mNearTraceSize ) - 1 );
+
+            if ( any( cloudImages2D[parameters.mNearMetadata].Load( int3( tap, 0 ) ).rgb > 0 ) ) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
 [shader( "compute" )]
 [numthreads( kImageGroupWidth, kImageGroupHeight, 1 )]
 void main( uint3 thread : SV_DispatchThreadID ) {
     CloudsFrameData frame = LoadFrame();
     uint2 pixel = thread.xy;
 
-    if ( any( pixel >= uint2( frame.mTraceSize ) ) ) {
+    bool nearLayer = parameters.mLayer == kCloudLayerNear;
+
+    if ( any( pixel >= uint2( nearLayer ? frame.mNearTraceSize : frame.mTraceSize ) ) ) {
         return;
     }
 
     CameraInfo camera = LoadBufferValue<CameraInfo>( parameters.mCamera, 0 );
-    float2 uv = ( float2( pixel ) + 0.5 ) / frame.mTraceSize;
+    float2 uv = nearLayer ? ( float2( CloudNearSamplePixel( frame, pixel ) ) + 0.5 ) / frame.mScreenSize
+                          : ( float2( pixel ) + 0.5 ) / frame.mTraceSize;
     float3 origin;
     float3 direction;
     CloudCameraRay( camera, uv, origin, direction );
@@ -104,6 +147,23 @@ void main( uint3 thread : SV_DispatchThreadID ) {
 
     float3 radiance = 0;
     float3 transmittance = 1;
+
+    // Debug views come from the far march alone, over the whole ray.
+    if ( frame.mDebugView != 0 ) {
+        end = nearLayer ? start : end;
+    }
+    else if ( nearLayer ) {
+        end = min( end, frame.mLayerDistance );
+    }
+    else if ( parameters.mLayer == kCloudLayerFar ) {
+        start = max( start, frame.mLayerDistance );
+
+        if ( IsHiddenByNearClouds( frame, pixel ) ) {
+            end = start;
+            transmittance = 0;
+        }
+    }
+
     float weightedDistance = 0;
     float totalWeight = 0;
 
@@ -149,7 +209,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
 
         float segmentLength = min( spacing, end - distance );
         // The golden-ratio jitter animates only near the camera, so distant clouds do not shimmer.
-        // Interleaved gradient noise animates everywhere: the temporal filter resolves it, and a
+        // The other noises animate everywhere: the temporal filter resolves them, and a
         // fixed offset would leave the step pattern ( rings when looking up ) in place for good.
         bool animated = frame.mJitterModel != kCloudJitterGolden || distance < frame.mAnimatedJitterDistance;
         float jitter = animated ? animatedOffset : staticOffset;
@@ -217,6 +277,6 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     }
 
     float meanDistance = totalWeight > kCloudEpsilon ? weightedDistance / totalWeight : -1;
-    cloudOutputs[parameters.mOutput][pixel] = float4( min( radiance, kCloudMaxRadiance ), meanDistance );
-    cloudOutputs[parameters.mMetadata][pixel] = float4( saturate( transmittance ), surface );
+    cloudOutputs[parameters.mOutput][pixel] = float4( min( radiance, kCloudMaxRadiance ), StoreCloudDistance( meanDistance ) );
+    cloudOutputs[parameters.mMetadata][pixel] = float4( saturate( transmittance ), StoreCloudDistance( surface ) );
 }

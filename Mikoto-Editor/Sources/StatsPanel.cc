@@ -48,7 +48,12 @@
 #include <Application/EditorState.hh>
 #include <Application/RendererTools.hh>
 
+#include <Scene/Components/AudioRuntime.hh>
 #include <Scene/Components/DecalComponent.hh>
+#include <Scene/Components/ReflectionProbeComponent.hh>
+
+#include <Renderer/Core/WorldRenderState.hh>
+#include <Renderer/ReflectionProbes/ReflectionProbeWorld.hh>
 
 namespace mikoto::editor {
 
@@ -234,6 +239,19 @@ namespace mikoto::editor {
 
             const auto *decalPool{ scene::FindDecalPool( scene ) };
             mSnapshot.spawnedDecals = decalPool ? decalPool->GetDecals().size() : 0;
+            mSnapshot.reflectionProbes = 0;
+            mSnapshot.savedReflectionProbes = 0;
+            const auto *probeCubes{ scene.GetRenderState()->FindReflectionProbes() };
+
+            for ( auto [entity, probe, tag]: registry.view<scene::ReflectionProbeComponent, scene::TagComponent>().each() ) {
+                ++mSnapshot.reflectionProbes;
+
+                if ( probe.mMode == scene::ReflectionProbeMode::eBaked && probeCubes &&
+                     probeCubes->GetBakeState( static_cast<core::u64>( tag.GetGuid() ) ) == renderer::ReflectionProbeBakeState::eSaved ) {
+                    ++mSnapshot.savedReflectionProbes;
+                }
+            }
+
             mSnapshot.rigidBodies = registry.view<scene::RigidBodyComponent>().size();
             mSnapshot.colliders =
                 registry.view<scene::BoxColliderComponent>().size() +
@@ -244,8 +262,8 @@ namespace mikoto::editor {
             const auto sources = registry.view<scene::AudioSourceComponent>();
             mSnapshot.audioSources = sources.size();
 
-            for ( const auto entity: sources ) {
-                const auto source{ sources.get<scene::AudioSourceComponent>( entity ).GetSource() };
+            for ( auto [entity, voice]: registry.view<scene::AudioVoice>().each() ) {
+                const auto source{ voice.GetSource() };
 
                 if ( source && source->IsPlaying() ) {
                     ++mSnapshot.playingAudio;
@@ -945,6 +963,7 @@ namespace mikoto::editor {
                 Row( MKT_LOC( "stats_decal_full_clusters" ).c_str(), string::Format( "{}", binning.mFullClusters ).c_str(),
                     MKT_LOC( "stats_decal_full_clusters_help" ).c_str() );
             }
+            Row( MKT_LOC( "stats_reflection_probes" ).c_str(), string::Format( "{} / {}", mSnapshot.reflectionProbes, mSnapshot.savedReflectionProbes ).c_str() );
             Row( MKT_LOC( "stats_rigid_bodies_colliders" ).c_str(), string::Format( "{} / {}", mSnapshot.rigidBodies, mSnapshot.colliders ).c_str() );
             Row( MKT_LOC( "stats_audio_sources_playing" ).c_str(), string::Format( "{} / {}", mSnapshot.audioSources, mSnapshot.playingAudio ).c_str() );
             ImGui::EndTable();

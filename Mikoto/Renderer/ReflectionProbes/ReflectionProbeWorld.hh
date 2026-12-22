@@ -22,13 +22,19 @@
 // SIGGRAPH 2013 ). Each probe owns a TextureCube with one roughness per mip, which shading samples
 // through its bindless index. Source cubes are shared per face size, except for probes refiltered
 // after every face, which keep their own so their other five faces stay.
+//
+// Baked probes are saved as files ( ReflectionProbeBake ). Once a bake's cube is filtered, the graph
+// flattens it into an atlas and copies that to the CPU, and a worker compresses and writes it. A
+// saved atlas goes the other way: LoadBake hands its texture over and the graph fills the cube.
 
 #include <mutex>
 
 #include <EASTL/array.h>
 #include <EASTL/fixed_vector.h>
 #include <EASTL/optional.h>
+#include <EASTL/shared_ptr.h>
 #include <EASTL/span.h>
+#include <EASTL/vector.h>
 
 #include <ankerl/unordered_dense.h>
 
@@ -36,6 +42,7 @@
 #include <Core/Types.hh>
 
 #include <Renderer/Core/FrameGraphTypes.hh>
+#include <Renderer/ReflectionProbes/ReflectionProbeBake.hh>
 #include <Renderer/Rhi/Texture.hh>
 
 namespace mikoto::renderer {
@@ -63,6 +70,8 @@ namespace mikoto::renderer {
         core::u32 mSlot{};          // which face target of its size it was copied into
 
         bool mRefilterEachFace{};   // filter after this face, from the probe's own source cube
+
+        eastl::optional<ReflectionProbeBakeFile> mBake{};// save the finished cube here
     };
 
     /** Where a capture view copies a face ( ViewInputs::mRadianceTarget ). */
@@ -79,6 +88,12 @@ namespace mikoto::renderer {
         /** Adds a face for the next world graph; the faces of one frame belong to one probe. */
         auto SubmitFace( const ReflectionProbeFace &face ) -> void;
 
+        /** Fills the probe's cube from its saved file, at the next world graph.
+         * @return False when the file is missing or was baked with other settings. */
+        auto LoadBake( core::u64 probe, core::u32 size, const ReflectionProbeBakeFile &file ) -> bool;
+
+        auto SetBakeState( core::u64 probe, ReflectionProbeBakeState state ) -> void;
+
         /** Releases the cubes of probes not in @p probes ( removed actors ). */
         auto Retain( eastl::span<const core::u64> probes ) -> void;
 
@@ -90,6 +105,8 @@ namespace mikoto::renderer {
 
         /** The texture face @p slot of a @p size capture is copied into: one per face of a frame. */
         MKT_NODISCARD auto AcquireFaceTarget( core::u32 size, core::u32 slot ) -> ReflectionProbeFaceTarget;
+
+        MKT_NODISCARD auto GetBakeState( core::u64 probe ) const -> ReflectionProbeBakeState;
 
         /** The probe's prefiltered cube once its first capture finished; empty before. */
         MKT_NODISCARD auto FindCube( core::u64 probe ) const -> rhi::TextureHandle;
@@ -113,6 +130,29 @@ namespace mikoto::renderer {
             bool mInitialized{};// imported once: its history continues in sampled layout
         };
 
+        // A saved atlas on its way into a probe's cube.
+        struct Unpack {
+            core::u64 mProbe{};
+            core::u32 mSize{};
+            rhi::TextureHandle mAtlas{};
+            rhi::TextureHandle mTarget{};
+
+            FGTextureHandle mAtlasHandle{};
+            FGTextureHandle mTargetHandle{};
+        };
+
+        // A finished cube on its way to its file.
+        struct Pack {
+            core::u64 mProbe{};
+            core::u32 mSize{};
+            ReflectionProbeBakeFile mFile{};
+            rhi::TextureHandle mCube{};
+
+            // Made when its turn comes.
+            rhi::TextureHandle mAtlas{};
+            bool mRecorded{};// its copies are recorded; the readback finishes it
+        };
+
         // What the world graph does this frame, decided in its preparation.
         struct FrameWork {
             // The face that arrived.
@@ -130,6 +170,12 @@ namespace mikoto::renderer {
             eastl::array<FGTextureHandle, kReflectionProbeFaceCount> mImageHandles{};
             FGTextureHandle mSourceHandle{};
             FGTextureHandle mTargetHandle{};
+
+            // Bakes read from their files, and the one being saved.
+            eastl::vector<Unpack> mUnpacks{};
+            bool mPack{};
+            FGTextureHandle mPackCubeHandle{};
+            FGTextureHandle mPackAtlasHandle{};
         };
 
     private:
@@ -140,6 +186,12 @@ namespace mikoto::renderer {
         auto ImportSource( FGNodeBuilder &builder ) -> FGTextureHandle;
         auto GetProbeSource( core::u64 probe, core::u32 size ) -> SourceCube &;
 
+        auto RegisterUnpack( FrameGraph &graph ) -> void;
+        auto RegisterPack( FrameGraph &graph ) -> void;
+        auto BeginPack() -> void;
+        auto FinishPack( const void *texels ) -> void;
+        auto AcquireCube( core::u64 probe, core::u32 size ) -> ProbeCube &;
+
         auto RecordFace( RasterContext &ctx ) -> void;
         auto RecordPrefilter( RasterContext &ctx ) -> void;
         auto RecordMip( RasterContext &ctx, core::u32 mip ) -> void;
@@ -147,6 +199,7 @@ namespace mikoto::renderer {
     private:
         // Faces waiting for the next world graph.
         mutable std::mutex mMutex{};
+        eastl::shared_ptr<bool> mAlive{ eastl::make_shared<bool>( true ) };// expires with this, for the workers
         ReflectionProbeFaces mPending{};
 
         // Cube maps.
@@ -156,12 +209,22 @@ namespace mikoto::renderer {
 
         ankerl::unordered_dense::map<core::u64, ReflectionProbeFaceTarget> mFaceTargets{};// by size and slot
 
+        // Bakes.
+        eastl::vector<Unpack> mUnpacks{};
+        eastl::vector<Pack> mPacks{};// the first is being saved
+        ankerl::unordered_dense::map<core::u64, ReflectionProbeBakeState> mBakeStates{};
+        eastl::shared_ptr<FGSharedBufferStorage> mReadbackStorage{};// a stand-in until the first bake
+        FrameGraph *mGraph{};
+
         FrameWork mFrame{};
 
         FGTextureHandle mScratch{};// one mip level, half the largest size: a source mip before its copy
         FGPipelineHandle mFacePipeline{};
         FGPipelineHandle mMipPipeline{};
         FGPipelineHandle mPrefilterPipeline{};
+        FGPipelineHandle mPackPipeline{};
+        FGPipelineHandle mUnpackPipeline{};
+        FGBufferHandle mReadback{};
         FGSamplerHandle mSampler{};
     };
 }// namespace mikoto::renderer

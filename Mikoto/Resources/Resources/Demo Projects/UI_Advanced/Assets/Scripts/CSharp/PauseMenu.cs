@@ -20,7 +20,7 @@ public sealed class PauseMenu : Behaviour
             .Title("Pause")
             .StyleSheet("Common.rcss")
             .StyleSheet("Game.rcss")
-            .Style("body { width: 100%; height: 100%; background-color: #02030690; }\n" +
+            .Style("body { width: 100%; height: 100%; background-color: #02030660; backdrop-filter: blur( 6dp ); }\n" +
                    "#card { position: absolute; left: 50%; top: 50%; width: 440dp; margin-left: -220dp; margin-top: -210dp;" +
                    " padding: 32dp; background-color: #121620f2; border-radius: 16dp; animation: rise 0.3s cubic-out; }\n" +
                    ".note { font-size: 16dp; color: #8b93a3; }")

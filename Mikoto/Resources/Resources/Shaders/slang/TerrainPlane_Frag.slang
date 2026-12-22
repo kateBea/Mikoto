@@ -215,7 +215,13 @@ float4 main( float height : TEXCOORD0, float2 grid : TEXCOORD1, float3 world : T
         float3 ray = reflect( -v, n );
         TerrainProbeCubes cubes = { environmentSampler };
         float remaining;
-        float3 reflected = EvaluateReflectionProbes( cubes, waterRefraction ? 0 : camera.mReflectionProbes, world, ray, roughness, remaining );
+        ReflectionProbeSet probes = {};
+
+        if ( !waterRefraction ) {
+            probes = GetPixelReflectionProbes( camera, mul( camera.mViewMatrix, float4( world, 1 ) ).xyz, position );
+        }
+
+        float3 reflected = EvaluateReflectionProbes( cubes, probes, world, ray, roughness, remaining );
 
         if ( remaining > kReflectionProbeMinWeight ) {
             reflected += remaining * terrainEnvironments[surface.mEnvironment.y].SampleLevel( environmentSampler, ray, roughness * surface.mEnvironment.w ).rgb;

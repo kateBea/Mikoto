@@ -86,6 +86,8 @@
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/Utility.hh>
 
+#include <Scene/GameView.hh>
+#include <Scene/Components/AudioRuntime.hh>
 #include <Scene/Component.hh>
 #include <Threading/TaskService.hh>
 
@@ -139,23 +141,11 @@ namespace mikoto::editor {
             return;
         }
 
-        const auto *actor{ mContext.mEditorState->mActiveScene->GetMainCamera() };
+        const auto &size{ mContext.mEditorState->mGamePreviewSize };
 
-        if ( !actor ) {
+        if ( !scene::UpdateGameView( *mContext.mEditorState->mActiveScene, { size.x, size.y }, mGameCamera ) ) {
             return;
         }
-
-        const auto &camera{ actor->GetComponent<scene::CameraComponent>() };
-        mGameCamera.CopyView( camera.GetCamera() );
-
-        // Authored glTF aspect ratios and orthographic extents remain fixed.
-        if ( !camera.IsAspectRatioFixed() ) {
-            mGameCamera.SetViewportSize( mContext.mEditorState->mGamePreviewSize.x, mContext.mEditorState->mGamePreviewSize.y );
-        }
-
-        // Camera shakes move the view only, on top of the camera actor's pose.
-        const auto pose{ scene::Camera::ExtractRenderPose( actor->GetComponent<scene::TransformComponent>().GetWorldTransform() ) };
-        scene::ApplyCameraShake( mGameCamera, pose, mContext.mEditorState->mActiveScene->GetCameraShakes().GetOffset() );
         mContext.mEditorState->mGameCamera = &mGameCamera;
     }
 
@@ -269,6 +259,7 @@ namespace mikoto::editor {
 
             // Same origin as the editor's scene, so the editor camera keeps its place.
             runtime->SetOrigin( mContext.mEditorState->mActiveScene->GetOrigin() );
+            runtime->SetSourcePath( mContext.mEditorState->mActiveScene->GetSourcePath() );
             mEditScene = mContext.mEditorState->mActiveScene;
             mEditScene->SetState( scene::WorldState::eIdle );
             mEditorAnimatorSuspensions.clear();
@@ -297,16 +288,16 @@ namespace mikoto::editor {
             // voices and listeners so they cannot mix with the runtime scene.
             mEditorAudioPreviews.clear();
 
-            for ( auto [entity, audio]: mEditScene->GetRegistry().view<scene::AudioSourceComponent>().each() ) {
-                if ( auto source{ audio.GetSource() }; source && source->IsPlaying() ) {
+            for ( auto [entity, voice]: mEditScene->GetRegistry().view<scene::AudioVoice>().each() ) {
+                if ( auto source{ voice.GetSource() }; source && source->IsPlaying() ) {
                     mEditorAudioPreviews.push_back( source );
                     source->Pause();
                 }
             }
 
-            for ( auto [entity, listener]: mEditScene->GetRegistry().view<scene::AudioListenerComponent>().each() ) {
-                if ( listener.IsActive() ) {
-                    listener.GetListener().SetEnabled( false );
+            for ( auto [entity, slot]: mEditScene->GetRegistry().view<scene::AudioListenerSlot>().each() ) {
+                if ( auto *listener{ slot.GetListener() } ) {
+                    listener->SetEnabled( false );
                 }
             }
 
@@ -363,9 +354,9 @@ namespace mikoto::editor {
         mRuntimeScene = WorldHandle::CreateEmpty();
         ClearPlayFolder();
 
-        for ( auto [entity, listener, tag]: mEditScene->GetRegistry().view<scene::AudioListenerComponent, scene::TagComponent>().each() ) {
-            if ( listener.IsActive() ) {
-                listener.GetListener().SetEnabled( listener.IsEnabled() && tag.IsActive() );
+        for ( auto [entity, component, slot, tag]: mEditScene->GetRegistry().view<scene::AudioListenerComponent, scene::AudioListenerSlot, scene::TagComponent>().each() ) {
+            if ( auto *listener{ slot.GetListener() } ) {
+                listener->SetEnabled( component.IsEnabled() && tag.IsActive() );
             }
         }
 

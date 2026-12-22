@@ -1,0 +1,42 @@
+# Actors that walk from one streaming cell to another: they keep going, and come back where you left them.
+{
+  "Version": 1,
+  "Project": "World_Partition",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/World_Partition.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 80,
+    "BloomEnabled": true
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0,
+      12,
+      26
+    ],
+    "Direction": [
+      0,
+      -0.45,
+      -0.9
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 400,
+    "MovementSpeed": 8,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  }
+}

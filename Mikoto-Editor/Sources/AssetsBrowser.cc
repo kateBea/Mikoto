@@ -101,7 +101,7 @@ namespace mikoto::editor {
             const f32 drop{ ( kCardShadowOffset + kCardShadowStep * as<f32>( layer ) ) * lift };
             const f32 fade{ 1.0f - as<f32>( layer ) / as<f32>( kCardShadowLayers ) };
             drawList.AddRectFilled( ImVec2{ min.x, min.y + drop }, ImVec2{ max.x, max.y + drop },
-                ImGui::GetColorU32( ImVec4{ 0.0f, 0.0f, 0.0f, kCardShadowAlpha * fade * lift } ), kCardRounding );
+                imgui::GetColorU32( imgui::ThemeColor::eShadow, kCardShadowAlpha * fade * lift ), kCardRounding );
         }
 
         const ImVec4 fill{ window.x + ( text.x - window.x ) * kCardFillLighten, window.y + ( text.y - window.y ) * kCardFillLighten,

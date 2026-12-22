@@ -36,6 +36,7 @@ namespace mikoto::physics {
         mDebugDraw = mWorld->GetFeature<PhysicsDebugDraw>();
 
         mWorld->SetGravity( GetGravityFor( mGravityBody ) );
+        SynchronizeLayers();
 
         MKT_CORE_LOGGER_INFO( "Physics: scene '{}' simulates on {}.", scene.GetName().data(), mEngine.GetName().data() );
 
@@ -50,11 +51,32 @@ namespace mikoto::physics {
         ClearBodies();
     }
 
+    // Scripts change this world's table, the project's settings replace it.
+    auto PhysicsSceneBridge::SynchronizeLayers() -> void {
+        if ( const auto &project{ scene::ProjectTagsAndLayers::Get().mCollisions }; mProjectCollisions != project ) {
+            mProjectCollisions = project;
+            mCollisions = project;
+            mWorld->SetLayerCollisions( mCollisions );
+        }
+    }
+
+    auto PhysicsSceneBridge::SetLayersCollide( const core::u32 a, const core::u32 b, const bool collide ) -> void {
+        SynchronizeLayers();
+        scene::SetLayersCollide( mCollisions, a, b, collide );
+        mWorld->SetLayerCollisions( mCollisions );
+    }
+
+    auto PhysicsSceneBridge::DoLayersCollide( const core::u32 a, const core::u32 b ) const -> bool {
+        return scene::DoLayersCollide( mCollisions, a, b );
+    }
+
     auto PhysicsSceneBridge::Synchronize() -> void {
         MKT_BEGIN_PROFILER();
 
         auto &registry{ mScene.GetRegistry() };
         mScene.UpdateWorldTransformations();
+
+        SynchronizeLayers();
 
         // Loader jobs that finished are committed here, between steps.
         FinishBackgroundBatches();
@@ -184,6 +206,7 @@ namespace mikoto::physics {
         MKT_BEGIN_PROFILER();
 
         mWorld->FinishStep();
+        BreakJoints( mStepDelta );
         mStepDelta = 0.0f;
 
         ReadBodyPoses();

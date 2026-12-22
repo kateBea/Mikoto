@@ -39,6 +39,7 @@
 #include <Scripting/Behaviour/BehaviourSchema.hh>
 #include <Scripting/Behaviour/ProjectScripts.hh>
 #include <Scripting/Behaviour/ScriptableAssetFile.hh>
+#include <Scripting/Behaviour/BehaviourWorldSystem.hh>
 #include <Scripting/Game/GameFlow.hh>
 
 namespace mikoto::scripting {
@@ -68,7 +69,6 @@ namespace mikoto::scripting {
     static constexpr core::f32 kProgressParsed{ 2.0f / 3.0f };
     static constexpr core::f32 kProgressLoaded{ 1.0f };
 
-    static constexpr eastl::string_view kLuaExtension{ ".lua" };
 
     static ankerl::unordered_dense::map<const scene::World *, GameFlowWorldSystem *> sSystems{};
     static GameClasses sProjectClasses{};
@@ -100,18 +100,8 @@ namespace mikoto::scripting {
     static auto ListProjectClasses( BehaviourClassKind kind ) -> eastl::vector<scene::GameClassReference> {
         eastl::vector<scene::GameClassReference> classes{};
 
-        const auto collect = [&]( ScriptLanguage language, const filesystem::Path &source ) {
-            auto *runtime{ BehaviourRuntimes::Find( language ) };
-
-            if ( runtime == nullptr || source.IsEmpty() || !std::filesystem::exists( source.GetPathTyped<std::filesystem::path>() ) ) {
-                return;
-            }
-
-            for ( const auto &schema: runtime->ListClasses( source ) ) {
-                if ( schema.mKind != kind ) {
-                    continue;
-                }
-
+        BehaviourRuntimes::ForEachProjectClass( [&]( const ScriptLanguage language, const filesystem::Path &source, const BehaviourSchema &schema ) {
+            if ( schema.mKind == kind ) {
                 classes.push_back( {
                     .mLanguage = eastl::string{ GetScriptLanguageName( language ) },
                     .mSource = ProjectScripts::MakeRelative( source ),
@@ -119,21 +109,7 @@ namespace mikoto::scripting {
                     .mClass = language == ScriptLanguage::eLua ? eastl::string{} : schema.mClassName,
                 } );
             }
-        };
-
-        collect( ScriptLanguage::eCSharp, ProjectScripts::GetCSharpProject() );
-        collect( ScriptLanguage::eNative, ProjectScripts::GetNativeScriptsDirectory() );
-
-        const auto lua{ ProjectScripts::GetLuaScriptsDirectory().GetPathTyped<std::filesystem::path>() };
-        std::error_code error{};
-
-        if ( std::filesystem::is_directory( lua, error ) ) {
-            for ( const auto &entry: std::filesystem::recursive_directory_iterator{ lua, error } ) {
-                if ( entry.is_regular_file() && entry.path().extension() == std::string_view{ kLuaExtension.data(), kLuaExtension.size() } ) {
-                    collect( ScriptLanguage::eLua, filesystem::Path{ entry.path() } );
-                }
-            }
-        }
+        } );
 
         return classes;
     }
@@ -222,6 +198,12 @@ namespace mikoto::scripting {
     auto GameFlowWorldSystem::Attach( scene::World &world ) -> void {
         mWorld = &world;
         sSystems[&world] = this;
+    }
+
+    static auto NotifySceneLoaded( const scene::World &world, const eastl::string &path ) -> void {
+        if ( auto *behaviours{ BehaviourWorldSystem::Find( world ) } ) {
+            behaviours->NotifySceneLoaded( path );
+        }
     }
 
     auto GameFlowWorldSystem::Detach( scene::World &world ) -> void {
@@ -570,6 +552,7 @@ namespace mikoto::scripting {
                 const auto document{ read->mDocument.get() };
                 auto roots{ world.AddScene( document, ProjectScripts::Resolve( eastl::string_view{ read->mPath } ), false ) };
                 mSubScenes.push_back( SubScene{ .mPath = read->mPath, .mRoots = eastl::move( roots ) } );
+                NotifySceneLoaded( world, read->mPath );
             }
             catch ( const std::exception &error ) {
                 Report( engine::ConsoleLogLevel::eError, fmt::format( "SceneManager.LoadSceneAdditive( \"{}\" ): {}", read->mPath.c_str(), error.what() ).c_str() );
@@ -612,6 +595,7 @@ namespace mikoto::scripting {
 
         try {
             mLevelRoots = world.AddScene( document, ProjectScripts::Resolve( eastl::string_view{ path } ), true );
+            NotifySceneLoaded( world, path );
         }
         catch ( const std::exception &error ) {
             Report( engine::ConsoleLogLevel::eError, fmt::format( "SceneManager.LoadScene( \"{}\" ): {}", path.c_str(), error.what() ).c_str() );

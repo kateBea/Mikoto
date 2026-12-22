@@ -33,7 +33,7 @@ static const uint kGeometryCoverageAttributesBit = 1u << 4;
 static const uint kGeometryFaceFlagsMask = 0xFFu;
 static const uint kGeometryAlphaShift = 8;
 static const uint kGeometryAlphaMask = 3u << kGeometryAlphaShift;
-static const uint kGeometryHighlightedBit = 1u << 10;
+static const uint kGeometryUnpickableBit = 1u << 10;
 static const uint kGeometryCullableBit = 1u << 11;
 static const uint kGeometryStaticBit = 1u << 12;
 static const uint kGeometryWindBit = 1u << 13;
@@ -103,8 +103,7 @@ struct GeometrySceneRecord {
     uint64_t mWind;
     uint64_t mShadowLods;
     uint mInstanceCount;
-    uint mWindEnabled;
-    uint2 mPadding;
+    uint3 mPadding;
 };
 
 struct GeometryMeshRecord {

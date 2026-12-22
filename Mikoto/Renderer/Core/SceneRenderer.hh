@@ -18,6 +18,7 @@
 #include <ankerl/unordered_dense.h>
 
 #include <EASTL/optional.h>
+#include <EASTL/span.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 #include <EASTL/unique_ptr.h>
@@ -33,6 +34,7 @@
 #include <Ui/UiTypes.hh>
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/InfiniteGrid.hh>
+#include <Renderer/Core/OutlineSet.hh>
 #include <Renderer/Core/Renderer.hh>
 #include <Renderer/Core/SparseBufferUpload.hh>
 #include <Renderer/Denoising/Denoiser.hh>
@@ -100,7 +102,7 @@ namespace mikoto::renderer {
         // Image presented by GetFinalImage(). Meshlet views and DLSS guide images rebuild the graph.
         FinalImageType mFinalImage{ FinalImageType::eTonemap_Output };
 
-        // Selection outlines, armatures and the overlays below; off for game views and previews.
+        // Armatures and the overlays below; off for game views and previews.
         bool mEditorOverlays{};
         bool mInfoOverlay{};// rebuilds the graph: its passes exist only while it is shown
         InfoOverlayCorner mInfoOverlayCorner{ InfoOverlayCorner::eBottomRight };
@@ -111,6 +113,10 @@ namespace mikoto::renderer {
 
         // Flips the output for sampling in an editor viewport ( compatibility renderer ).
         bool mOutputForPreview{};
+
+        // Actors outlined as selected, with everything below them. Set by the editor for its
+        // Scene view only.
+        eastl::vector<core::u64> mSelection{};
 
         // Entity highlighted while a texture or material is dragged over it; zero for none.
         core::u32 mHoverHighlight{};
@@ -243,7 +249,10 @@ namespace mikoto::renderer {
          * @param viewport Pointer position and displayed viewport rectangle, top-left origin.
          * @return True when queued. A new request replaces the previous one and its result.
          */
-        MKT_NODISCARD virtual auto RequestPick( const ReadPixelViewportInfo &viewport ) -> bool = 0;
+        /** Asks for the actor under a pixel; the answer comes with GetPickResult, some frames later.
+         * @param behind actors to look through, to reach what they cover.
+         */
+        MKT_NODISCARD virtual auto RequestPick( const ReadPixelViewportInfo &viewport, eastl::span<const core::u64> behind = {} ) -> bool = 0;
 
         /**
          * Takes the latest completed pick.

@@ -402,9 +402,9 @@
       },
       "TransformComponent": {
         "Position": [
-          32,
-          20.1,
-          43
+          -16.06,
+          6.17,
+          35.88
         ],
         "Rotation": [
           0,
@@ -419,27 +419,27 @@
         "Uniform Scale": false,
         "Local Transform": [
           [
-            0.8022332212740245,
+            0.9342044743210295,
             0.0,
-            -0.5970107693202042,
+            0.35673799931962513,
             0
           ],
           [
-            -0.16089135811733096,
-            0.963001816398108,
-            -0.2161977624701635,
+            0.011827712005408136,
+            0.9994502159417571,
+            -0.030973715997473145,
             0
           ],
           [
-            0.5749224552645885,
-            0.2694949009052759,
-            0.7725520492617909,
+            -0.35654187045462976,
+            0.033155178388526274,
+            0.9336908635939087,
             0
           ],
           [
-            32,
-            20.1,
-            43,
+            -16.06,
+            6.17,
+            35.88,
             1
           ]
         ]
@@ -460,7 +460,27 @@
           1
         ],
         "Gamma": 2.2,
-        "Exposure": 1
+        "Exposure": 1,
+        "AutoExposure": {
+          "Enabled": true,
+          "Scope": 1,
+          "Metering": 0,
+          "VolumeEntityID": 0,
+          "MinimumEv": 14.827,
+          "MaximumEv": 31.253,
+          "Compensation": 0.0,
+          "LowPercentile": 0.02,
+          "HighPercentile": 0.98,
+          "SpeedUp": 3.0,
+          "SpeedDown": 1.0,
+          "MiddleGrey": 0.18,
+          "PerceivedLightness": 0.0,
+          "HistogramMinimum": -12.0,
+          "HistogramMaximum": 20.0,
+          "ShutterSeconds": 0.008,
+          "Iso": 100.0,
+          "LensTransmission": 0.78
+        }
       }
     },
     {

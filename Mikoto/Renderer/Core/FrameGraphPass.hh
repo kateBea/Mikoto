@@ -68,6 +68,9 @@ namespace mikoto::renderer {
         eastl::fixed_vector<FGResourceHandle, kMaxResources> mReadResources{};
         eastl::fixed_vector<FGResourceHandle, kMaxResources> mWriteResources{};
 
+        // Colour targets the pass also samples or copies while it records ( FGTask::SwitchableTarget ).
+        eastl::fixed_vector<FGResourceHandle, kMaxResources> mSwitchableTargets{};
+
         ankerl::unordered_dense::set<eastl::string> mDependsOn{};
         eastl::fixed_vector<eastl::string, kMaxSuccessors> mSuccessors{};
 

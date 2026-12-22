@@ -34,7 +34,7 @@ namespace mikoto::scene {
     };
 
     enum class ReflectionProbeMode : core::u32 {
-        eBaked,   // captured in the editor and kept with the scene; never recaptured at runtime
+        eBaked,   // baked to a file beside the scene; captured when its scene opens without one
         eRealtime,// captured at runtime, when its refresh mode says
         eCount,
     };
@@ -100,8 +100,14 @@ namespace mikoto::scene {
         // from the count it last served.
         core::u32 mCaptureRequests{};
 
+        // Runtime only, the same for bakes: a capture that is also saved to the probe's file.
+        core::u32 mBakeRequests{};
+
         /** Asks for a capture, whatever the mode ( scripts, the editor's Capture button ). */
         auto RequestCapture() -> void { ++mCaptureRequests; }
+
+        /** Asks for a capture that is saved beside the scene ( baked probes ). */
+        auto RequestBake() -> void { ++mBakeRequests; }
 
         /** Clamps sizes, planes and enums to valid values. */
         auto Sanitize() -> void;

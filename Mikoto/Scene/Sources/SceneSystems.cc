@@ -27,6 +27,8 @@
 
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
+#include <Scene/Components/AudioRuntime.hh>
+#include <Scene/Components/TextureCapture.hh>
 #include <Scene/Systems/ReflectionProbeSystem.hh>
 #include <Particles/Particles.hh>
 
@@ -45,6 +47,7 @@ namespace mikoto::scene {
     static constexpr eastl::string_view kWindSystemName{ "Scene.Wind" };
     static constexpr eastl::string_view kAudioSystemName{ "Scene.Audio" };
     static constexpr eastl::string_view kWaterSystemName{ "Scene.Water" };
+    static constexpr eastl::string_view kGroomSystemName{ "Scene.Grooms" };
     static constexpr eastl::string_view kCaptureSystemName{ "Scene.Captures" };
     static constexpr eastl::string_view kReflectionProbeSystemName{ "Scene.ReflectionProbes" };
     static constexpr eastl::string_view kSpringArmSystemName{ "Scene.SpringArms" };
@@ -100,24 +103,34 @@ namespace mikoto::scene {
         UpdateKeyframes( frame );
         frame.mWorld.GetAnimation().Update( frame.mTime.mDelta );
 
-        // Sprite animations step during Play only, in scaled time; so do spawned decals' lifetimes.
-        if ( frame.mState == WorldState::ePlaying ) {
-            for ( auto [handle, sprite, tag]: frame.mWorld.GetRegistry().view<SpriteRendererComponent, TagComponent>().each() ) {
-                if ( tag.IsActive() ) {
-                    sprite.Advance( frame.mTime.mDelta );
-                }
+        // Sprite animations and placed decals' flipbooks step during Play only, in scaled time; so do
+        // spawned decals' lifetimes. Their sheets and assets follow the components in every state.
+        auto &registry{ frame.mWorld.GetRegistry() };
+        const auto step{ frame.mState == WorldState::ePlaying ? frame.mTime.mDelta : 0.0f };
+
+        for ( auto [handle, sprite, tag]: registry.view<SpriteRendererComponent, TagComponent>().each() ) {
+            registry.get_or_emplace<SpriteSheetSlot>( handle ).Follow( sprite.mSource );
+
+            // A sprite that just appeared, loaded or spawned, starts at its default animation.
+            if ( !registry.all_of<SpritePlayback>( handle ) ) {
+                registry.emplace<SpritePlayback>( handle ).Reset( sprite );
             }
 
-            if ( FindDecalPool( frame.mWorld ) ) {
-                GetDecalPool( frame.mWorld ).Advance( frame.mTime.mDelta );
-            }
+            registry.get<SpritePlayback>( handle ).Advance( tag.IsActive() ? step : 0.0f );
+        }
 
-            // Placed decals' flipbooks play from the start of Play.
-            for ( auto [handle, decal, tag]: frame.mWorld.GetRegistry().view<DecalComponent, TagComponent>().each() ) {
-                if ( tag.IsActive() ) {
-                    decal.mAnimationTime += frame.mTime.mDelta;
-                }
-            }
+        for ( auto [handle, tilemap]: registry.view<TilemapComponent>().each() ) {
+            registry.get_or_emplace<TilemapSheetSlot>( handle ).Follow( tilemap.mSource );
+        }
+
+        for ( auto [handle, decal, tag]: registry.view<DecalComponent, TagComponent>().each() ) {
+            auto &playback{ registry.get_or_emplace<DecalPlayback>( handle ) };
+            playback.Follow( decal );
+            playback.mTime += tag.IsActive() ? step : 0.0f;
+        }
+
+        if ( FindDecalPool( frame.mWorld ) ) {
+            GetDecalPool( frame.mWorld ).Advance( step );
         }
     }
 
@@ -161,7 +174,7 @@ namespace mikoto::scene {
 
         // Every sprite starts Play, and leaves it, at its default animation's start.
         for ( auto [handle, sprite]: registry.view<SpriteRendererComponent>().each() ) {
-            sprite.ResetAnimation();
+            registry.get_or_emplace<SpritePlayback>( handle ).Reset( sprite );
         }
 
         // Decals spawned during Play do not outlive it, and placed ones' flipbooks start over.
@@ -169,8 +182,8 @@ namespace mikoto::scene {
             GetDecalPool( world ).Clear();
         }
 
-        for ( auto [handle, decal]: registry.view<DecalComponent>().each() ) {
-            decal.mAnimationTime = 0.0f;
+        for ( auto [handle, playback]: registry.view<DecalPlayback>().each() ) {
+            playback.mTime = 0.0f;
         }
 
         for ( auto [handle, animation]: registry.view<KeyframeAnimationComponent>().each() ) {
@@ -231,7 +244,7 @@ namespace mikoto::scene {
 
         const auto mixerOf{ [&]( core::u64 ownerID ) {
             auto *owner{ world.FindByID( ownerID ) };
-            return owner && owner->HasComponent<AudioMixerComponent>() ? owner->GetComponent<AudioMixerComponent>().GetMixer( device ) : nullptr;
+            return owner && owner->HasComponent<AudioMixerComponent>() ? owner->GetOrEmplace<AudioMixerBuses>().GetMixer( device ) : nullptr;
         } };
 
         auto mixers{ registry.view<AudioMixerComponent, TagComponent>() };
@@ -240,7 +253,7 @@ namespace mikoto::scene {
         // Mixer volumes, then every group's settings, then group routing, so a route
         // never targets a group that has not been updated this frame.
         for ( auto [handle, component, tag]: mixers.each() ) {
-            if ( auto *mixer{ component.GetMixer( device ) } ) {
+            if ( auto *mixer{ registry.get_or_emplace<AudioMixerBuses>( handle ).GetMixer( device ) } ) {
                 mixer->SetVolume( component.GetVolume(), component.IsMuted() || !tag.IsActive() );
                 mixer->BeginUpdate();
             }
@@ -262,31 +275,32 @@ namespace mikoto::scene {
         }
 
         for ( auto [handle, component, tag]: mixers.each() ) {
-            if ( auto *mixer{ component.GetMixer( device ) } ) {
+            if ( auto *mixer{ registry.get_or_emplace<AudioMixerBuses>( handle ).GetMixer( device ) } ) {
                 mixer->EndUpdate();
             }
         }
 
         for ( auto [entity, transform, listenerComponent, tag]: registry.view<TransformComponent, AudioListenerComponent, TagComponent>().each() ) {
-            if ( !listenerComponent.IsActive() ) {
+            const auto &pose{ transform.GetWorldTransform() };
+            auto *listener{ registry.get_or_emplace<AudioListenerSlot>( entity, core::float3{ pose[3] } ).GetListener() };
+
+            if ( !listener ) {
                 continue;
             }
 
-            auto &listener{ listenerComponent.GetListener() };
-            const auto &pose{ transform.GetWorldTransform() };
             const bool active{ listenerComponent.IsEnabled() && tag.IsActive() };
 
             // Listeners face -Z with +Y up.
             const core::float3 forward{ -core::float3{ pose[2] } };
             const core::float3 up{ core::float3{ pose[1] } };
 
-            listener.UpdatePosition( core::float3{ pose[3] }, active ? delta : 0.0f );
-            listener.SetOrientation( forward.x, forward.y, forward.z, up.x, up.y, up.z );
-            listener.SetEnabled( active );
+            listener->UpdatePosition( core::float3{ pose[3] }, active ? delta : 0.0f );
+            listener->SetOrientation( forward.x, forward.y, forward.z, up.x, up.y, up.z );
+            listener->SetEnabled( active );
         }
 
         for ( auto [entity, transform, sourceComponent, tag]: registry.view<TransformComponent, AudioSourceComponent, TagComponent>().each() ) {
-            audio::AudioSourceHandle source{ sourceComponent.GetSource() };
+            auto source{ registry.get_or_emplace<AudioVoice>( entity ).Follow( sourceComponent ) };
 
             if ( source.IsEmpty() ) {
                 continue;
@@ -301,7 +315,7 @@ namespace mikoto::scene {
                 output = world.FindByID( output->GetComponent<AudioMixerGroupComponent>().mMixerID );
             }
 
-            auto *mixer{ output && output->HasComponent<AudioMixerComponent>() ? output->GetComponent<AudioMixerComponent>().GetMixer( device ) : nullptr };
+            auto *mixer{ output && output->HasComponent<AudioMixerComponent>() ? output->GetOrEmplace<AudioMixerBuses>().GetMixer( device ) : nullptr };
 
             if ( !source->SetOutput( mixer, mixer ? groupID : 0 ) ) {
                 source->SetOutput( nullptr );
@@ -335,6 +349,25 @@ namespace mikoto::scene {
     }
 
     // =================================================
+    // GroomSystem
+    // =================================================
+
+    auto GroomSystem::GetPhase() const -> WorldPhase {
+        return WorldPhase::eSimulation;
+    }
+
+    auto GroomSystem::Update( WorldFrame &frame ) -> void {
+        MKT_BEGIN_PROFILER();
+        auto &registry{ frame.mWorld.GetRegistry() };
+
+        for ( auto [entity, groom, tag]: registry.view<GroomComponent, TagComponent>().each() ) {
+            if ( tag.IsActive() ) {
+                registry.get_or_emplace<GroomStrands>( entity ).Follow( groom, registry.try_get<MeshComponent>( entity ) );
+            }
+        }
+    }
+
+    // =================================================
     // CaptureSystem
     // =================================================
 
@@ -353,17 +386,9 @@ namespace mikoto::scene {
             return;
         }
 
-        // Legacy pointer-only references are resolved once, then upgraded to entity IDs.
-        ankerl::unordered_dense::map<const Camera *, entt::entity> cameras{};
-
-        for ( const auto [entity, camera, transform, tag]: registry.view<CameraComponent, TransformComponent, TagComponent>().each() ) {
-            if ( camera.HasCamera() ) {
-                cameras.emplace( &camera.GetCamera(), entity );
-            }
-        }
-
         struct CaptureView {
-            TextureRenderComponent *mCapture{};
+            entt::entity mEntity{};
+            const TextureRenderComponent *mComponent{};
             const CameraComponent *mCamera{};
             core::float4x4 mCameraWorld{};
             material::MaterialHandle mSource{};
@@ -371,20 +396,16 @@ namespace mikoto::scene {
 
         eastl::fixed_vector<CaptureView, kInlineCaptureViews> views{};
 
-        for ( auto [entity, capture, tag]: captures.each() ) {
-            if ( !tag.IsActive() || ( !capture.GetCamera() && !capture.GetCameraEntityID() ) ) {
+        for ( auto [entity, component, tag]: captures.each() ) {
+            if ( !tag.IsActive() ) {
                 continue;
             }
 
-            auto *cameraEntity{ capture.GetCameraEntityID() ? world.FindByID( capture.GetCameraEntityID() ) : nullptr };
+            auto *cameraEntity{ component.GetCameraEntityID() ? world.FindByID( component.GetCameraEntityID() ) : nullptr };
 
-            if ( !capture.GetCameraEntityID() ) {
-                const auto found{ cameras.find( capture.GetCamera() ) };
-                cameraEntity = found == cameras.end() ? nullptr : world.FindByHandle( found->second );
-            }
-
+            // Without its camera an actor shows its own material again.
             if ( !cameraEntity || !cameraEntity->HasComponent<CameraComponent>() || !cameraEntity->GetComponent<CameraComponent>().HasCamera() ) {
-                capture.SetCamera( nullptr );
+                registry.remove<TextureCapture>( entity );
                 continue;
             }
 
@@ -393,14 +414,14 @@ namespace mikoto::scene {
             }
 
             const auto &camera{ cameraEntity->GetComponent<CameraComponent>() };
-            capture.SetCamera( &camera.GetCamera(), cameraEntity->GetComponent<TagComponent>().GetGuid() );
-
+            auto &capture{ registry.get_or_emplace<TextureCapture>( entity ) };
             const auto *material{ registry.try_get<MaterialComponent>( entity ) };
             const auto source{ material ? material->GetMaterial() : material::MaterialHandle{} };
-            capture.PrepareMaterial( source );
+            capture.PrepareMaterial( component, source );
 
             views.push_back( CaptureView{
-                .mCapture = &capture,
+                .mEntity = entity,
+                .mComponent = &component,
                 .mCamera = &camera,
                 .mCameraWorld = cameraEntity->GetComponent<TransformComponent>().GetWorldTransform(),
                 .mSource = source,
@@ -410,7 +431,7 @@ namespace mikoto::scene {
         // Every capture's material identity exists before the first one renders, so
         // capture order and refresh rates cannot leak a temporary material to other views.
         for ( const auto &view: views ) {
-            view.mCapture->Update( world, *view.mCamera, view.mCameraWorld, view.mSource, frame.mTime.mDelta );
+            registry.get<TextureCapture>( view.mEntity ).Update( world, *view.mComponent, *view.mCamera, view.mCameraWorld, view.mSource, frame.mTime.mDelta );
         }
     }
 
@@ -425,6 +446,7 @@ namespace mikoto::scene {
         particles::RegisterParticles();
         WorldSystemRegistry::Register( kAudioSystemName, [] { return eastl::make_unique<AudioSystem>(); } );
         WorldSystemRegistry::Register( kWaterSystemName, [] { return eastl::make_unique<WaterSystem>(); } );
+        WorldSystemRegistry::Register( kGroomSystemName, [] { return eastl::make_unique<GroomSystem>(); } );
         WorldSystemRegistry::Register( kCaptureSystemName, [] { return eastl::make_unique<CaptureSystem>(); } );
         WorldSystemRegistry::Register( kReflectionProbeSystemName, [] { return eastl::make_unique<ReflectionProbeSystem>(); } );
         WorldSystemRegistry::Register( kSpringArmSystemName, [] { return eastl::make_unique<SpringArmSystem>(); } );
@@ -434,7 +456,7 @@ namespace mikoto::scene {
     }
 
     auto UnregisterSceneSystems() -> void {
-        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kWindSystemName, kAudioSystemName, kWaterSystemName, kCaptureSystemName, kReflectionProbeSystemName, kSpringArmSystemName, kCameraShakeSystemName } ) {
+        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kWindSystemName, kAudioSystemName, kWaterSystemName, kGroomSystemName, kCaptureSystemName, kReflectionProbeSystemName, kSpringArmSystemName, kCameraShakeSystemName } ) {
             WorldSystemRegistry::Unregister( name );
         }
 

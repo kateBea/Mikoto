@@ -129,6 +129,7 @@ namespace mikoto::editor {
         auto DrawTextureRenderComponentTab( scene::Actor &entity ) -> void;
         auto DrawSpriteRendererComponentTab( scene::Actor &entity ) -> void;
         auto DrawSphereColliderComponentTab( scene::Actor &entity ) -> void;
+        auto DrawOutlineComponentTab( scene::Actor &entity ) -> void;
         auto DrawReflectionProbeComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioMixerGroupComponentTab( scene::Actor &entity ) -> void;
         auto DrawCapsuleColliderComponentTab( scene::Actor &entity ) -> void;

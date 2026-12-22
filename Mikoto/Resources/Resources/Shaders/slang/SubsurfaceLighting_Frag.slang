@@ -102,7 +102,7 @@ struct SubsurfaceProbeCubes : IReflectionProbeCubes {
 };
 
 // The specular environment along @p ray at @p position: the reflection probes' share, the sky the rest.
-float3 SampleSpecularEnvironment( TextureCube sky, SamplerState sampler, uint64_t probes, float3 position, float3 ray, float roughness, float skyLod ) {
+float3 SampleSpecularEnvironment( TextureCube sky, SamplerState sampler, ReflectionProbeSet probes, float3 position, float3 ray, float roughness, float skyLod ) {
     SubsurfaceProbeCubes cubes = { sampler };
     float remaining;
     float3 local = EvaluateReflectionProbes( cubes, probes, position, ray, roughness, remaining );
@@ -533,10 +533,11 @@ FSOutput main( FSInput input ) {
         float2 integratedBrdf = brdfLUT.SampleLevel( samplerCube, float2( NdotV, 1 - surface.mSpecularRoughness ), 0 ).rg;
         OpenPbrEnvironmentWeights environment = GetOpenPbrEnvironmentWeights( shading, tables, integratedBrdf, v );
         float3 diffuse = irradianceMap.SampleLevel( samplerCube, n, 0 ).rgb * environment.mDiffuse;
-        float3 specular = SampleSpecularEnvironment( prefilteredMap, samplerCube, camera.mReflectionProbes, input.mFragmentWorldPos, reflection,
+        ReflectionProbeSet probes = GetPixelReflectionProbes( camera, input.mFragmentViewPos, input.mScreenPos );
+        float3 specular = SampleSpecularEnvironment( prefilteredMap, samplerCube, probes, input.mFragmentWorldPos, reflection,
                               surface.mSpecularRoughness, surface.mSpecularRoughness * maxLod ) * environment.mSpecular;
         if ( any( environment.mCoat > 0.0 ) ) {
-            specular += SampleSpecularEnvironment( prefilteredMap, samplerCube, camera.mReflectionProbes, input.mFragmentWorldPos, reflection,
+            specular += SampleSpecularEnvironment( prefilteredMap, samplerCube, probes, input.mFragmentWorldPos, reflection,
                             surface.mCoatRoughness, surface.mCoatRoughness * maxLod ) * environment.mCoat;
         }
         bool rayDiffuse = useRayLighting && ( parameters.mPrefilterMipLevelsAndSkybox & 0x40000000u ) != 0;

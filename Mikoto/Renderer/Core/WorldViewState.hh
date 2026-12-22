@@ -67,7 +67,6 @@
 #include <Renderer/ForwardRenderer/Passes/MediaPlayer.hh>
 #include <Renderer/ForwardRenderer/Passes/VolumeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
-#include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Rhi/Types.hh>
 
@@ -151,6 +150,8 @@ namespace mikoto::renderer {
 
         bool mTerrainVirtualTexture{};// A landscape bakes its layers ( raster views only ).
 
+        bool mGameUiLayers{};// Images for UI layers and filters, once a document is open ( GameUiModule ).
+
         // Order-independent transparency: on only without MSAA, in raster views.
         TransparencyLayout mTransparency{};
 
@@ -206,18 +207,20 @@ namespace mikoto::renderer {
         TransparencyModule mTransparencyModule{ mTargetResolution };
 
         DecalModule mDecalModule{};
-        ReflectionProbeModule mReflectionProbeModule{};
+        ReflectionProbeModule mReflectionProbeModule{ mTargetResolution };
 
         // Editor.
         MousePickingModule mMousePickingModule{ mTargetResolution };
-        OutlineModule mOutlineModule{ mTargetResolution };
+        OutlineModule mSelectionOutline{ "SelectionOutline", mTargetResolution };
+
+        // The scene's OutlineComponents.
+        OutlineModule mSceneOutlines{ "Outline", mTargetResolution };
 
         // Lighting before shading.
         IndirectLightingModule mIndirectIlluminationModule{ mTargetResolution };
         DenoiserModule mDenoiserModule{ mTraceDimensions, rhi::GetRenderDimensions( mTargetResolution ) };
 
         // Simulations
-        WeatherModule mWeatherModule{ mTargetResolution };
         WaterSimulationModule mWaterSimulation{ mTargetResolution };
 
         // Features of other modules ( particles ), one each, from ViewFeatureRegistry.

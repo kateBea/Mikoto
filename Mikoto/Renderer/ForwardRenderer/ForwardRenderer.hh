@@ -86,7 +86,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto TakeReferenceCapture() -> eastl::optional<ReferenceImage> override;
 
         MKT_NODISCARD auto GetPickResult() -> eastl::optional<core::u32> override;
-        MKT_NODISCARD auto RequestPick( const ReadPixelViewportInfo &viewport ) -> bool override;
+        MKT_NODISCARD auto RequestPick( const ReadPixelViewportInfo &viewport, eastl::span<const core::u64> behind ) -> bool override;
         MKT_NODISCARD auto ReadSelectionRectangle( const ReadPixelViewportInfo &first, const ReadPixelViewportInfo &last ) const -> eastl::vector<core::u32> override;
 
         // ISceneDiagnostics
@@ -124,6 +124,8 @@ namespace mikoto::renderer {
 
             core::u32 mWaterRefractionPlanes{};
             bool mTerrainVirtualTexture{};
+
+            bool mGameUiLayers{};
         };
 
         /** A graph compiling on a worker thread. */

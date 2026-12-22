@@ -234,10 +234,17 @@ namespace mikoto::scriptgen {
 
     // A native script overrides the messages it needs; the rest are empty. The runtime creates the
     // object, then binds its reference through the access struct before Awake.
-    static auto WriteMessages( const Type &type, std::ostream &out ) -> void {
+    static auto WriteMessages( const Schema &schema, const Type &type, std::ostream &out ) -> void {
         for ( const auto &message: type.mMessages ) {
-            const auto parameters{ message.mParameters.empty() ? std::string{}
-                                                                : "const " + message.mParameters.front().mType + " &" + message.mParameters.front().mName };
+            std::string parameters{};
+
+            // Never null, so objects come by reference.
+            if ( !message.mParameters.empty() ) {
+                const auto &parameter{ message.mParameters.front() };
+                const bool primitive{ schema.Find( parameter.mType ).mKind == TypeKind::ePrimitive };
+                parameters = ( primitive ? NativeType( schema, parameter.mType, false ) + " " : "const " + parameter.mType + " &" ) + parameter.mName;
+            }
+
             out << "        /** " << message.mDoc << " */\n        virtual auto " << message.mName << Parenthesize( parameters ) << " -> void {\n";
 
             if ( !parameters.empty() ) {
@@ -267,10 +274,19 @@ namespace mikoto::scriptgen {
                 out << "();\n";
             }
             else {
-                // Objects arrive as an ActorRef, values as their struct.
+                // Objects arrive as an ActorRef, values as their struct, strings as their characters.
                 const auto &parameter{ message.mParameters.front().mType };
-                out << ( schema.Find( parameter ).mKind == TypeKind::eObject ? "( " + parameter + "{ *static_cast<const ActorRef *>( argument ) } );\n"
-                                                                              : "( *static_cast<const " + parameter + " *>( argument ) );\n" );
+                const auto &parameterType{ schema.Find( parameter ) };
+
+                if ( parameterType.mKind == TypeKind::eObject ) {
+                    out << "( " << parameter << "{ *static_cast<const ActorRef *>( argument ) } );\n";
+                }
+                else if ( parameterType.mPrimitive == Primitive::eString ) {
+                    out << "( static_cast<const char *>( argument ) );\n";
+                }
+                else {
+                    out << "( *static_cast<const " << ( parameterType.mKind == TypeKind::ePrimitive ? NativeType( schema, parameter, false ) : parameter ) << " *>( argument ) );\n";
+                }
             }
 
             out << "                    break;\n";
@@ -376,7 +392,7 @@ namespace mikoto::scriptgen {
 
             if ( type.mInheritable ) {
                 out << "\n";
-                WriteMessages( type, out );
+                WriteMessages( schema, type, out );
             }
 
             out << "    };\n\n";

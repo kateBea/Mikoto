@@ -87,6 +87,11 @@ namespace mikoto::physics {
          */
         MKT_NODISCARD virtual auto ReadJoint( PhysicsJointID joint, core::f32 &position ) const -> bool = 0;
 
+        /** @return The force in newtons the joint needed to hold in the last step, which took
+         * @p step seconds; 0 for a joint that is gone.
+         */
+        MKT_NODISCARD virtual auto ReadJointForce( PhysicsJointID joint, core::f32 step ) const -> core::f32 = 0;
+
         /** Links consecutive segments, which then stop colliding with their neighbours. */
         MKT_NODISCARD virtual auto CreateChain( eastl::span<const PhysicsChainLink> links, core::u64 group ) -> PhysicsChainID = 0;
     };

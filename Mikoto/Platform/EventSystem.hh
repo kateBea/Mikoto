@@ -124,7 +124,7 @@ namespace mikoto::platform {
     struct EventServiceCreateInfo {
     };
 
-    class EventSystem final : public core::IService, public core::Singleton<EventSystem> {
+    class EventSystem final : public core::ServiceBase, public core::Singleton<EventSystem> {
     public:
         explicit EventSystem( const EventServiceCreateInfo& options );
 

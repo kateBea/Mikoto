@@ -25,7 +25,6 @@
 #include <Renderer/Core/SceneRenderer.hh>
 #include <Renderer/ForwardRenderer/ForwardRenderer.hh>
 #include <Renderer/Rhi/Utility.hh>
-#include <Renderer/ForwardRenderer/Passes/OutlineModule.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 
 #include <Scene/World.hh>
@@ -184,6 +183,10 @@ namespace mikoto::renderer {
         mClouds.mAmbientIntensity = glm::clamp( mClouds.mAmbientIntensity, 0.0f, 4.0f );
         mClouds.mEdgeDarkening = glm::clamp( mClouds.mEdgeDarkening, 0.0f, 1.0f );
         mClouds.mInnerGlow = glm::clamp( mClouds.mInnerGlow, 0.0f, 1.0f );
+        mClouds.mLayerDistance = glm::clamp( mClouds.mLayerDistance, 50.0f, 5000.0f );
+        mClouds.mEdgeSharpness = glm::clamp( mClouds.mEdgeSharpness, 0.0f, 1.0f );
+        mClouds.mBaseFlatness = glm::clamp( mClouds.mBaseFlatness, 0.0f, 1.0f );
+        mClouds.mBaseDarkness = glm::clamp( mClouds.mBaseDarkness, 0.0f, 1.0f );
         mClouds.mDetailMipBias = glm::clamp( mClouds.mDetailMipBias, -2.0f, 2.0f );
         mClouds.mAnimatedJitterDistance = glm::clamp( mClouds.mAnimatedJitterDistance, 0.0f, 2000.0f );
 
@@ -209,7 +212,7 @@ namespace mikoto::renderer {
 
         mShadowDistance = glm::clamp( mShadowDistance, 200.0f, 1000.0f );
         mChromaticAberration = mChromaticAberration.Clamped();
-        mSelectionOutlineWidth = glm::clamp( mSelectionOutlineWidth, 1.0f, OutlineModule::kMaxOutlineWidth );
+        mSelectionOutlineWidth = glm::clamp( mSelectionOutlineWidth, kMinOutlineWidth, kMaxOutlineWidth );
 
         for ( int axis{}; axis < 4; ++axis ) {
             mSelectionOutlineColor[axis] = glm::clamp( mSelectionOutlineColor[axis], 0.0f, 1.0f );

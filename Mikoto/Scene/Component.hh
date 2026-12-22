@@ -31,6 +31,7 @@
 #include <Scene/Components/SpringArmComponent.hh>
 #include <Particles/ParticleSimulatorComponent.hh>
 #include <Scene/Components/CameraShakeSourceComponent.hh>
+#include <Scene/Components/OutlineComponent.hh>
 #include <Scene/Components/UiDocumentComponent.hh>
 
 #endif// MIKOTO_SCENE_COMPONENT_HH

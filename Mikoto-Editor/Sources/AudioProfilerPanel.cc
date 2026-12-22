@@ -20,6 +20,7 @@
 
 #include <Audio/AudioSource.hh>
 
+#include <Scene/Components/AudioRuntime.hh>
 #include <Scene/World.hh>
 #include <Scene/Component.hh>
 
@@ -69,11 +70,11 @@ namespace mikoto::editor {
             ImGui::TableSetupColumn( MKT_LOC( "audio_profiler_output" ).c_str() );
             ImGui::TableHeadersRow();
 
-            for ( auto&& entry: mState->mActiveScene->GetRegistry().view<scene::AudioSourceComponent, scene::TagComponent>().each() ) {
-                auto& component{ std::get<1>( entry ) };
+            for ( auto&& entry: mState->mActiveScene->GetRegistry().view<scene::AudioVoice, scene::TagComponent>().each() ) {
+                const auto& voice{ std::get<1>( entry ) };
                 auto& tag{ std::get<2>( entry ) };
 
-                const auto source{ component.GetSource() };
+                const auto source{ voice.GetSource() };
 
                 if ( !source || !source->IsReady() ) {
                     continue;

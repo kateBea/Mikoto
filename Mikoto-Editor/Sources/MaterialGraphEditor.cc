@@ -100,17 +100,17 @@ namespace mikoto::editor {
 
     MKT_NODISCARD static auto PinColor( ValueType type ) -> ImVec4 {
         switch ( type ) {
-            case ValueType::eBool: return { .9f, .16f, .18f, 1 };
-            case ValueType::eInt: return { .22f, .8f, .68f, 1 };
-            case ValueType::eFloat: return { .55f, .86f, .2f, 1 };
+            case ValueType::eBool: return imgui::GetColor( imgui::ThemeColor::ePinBool );
+            case ValueType::eInt: return imgui::GetColor( imgui::ThemeColor::ePinInteger );
+            case ValueType::eFloat: return imgui::GetColor( imgui::ThemeColor::ePinFloat );
             case ValueType::eFloat2:
             case ValueType::eFloat3:
-            case ValueType::eFloat4: return { .95f, .72f, .2f, 1 };
-            case ValueType::eColor: return { .95f, .45f, .2f, 1 };
+            case ValueType::eFloat4: return imgui::GetColor( imgui::ThemeColor::ePinVector );
+            case ValueType::eColor: return imgui::GetColor( imgui::ThemeColor::ePinColor );
             case ValueType::eTexture2D:
-            case ValueType::eTextureCube: return { .15f, .65f, .95f, 1 };
-            case ValueType::eClosure: return { .3f, .85f, .45f, 1 };
-            default: return { .7f, .7f, .75f, 1 };// Any number.
+            case ValueType::eTextureCube: return imgui::GetColor( imgui::ThemeColor::ePinTexture );
+            case ValueType::eClosure: return imgui::GetColor( imgui::ThemeColor::ePinClosure );
+            default: return imgui::GetColor( imgui::ThemeColor::ePinAny );// Any number.
         }
     }
 

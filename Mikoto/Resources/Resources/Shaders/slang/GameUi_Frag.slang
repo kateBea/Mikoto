@@ -13,8 +13,8 @@
 // limitations under the License.
 
 // Colours a UI pixel: the vertex colour, times the texture ( glyphs, images ) or the gradient,
-// inside the draw's clip rectangle ( RmlUi's scissor, in the target's pixels ). Everything is
-// premultiplied, and the pipeline blends with ( one, one minus source alpha ).
+// inside the draw's clip rectangle ( RmlUi's scissor, in the target's pixels ) and the clip mask,
+// which holds rounded and rotated shapes in the image's own pixels. Everything is premultiplied, and the pipeline blends with ( one, one minus source alpha ).
 
 #include "base/GameUi_Helpers.slang"
 
@@ -26,6 +26,10 @@ float4 main( GameUiVaryings input ) : SV_Target0 {
     GameUiDraw draw = LoadGameUiDraw();
 
     if ( any( input.mPixel < draw.mClip.xy ) || any( input.mPixel >= draw.mClip.zw ) ) {
+        discard;
+    }
+
+    if ( draw.mClipLevel != 0 && !IsInsideGameUiClip( textures[parameters.mClipMask], draw.mClipLevel, input.mPosition.xy ) ) {
         discard;
     }
 

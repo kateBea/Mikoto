@@ -37,6 +37,7 @@
 
 #include <ImGui/Utility.hh>
 #include <ImGui/ImGuiService.hh>
+#include <ImGui/Theme.hh>
 #include <ImGui/IconsFontAwesome6.h>
 #include <ImGui/ImGuiVulkanBackend.hh>
 #include <ImGui/IconsMaterialDesign.h>
@@ -57,150 +58,6 @@ namespace mikoto::imgui {
     using namespace mikoto::renderer;
     using namespace mikoto::renderer::rhi;
 
-    static auto ThemeDarkModeAlt() -> void {
-        MKT_BEGIN_PROFILER();
-        // Setup Dear ImGui style
-        ImGuiStyle &style{ ImGui::GetStyle() };
-
-        style.Colors[ImGuiCol_WindowBg] = ImVec4{ 0.1f, 0.105f, 0.11f, 1.0f };
-
-        // Headers
-        style.Colors[ImGuiCol_Header] = ImVec4{ 0.2f, 0.205f, 0.21f, 1.0f };
-        style.Colors[ImGuiCol_HeaderHovered] = ImVec4{ 0.3f, 0.305f, 0.31f, 1.0f };
-        style.Colors[ImGuiCol_HeaderActive] = ImVec4{ 0.15f, 0.1505f, 0.151f, 1.0f };
-
-        // Buttons
-        style.Colors[ImGuiCol_Button] = ImVec4{ 0.2f, 0.205f, 0.21f, 1.0f };
-        style.Colors[ImGuiCol_ButtonHovered] = ImVec4{ 0.3f, 0.305f, 0.31f, 1.0f };
-        style.Colors[ImGuiCol_ButtonActive] = ImVec4{ 0.15f, 0.1505f, 0.151f, 1.0f };
-
-        // Frame BG
-        style.Colors[ImGuiCol_FrameBg] = ImVec4{ 0.2f, 0.205f, 0.21f, 1.0f };
-        style.Colors[ImGuiCol_FrameBgHovered] = ImVec4{ 0.3f, 0.305f, 0.31f, 1.0f };
-        style.Colors[ImGuiCol_FrameBgActive] = ImVec4{ 0.15f, 0.1505f, 0.151f, 1.0f };
-
-        // Tabs
-        style.Colors[ImGuiCol_Tab] = ImVec4{ 0.15f, 0.1505f, 0.151f, 1.0f };
-        style.Colors[ImGuiCol_TabHovered] = ImVec4{ 0.38f, 0.3805f, 0.381f, 1.0f };
-        style.Colors[ImGuiCol_TabActive] = ImVec4{ 0.28f, 0.2805f, 0.281f, 1.0f };
-        style.Colors[ImGuiCol_TabUnfocused] = ImVec4{ 0.15f, 0.1505f, 0.151f, 1.0f };
-        style.Colors[ImGuiCol_TabUnfocusedActive] = ImVec4{ 0.2f, 0.205f, 0.21f, 1.0f };
-
-        // Title
-        style.Colors[ImGuiCol_TitleBg] = ImVec4{ 0.08f, 0.08f, 0.08f, 1.0f };
-        style.Colors[ImGuiCol_TitleBgActive] = style.Colors[ImGuiCol_TitleBg];
-        style.Colors[ImGuiCol_TitleBgCollapsed] = style.Colors[ImGuiCol_TitleBg];
-
-        // borders
-        style.WindowBorderSize = 0.0f;
-        style.FrameBorderSize = 0.0f;
-        style.PopupBorderSize = 0.0f;
-
-        // Rounding values
-        style.FrameRounding = 3.0f;
-        style.GrabRounding = 2.0f;
-        style.ChildRounding = .5f;
-        style.WindowRounding = .5f;
-        style.PopupRounding = .5f;
-        style.ScrollbarRounding = .5f;
-        style.TabRounding = .5f;
-    }
-
-    static auto ThemeDarkModeDefault() -> void {
-        MKT_BEGIN_PROFILER();
-        auto &style{ ImGui::GetStyle() };
-        auto *colors{ style.Colors };
-
-        // Neutral gray surfaces, with brighter shades for selection and keyboard focus.
-        constexpr ImVec4 panel{ 0.19f, 0.19f, 0.19f, 1.0f };
-        constexpr ImVec4 toolbar{ 0.15f, 0.15f, 0.15f, 1.0f };
-        constexpr ImVec4 titleBar{ 0.10f, 0.10f, 0.10f, 1.0f };
-        constexpr ImVec4 field{ 0.13f, 0.13f, 0.13f, 1.0f };
-        constexpr ImVec4 selection{ 0.28f, 0.28f, 0.28f, 1.0f };
-        constexpr ImVec4 selectionHovered{ 0.34f, 0.34f, 0.34f, 1.0f };
-        constexpr ImVec4 accent{ 0.52f, 0.52f, 0.52f, 1.0f };
-
-        colors[ImGuiCol_Text] = { 0.86f, 0.86f, 0.86f, 1.0f };
-        colors[ImGuiCol_TextDisabled] = { 0.55f, 0.55f, 0.55f, 1.0f };
-        colors[ImGuiCol_WindowBg] = panel;
-        colors[ImGuiCol_ChildBg] = { 0, 0, 0, 0 };
-        colors[ImGuiCol_PopupBg] = { 0.17f, 0.17f, 0.17f, 0.98f };
-        colors[ImGuiCol_MenuBarBg] = toolbar;
-        colors[ImGuiCol_TitleBg] = titleBar;
-        colors[ImGuiCol_TitleBgActive] = titleBar;
-        colors[ImGuiCol_TitleBgCollapsed] = titleBar;
-        colors[ImGuiCol_Border] = { 0.0f, 0.0f, 0.0f, 1.0f };
-        colors[ImGuiCol_BorderShadow] = { 0, 0, 0, 0 };
-
-        colors[ImGuiCol_FrameBg] = field;
-        // Checkboxes also use these states: keep checked frames visible on hover/press.
-        colors[ImGuiCol_FrameBgHovered] = { 0.30f, 0.30f, 0.30f, 1.0f };
-        colors[ImGuiCol_FrameBgActive] = { 0.27f, 0.27f, 0.27f, 1.0f };
-        colors[ImGuiCol_Button] = selection;
-        colors[ImGuiCol_ButtonHovered] = selectionHovered;
-        colors[ImGuiCol_ButtonActive] = selection;
-        colors[ImGuiCol_CheckMark] = colors[ImGuiCol_Text];
-        colors[ImGuiCol_CheckboxSelectedBg] = selection;
-        colors[ImGuiCol_SliderGrab] = { 0.48f, 0.48f, 0.48f, 1.0f };
-        colors[ImGuiCol_SliderGrabActive] = accent;
-
-        colors[ImGuiCol_Header] = selection;
-        colors[ImGuiCol_HeaderHovered] = selectionHovered;
-        colors[ImGuiCol_HeaderActive] = selection;
-        colors[ImGuiCol_TableHeaderBg] = { 0.22f, 0.22f, 0.22f, 1.0f };
-        colors[ImGuiCol_Tab] = toolbar;
-        colors[ImGuiCol_TabHovered] = { 0.29f, 0.29f, 0.29f, 1.0f };
-        colors[ImGuiCol_TabActive] = { 0.23f, 0.23f, 0.23f, 1.0f };
-        colors[ImGuiCol_TabUnfocused] = toolbar;
-        colors[ImGuiCol_TabUnfocusedActive] = panel;
-        colors[ImGuiCol_TabSelectedOverline] = colors[ImGuiCol_Border];
-        colors[ImGuiCol_TabDimmedSelectedOverline] = colors[ImGuiCol_Border];
-
-        colors[ImGuiCol_ScrollbarBg] = toolbar;
-        colors[ImGuiCol_ScrollbarGrab] = { 0.34f, 0.34f, 0.34f, 1.0f };
-        colors[ImGuiCol_ScrollbarGrabHovered] = { 0.42f, 0.42f, 0.42f, 1.0f };
-        colors[ImGuiCol_ScrollbarGrabActive] = { 0.48f, 0.48f, 0.48f, 1.0f };
-        colors[ImGuiCol_Separator] = { 0.12f, 0.12f, 0.12f, 1.0f };
-        colors[ImGuiCol_SeparatorHovered] = accent;
-        colors[ImGuiCol_SeparatorActive] = accent;
-        colors[ImGuiCol_ResizeGrip] = { 0, 0, 0, 0 };
-        colors[ImGuiCol_ResizeGripHovered] = selection;
-        colors[ImGuiCol_ResizeGripActive] = accent;
-        colors[ImGuiCol_NavCursor] = accent;
-        colors[ImGuiCol_TextSelectedBg] = selection;
-        colors[ImGuiCol_DragDropTarget] = accent;
-        colors[ImGuiCol_DockingPreview] = { accent.x, accent.y, accent.z, 0.45f };
-        colors[ImGuiCol_DockingEmptyBg] = toolbar;
-        colors[ImGuiCol_ModalWindowDimBg] = { 0, 0, 0, 0.65f };
-
-        // Fields, buttons and checkbox squares share the viewport settings' height.
-        // ImGui::GetFrameHeight() is font size plus twice the vertical padding.
-        style.FramePadding = { 6.0f, 4.0f };
-        style.ItemSpacing = { 8.0f, 6.0f };
-
-        // Outline panels and tabs while keeping the controls inside them visually lighter.
-        style.WindowBorderSize = 1.0f;
-        style.ChildBorderSize = 1.0f;
-        style.FrameBorderSize = 0.0f;
-        style.PopupBorderSize = 1.0f;
-        style.TabBorderSize = 1.0f;
-        style.TabBarBorderSize = 1.0f;
-        style.TabBarOverlineSize = 0.0f;
-        style.TabMinWidthBase = 96.0f;
-
-        // Use small corner radii without rounding row selections or drag targets.
-        style.FrameRounding = 4.0f;
-        style.GrabRounding = 2.0f;
-        style.ChildRounding = 0.0f;
-        style.WindowRounding = 3.0f;
-        style.PopupRounding = 3.0f;
-        style.ScrollbarRounding = 1.0f;
-        style.TabRounding = 2.0f;
-        style.MenuItemRounding = 0.0f;
-        style.SelectableRounding = 0.0f;
-        style.DragDropTargetRounding = 0.0f;
-    }
-
     ImGuiService::ImGuiService( const ImGuiServiceDescription &options )
         : mWindow{ options.mWindow },
           mDevice{ options.mDevice },
@@ -213,16 +70,6 @@ namespace mikoto::imgui {
               .SetPath( "ImGui" )
               .Build() },
           mBackendApi{ options.mApi } {
-    }
-
-    auto ImGuiService::SetThemeDarkModeDefault() -> void {
-        MKT_BEGIN_PROFILER();
-        ThemeDarkModeDefault();
-    }
-
-    auto ImGuiService::SetThemeDarkModeAlt() -> void {
-        MKT_BEGIN_PROFILER();
-        ThemeDarkModeAlt();
     }
 
     auto ImGuiService::Initialize() -> void {
@@ -252,10 +99,7 @@ namespace mikoto::imgui {
             style.Colors[ImGuiCol_WindowBg].w = 1.0f;
         }
 
-        // Configure ImGui Style
-        ImGui::StyleColorsDark();
-        ImGui::GetStyle().Colors[ImGuiCol_ModalWindowDimBg] = { 0.0f, 0.0f, 0.0f, 0.65f };
-        ThemeDarkModeDefault();
+        MakeDefaultTheme().ApplyTo( style );
 
         // Keep dock tabs and close buttons, without the window-menu arrow.
         style.WindowMenuButtonPosition = ImGuiDir_None;
@@ -350,8 +194,12 @@ namespace mikoto::imgui {
                 .Build()
         };
 
+        // Both icon fonts use E000-EFFF for different icons, and the font added first wins. That
+        // block is Material's; Font Awesome keeps its classic one.
+        static constexpr ImWchar kFontAwesomeFirstGlyph{ 0xF000 };
+
         // Made static because ImGui does not extend lifetime
-        static constexpr eastl::array<ImWchar, 3> iconRanges1{ ICON_MIN_FA, ICON_MAX_16_FA, 0 };
+        static constexpr eastl::array<ImWchar, 3> iconRanges1{ kFontAwesomeFirstGlyph, ICON_MAX_16_FA, 0 };
         static const auto faRegular{
             filesystem::PathBuilder()
                 .SetPath( fontPath.GetC_Str() )

@@ -45,7 +45,7 @@ namespace mikoto::animation {
 
 namespace mikoto::scene {
     class World;
-    class VideoComponent;
+    class VideoScreen;
     struct DeformedMeshComponent;
 }
 
@@ -188,7 +188,7 @@ namespace mikoto::renderer {
             core::u32 mObjectID{};
             core::u32 mDecalLayers{};// scene::kDecalLayer*: the decals this instance receives
 
-            bool mHighlighted{};
+            bool mPickable{ true };
             bool mDecalMesh{};  // over the surface beneath it, no shadow ( MeshComponent::IsDecalMesh )
             bool mDecalBuffer{};// a mesh decal drawn into the DBuffer, outside the camera draws
             bool mActorStatic{};// the actor is marked Static ( baked probe captures draw only these )
@@ -282,14 +282,12 @@ namespace mikoto::renderer {
         /** Records the world uploads once per preparation. @return True if this call recorded them. */
         auto Upload( TransferContext &context, const GeometrySceneInfo &info ) -> bool;
 
-        /** Dispatches pending deformation jobs (palette, displacement or mesh changes only). */
-        auto Deform( ComputeContext &context, const GeometrySceneInfo &info, FGPipelineHandle pipeline ) -> void;
-
         /** Re-extracts every instance at the next preparation ( external world reset ). */
         auto Invalidate() -> void;
 
-        /** World graph work: imports every world storage, prepares the world and
-         * uploads its tables once a frame. Views import the same storages and only read them.
+        /** World graph work, once a frame before any view: imports every world storage, prepares
+         * the world, uploads its tables and the wind field, samples the wind per foliage instance
+         * and deforms what changed. Views import the same storages and only read them.
          */
         auto RegisterWorldGraph( FrameGraph &graph ) -> void;
         auto PrepareWorldGraph( FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void;
@@ -409,15 +407,32 @@ namespace mikoto::renderer {
         eastl::shared_ptr<FGSharedBufferStorage> mSimulationStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mWindStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mWindListStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+        eastl::shared_ptr<FGSharedBufferStorage> mWindFieldStorage{ eastl::make_shared<FGSharedBufferStorage>() };
 
         eastl::shared_ptr<FGSharedBufferStorage> mCameraDrawStorage{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mLightDrawStorage{ eastl::make_shared<FGSharedBufferStorage>() };
+
+    private:
+        // The world graph's pipelines.
+        FGPipelineHandle mWindPipeline{};
+        FGPipelineHandle mDeformPipeline{};
 
     private:
         // [Internal usage]
         auto Clear() -> void;
         auto RetireUnused() -> void;
         auto Queue( entt::entity entity ) -> void;
+
+        auto UploadWind( TransferContext &context, const GeometrySceneInfo &info ) const -> void;
+
+        /** The scene record of the world graph's own passes. It has no materials: those are a view's. */
+        auto UploadSceneRecord( TransferContext &context, const GeometrySceneInfo &info ) const -> void;
+
+        /** Samples the wind field at the root of every foliage instance. */
+        auto SampleWind( ComputeContext &context, const GeometrySceneInfo &info ) const -> void;
+
+        /** Dispatches pending deformation jobs ( palette, displacement or mesh changes only ). */
+        auto Deform( ComputeContext &context, const GeometrySceneInfo &info ) -> void;
         auto ReleaseInstance( core::u32 slot ) -> void;
         auto RebuildMembership( const scene::World &world ) -> void;
         auto ProcessEntity( const scene::World &world, entt::entity entity ) -> void;
@@ -437,7 +452,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto ResolveInstance( entt::entity entity ) -> core::u32;
         MKT_NODISCARD auto ResolveMaterial( const material::MaterialHandle &source ) -> core::u32;
         /** The slot of a surface material with a screen's video on it; refreshed every frame. */
-        MKT_NODISCARD auto ResolveVideoMaterial( const material::MaterialHandle &source, const scene::VideoComponent &video ) -> core::u32;
+        MKT_NODISCARD auto ResolveVideoMaterial( const material::MaterialHandle &source, const scene::VideoScreen &video ) -> core::u32;
         MKT_NODISCARD auto AllocateMaterialSlot() -> core::u32;
         MKT_NODISCARD auto ResolvePalette( const animation::AnimationWorld &animations, core::u64 animator, const asset::MeshNode &node, core::RefConst<asset::Model> model ) -> core::u32;
         /** Where shaders find a palette: its first matrix + 1, 0 = bind pose. */

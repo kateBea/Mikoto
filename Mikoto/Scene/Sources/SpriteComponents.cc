@@ -180,10 +180,10 @@ namespace mikoto::scene {
         return mTexture;
     }
 
-    auto SpriteRendererComponent::Play( eastl::string_view animation ) -> bool {
-        const auto found{ eastl::find_if( mAnimations.begin(), mAnimations.end(), [&]( const SpriteAnimation &entry ) { return entry.mName == animation; } ) };
+    auto SpritePlayback::Play( const SpriteRendererComponent &sprite, eastl::string_view animation ) -> bool {
+        const auto found{ eastl::find_if( sprite.mAnimations.begin(), sprite.mAnimations.end(), [&]( const SpriteAnimation &entry ) { return entry.mName == animation; } ) };
 
-        if ( found == mAnimations.end() ) {
+        if ( found == sprite.mAnimations.end() ) {
             return false;
         }
 
@@ -198,69 +198,70 @@ namespace mikoto::scene {
         return true;
     }
 
-    auto SpriteRendererComponent::Stop() -> void {
+    auto SpritePlayback::Stop() -> void {
         mPlaying = false;
     }
 
-    auto SpriteRendererComponent::IsPlaying() const -> bool {
+    auto SpritePlayback::IsPlaying() const -> bool {
         return mPlaying;
     }
 
-    auto SpriteRendererComponent::GetAnimation() const -> const eastl::string & {
+    auto SpritePlayback::GetAnimation() const -> const eastl::string & {
         return mAnimation;
     }
 
-    auto SpriteRendererComponent::Advance( core::f32 seconds ) -> void {
+    auto SpritePlayback::Advance( core::f32 seconds ) -> void {
         if ( mPlaying ) {
             mTime += seconds;
         }
     }
 
-    auto SpriteRendererComponent::ResetAnimation() -> void {
+    auto SpritePlayback::Reset( const SpriteRendererComponent &sprite ) -> void {
         mAnimation.clear();
         mPlaying = false;
         mTime = 0.0f;
 
-        if ( !mDefaultAnimation.empty() ) {
-            ( void )Play( mDefaultAnimation );
+        if ( !sprite.mDefaultAnimation.empty() ) {
+            ( void )Play( sprite, sprite.mDefaultAnimation );
         }
     }
 
-    auto SpriteRendererComponent::GetSheet() const -> eastl::shared_ptr<const SpriteSheet> {
-        if ( mLoadedSource != mSource || !mSheet ) {
-            mLoadedSource = mSource;
-            mSheet = mSource.IsEmpty() ? nullptr : SpriteSheet::Load( mSource );
-        }
-
-        return mSheet;
-    }
-
-    auto SpriteRendererComponent::GetCurrentFrame() const -> const SpriteFrame * {
-        const auto sheet{ GetSheet() };
-
-        if ( !sheet || sheet->GetFrames().empty() ) {
+    auto SpritePlayback::GetFrame( const SpriteRendererComponent &sprite, const SpriteSheet &sheet ) const -> const SpriteFrame * {
+        if ( sheet.GetFrames().empty() ) {
             return nullptr;
         }
 
         if ( !mAnimation.empty() ) {
-            const auto animation{ eastl::find_if( mAnimations.begin(), mAnimations.end(), [&]( const SpriteAnimation &entry ) { return entry.mName == mAnimation; } ) };
+            const auto animation{ eastl::find_if( sprite.mAnimations.begin(), sprite.mAnimations.end(), [&]( const SpriteAnimation &entry ) { return entry.mName == mAnimation; } ) };
 
-            if ( animation != mAnimations.end() && !animation->mFrames.empty() ) {
+            if ( animation != sprite.mAnimations.end() && !animation->mFrames.empty() ) {
                 const auto count{ animation->mFrames.size() };
                 const auto step{ static_cast<core::usize>( std::floor( mTime * std::max( animation->mFramesPerSecond, 0.0f ) ) ) };
                 const auto index{ animation->mLooping ? step % count : std::min( step, count - 1 ) };
 
-                if ( const auto *frame{ sheet->Find( animation->mFrames[index] ) } ) {
+                if ( const auto *frame{ sheet.Find( animation->mFrames[index] ) } ) {
                     return frame;
                 }
             }
         }
 
-        if ( const auto *frame{ mFrame.empty() ? nullptr : sheet->Find( mFrame ) } ) {
+        if ( const auto *frame{ sprite.mFrame.empty() ? nullptr : sheet.Find( sprite.mFrame ) } ) {
             return frame;
         }
 
-        return &sheet->GetFrames().front();
+        return &sheet.GetFrames().front();
+    }
+
+    // A sheet that cannot be read is tried again, so a file that appears later shows.
+    auto SpriteSheetSlot::Follow( const filesystem::Path &source ) -> void {
+        if ( mSource != source || !mSheet ) {
+            mSource = source;
+            mSheet = source.IsEmpty() ? nullptr : SpriteSheet::Load( source );
+        }
+    }
+
+    auto SpriteSheetSlot::GetSheet() const -> const eastl::shared_ptr<const SpriteSheet> & {
+        return mSheet;
     }
 
     auto TilemapComponent::GetWidth() const -> core::i32 {
@@ -313,15 +314,6 @@ namespace mikoto::scene {
     auto TilemapComponent::FindLegend( char symbol ) const -> const TileLegendEntry * {
         const auto found{ eastl::find_if( mLegend.begin(), mLegend.end(), [&]( const TileLegendEntry &entry ) { return entry.mSymbol == symbol; } ) };
         return found != mLegend.end() ? &*found : nullptr;
-    }
-
-    auto TilemapComponent::GetSheet() const -> eastl::shared_ptr<const SpriteSheet> {
-        if ( mLoadedSource != mSource || !mSheet ) {
-            mLoadedSource = mSource;
-            mSheet = mSource.IsEmpty() ? nullptr : SpriteSheet::Load( mSource );
-        }
-
-        return mSheet;
     }
 
     auto TilemapComponent::GetRevision() const -> core::u64 {

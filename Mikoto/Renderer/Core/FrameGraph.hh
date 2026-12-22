@@ -524,6 +524,7 @@ namespace mikoto::renderer {
         eastl::vector<eastl::string> mFramePassOrder{};
         bool mHasFrameResourceSetup{};
         bool mFrameOrderDirty{ true };
+        bool mReportsFrameOrder{};// The next order is logged; set by Compile().
 
         // Counts frame order rebuilds; transient lifetimes are positions in one order.
         core::u64 mFrameOrderVersion{};

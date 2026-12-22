@@ -25,7 +25,6 @@
 #include <EASTL/unique_ptr.h>
 #include <EASTL/vector.h>
 
-#include <Theme/Theme.hh>
 
 #include <Application/AnimationAssignment.hh>
 #include <Application/AssetImportDialog.hh>
@@ -333,7 +332,6 @@ namespace mikoto::editor {
         renderer::ThumbnailRenderer *mThumbnailRenderer{};
         renderer::PhysicsDebugRendererSimple *mPhysicsDebugRendererSimple{};
 
-        Theme *mActiveTheme{};
 
         // Image that will be used for presentation
         renderer::rhi::TextureHandle mFinalComposition{};
@@ -354,7 +352,7 @@ namespace mikoto::editor {
         EditorUploadContext mUploadContext{};
 
         auto ValidateSelection() -> void;
-        auto RefreshHighlights() -> void;
+        auto RefreshSelection() -> void;
         auto SelectEntity( scene::Actor *entity ) -> void;
         auto SelectEntities( const eastl::vector<core::u64> &ids, bool append = false ) -> void;
 
@@ -384,6 +382,9 @@ namespace mikoto::editor {
         /** @brief Requests unloaded prefabs and renews demands after cache invalidation. */
         auto UpdatePrefabs() -> void;
     };
+
+    /** An actor and every actor below it. */
+    MKT_NODISCARD auto CollectActorTree( const scene::World &world, core::u64 root ) -> eastl::vector<core::u64>;
 }// namespace mikoto::editor
 
 #endif// MIKOTO_APPLICATION_EDITOR_STATE_HH

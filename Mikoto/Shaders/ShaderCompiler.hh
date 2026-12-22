@@ -120,7 +120,7 @@ namespace mikoto::shaders {
      * object graphs are not reentrant.
      * https://docs.shader-slang.org/en/latest/external/slang/docs/user-guide/08-compiling.html#multithreading
      */
-    class ShaderCompiler final : public core::IService, public core::Singleton<ShaderCompiler> {
+    class ShaderCompiler final : public core::ServiceBase, public core::Singleton<ShaderCompiler> {
     public:
         explicit ShaderCompiler( const ShaderCompilerDescription &description );
 

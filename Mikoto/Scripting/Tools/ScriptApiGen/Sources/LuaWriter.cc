@@ -396,6 +396,21 @@ namespace mikoto::scriptgen {
         out << "        ExtendLuaScriptApi( lua );\n    }\n";
 
         // A message's argument as Lua sees it: objects as their userdata, values as their struct.
+        const auto readArgument = [&]( const std::string &name ) -> std::string {
+            const auto &type{ schema.Find( name ) };
+
+            if ( type.mKind == TypeKind::eObject ) {
+                return HandleName( name ) + "{ *static_cast<const abi::ActorRef *>( argument ) }";
+            }
+
+            switch ( type.mPrimitive ) {
+                case Primitive::eBool: return "*static_cast<const bool *>( argument )";
+                case Primitive::eF32: return "*static_cast<const float *>( argument )";
+                case Primitive::eString: return "static_cast<const char *>( argument )";
+                default: return "*static_cast<const abi::" + name + " *>( argument )";
+            }
+        };
+
         for ( const auto *type: schema.GetInheritableTypes() ) {
             out << "\n    auto Make" << type->mName << "MessageArgument( sol::state_view lua, abi::" << type->mName
                 << "Message message, const void *argument ) -> sol::object {\n"
@@ -407,12 +422,8 @@ namespace mikoto::scriptgen {
                     continue;
                 }
 
-                const auto &parameter{ message.mParameters.front().mType };
                 out << "            case abi::" << type->mName << "Message::" << EnumeratorName( message.mName ) << ":\n"
-                    << "                return sol::make_object( lua, "
-                    << ( schema.Find( parameter ).mKind == TypeKind::eObject ? HandleName( parameter ) + "{ *static_cast<const abi::ActorRef *>( argument ) }"
-                                                                              : "*static_cast<const abi::" + parameter + " *>( argument )" )
-                    << " );\n";
+                    << "                return sol::make_object( lua, " << readArgument( message.mParameters.front().mType ) << " );\n";
             }
 
             out << "            default: return sol::lua_nil;\n        }\n    }\n";

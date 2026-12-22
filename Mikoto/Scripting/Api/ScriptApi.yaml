@@ -38,7 +38,8 @@
 #                   inheritable: true marks the class scripts derive from ( an instanced
 #                   component ); it lists messages.
 #   messages of inheritable types: what the engine calls on a script ( Unity's Awake, Update,
-#     OnTriggerEnter ): message: name, with doc and params ( at most one, of an object type ).
+#     OnTriggerEnter ): message: name, with doc and params ( at most one: an object, a
+#     value, bool, f32 or string ).
 #     Each language finds them its own way: C# and Lua by name, native code as virtuals.
 #   members of static and object types:
 #     property: name, with type, doc, and readonly: true when there is no setter.
@@ -76,6 +77,11 @@ types:
     fields: [ { name: R, type: f32 }, { name: G, type: f32 }, { name: B, type: f32 }, { name: A, type: f32 } ]
 
   # ---------------------------------------------------------------- enums
+  - name: BehaviourLanguage
+    kind: enum
+    doc: Which language's behaviours a lookup by class name considers.
+    values: [ Any, CSharp, Lua, Cpp ]
+
   - name: Space
     kind: enum
     doc: The space a transform operation works in.
@@ -186,6 +192,11 @@ types:
     kind: value
     doc: A contact between two bodies, as OnCollisionEnter, Stay and Exit see it. Actor is the other body's actor; Normal points from this actor toward it; RelativeVelocity is how fast the other moves relative to this one at Point.
     fields: [ { name: Actor, type: Actor }, { name: Point, type: Vector3 }, { name: Normal, type: Vector3 }, { name: RelativeVelocity, type: Vector3 } ]
+
+  - name: ControllerHit
+    kind: value
+    doc: What a character controller is pushing against, as OnControllerColliderHit sees it. Actor is what it touches; Normal points from that surface toward the character; MoveDirection is where the character was going.
+    fields: [ { name: Actor, type: Actor }, { name: Point, type: Vector3 }, { name: Normal, type: Vector3 }, { name: MoveDirection, type: Vector3 } ]
 
   # ---------------------------------------------------------------- statics
   - name: Application
@@ -445,6 +456,10 @@ types:
         type: Vector2
         readonly: true
         doc: The pointer in window pixels, from the top left.
+      - property: MouseViewportPosition
+        type: Vector2
+        readonly: true
+        doc: The pointer in the game view, from ( 0, 0 ) at the top left to ( 1, 1 ) at the bottom right; outside that range it is off the view.
       - property: MouseDelta
         type: Vector2
         readonly: true
@@ -505,6 +520,13 @@ types:
       - property: Gravity
         type: Vector3
         doc: The world's gravity, in metres per second squared.
+      - method: IgnoreLayerCollision
+        params: [ { name: layerA, type: i32 }, { name: layerB, type: i32 }, { name: ignore, type: bool, default: true } ]
+        doc: Makes bodies on two layers pass through each other, or collide again, until this game or Play ends. The starting table is in Project Settings > Tags and layers.
+      - method: GetIgnoreLayerCollision
+        params: [ { name: layerA, type: i32 }, { name: layerB, type: i32 } ]
+        returns: bool
+        doc: Whether bodies on two layers pass through each other.
       - method: Raycast
         params: [ { name: origin, type: Vector3 }, { name: direction, type: Vector3 }, { name: hit, type: RaycastHit, out: true }, { name: maxDistance, type: f32, default: 1000000 }, { name: layerMask, type: i32, default: -3 } ]
         returns: bool
@@ -633,6 +655,46 @@ types:
         params: [ { name: type, type: ComponentType } ]
         returns: bool
         doc: Removes the actor's engine component of this type; true when there was one. Transform, Collider and Renderer cannot be removed this way. Scripts usually call RemoveComponent instead.
+      - method: AddBehaviour
+        params: [ { name: className, type: string }, { name: language, type: BehaviourLanguage, default: Any } ]
+        returns: bool
+        doc: "Gives the actor a new behaviour of the project's class called className, in any language ( Lua: the script's file name without extension ); its Awake and OnEnable run before this returns, its Start before the next Update. False when there is no such class. In C#, AddComponent of a behaviour class returns the behaviour itself."
+      - method: RemoveBehaviour
+        params: [ { name: className, type: string }, { name: language, type: BehaviourLanguage, default: Any } ]
+        returns: bool
+        doc: Removes the actor's first behaviour of that class at the next frame; true when there was one.
+      - method: HasBehaviour
+        params: [ { name: className, type: string }, { name: language, type: BehaviourLanguage, default: Any } ]
+        returns: bool
+        doc: Whether the actor has a behaviour of that class, whatever language it is written in.
+      - method: GetBehaviourEnabled
+        params: [ { name: className, type: string } ]
+        returns: bool
+        doc: Whether the actor's first behaviour of that class is enabled; false without one.
+      - method: SetBehaviourEnabled
+        params: [ { name: className, type: string }, { name: value, type: bool } ]
+        doc: Enables or disables the actor's first behaviour of that class.
+      - method: GetBehaviourFloat
+        params: [ { name: className, type: string }, { name: field, type: string } ]
+        returns: f32
+        doc: A saved number field of the actor's first behaviour of that class, as it is now. The way to read another language's behaviour; it reads every field, so keep what you need rather than call it many times a frame.
+      - method: SetBehaviourFloat
+        params: [ { name: className, type: string }, { name: field, type: string }, { name: value, type: f32 } ]
+        doc: Sets a saved number field of the actor's first behaviour of that class while it runs.
+      - method: GetBehaviourBool
+        params: [ { name: className, type: string }, { name: field, type: string } ]
+        returns: bool
+        doc: As GetBehaviourFloat, for a true or false field.
+      - method: SetBehaviourBool
+        params: [ { name: className, type: string }, { name: field, type: string }, { name: value, type: bool } ]
+        doc: As SetBehaviourFloat, for a true or false field.
+      - method: GetBehaviourString
+        params: [ { name: className, type: string }, { name: field, type: string } ]
+        returns: string
+        doc: As GetBehaviourFloat, for a text field.
+      - method: SetBehaviourString
+        params: [ { name: className, type: string }, { name: field, type: string }, { name: value, type: string } ]
+        doc: As SetBehaviourFloat, for a text field.
       - method: Instantiate
         static: true
         params: [ { name: original, type: Actor }, { name: position, type: Vector3 }, { name: rotation, type: Quaternion }, { name: parent, type: Transform, default: null } ]
@@ -791,6 +853,9 @@ types:
       - property: Enabled
         type: bool
         doc: Whether the joint holds; a disabled joint lets its bodies go.
+      - property: BreakForce
+        type: f32
+        doc: The force in newtons that breaks the joint, which disables it and sends OnJointBreak; 0 never breaks.
       - property: BodyA
         type: Actor
         doc: The first body; a joint needs one.
@@ -840,6 +905,9 @@ types:
       - property: Enabled
         type: bool
         doc: Whether the joint holds; a disabled joint lets its bodies go.
+      - property: BreakForce
+        type: f32
+        doc: The force in newtons that breaks the joint, which disables it and sends OnJointBreak; 0 never breaks.
       - property: BodyA
         type: Actor
         doc: The first body; a joint needs one.
@@ -889,6 +957,9 @@ types:
       - property: Enabled
         type: bool
         doc: Whether the joint holds; a disabled joint lets its bodies go.
+      - property: BreakForce
+        type: f32
+        doc: The force in newtons that breaks the joint, which disables it and sends OnJointBreak; 0 never breaks.
       - property: BodyA
         type: Actor
         doc: The first body; a joint needs one.
@@ -1516,6 +1587,27 @@ types:
         params: [ { name: immediately, type: bool, default: false } ]
         doc: Fades this source's shakes out over the blend out, or ends them at once.
 
+  - name: Outline
+    kind: object
+    component: true
+    doc: An outline around the actor and the actors below it, drawn through what stands in front unless BehindObjects says otherwise, for pickups, targets or the unit under the cursor. Actors with the same Group get one outline around all of them.
+    members:
+      - property: Enabled
+        type: bool
+        doc: Whether the outline shows; switch it instead of adding and removing the component.
+      - property: Color
+        type: Color
+        doc: The line's color; its alpha fades it.
+      - property: Width
+        type: f32
+        doc: The line's width in pixels of the rendered image, 1 to 64.
+      - property: BehindObjects
+        type: f32
+        doc: How strongly the line shows where something stands in front, from 0 ( hidden ) to 1 ( as in the open ).
+      - property: Group
+        type: u32
+        doc: Actors with the same number are outlined together, different numbers separately; the higher number's line is on top where two touch.
+
   - name: UiDocument
     kind: object
     component: true
@@ -1725,3 +1817,46 @@ types:
       - message: OnTriggerExit
         params: [ { name: other, type: Collider } ]
         doc: other left the trigger.
+      - message: OnApplicationFocus
+        params: [ { name: hasFocus, type: bool } ]
+        doc: The game gained or lost the input focus ( in the editor, the game view did ).
+      - message: OnApplicationPause
+        params: [ { name: paused, type: bool } ]
+        doc: The game stopped running because its window was minimized ( true ), or runs again ( false ).
+      - message: OnApplicationQuit
+        doc: Once, when the game or Play ends, before every OnDisable and OnDestroy; a place to save.
+      - message: OnTransformParentChanged
+        doc: This actor was attached to another parent, or detached. Sent at the start of the next frame.
+      - message: OnTransformChildrenChanged
+        doc: Actors were attached under this one or left it. Sent at the start of the next frame.
+      - message: OnBecameVisible
+        doc: The meshes of this actor or its children came into the main camera's view. Something in front of them does not count.
+      - message: OnBecameInvisible
+        doc: None of the meshes of this actor and its children are in the main camera's view any more.
+      - message: OnMouseEnter
+        doc: The pointer moved onto a collider of this actor. The mouse messages follow the first collider under the pointer that is not a trigger and is on DefaultRaycastLayers, while the pointer is over the game and not over its UI.
+      - message: OnMouseOver
+        doc: Every frame while the pointer is on a collider of this actor.
+      - message: OnMouseExit
+        doc: The pointer left this actor's colliders.
+      - message: OnMouseDown
+        doc: The left button went down on a collider of this actor.
+      - message: OnMouseDrag
+        doc: Every frame while the left button stays down after OnMouseDown, wherever the pointer is.
+      - message: OnMouseUp
+        doc: The left button was released after OnMouseDown, wherever the pointer is.
+      - message: OnControllerColliderHit
+        params: [ { name: hit, type: ControllerHit } ]
+        doc: Every frame for each thing this actor's character controller touches, the ground included.
+      - message: OnJointBreak
+        params: [ { name: breakForce, type: f32 } ]
+        doc: A joint of this actor broke because it needed more than its BreakForce; breakForce is the force in newtons. The joint is disabled.
+      - message: OnAudioFinished
+        doc: This actor's sound played to its end. Stopping it or a looping sound does not send it.
+      - message: OnVideoFinished
+        doc: This actor's video played to its end; a looping one never does.
+      - message: OnParticleSystemStopped
+        doc: This actor's particle system finished ( nothing left to spawn and the last particle gone ), or was stopped and cleared.
+      - message: OnSceneLoaded
+        params: [ { name: path, type: string } ]
+        doc: A level or sub-scene finished loading; every behaviour gets it, the new scene's right after their Start. The scene Play starts with sends none.

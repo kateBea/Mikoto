@@ -84,30 +84,9 @@ namespace mikoto::scene {
      * A sprite in the world ( Unity's SpriteRenderer ): one frame of a sheet, or a whole image,
      * drawn on the actor's XY plane, PixelsPerUnit pixels to a metre, around its pivot. Sprites
      * draw after opaque geometry, by SortingOrder, then depth; FlipX and FlipY mirror them. Its
-     * animations step through frames during Play ( Play, Stop ).
+     * animations step through frames during Play ( SpritePlayback ).
      */
-    class SpriteRendererComponent {
-    public:
-        /** Starts an animation from its first frame; false when the sprite has none of that name. */
-        auto Play( eastl::string_view animation ) -> bool;
-        auto Stop() -> void;
-
-        /** Steps the animation by @p seconds ( the animation system, during Play ). */
-        auto Advance( core::f32 seconds ) -> void;
-
-        /** Puts the default animation back to its start ( Play start ). */
-        auto ResetAnimation() -> void;
-
-        MKT_NODISCARD auto IsPlaying() const -> bool;
-        MKT_NODISCARD auto GetAnimation() const -> const eastl::string &;
-
-        /** The sheet, read on first use and again when the source changes. */
-        MKT_NODISCARD auto GetSheet() const -> eastl::shared_ptr<const SpriteSheet>;
-
-        /** The frame shown now: the animation's, else mFrame, else the sheet's first. */
-        MKT_NODISCARD auto GetCurrentFrame() const -> const SpriteFrame *;
-
-    public:
+    struct SpriteRendererComponent {
         /** The sprite sheet ( .xml ) or image file; project paths are absolute once loaded. */
         filesystem::Path mSource{};
 
@@ -125,14 +104,47 @@ namespace mikoto::scene {
 
         /** The animation that plays from the start of Play; empty plays none. */
         eastl::string mDefaultAnimation{};
+    };
+
+    /** A component's sheet, read when its source changes. Runtime state, a component of its own on the
+     * same entity ( as in AudioRuntime.hh ), kept by AnimationWorldSystem. */
+    class SpriteSheetSlot {
+    public:
+        auto Follow( const filesystem::Path &source ) -> void;
+
+        MKT_NODISCARD auto GetSheet() const -> const eastl::shared_ptr<const SpriteSheet> &;
+
+    private:
+        filesystem::Path mSource{};
+        eastl::shared_ptr<const SpriteSheet> mSheet{};
+    };
+
+    /** A tile map's sheet; its own type, for an actor with a sprite as well. */
+    class TilemapSheetSlot final : public SpriteSheetSlot {};
+
+    /** The animation a SpriteRendererComponent plays: runtime state, as SpriteSheetSlot. */
+    class SpritePlayback {
+    public:
+        /** Starts an animation from its first frame; false when the sprite has none of that name. */
+        auto Play( const SpriteRendererComponent &sprite, eastl::string_view animation ) -> bool;
+        auto Stop() -> void;
+
+        /** Steps the animation by @p seconds. */
+        auto Advance( core::f32 seconds ) -> void;
+
+        /** Puts the default animation back to its start ( Play start ). */
+        auto Reset( const SpriteRendererComponent &sprite ) -> void;
+
+        MKT_NODISCARD auto IsPlaying() const -> bool;
+        MKT_NODISCARD auto GetAnimation() const -> const eastl::string &;
+
+        /** The frame of @p sheet shown now: the animation's, else the sprite's, else the first. */
+        MKT_NODISCARD auto GetFrame( const SpriteRendererComponent &sprite, const SpriteSheet &sheet ) const -> const SpriteFrame *;
 
     private:
         eastl::string mAnimation{};
         core::f32 mTime{};
         bool mPlaying{};
-
-        mutable filesystem::Path mLoadedSource{};
-        mutable eastl::shared_ptr<const SpriteSheet> mSheet{};
     };
 
     /** A tile map's key: a character in its rows and the frame it draws. */
@@ -162,7 +174,6 @@ namespace mikoto::scene {
         /** The symbol at column @p x, row @p y counted from the bottom; ' ' outside the grid. */
         MKT_NODISCARD auto GetTile( core::i32 x, core::i32 y ) const -> char;
 
-        MKT_NODISCARD auto GetSheet() const -> eastl::shared_ptr<const SpriteSheet>;
         MKT_NODISCARD auto FindLegend( char symbol ) const -> const TileLegendEntry *;
 
         /** Counts changes to the cells, so colliders follow ( 2D physics ). */
@@ -178,8 +189,6 @@ namespace mikoto::scene {
 
     private:
         core::u64 mRevision{};
-        mutable filesystem::Path mLoadedSource{};
-        mutable eastl::shared_ptr<const SpriteSheet> mSheet{};
     };
 
 }// namespace mikoto::scene

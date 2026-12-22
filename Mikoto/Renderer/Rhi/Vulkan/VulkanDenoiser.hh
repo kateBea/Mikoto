@@ -22,7 +22,7 @@
 #include <Renderer/Rhi/Denoiser.hh>
 
 namespace mikoto::renderer::vulkan {
-    class Denoiser final : public rhi::IDenoiser {
+    class Denoiser final : public rhi::DenoiserBase {
     public:
         explicit Denoiser( const rhi::DenoiserDescription &description );
 

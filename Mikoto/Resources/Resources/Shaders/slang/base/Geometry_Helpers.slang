@@ -34,7 +34,6 @@ struct GeometryInstance {
     uint mFlags;
     uint mFaceFlags; // low byte of mFlags: MaterialFrontFacing / MaterialBackfaceDiscard
     uint mAlphaMode; // AlphaMode*
-    uint mIsHighlighted;
     uint mSkinningMatricesID;// first palette matrix + 1, 0 = bind pose
     uint64_t mPalettes;      // float4x4: every palette packed, a range per skin
     uint64_t mAttributes;    // attribute arena: the offsets below are bytes into it
@@ -79,7 +78,6 @@ GeometryInstance LoadGeometryInstance( GeometrySceneRecord scene, uint slot ) {
     instance.mFlags = record.mFlags;
     instance.mFaceFlags = GetGeometryFaceFlags( record.mFlags );
     instance.mAlphaMode = GetGeometryAlphaMode( record.mFlags );
-    instance.mIsHighlighted = ( record.mFlags & kGeometryHighlightedBit ) != 0 ? 1u : 0u;
     instance.mSkinningMatricesID = record.mPalette;
     instance.mPalettes = scene.mPalettes;
     instance.mAttributes = scene.mAttributes;
@@ -97,7 +95,7 @@ GeometryInstance LoadGeometryInstance( GeometrySceneRecord scene, uint slot ) {
     instance.mFoliageShape = 0;
     instance.mFoliageWind = 0;
 
-    if ( ( record.mFlags & kGeometryWindBit ) != 0 && scene.mWindEnabled != 0 && record.mWind != 0 ) {
+    if ( ( record.mFlags & kGeometryWindBit ) != 0 && record.mWind != 0 ) {
         GeometryMaterialDeform deform = LoadBufferValue<GeometryMaterialDeform>( scene.mMaterialDeforms, record.mMaterial * sizeof( GeometryMaterialDeform ) );
         instance.mFoliageMotion = deform.mFoliageMotion;
         instance.mFoliageShape = deform.mFoliageShape;

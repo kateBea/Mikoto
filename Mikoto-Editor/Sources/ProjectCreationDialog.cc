@@ -253,7 +253,7 @@ namespace mikoto::editor {
         ImGui::Spacing();
         if ( ImGui::BeginTable( "##ProjectAssets", 2, tableFlags ) ) {
             ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch );
-            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() );
+            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, imgui::GetToggleSwitchWidth() );
             SetupPropertyRow( "preferences_compress_textures" );
             imgui::ToggleSwitch( "##ProjectCompressTextures", mSettings.mCompressTextures );
             SetupPropertyRow( "project_setup_compress_scene" );

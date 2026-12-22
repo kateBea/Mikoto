@@ -138,7 +138,7 @@ namespace mikoto::physics::jolt {
             shape->SetDensity( kWheelDensity );
 
             JPH::BodyCreationSettings bodySettings{ shape, position,
-                chassis.GetRotation() * JPH::Quat::sRotation( JPH::Vec3::sAxisZ(), .5f * JPH::JPH_PI ), JPH::EMotionType::Dynamic, kMovingLayer };
+                chassis.GetRotation() * JPH::Quat::sRotation( JPH::Vec3::sAxisZ(), .5f * JPH::JPH_PI ), JPH::EMotionType::Dynamic, chassis.GetObjectLayer() };
             bodySettings.mCollisionGroup = group;
             bodySettings.mFriction = kWheelFriction;
             bodySettings.mUserData = chassis.GetUserData();

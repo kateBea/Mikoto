@@ -97,6 +97,9 @@ namespace mikoto::asset {
         bool mImportMesh{ true };
         bool mImportCameras{ true };
 
+        // One mesh per material instead of one per node; skinned and animated meshes stay apart.
+        bool mCombineMeshes{ false };
+
         // Animations options
         bool mImportSkeletons{ true };
         bool mImportAnimations{ true };
@@ -125,6 +128,7 @@ namespace mikoto::asset {
         auto SetImportCameras( bool enable ) noexcept -> ImportConfiguration&;
 
         MKT_NODISCARD constexpr auto SetImportMesh( bool enable ) noexcept -> ImportConfiguration& { mImportMesh = enable; return *this; }
+        MKT_NODISCARD constexpr auto SetCombineMeshes( bool enable ) noexcept -> ImportConfiguration& { mCombineMeshes = enable; return *this; }
         MKT_NODISCARD constexpr auto SetImportSkeletons( bool enable ) noexcept -> ImportConfiguration& { mImportSkeletons = enable; return *this; }
         MKT_NODISCARD constexpr auto SetImportAnimations( bool enable ) noexcept -> ImportConfiguration& { mImportAnimations = enable; return *this; }
         MKT_NODISCARD constexpr auto SetImportTranslation( bool enable ) noexcept -> ImportConfiguration& { mImportTranslation = enable; return *this; }

@@ -348,6 +348,7 @@ namespace mikoto::project {
         out << YAML::Key << "Clouds" << YAML::Value << YAML::BeginMap;
         out << YAML::Key << "Enabled" << YAML::Value << settings.mClouds.mEnabled;
         out << YAML::Key << "TraceResolution" << YAML::Value << core::as<unsigned>( settings.mClouds.mTraceResolution );
+        out << YAML::Key << "LayerDistance" << YAML::Value << settings.mClouds.mLayerDistance;
         out << YAML::Key << "CastSurfaceShadows" << YAML::Value << settings.mClouds.mCastSurfaceShadows;
         out << YAML::Key << "FieldResolution" << YAML::Value << settings.mClouds.mFieldResolution;
         out << YAML::Key << "MaxSteps" << YAML::Value << settings.mClouds.mMaxSteps;
@@ -358,6 +359,9 @@ namespace mikoto::project {
         out << YAML::Key << "DistanceFieldEnabled" << YAML::Value << settings.mClouds.mDistanceFieldEnabled;
         out << YAML::Key << "EdgeDarkening" << YAML::Value << settings.mClouds.mEdgeDarkening;
         out << YAML::Key << "InnerGlow" << YAML::Value << settings.mClouds.mInnerGlow;
+        out << YAML::Key << "EdgeSharpness" << YAML::Value << settings.mClouds.mEdgeSharpness;
+        out << YAML::Key << "BaseFlatness" << YAML::Value << settings.mClouds.mBaseFlatness;
+        out << YAML::Key << "BaseDarkness" << YAML::Value << settings.mClouds.mBaseDarkness;
         out << YAML::Key << "DetailMipBias" << YAML::Value << settings.mClouds.mDetailMipBias;
         out << YAML::Key << "AnimatedJitterDistance" << YAML::Value << settings.mClouds.mAnimatedJitterDistance;
         out << YAML::Key << "MultipleScattering" << YAML::Value << settings.mClouds.mMultipleScattering;
@@ -518,12 +522,13 @@ namespace mikoto::project {
             values.mEnabled = clouds["Enabled"].as<bool>( values.mEnabled );
             // Projects saved before the trace-resolution choice stored a half-resolution flag.
             if ( const auto resolution{ clouds["TraceResolution"] } ) {
-                values.mTraceResolution = static_cast<renderer::CloudTraceResolution>( glm::min( resolution.as<unsigned>( 1 ), core::as<unsigned>( renderer::CloudTraceResolution::eQuarter ) ) );
+                values.mTraceResolution = static_cast<renderer::CloudTraceResolution>( glm::min( resolution.as<unsigned>( 1 ), core::as<unsigned>( renderer::CloudTraceResolution::eNearQuarter ) ) );
             }
             else if ( const auto half{ clouds["HalfResolution"] } ) {
                 values.mTraceResolution = half.as<bool>( true ) ? renderer::CloudTraceResolution::eHalf : renderer::CloudTraceResolution::eFull;
             }
 
+            values.mLayerDistance = clouds["LayerDistance"].as<float>( values.mLayerDistance );
             values.mCastSurfaceShadows = clouds["CastSurfaceShadows"].as<bool>( values.mCastSurfaceShadows );
             values.mFieldResolution = clouds["FieldResolution"].as<unsigned>( values.mFieldResolution );
             values.mMaxSteps = clouds["MaxSteps"].as<unsigned>( values.mMaxSteps );
@@ -534,6 +539,9 @@ namespace mikoto::project {
             values.mDistanceFieldEnabled = clouds["DistanceFieldEnabled"].as<bool>( values.mDistanceFieldEnabled );
             values.mEdgeDarkening = clouds["EdgeDarkening"].as<float>( values.mEdgeDarkening );
             values.mInnerGlow = clouds["InnerGlow"].as<float>( values.mInnerGlow );
+            values.mEdgeSharpness = clouds["EdgeSharpness"].as<float>( values.mEdgeSharpness );
+            values.mBaseFlatness = clouds["BaseFlatness"].as<float>( values.mBaseFlatness );
+            values.mBaseDarkness = clouds["BaseDarkness"].as<float>( values.mBaseDarkness );
             values.mDetailMipBias = clouds["DetailMipBias"].as<float>( values.mDetailMipBias );
             values.mAnimatedJitterDistance = clouds["AnimatedJitterDistance"].as<float>( values.mAnimatedJitterDistance );
             values.mMultipleScattering = clouds["MultipleScattering"].as<float>( values.mMultipleScattering );
@@ -543,7 +551,7 @@ namespace mikoto::project {
             values.mPhaseModel = static_cast<renderer::CloudPhaseModel>( glm::min( clouds["PhaseModel"].as<unsigned>( core::as<unsigned>( values.mPhaseModel ) ), 1u ) );
             values.mAmbientModel = static_cast<renderer::CloudAmbientModel>( glm::min( clouds["AmbientModel"].as<unsigned>( core::as<unsigned>( values.mAmbientModel ) ), 1u ) );
             values.mAerialModel = static_cast<renderer::CloudAerialModel>( glm::min( clouds["AerialModel"].as<unsigned>( core::as<unsigned>( values.mAerialModel ) ), 1u ) );
-            values.mJitterModel = static_cast<renderer::CloudJitterModel>( glm::min( clouds["JitterModel"].as<unsigned>( core::as<unsigned>( values.mJitterModel ) ), 1u ) );
+            values.mJitterModel = static_cast<renderer::CloudJitterModel>( glm::min( clouds["JitterModel"].as<unsigned>( core::as<unsigned>( values.mJitterModel ) ), core::as<unsigned>( renderer::CloudJitterModel::eBlueNoise ) ) );
             values.mNearDetailFootprint = clouds["NearDetailFootprint"].as<float>( values.mNearDetailFootprint );
             values.mSplitDistance = clouds["SplitDistance"].as<float>( values.mSplitDistance );
             values.mShadowMapResolution = glm::clamp( clouds["ShadowMapResolution"].as<unsigned>( values.mShadowMapResolution ), 64u, 2048u );

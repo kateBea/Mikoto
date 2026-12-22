@@ -70,7 +70,7 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kGeometryFaceFlagsMask{ 0xFFu };
     inline constexpr core::u32 kGeometryAlphaShift{ 8 };// 2 bits: material::AlphaMode
     inline constexpr core::u32 kGeometryAlphaMask{ 3u << kGeometryAlphaShift };
-    inline constexpr core::u32 kGeometryHighlightedBit{ 1u << 10 };
+    inline constexpr core::u32 kGeometryUnpickableBit{ 1u << 10 };// clicks in the editor go through it ( TagComponent::IsPickable )
     inline constexpr core::u32 kGeometryCullableBit{ 1u << 11 };// bounds contain every pose
     inline constexpr core::u32 kGeometryStaticBit{ 1u << 12 };  // arena positions are final: position-only fast path
     inline constexpr core::u32 kGeometryWindBit{ 1u << 13 };    // foliage wind deforms the vertices
@@ -114,10 +114,10 @@ namespace mikoto::renderer {
         core::u64 mShadowLods{};     // GeometryShadowLod[]
 
         core::u32 mInstanceCount{};  // slot capacity in use
-        core::u32 mWindEnabled{};    // 0 freezes foliage for this view
 
         core::u32 mPadding0{};
         core::u32 mPadding1{};
+        core::u32 mPadding2{};
     };
 
     /** One resident mesh. Stream offsets are bytes into the attribute arena; an absent

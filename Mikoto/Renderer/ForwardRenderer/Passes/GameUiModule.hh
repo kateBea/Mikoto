@@ -22,6 +22,7 @@
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/ForwardRenderer/Passes/GameUiReplay.hh>
 
 #include <Ui/UiTypes.hh>
 
@@ -34,9 +35,9 @@ namespace mikoto::renderer {
 
     /** Draws game UI ( RmlUi documents, Ui module ) into a view's final image, after canvases and
      * screen text: first the world's panels, tested against the scene's depth, then the view's
-     * screen documents over everything. The UI service records the draws; this uploads and
-     * replays them in order, each clipped to its rectangle, textured or with a gradient,
-     * premultiplied over the image.
+     * screen documents over everything. The UI service records the draws; this uploads them and
+     * GameUiReplay runs them in order: triangles clipped to a rectangle and to the clip mask,
+     * textured or with a gradient, premultiplied over the image, and layers with their filters.
      */
     class GameUiModule final {
     public:
@@ -48,7 +49,12 @@ namespace mikoto::renderer {
         auto SetView( ui::UiTargetId target, const scene::World *world, const scene::Camera *camera ) -> void;
 
         auto RegisterUploadPass( FrameGraph &graph ) -> void;
-        auto RegisterRenderPass( FrameGraph &graph ) -> void;
+
+        /** @param layers Whether the view has the images layers and filters draw in ( RequiresLayers ). */
+        auto RegisterRenderPass( FrameGraph &graph, bool layers ) -> void;
+
+        /** Whether a view with these screen documents needs layers: once any document is open. */
+        MKT_NODISCARD static auto RequiresLayers( ui::UiTargetId target ) -> bool;
 
     private:
         // [Internal types]
@@ -71,13 +77,8 @@ namespace mikoto::renderer {
             core::u32 mGradient{};    // into the gradients; kNoGradient: none
 
             core::u32 mIndexCount{};
-            core::u32 mPadding[2]{};
-        };
-
-        // A target's list this frame, and where its pixels go.
-        struct Source {
-            const ui::UiDrawList *mList{};
-            core::float4x4 mProjection{ 1.0f };
+            core::u32 mClipLevel{};   // clip-mask shapes that must cover a pixel; for a shape, what it adds
+            core::u32 mPadding{};
         };
 
         static constexpr core::u32 kNoTexture{ 0xFFFFFFFFu };
@@ -88,29 +89,28 @@ namespace mikoto::renderer {
         static constexpr core::usize kMaxIndices{ kMaxVertices * 3 };
         static constexpr core::usize kMaxDraws{ 16384 };
         static constexpr core::usize kMaxGradients{ 1024 };
+        static constexpr core::usize kMaxFilters{ 1024 };
 
     private:
         // [Internal usage]
         auto GatherSources() -> void;
+        auto AddSource( GameUiSource source ) -> void;
+        auto CreateTargets( FrameGraph &graph, bool layers ) -> void;
+        auto CreatePipelines( FrameGraph &graph ) -> void;
         auto Upload( TransferContext &ctx ) -> void;
 
     private:
-        FGBufferHandle mVertices{};
-        FGBufferHandle mIndices{};
-        FGBufferHandle mDraws{};
-        FGBufferHandle mGradients{};
-        FGSamplerHandle mSampler{};
+        GameUiResources mResources{};
 
         ui::UiTargetId mTarget{ ui::kNoUiTarget };
         const scene::World *mWorld{};
         const scene::Camera *mCamera{};
 
-        // This frame's sources: the world's panels, then the screen ( set by the upload ).
-        eastl::vector<Source> mSources{};
-        core::usize mPanelSources{};
+        // This frame's sources, set by the upload: textures to fill, the world's panels, the screen.
+        eastl::vector<GameUiSource> mSources{};
         eastl::vector<DrawRecord> mRecords{};
-        core::u32 mPanelDraws{};// the first records, depth tested
         bool mReportedCapacity{};
+        bool mReportedDepth{};
 
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
     };

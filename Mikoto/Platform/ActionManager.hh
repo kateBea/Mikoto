@@ -47,7 +47,7 @@ namespace mikoto::platform {
     struct ActionManagerCreateInfo {
     };
 
-    class ActionManager final : public core::IService {
+    class ActionManager final : public core::ServiceBase {
     public:
         using ShortcutAction = eastl::function<void()>;
 

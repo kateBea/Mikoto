@@ -712,7 +712,11 @@ namespace mikoto::scene {
 
         auto SetEnabled( bool value ) -> void;
 
+        /** The force in newtons that breaks the joint, which then disables it; 0 never breaks. */
+        auto SetBreakForce( core::f32 value ) -> void;
+
         MKT_NODISCARD auto IsEnabled() const -> bool;
+        MKT_NODISCARD auto GetBreakForce() const -> core::f32;
         MKT_NODISCARD auto GetBodyAEntityID() const -> core::u64;
         MKT_NODISCARD auto GetBodyBEntityID() const -> core::u64;
         MKT_NODISCARD auto CanConnectedBodiesCollide() const -> bool;
@@ -734,6 +738,7 @@ namespace mikoto::scene {
         core::quat mRotationA{ 1.0f, 0.0f, 0.0f, 0.0f };
         core::quat mRotationB{ 1.0f, 0.0f, 0.0f, 0.0f };
 
+        core::f32 mBreakForce{};
         bool mCollideConnected{ false };
         bool mEnabled{ true };
     };

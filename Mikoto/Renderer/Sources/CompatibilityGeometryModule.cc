@@ -14,6 +14,7 @@
 #include <EASTL/array.h>
 #include <EASTL/sort.h>
 
+#include <glm/common.hpp>
 #include <glm/matrix.hpp>
 
 #include <Core/Profiler.hh>
@@ -29,6 +30,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/OutlineSet.hh>
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/CompatibilityRenderer/CompatibilityPassResources.hh>
 #include <Renderer/CompatibilityRenderer/Passes/CompatibilityEnvironmentModule.hh>
@@ -98,12 +100,21 @@ namespace mikoto::renderer {
         return texture && rhi::GetFormatInfo( texture->GetFormat() ).mIsSRGB;
     }
 
+    // What the ID pass writes beside the actor: bit 0 selected, bits 1 to 15 the outline group and
+    // bits 16 to 31 its style. Matches CompatibilityOutline_Frag.slang.
+    MKT_NODISCARD static auto PackCompatibilityOutline( bool selected, const OutlineSet::Item *item ) -> core::u32 {
+        constexpr core::u32 kGroupShift{ 1 };
+        constexpr core::u32 kStyleShift{ 16 };
+        const auto style{ item ? glm::min( item->mStyle, kMaxCompatibilityOutlineStyles - 1 ) : 0u };
+        return ( selected ? 1u : 0u ) | ( item ? item->mGroup << kGroupShift | style << kStyleShift : 0u );
+    }
+
     MKT_NODISCARD static auto MakeDrawConstants( const material::SurfaceMaterial *surface, const core::float4x4 &world,
-        const core::float4x4 &normalMatrix, core::u32 id, bool highlighted, bool blendPass ) -> CompatibilityDrawConstants {
+        const core::float4x4 &normalMatrix, core::u32 id, core::u32 outline, bool blendPass ) -> CompatibilityDrawConstants {
         CompatibilityDrawConstants constants{
             .mWorld = world,
             .mNormalMatrix = normalMatrix,
-            .mObject = { id, highlighted ? 1u : 0u, 0u, blendPass ? 1u : 0u },
+            .mObject = { id, outline, 0u, blendPass ? 1u : 0u },
             .mMaterial = { 0u, glm::determinant( core::float3x3{ world } ) < 0.0f ? kMirrored : 0u, 0u, 0u },
         };
 
@@ -221,7 +232,7 @@ namespace mikoto::renderer {
     }
 
     auto CompatibilityGeometryModule::Prepare( const scene::World &scene, const scene::Camera &camera, core::u32 hoverID,
-        CompatibilityMeshArena &meshes ) -> void {
+        const OutlineSet &selection, const OutlineSet &outlines, CompatibilityMeshArena &meshes ) -> void {
         MKT_BEGIN_PROFILER();
 
         Clear();
@@ -247,20 +258,19 @@ namespace mikoto::renderer {
 
             const auto *component{ registry.try_get<scene::MaterialComponent>( entity ) };
             const auto *surface{ component ? dynamic_cast<const material::SurfaceMaterial *>( component->GetMaterialReference().GetPtr() ) : nullptr };
-            const auto *highlight{ registry.try_get<scene::HighlightComponent>( entity ) };
             const auto world{ transform.GetWorldTransform() * node->GetSkinBinding().mBindPoseTransform };
             const auto id{ core::as<core::u32>( tag.GetGuid() ) };
-            const bool highlighted{ ( highlight && highlight->IsHighlighted() ) || ( hoverID && id == hoverID ) };
+            const auto outline{ PackCompatibilityOutline( selection.Find( entity ) || ( hoverID && id == hoverID ), outlines.Find( entity ) ) };
 
-            mHasHighlights |= highlighted;
+            mHasOutlines |= outline != 0;
 
             Draw draw{
                 .mMesh = renderData,
                 .mSurface = surface,
                 .mWorld = world,
                 .mNormalMatrix = glm::transpose( glm::inverse( world ) ),
-                .mID = id,
-                .mHighlighted = highlighted,
+                .mID = tag.IsPickable() ? id : 0u,
+                .mOutline = outline,
             };
             if ( surface && surface->GetAlphaMode() == material::AlphaMode::eBlend ) {
                 const auto center{ renderData->GetSortCenter() };
@@ -280,7 +290,7 @@ namespace mikoto::renderer {
     auto CompatibilityGeometryModule::Clear() -> void {
         mOpaque.clear();
         mTransparent.clear();
-        mHasHighlights = false;
+        mHasOutlines = false;
     }
 
     auto CompatibilityGeometryModule::BeginPipeline( RasterContext &context, FGPipelineHandle pipeline, const CompatibilityTargets &targets,
@@ -324,7 +334,7 @@ namespace mikoto::renderer {
             }
 
             context.BindConstants( kDrawSlot, MakeDrawConstants( draw.mSurface, draw.mWorld, draw.mNormalMatrix,
-                draw.mID, draw.mHighlighted, blendPass ) );
+                draw.mID, draw.mOutline, blendPass ) );
             mMeshes->BindStreams( context, *draw.mMesh, *range );
             context.DrawIndexed( range->mIndexCount, 1, range->mFirstIndex );
         }

@@ -536,7 +536,7 @@ namespace mikoto::editor {
         for ( auto& state: controller.mStates ) {
             const bool isDefault{ state.mID == controller.mDefaultState };
             ed::PushStyleColor( ed::StyleColor_NodeBg, { .20f, .20f, .21f, 1 } );
-            ed::PushStyleColor( ed::StyleColor_NodeBorder, active == state.mID ? ImVec4{ 0.43f, 0.72f, 0.51f, 1 } : ImVec4{ .45f, .45f, .47f, 1 } );
+            ed::PushStyleColor( ed::StyleColor_NodeBorder, imgui::GetColor( active == state.mID ? imgui::ThemeColor::eGraphNodeActive : imgui::ThemeColor::eGraphNodeBorder ) );
             ed::PushStyleVar( ed::StyleVar_NodeBorderWidth, active == state.mID ? 1.5f : 1.0f );
             ed::BeginNode( NodeID( state.mID ) );
             const auto headerStart{ ImGui::GetCursorScreenPos() };
@@ -589,7 +589,7 @@ namespace mikoto::editor {
 
         for ( const auto& transition: controller.mTransitions ) {
             ed::Link( LinkID( transition.mID ), NodeID( transition.mFrom ) + 2, NodeID( transition.mTo ) + 1,
-                transition.mEnabled ? ImVec4{ .92f, .92f, .92f, 1 } : ImVec4{ 0.34f, 0.34f, 0.35f, 1 }, 1.5f );
+                imgui::GetColor( transition.mEnabled ? imgui::ThemeColor::eGraphLink : imgui::ThemeColor::eGraphLinkDisabled ), 1.5f );
 
             if ( animator && animator->GetControllerPlayback().GetLastTransition() == transition.mID ) {
                 ed::Flow( LinkID( transition.mID ) );

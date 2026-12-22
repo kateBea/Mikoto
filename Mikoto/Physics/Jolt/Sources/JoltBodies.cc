@@ -25,6 +25,12 @@ namespace mikoto::physics::jolt {
 
     using namespace mikoto::core;
 
+    static constexpr auto kTranslationDofs{ JPH::EAllowedDOFs::TranslationX | JPH::EAllowedDOFs::TranslationY | JPH::EAllowedDOFs::TranslationZ };
+
+    static auto GetAllowedDofs( const bool frozenRotation ) -> JPH::EAllowedDOFs {
+        return frozenRotation ? kTranslationDofs : JPH::EAllowedDOFs::All;
+    }
+
     static auto ToBodyIDs( eastl::span<const PhysicsActorID> actors ) -> eastl::vector<JPH::BodyID> {
         eastl::vector<JPH::BodyID> bodies{};
         bodies.reserve( actors.size() );
@@ -55,7 +61,7 @@ namespace mikoto::physics::jolt {
             const bool mustBeStatic{ shape->MustBeStatic() };
 
             JPH::BodyCreationSettings settings{ shape, ToJolt( description.mPose.mPosition ), ToJolt( description.mPose.mRotation ), motion,
-                GetObjectLayer( motion, description.mTrigger ) };
+                GetObjectLayer( motion, description.mTrigger, description.mLayer ) };
 
             settings.mIsSensor = description.mTrigger;
             settings.mCollideKinematicVsNonDynamic = true;
@@ -66,6 +72,7 @@ namespace mikoto::physics::jolt {
             settings.mGravityFactor = description.mGravityFactor;
             settings.mLinearVelocity = ToJolt( description.mLinearVelocity );
             settings.mAngularVelocity = ToJolt( description.mAngularVelocity );
+            settings.mAllowedDOFs = GetAllowedDofs( description.mFreezeRotation );
             settings.mUserData = description.mUserData;
 
             if ( !mustBeStatic ) {
@@ -155,6 +162,7 @@ namespace mikoto::physics::jolt {
         state.mMustBeStatic = body->GetShape()->MustBeStatic();
         state.mFriction = body->GetFriction();
         state.mRestitution = body->GetRestitution();
+        state.mLayer = GetActorLayer( body->GetObjectLayer() );
 
         switch ( body->GetMotionType() ) {
             case JPH::EMotionType::Static:
@@ -173,12 +181,14 @@ namespace mikoto::physics::jolt {
             state.mAngularVelocity = ToFloat3( motion->GetAngularVelocity() );
             state.mGravityFactor = motion->GetGravityFactor();
             state.mInverseMass = motion->GetInverseMassUnchecked();
+            state.mFreezeRotation = motion->GetAllowedDOFs() == kTranslationDofs;
         }
         else {
             state.mLinearVelocity = {};
             state.mAngularVelocity = {};
             state.mGravityFactor = 1.0f;
             state.mInverseMass = 0.0f;
+            state.mFreezeRotation = false;
         }
 
         return true;
@@ -202,7 +212,7 @@ namespace mikoto::physics::jolt {
     }
 
     auto JoltPhysicsWorld::UpdateLayer( JPH::Body &body ) -> void {
-        const auto layer{ GetObjectLayer( body.GetMotionType(), body.IsSensor() ) };
+        const auto layer{ GetObjectLayer( body.GetMotionType(), body.IsSensor(), GetActorLayer( body.GetObjectLayer() ) ) };
 
         if ( body.GetObjectLayer() != layer ) {
             GetBodyInterface().SetObjectLayer( body.GetID(), layer );
@@ -285,6 +295,35 @@ namespace mikoto::physics::jolt {
         auto properties{ body->GetShape()->GetMassProperties() };
         properties.ScaleToMass( mass );
         motion->SetMassProperties( motion->GetAllowedDOFs(), properties );
+    }
+
+    // The inertia comes back from the shape when the lock is lifted: a locked body has none.
+    auto JoltPhysicsWorld::SetActorFreezeRotation( const PhysicsActorID actor, const bool frozen ) -> void {
+        auto *body{ GetBody( actor ) };
+        auto *motion{ body ? body->GetMotionProperties() : nullptr };
+        const auto inverseMass{ motion ? motion->GetInverseMassUnchecked() : 0.0f };
+
+        if ( inverseMass <= 0.0f ) {
+            return;
+        }
+
+        auto properties{ body->GetShape()->GetMassProperties() };
+        properties.ScaleToMass( 1.0f / inverseMass );
+        motion->SetMassProperties( GetAllowedDofs( frozen ), properties );
+
+        if ( frozen ) {
+            motion->SetAngularVelocity( JPH::Vec3::sZero() );
+        }
+    }
+
+    auto JoltPhysicsWorld::SetActorLayer( const PhysicsActorID actor, const core::u32 layer ) -> void {
+        if ( const auto *body{ GetBody( actor ) } ) {
+            GetBodyInterface().SetObjectLayer( body->GetID(), GetObjectLayer( body->GetMotionType(), body->IsSensor(), layer ) );
+        }
+    }
+
+    auto JoltPhysicsWorld::SetLayerCollisions( const eastl::span<const core::u32> collisions ) -> void {
+        mSimulation->mObjectLayerPairFilter.SetActorLayers( collisions );
     }
 
     auto JoltPhysicsWorld::SetActorMaterial( const PhysicsActorID actor, const core::f32 friction, const core::f32 restitution ) -> void {

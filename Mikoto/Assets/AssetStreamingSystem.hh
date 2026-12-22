@@ -93,7 +93,7 @@ namespace mikoto::asset {
      * remains the public facade and owns metadata independently of these caches.
      * Update runs on the engine thread; loaders never modify scenes or editor UI.
      */
-    class AssetStreamingSystem final : public core::IService {
+    class AssetStreamingSystem final : public core::ServiceBase {
     public:
         explicit AssetStreamingSystem( const AssetStreamingSettings& settings = {} );
 

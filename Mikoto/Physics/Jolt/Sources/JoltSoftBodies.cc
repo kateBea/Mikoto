@@ -128,7 +128,7 @@ namespace mikoto::physics::jolt {
         settings.CreateConstraints( &attributes, 1, description.mCloth ? JPH::SoftBodySharedSettings::EBendType::Distance : JPH::SoftBodySharedSettings::EBendType::Dihedral );
         settings.Optimize();
 
-        JPH::SoftBodyCreationSettings bodySettings{ &settings, ToJolt( description.mPose.mPosition ), ToJolt( description.mPose.mRotation ), kMovingLayer };
+        JPH::SoftBodyCreationSettings bodySettings{ &settings, ToJolt( description.mPose.mPosition ), ToJolt( description.mPose.mRotation ), ToObjectLayer( CollisionLayer::eMoving, description.mLayer ) };
         bodySettings.mPressure = description.mPressure;
         bodySettings.mGravityFactor = description.mGravityFactor;
         bodySettings.mLinearDamping = description.mLinearDamping;

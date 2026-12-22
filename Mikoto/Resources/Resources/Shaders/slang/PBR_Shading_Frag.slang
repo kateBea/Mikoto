@@ -323,7 +323,7 @@ MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
 // ---------------------------------------------------------------------------------------------
 
 // The specular environment along @p ray at @p position: the reflection probes' share, the sky the rest.
-float3 SampleSpecularEnvironment( TextureCube sky, SamplerState sampler, uint64_t probes, float3 position, float3 ray, float roughness, float skyLod ) {
+float3 SampleSpecularEnvironment( TextureCube sky, SamplerState sampler, ReflectionProbeSet probes, float3 position, float3 ray, float roughness, float skyLod ) {
     PbrProbeCubes cubes = { sampler };
     float remaining;
     float3 local = EvaluateReflectionProbes( cubes, probes, position, ray, roughness, remaining );
@@ -1172,11 +1172,12 @@ PbrImageLighting EvaluateImageLighting( FSInput input, CameraInfo camera, OpenPb
     float maxLod = max( float( parameters.mPrefilterMipLevelsAndSkybox & kPbrPrefilterMipMask ) - 1, 0 );
     float3 irradiance = irradianceMap.SampleLevel( samplerCube, diffuseNormal, 0 ).rgb;
     float3 diffuse = irradiance * environment.mDiffuse;
-    float3 specular = SampleSpecularEnvironment( prefilteredMap, samplerCube, camera.mReflectionProbes, input.mFragmentWorldPos, view.mReflection,
+    ReflectionProbeSet probes = GetPixelReflectionProbes( camera, input.mFragmentViewPos, input.mScreenPos );
+    float3 specular = SampleSpecularEnvironment( prefilteredMap, samplerCube, probes, input.mFragmentWorldPos, view.mReflection,
                           surface.mSpecularRoughness, surface.mSpecularRoughness * maxLod ) * environment.mSpecular;
 
     if ( any( environment.mCoat > 0.0 ) ) {
-        specular += SampleSpecularEnvironment( prefilteredMap, samplerCube, camera.mReflectionProbes, input.mFragmentWorldPos,
+        specular += SampleSpecularEnvironment( prefilteredMap, samplerCube, probes, input.mFragmentWorldPos,
                         reflect( -view.mView, coatNormal ), surface.mCoatRoughness, surface.mCoatRoughness * maxLod ) * environment.mCoat;
     }
 

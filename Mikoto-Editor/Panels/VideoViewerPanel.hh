@@ -29,6 +29,10 @@
 
 #include <Panels/Panel.hh>
 
+namespace mikoto::scene {
+    class VideoScreen;
+}
+
 namespace mikoto::editor {
     struct EditorState;
 
@@ -69,6 +73,9 @@ namespace mikoto::editor {
         auto Open( const filesystem::Path &clip ) -> void;
 
         MKT_NODISCARD auto GetVideo() -> scene::VideoComponent *;
+
+        /** What the screen plays; null before its first update. */
+        MKT_NODISCARD auto GetScreen() const -> const scene::VideoScreen *;
 
     private:
         EditorState *mState{};

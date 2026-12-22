@@ -139,6 +139,13 @@ namespace mikoto::renderer {
         return Use( texture.mHandle, FGResourceType::eTexture, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
     }
 
+    auto FGTask::SwitchableTarget( FGTextureHandle texture ) -> FGTask & {
+        ColorAttachment( texture );
+        mUses.back().mSwitches = true;
+
+        return *this;
+    }
+
     auto FGTask::DepthAttachment( FGTextureHandle texture, FGResourceAccess access ) -> FGTask & {
         return Use( texture.mHandle, FGResourceType::eTexture, FGPipelineStage::eDepthTarget, access );
     }

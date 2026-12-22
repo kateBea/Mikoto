@@ -14,7 +14,7 @@
 
 // Per-cluster item lists beside the light lists. The view-space cluster grid ( ClusterHeader's
 // bounds, LightCullingAABBGen_Comp ) is shared; each other kind of item that pixels look up by
-// cluster ( decals now, reflection probes later ) keeps its own buffer of fixed-size lists:
+// cluster ( decals ) keeps its own buffer of fixed-size lists:
 //
 //   list( c ) = [ count, index 0, index 1, ..., index ( capacity - 1 ) ]   at c * ( 1 + capacity ) words
 //

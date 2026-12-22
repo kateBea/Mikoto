@@ -28,12 +28,22 @@
 
 namespace mikoto::renderer {
     // Matches CompatibilityOutline_Frag.slang.
-    struct alignas( 16 ) CompatibilityOutlineParameters {
+    struct CompatibilityOutlineStyle {
         core::float4 mColor{};
-        core::i32 mRadius{};
+        core::float4 mRadius{};// x: pixels
+    };
+
+    struct alignas( 16 ) CompatibilityOutlineParameters {
+        CompatibilityOutlineStyle mSelection{};
+        core::i32 mMaxSceneRadius{};
         core::u32 mOutputForPreview{};
         core::uint2 mPadding{};
+        CompatibilityOutlineStyle mStyles[kMaxCompatibilityOutlineStyles]{};
     };
+
+    MKT_NODISCARD static auto MakeStyle( const OutlineStyle &style ) -> CompatibilityOutlineStyle {
+        return { .mColor = style.mColor, .mRadius = { glm::round( style.mWidth ), 0.0f, 0.0f, 0.0f } };
+    }
 
     MKT_NODISCARD static auto MapSelectionPixel( const ReadPixelViewportInfo &viewport, rhi::Extent2D size ) -> eastl::optional<core::uint2> {
         if ( viewport.mViewportWidth <= 0 || viewport.mViewportHeight <= 0 || !size.mWidth || !size.mHeight ) {
@@ -104,13 +114,24 @@ namespace mikoto::renderer {
             .Samples( targets.mSelection )
             .ColorAttachment( targets.mOutline )
             .Executes( [this, &targets, display]( RasterContext &context ) {
+                CompatibilityOutlineParameters parameters{
+                    .mMaxSceneRadius = mSceneOutlines.IsEmpty() ? 0 : core::as<core::i32>( glm::round( mSceneOutlines.GetMaxWidth() ) ),
+                    .mOutputForPreview = mOutputForPreview ? 1u : 0u,
+                };
+
+                if ( !mSelection.GetStyles().empty() ) {
+                    parameters.mSelection = MakeStyle( mSelection.GetStyles().front() );
+                }
+
+                const auto &styles{ mSceneOutlines.GetStyles() };
+
+                for ( core::usize index{}; index < glm::min<core::usize>( styles.size(), kMaxCompatibilityOutlineStyles ); ++index ) {
+                    parameters.mStyles[index] = MakeStyle( styles[index] );
+                }
+
                 BeginCompatibilityTarget( context, targets.mOutline, {}, targets.mSize );
                 context.Bind( mOutlinePipeline );
-                context.BindConstants( kFullscreenParameterSlot, CompatibilityOutlineParameters{
-                    .mColor = mOutline.mColor,
-                    .mRadius = core::as<core::i32>( glm::round( mOutline.mWidth ) ),
-                    .mOutputForPreview = mOutline.mOutputForPreview ? 1u : 0u,
-                } );
+                context.BindConstants( kFullscreenParameterSlot, parameters );
                 context.BindTexture( kFullscreenSourceSlot, display );
                 context.BindSampler( kFullscreenSamplerSlot, targets.mClampSampler );
                 context.BindTexture( kFullscreenExtraSourceSlot, targets.mSelection );

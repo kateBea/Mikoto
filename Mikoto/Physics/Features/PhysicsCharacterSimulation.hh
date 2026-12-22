@@ -30,11 +30,13 @@ namespace mikoto::physics {
         const scene::CharacterControllerComponent *mSettings{};
         PhysicsPose mPose{};// the capsule's feet
         core::u64 mUserData{};
+        core::u32 mLayer{};
     };
 
     struct PhysicsCharacterMove {
         core::float3 mVelocity{};// desired horizontal velocity
         core::f32 mJump{};       // upward speed, applied when grounded
+        core::u32 mLayer{};      // the actor's layer now
     };
 
     struct PhysicsCharacterState {

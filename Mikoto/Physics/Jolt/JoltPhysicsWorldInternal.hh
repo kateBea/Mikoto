@@ -113,8 +113,8 @@ namespace mikoto::physics::jolt {
     /** The object layer of a body: sensors must sit in the moving layer to overlap kinematic
      * bodies, even when static.
      */
-    MKT_NODISCARD inline auto GetObjectLayer( const JPH::EMotionType motion, const bool trigger ) -> JPH::ObjectLayer {
-        return motion == JPH::EMotionType::Static && !trigger ? kStaticLayer : kMovingLayer;
+    MKT_NODISCARD inline auto GetObjectLayer( const JPH::EMotionType motion, const bool trigger, const core::u32 actorLayer ) -> JPH::ObjectLayer {
+        return ToObjectLayer( motion == JPH::EMotionType::Static && !trigger ? CollisionLayer::eStatic : CollisionLayer::eMoving, actorLayer );
     }
 
     // Jolt invokes listeners on worker threads. Callbacks only collect data under a lock;
@@ -146,10 +146,19 @@ namespace mikoto::physics::jolt {
         ankerl::unordered_dense::map<JPH::SubShapeIDPair, ContactEvent> mContacts{};
     };
 
-    /** Whether two object layers collide ( kCollisionLayers ). */
+    /** Whether two object layers collide: what the bodies are ( kCollisionLayers ) and the
+     * project's table of actor layers both have to agree.
+     */
     class ObjectLayerPairFilterImpl final : public JPH::ObjectLayerPairFilter {
     public:
+        /** One row per actor layer, a bit for each layer it collides with. */
+        auto SetActorLayers( eastl::span<const core::u32> collisions ) -> void;
+
         MKT_NODISCARD auto ShouldCollide( JPH::ObjectLayer inObject1, JPH::ObjectLayer inObject2 ) const -> bool override;
+
+    private:
+        // The bridge sets the project's table before the first body.
+        eastl::array<core::u32, kActorLayerCount> mActorLayers{};
     };
 
     /** Whether an object layer meets a broadphase tree. */
@@ -195,6 +204,7 @@ namespace mikoto::physics::jolt {
         auto DestroyChain( PhysicsChainID chain ) -> void override;
 
         MKT_NODISCARD auto ReadJoint( PhysicsJointID joint, core::f32 &position ) const -> bool override;
+        MKT_NODISCARD auto ReadJointForce( PhysicsJointID joint, core::f32 step ) const -> core::f32 override;
         MKT_NODISCARD auto UpdateJoint( PhysicsJointID joint, const PhysicsJointSettings &settings ) -> bool override;
         MKT_NODISCARD auto CreateChain( eastl::span<const PhysicsChainLink> links, core::u64 group ) -> PhysicsChainID override;
         MKT_NODISCARD auto CreateJoint( const PhysicsJointDescription &description, eastl::string &error ) -> PhysicsJointID override;

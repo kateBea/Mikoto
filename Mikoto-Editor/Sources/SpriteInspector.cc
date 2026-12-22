@@ -145,7 +145,7 @@ namespace mikoto::editor {
 
     auto SpriteInspector::DrawSprite( scene::SpriteRendererComponent &sprite ) -> bool {
         bool changed{ DrawSource( MKT_LOC( "sprite_source" ).c_str(), sprite.mSource ) };
-        const auto sheet{ sprite.GetSheet() };
+        const auto sheet{ sprite.mSource.IsEmpty() ? nullptr : scene::SpriteSheet::Load( sprite.mSource ) };
 
         if ( !sheet && !sprite.mSource.IsEmpty() ) {
             ImGui::TextDisabled( "%s", MKT_LOC( "sprite_sheet_unreadable" ).c_str() );
@@ -182,7 +182,7 @@ namespace mikoto::editor {
     auto SpriteInspector::DrawTilemap( scene::TilemapComponent &tilemap ) -> bool {
         bool changed{ DrawSource( MKT_LOC( "sprite_source" ).c_str(), tilemap.mSource ) };
 
-        if ( !tilemap.GetSheet() && !tilemap.mSource.IsEmpty() ) {
+        if ( !tilemap.mSource.IsEmpty() && !scene::SpriteSheet::Load( tilemap.mSource ) ) {
             ImGui::TextDisabled( "%s", MKT_LOC( "sprite_sheet_unreadable" ).c_str() );
         }
 

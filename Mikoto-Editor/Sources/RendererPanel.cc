@@ -44,7 +44,7 @@
 
 #include <Renderer/Core/LightUnits.hh>
 #include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/ForwardRenderer/Passes/OutlineModule.hh>
+#include <Renderer/Core/OutlineSet.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 #include <Renderer/Rhi/Types.hh>
 
@@ -568,7 +568,7 @@ namespace mikoto::editor {
                  BeginRendererRows( "CompatibilityOutline" ) ) {
                 RendererControlRow( MKT_LOC( "renderer_width" ).c_str() );
                 changed |= imgui::Slider( "##OutlineWidth", settings.mSelectionOutlineWidth,
-                    core::float2{ 1.0f, renderer::OutlineModule::kMaxOutlineWidth }, "%.1f px" );
+                    core::float2{ renderer::kMinOutlineWidth, renderer::kMaxOutlineWidth }, "%.1f px" );
 
                 RendererControlRow( MKT_LOC( "renderer_color" ).c_str() );
                 changed |= ImGui::ColorEdit4( "##OutlineColor", &settings.mSelectionOutlineColor.x,
@@ -1310,15 +1310,15 @@ namespace mikoto::editor {
                     changed |= DrawFloatProperty( "##grid_axis_width", &grid.mAxisWidth, { 0.5f, 8.0f }, "%.1f px", true );
 
                     // Keep the conventional world-axis colors beside each toggle.
-                    ImGui::PushStyleColor( ImGuiCol_Text, ImVec4{ 0.9f, 0.12f, 0.1f, 1.0f } );
+                    ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eAxisX ) );
                     RendererControlRow( MKT_LOC( "renderer_grid_x_axis" ).c_str() );
                     changed |= imgui::ToggleSwitch( "##grid_x_axis", grid.mShowXAxis );
                     ImGui::PopStyleColor();
-                    ImGui::PushStyleColor( ImGuiCol_Text, ImVec4{ 0.12f, 0.8f, 0.22f, 1.0f } );
+                    ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eAxisY ) );
                     RendererControlRow( MKT_LOC( "renderer_grid_y_axis" ).c_str() );
                     changed |= imgui::ToggleSwitch( "##grid_y_axis", grid.mShowYAxis );
                     ImGui::PopStyleColor();
-                    ImGui::PushStyleColor( ImGuiCol_Text, ImVec4{ 0.12f, 0.35f, 0.95f, 1.0f } );
+                    ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eAxisZ ) );
                     RendererControlRow( MKT_LOC( "renderer_grid_z_axis" ).c_str() );
                     changed |= imgui::ToggleSwitch( "##grid_z_axis", grid.mShowZAxis );
                     ImGui::PopStyleColor();
@@ -1339,6 +1339,12 @@ namespace mikoto::editor {
                     RendererControlRow( MKT_LOC( "renderer_clouds_trace_resolution" ).c_str() );
                     changed |= ImGui::Combo( "##clouds_trace_resolution", &traceResolution, MKT_LOC( "renderer_clouds_trace_resolution_options" ).c_str() );
                     clouds.mTraceResolution = static_cast<renderer::CloudTraceResolution>( traceResolution );
+
+                    ImGui::BeginDisabled( clouds.mTraceResolution != renderer::CloudTraceResolution::eNearQuarter );
+                    RendererControlRow( MKT_LOC( "renderer_clouds_layer_distance" ).c_str() );
+                    changed |= imgui::Slider( "##clouds_layer_distance", clouds.mLayerDistance, core::float2{ 50.0f, 5000.0f }, "%.0f m" );
+                    ImGui::EndDisabled();
+
                     RendererControlRow( MKT_LOC( "renderer_clouds_shadows" ).c_str() );
                     changed |= imgui::ToggleSwitch( "##clouds_surface_shadows", clouds.mCastSurfaceShadows );
 
@@ -1348,6 +1354,12 @@ namespace mikoto::editor {
                     changed |= DrawFloatProperty( "##clouds_mEdgeDarkening", &clouds.mEdgeDarkening, { 0.0f, 1.0f }, "%.2f", true );
                     RendererControlRow( "Inner glow" );
                     changed |= DrawFloatProperty( "##clouds_mInnerGlow", &clouds.mInnerGlow, { 0.0f, 1.0f }, "%.2f", true );
+                    RendererControlRow( MKT_LOC( "renderer_clouds_edge_sharpness" ).c_str() );
+                    changed |= imgui::Slider( "##clouds_edge_sharpness", clouds.mEdgeSharpness, core::float2{ 0.0f, 1.0f }, "%.2f" );
+                    RendererControlRow( MKT_LOC( "renderer_clouds_base_flatness" ).c_str() );
+                    changed |= imgui::Slider( "##clouds_base_flatness", clouds.mBaseFlatness, core::float2{ 0.0f, 1.0f }, "%.2f" );
+                    RendererControlRow( MKT_LOC( "renderer_clouds_base_darkness" ).c_str() );
+                    changed |= imgui::Slider( "##clouds_base_darkness", clouds.mBaseDarkness, core::float2{ 0.0f, 1.0f }, "%.2f" );
                     RendererControlRow( "Detail mip bias" );
                     changed |= DrawFloatProperty( "##clouds_mDetailMipBias", &clouds.mDetailMipBias, { -2.0f, 2.0f }, "%.2f", true );
                     RendererControlRow( "Animated jitter range" );
@@ -1421,7 +1433,7 @@ namespace mikoto::editor {
             if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "renderer_entity_selection_outline", "Entity selection outline" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
                 if ( BeginRendererRows( "OutlineSettings" ) ) {
                     RendererControlRow( MKT_LOC( "renderer_width" ).c_str() );
-                    changed |= imgui::Slider( "##renderer_width", settings.mSelectionOutlineWidth, core::float2{ 1.0f, renderer::OutlineModule::kMaxOutlineWidth }, "%.1f px" );
+                    changed |= imgui::Slider( "##renderer_width", settings.mSelectionOutlineWidth, core::float2{ renderer::kMinOutlineWidth, renderer::kMaxOutlineWidth }, "%.1f px" );
                     RendererControlRow( MKT_LOC( "renderer_color" ).c_str() );
                     changed |= ImGui::ColorEdit4( "##renderer_color", &settings.mSelectionOutlineColor.x,
                         ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_DisplayRGB );

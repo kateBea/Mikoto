@@ -92,6 +92,7 @@ struct WaterParameters {
     Pointer mFftGradients;
     Pointer mShadows;
     uint mShadowCount;
+    uint mActor; // the plane's number in an actor mask ( WaterActor_Frag )
 };
 
 struct WaterVaryings {

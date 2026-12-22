@@ -38,6 +38,18 @@ The engine calls these methods by name, in Unity's order:
 | `OnDestroy` | when the behaviour or its actor is destroyed |
 | `OnCollisionEnter` / `Stay` / `Exit` | while touching another collider |
 | `OnTriggerEnter` / `Stay` / `Exit` | while overlapping a trigger collider |
+| `OnControllerColliderHit` | every frame, for each thing the actor's character controller touches |
+| `OnJointBreak` | a joint of the actor needed more force than its `BreakForce` |
+| `OnMouseEnter` / `Over` / `Exit` | the pointer comes onto, stays on or leaves a collider of the actor |
+| `OnMouseDown` / `Drag` / `Up` | the left button goes down on a collider of the actor, is held, is released |
+| `OnBecameVisible` / `OnBecameInvisible` | the actor's meshes come into the main camera's view or leave it |
+| `OnTransformParentChanged` / `OnTransformChildrenChanged` | the actor gets another parent, or gains or loses children |
+| `OnAudioFinished` / `OnVideoFinished` | the actor's sound or video played to its end |
+| `OnParticleSystemStopped` | the last particle of the actor's particle system is gone |
+| `OnSceneLoaded` | a level or sub-scene finished loading |
+| `OnApplicationFocus` / `Pause` / `Quit` | the game gains or loses the focus, is minimized or restored, or ends |
+
+A message no behaviour implements costs nothing: the engine doesn't look for it. The Scripting Events demo shows each of them.
 
 **Execution order.** Behaviours run in class order: a lower `ExecutionOrder` runs first, and the default is 0. The project table in *Preferences > Project > Script execution order* overrides the order a class declares.
 
@@ -141,7 +153,11 @@ Scripts can give an actor engine components at runtime, with the values the Add 
 | add | `actor.AddComponent<Light>()` | `actor:AddComponent( "Light" )` | `actor.AddComponent<Light>()` |
 | remove | `actor.RemoveComponent<Light>()` | `actor:RemoveComponent( "Light" )` | `actor.RemoveComponent<Light>()` |
 
-AddComponent returns the component, or the one the actor already has. It returns null ( nil, nothing ) for Transform, every actor's; for Collider and Renderer, which stand for several components; and for a physics component the scene's physics engine cannot simulate. Behaviours are not added this way yet.
+AddComponent returns the component, or the one the actor already has. It returns null ( nil, nothing ) for Transform, every actor's; for Collider and Renderer, which stand for several components; and for a physics component the scene's physics engine cannot simulate.
+
+**Behaviours while the game runs.** In C#, `actor.AddComponent<Spinner>()` adds a behaviour and returns it, with its Awake and OnEnable run; in C++ `AddBehaviour<Spinner>( actor )` does. In any language, `actor.AddBehaviour( "Spinner" )` adds a behaviour of any language by its class name ( Lua: the file's name ).
+
+**Behaviours of another language.** `HasBehaviour`, `SetBehaviourEnabled`, and `GetBehaviourFloat`, `Bool`, `String` with their setters reach a behaviour's saved fields by class and field name: `actor.SetBehaviourFloat( "Counter", "PerSecond", 2 )`.
 
 ## Tags and layers
 

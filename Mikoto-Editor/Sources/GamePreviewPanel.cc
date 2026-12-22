@@ -145,6 +145,7 @@ namespace mikoto::editor {
 
                         scripting::ScriptingService::Get()->SetInputFocus(
                             mState->mRuntimeActive && mPanelIsFocused && !ImGui::GetIO().WantTextInput && !uiKeyboard, hovered && !uiPointer );
+                        scripting::ScriptingService::Get()->SetGameView( pointer, { size.x, size.y } );
 
                         if ( mState->mRuntimeActive && mState->mActiveScene && ImGui::IsWindowFocused( ImGuiFocusedFlags_RootAndChildWindows ) ) {
                             renderer::UpdateCanvasInput( *mState->mActiveScene, *mState->mGameCamera, pointer,

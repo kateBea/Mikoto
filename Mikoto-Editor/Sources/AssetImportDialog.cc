@@ -118,9 +118,16 @@ namespace mikoto::editor {
 
         if ( ImGui::BeginTable( "##ModelContents", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings, { 0.0f, 0.0f } ) ) {
             ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch );
-            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() );
+            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, imgui::GetToggleSwitchWidth() );
             
             DrawImportOption( "asset_import_meshes", settings.mImportMesh );
+
+            ImGui::BeginDisabled( !settings.mImportMesh );
+
+            DrawImportOption( "asset_import_combine_meshes", settings.mCombineMeshes );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "asset_import_combine_meshes_help" ).c_str() );
+
+            ImGui::EndDisabled();
             DrawImportOption( "asset_import_cameras", settings.mImportCameras );
             DrawImportOption( "asset_import_skeletons", settings.mImportSkeletons );
             
@@ -154,7 +161,7 @@ namespace mikoto::editor {
 
         if ( ImGui::BeginTable( "##ModelTransforms", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings, { 0.0f, 0.0f } ) ) {
             ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch );
-            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() );
+            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, imgui::GetToggleSwitchWidth() );
             
             DrawImportOption( "asset_import_translation", settings.mImportTranslation );
             DrawImportOption( "asset_import_rotation", settings.mImportRotation );
@@ -172,7 +179,7 @@ namespace mikoto::editor {
         ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, { ImGui::GetFontSize() * .4f, ImGui::GetFontSize() * .1f } );
         if ( ImGui::BeginTable( "##OtherImportOptions", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings ) ) {
             ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch );
-            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() );
+            ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthFixed, imgui::GetToggleSwitchWidth() );
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();

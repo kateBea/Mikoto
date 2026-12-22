@@ -28,6 +28,7 @@
 
 #include <Scene/WorldSystem.hh>
 
+#include <Scripting/Behaviour/BehaviourEvents.hh>
 #include <Scripting/Behaviour/BehaviourRuntime.hh>
 
 namespace mikoto::scene {
@@ -62,6 +63,7 @@ namespace mikoto::scripting {
         auto FixedUpdate( scene::WorldFrame &frame, core::f32 step ) -> void override;
 
         auto OnClear( scene::World &world ) -> void override;
+        auto OnActorStoring( scene::World &world, scene::Actor &actor ) -> void override;
         auto OnActorDestroying( scene::World &world, scene::Actor &actor ) -> void override;
         auto OnStateChanged( scene::World &world, scene::WorldState previous, scene::WorldState next ) -> void override;
 
@@ -71,6 +73,19 @@ namespace mikoto::scripting {
         /** Gives a slot's running instance its saved fields again ( Inspector edits in Play ). */
         auto RefreshFields( core::u64 actor, core::u64 slot ) -> void;
 
+        /** Creates and wakes the actor's new behaviours now instead of at the next update: Awake
+         * and OnEnable run before this returns.
+         */
+        auto RefreshActor( core::u64 actor ) -> void;
+
+        /** The slot's saved fields as they are now, as JSON: the running behaviour's, else the saved. */
+        MKT_NODISCARD auto ReadFields( core::u64 actor, const scene::BehaviourSlot &slot ) -> eastl::string;
+
+        /** The scene at @p path joined the world: its behaviours and the others hear of it once
+         * the new ones have started.
+         */
+        auto NotifySceneLoaded( eastl::string_view path ) -> void;
+
         MKT_NODISCARD auto GetPhase() const -> scene::WorldPhase override;
 
         /** Recreates scripts whose files change while they run, keeping their fields ( Unity's
@@ -79,6 +94,9 @@ namespace mikoto::scripting {
          */
         static auto SetHotReloadEnabled( bool enabled ) -> void;
 
+        /** Tells every playing world that the game stopped running, or runs again. */
+        static auto SetApplicationPaused( bool paused ) -> void;
+
         /** The system running @p world's behaviours, if it has one. */
         MKT_NODISCARD static auto Find( const scene::World &world ) -> BehaviourWorldSystem *;
 
@@ -86,6 +104,8 @@ namespace mikoto::scripting {
         static auto Unregister() -> void;
 
     private:
+        friend class BehaviourEvents;
+
         // [Internal types]
         enum class Session : core::u8 {
             eNone,
@@ -143,10 +163,16 @@ namespace mikoto::scripting {
 
         auto DispatchContacts( scene::World &world ) -> void;
 
+        /** OnControllerColliderHit, from a contact of @p actor when it is a character. */
+        auto DispatchControllerHit( scene::World &world, core::u64 actor, const abi::Collision &collision ) -> void;
+
         /** Sends @p message to every started, enabled instance that declares it; returns
          * whether any received it.
          */
-        auto Broadcast( BehaviourMessage message ) -> bool;
+        auto SendToAll( BehaviourMessage message, const void *argument = nullptr ) -> bool;
+
+        /** The same for the instances of one actor; 0 is no actor. */
+        auto SendTo( core::u64 actor, BehaviourMessage message, const void *argument = nullptr ) -> void;
         auto Send( Instance &instance, BehaviourMessage message, const void *argument = nullptr ) -> void;
 
         /** Every so often, asks the runtimes to reload changed scripts and recreates the
@@ -159,6 +185,15 @@ namespace mikoto::scripting {
          * after; Awake and Start do not run again.
          */
         auto Reinstance( scene::World &world, IBehaviourRuntime &runtime ) -> void;
+
+        /** Counts the messages @p instance implements in mListeners, or takes them out again. */
+        auto CountListeners( const Instance &instance, bool added ) -> void;
+
+        /** Whether any instance implements @p message. */
+        MKT_NODISCARD auto HasListeners( BehaviourMessage message ) const -> bool;
+
+        /** The actors with an instance that implements @p message. */
+        MKT_NODISCARD auto GetListeners( BehaviourMessage message ) const -> eastl::vector<core::u64>;
 
         /** Keeps mInstances in execution order after orders changed. */
         auto SortInstances() -> void;
@@ -179,6 +214,11 @@ namespace mikoto::scripting {
         // Execution order: by BehaviourClassInfo::mExecutionOrder, then mSequence.
         eastl::vector<eastl::unique_ptr<Instance>> mInstances{};
         ankerl::unordered_dense::map<core::u64, ActorEntry> mActors{};
+
+        // Instances implementing each message, so what nobody listens to is never looked for.
+        eastl::array<core::u32, abi::kBehaviourMessageCount> mListeners{};
+        BehaviourEvents mEvents{ *this };
+        eastl::vector<eastl::string> mLoadedScenes{};
 
         eastl::vector<Instance *> mSnapshot{};
         eastl::vector<PendingActor> mPending{};

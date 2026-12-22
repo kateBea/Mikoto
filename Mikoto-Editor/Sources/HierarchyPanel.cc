@@ -76,6 +76,13 @@ namespace mikoto::editor {
 
     static constexpr core::cstr kEntityDragPayload{ "MIKOTO_ENTITY" };
 
+    // The columns after the name and the components: one switch each, this many text lines wide.
+    static constexpr int kPickableColumn{ 2 };
+    static constexpr int kVisibilityColumn{ 3 };
+    static constexpr int kColumnCount{ 4 };
+    static constexpr core::f32 kToggleColumnLines{ 2.0f };
+    static constexpr core::f32 kUnpickableAlpha{ 0.3f };
+
     static auto GetHierarchyTypeLabel( scene::ActorType type ) -> const eastl::string & {
         constexpr eastl::array<core::cstr, core::as<core::usize>( scene::ActorType::eCount )> labels{
             "hierarchy_type_empty",
@@ -556,10 +563,10 @@ namespace mikoto::editor {
 
         if ( thisEntityIsSelected ) {
             // SpanAllColumns paints one gold selection across the complete entity row.
-            ImGui::PushStyleColor( ImGuiCol_Header, imgui::kSelectionAccent );
-            ImGui::PushStyleColor( ImGuiCol_HeaderHovered, imgui::kSelectionAccent );
-            ImGui::PushStyleColor( ImGuiCol_HeaderActive, imgui::kSelectionAccent );
-            ImGui::PushStyleColor( ImGuiCol_Text, ImVec4{ 47.0f / 255.0f, 41.0f / 255.0f, 32.0f / 255.0f, 1.0f } );
+            ImGui::PushStyleColor( ImGuiCol_Header, imgui::GetColor( imgui::ThemeColor::eAccent ) );
+            ImGui::PushStyleColor( ImGuiCol_HeaderHovered, imgui::GetColor( imgui::ThemeColor::eAccent ) );
+            ImGui::PushStyleColor( ImGuiCol_HeaderActive, imgui::GetColor( imgui::ThemeColor::eAccent ) );
+            ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eAccentText ) );
         }
 
         const bool filteringByType{ mTypeFilter != scene::ActorType::eCount };
@@ -625,7 +632,7 @@ namespace mikoto::editor {
             icon = ICON_MDI_PACKAGE_VARIANT_CLOSED;
 
             if ( !thisEntityIsSelected ) {
-                ImGui::PushStyleColor( ImGuiCol_Text, ImVec4{ 0.62f, 0.86f, 0.60f, 1.0f } );
+                ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::ePrefab ) );
             }
         }
 
@@ -643,8 +650,7 @@ namespace mikoto::editor {
 
         if ( isGroup && !isPrefab ) {
             const auto folder{ expanded ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER };
-            const ImVec4 color{ thisEntityIsSelected ? ImGui::GetStyleColorVec4( ImGuiCol_Text ) : expanded ? ImVec4{ 1.0f, 0.72f, 0.20f, 1.0f }
-                                                                                                            : ImVec4{ 0.85f, 0.60f, 0.15f, 1.0f } };
+            const ImVec4 color{ thisEntityIsSelected ? ImGui::GetStyleColorVec4( ImGuiCol_Text ) : imgui::GetColor( expanded ? imgui::ThemeColor::eFolder : imgui::ThemeColor::eFolderClosed ) };
             auto *draw{ ImGui::GetWindowDrawList() };
             draw->AddText( labelStart, ImGui::GetColorU32( color ), folder );
 
@@ -727,14 +733,32 @@ namespace mikoto::editor {
             DrawHierarchyComponentIcons( *entity, normalText );
         }
 
-        ImGui::TableNextColumn();
-        const ImVec2 visibilitySize{ eastl::max( ImGui::GetContentRegionAvail().x, 1.0f ), ImGui::GetFrameHeight() };
+        const auto getToggleSize{ [] { return ImVec2{ eastl::max( ImGui::GetContentRegionAvail().x, 1.0f ), ImGui::GetFrameHeight() }; } };
         ImGui::PushStyleVar( ImGuiStyleVar_FrameBorderSize, 0.0f );
         ImGui::PushStyleColor( ImGuiCol_Button, ImVec4{ 0, 0, 0, 0 } );
         ImGui::PushStyleColor( ImGuiCol_ButtonHovered, ImVec4{ 0, 0, 0, 0 } );
         ImGui::PushStyleColor( ImGuiCol_ButtonActive, ImVec4{ 0, 0, 0, 0 } );
 
-        if ( imgui::widget::IconButton( "Visibility", tagComponent.IsActive() ? ICON_MD_VISIBILITY : ICON_MD_VISIBILITY_OFF, visibilitySize ) ) {
+        // A faded arrow: clicks in the Scene view go through the actor and those below it.
+        ImGui::TableNextColumn();
+        const bool pickable{ tagComponent.IsPickable() };
+        ImGui::PushStyleVar( ImGuiStyleVar_Alpha, pickable ? ImGui::GetStyle().Alpha : ImGui::GetStyle().Alpha * kUnpickableAlpha );
+
+        if ( imgui::widget::IconButton( "Pickable", ICON_FA_ARROW_POINTER, getToggleSize() ) ) {
+            const auto ids{ CollectActorTree( *mEditorState->mActiveScene, entityID ) };
+            const ScopedActorEdit edit{ *mEditorState, MKT_LOC( pickable ? "undo_make_unpickable" : "undo_make_pickable" ), ids };
+
+            for ( const auto id: ids ) {
+                mEditorState->mActiveScene->FindByID( id )->GetComponent<scene::TagComponent>().SetPickable( !pickable );
+            }
+        }
+
+        ImGui::PopStyleVar();
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( pickable ? "hierarchy_pickable" : "hierarchy_unpickable" ).c_str() );
+        imgui::SetCursorHandOnLastItemHovered();
+        ImGui::TableNextColumn();
+
+        if ( imgui::widget::IconButton( "Visibility", tagComponent.IsActive() ? ICON_MD_VISIBILITY : ICON_MD_VISIBILITY_OFF, getToggleSize() ) ) {
             const core::u64 id{ tagComponent.GetGuid() };
             const ScopedActorEdit edit{ *mEditorState, MKT_LOC( tagComponent.IsActive() ? "undo_hide" : "undo_show" ), eastl::span<const core::u64>{ &id, 1 } };
             tagComponent.SetActive( !tagComponent.IsActive() );
@@ -753,7 +777,7 @@ namespace mikoto::editor {
         const auto *table{ ImGui::GetCurrentTable() };
         auto *draw{ ImGui::GetWindowDrawList() };
         const float guideX{ rowPosition.x + style.FramePadding.x + ImGui::GetFontSize() * 0.5f };
-        constexpr ImU32 guideColor{ IM_COL32( 82, 82, 82, 255 ) };
+        const auto guideColor{ imgui::GetColorU32( imgui::ThemeColor::eTreeGuide ) };
         constexpr float guideWidth{ 1.0f };
 
         // Pixel-aligned filled strips avoid the wider fringe of anti-aliased strokes.
@@ -1656,7 +1680,7 @@ namespace mikoto::editor {
     auto HierarchyPanel::DrawSceneHierarchy() -> void {
         constexpr ImGuiTableFlags tableFlags{ ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_PadOuterX };
 
-        if ( !ImGui::BeginTable( "HierarchyTable", 3, tableFlags ) ) {
+        if ( !ImGui::BeginTable( "HierarchyTable", kColumnCount, tableFlags ) ) {
             return;
         }
 
@@ -1680,18 +1704,19 @@ namespace mikoto::editor {
         const auto &componentsLabel{ MKT_LOC( "hierarchy_components" ) };
         const core::f32 componentsWidth{ ImGui::CalcTextSize( componentsLabel.c_str() ).x + ImGui::GetStyle().CellPadding.x };
         ImGui::TableSetupColumn( componentsLabel.c_str(), ImGuiTableColumnFlags_WidthFixed, componentsWidth );
-        ImGui::TableSetupColumn( ICON_MD_VISIBILITY, ImGuiTableColumnFlags_WidthFixed, lineHeight * 2.0f );
+        ImGui::TableSetupColumn( ICON_FA_ARROW_POINTER, ImGuiTableColumnFlags_WidthFixed, lineHeight * kToggleColumnLines );
+        ImGui::TableSetupColumn( ICON_MD_VISIBILITY, ImGuiTableColumnFlags_WidthFixed, lineHeight * kToggleColumnLines );
         {
             const imgui::ImGuiScopedStyleVar headerPadding{ ImGuiStyleVar_CellPadding, ImVec2{ 6.0f * scale, 7.0f * scale } };
             ImGui::TableNextRow( ImGuiTableRowFlags_Headers, lineHeight + 14.0f * scale );
             ImGui::TableSetBgColor( ImGuiTableBgTarget_RowBg0, 0 );
             drawFrame( ImGui::GetColorU32( ImGuiCol_TableHeaderBg ), rounding );
 
-            for ( int column{}; column < 3; ++column ) {
+            for ( int column{}; column < kColumnCount; ++column ) {
                 ImGui::TableSetColumnIndex( column );
 
-                if ( column == 2 ) {
-                    const float offset{ ( ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize( ICON_MD_VISIBILITY ).x ) * 0.5f };
+                if ( column >= kPickableColumn ) {
+                    const float offset{ ( ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize( ImGui::TableGetColumnName( column ) ).x ) * 0.5f };
                     ImGui::SetCursorPosX( ImGui::GetCursorPosX() + eastl::max( offset, 0.0f ) );
                 }
 
@@ -1707,12 +1732,12 @@ namespace mikoto::editor {
                     if ( column == 0 ) {
                         bounds.Min.x -= frameExtension;
                     }
-                    else if ( column == 2 ) {
+                    else if ( column == kVisibilityColumn ) {
                         bounds.Max.x += frameExtension;
                     }
 
-                    const auto corners{ column == 0 ? ImDrawFlags_RoundCornersLeft : column == 2 ? ImDrawFlags_RoundCornersRight
-                                                                                                 : ImDrawFlags_RoundCornersNone };
+                    const auto corners{ column == 0 ? ImDrawFlags_RoundCornersLeft : column == kVisibilityColumn ? ImDrawFlags_RoundCornersRight
+                                                                                                                 : ImDrawFlags_RoundCornersNone };
                     ImGui::TablePushBackgroundChannel();
                     ImGui::GetWindowDrawList()->AddRectFilled( bounds.Min, bounds.Max,
                         ImGui::GetColorU32( ImGui::IsItemActive() ? ImGuiCol_HeaderActive : ImGuiCol_HeaderHovered ), rounding, corners );
@@ -1723,7 +1748,7 @@ namespace mikoto::editor {
             ImGui::TablePushBackgroundChannel();
             const auto *table{ ImGui::GetCurrentTable() };
 
-            for ( int column{ 1 }; column < 3; ++column ) {
+            for ( int column{ 1 }; column < kColumnCount; ++column ) {
                 ImGui::GetWindowDrawList()->AddLine( { table->Columns[column].MinX, table->RowPosY1 },
                     { table->Columns[column].MinX, table->RowPosY2 }, ImGui::GetColorU32( ImGuiCol_TableBorderLight ) );
             }

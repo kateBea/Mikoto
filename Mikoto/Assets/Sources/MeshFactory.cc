@@ -168,6 +168,100 @@ namespace mikoto::asset {
         return node.mGeometrySourceIndex < 0 ? index : static_cast<core::usize>( node.mGeometrySourceIndex );
     }
 
+    // Whether a node's mesh can join others: skinned meshes, and those attached to a rig, move on their own.
+    static auto IsCombinable( const MeshNodeDescription& node ) -> bool {
+        return node.mHasGeometry && node.mSkinBinding.mJoints.empty() && !node.mSkinBinding.mIsRigidAttachment &&
+               !node.mIsPunctualLight && !node.mCamera;
+    }
+
+    // Appends a mesh in the model's space: the combined node has no transform of its own.
+    static auto AppendMesh( const MeshNodeDescription& geometry, const core::float4x4& transform, MeshNodeDescription& combined ) -> void {
+        const auto first{ static_cast<core::u32>( combined.mVertices.size() ) };
+        const core::float3x3 linear{ transform };
+
+        // Normals follow the inverse transpose, so uneven scales keep them perpendicular.
+        const auto normalTransform{ glm::transpose( glm::inverse( linear ) ) };
+        combined.mVertices.reserve( combined.mVertices.size() + geometry.mVertices.size() );
+
+        for ( auto vertex: geometry.mVertices ) {
+            vertex.mPosition = core::float3{ transform * core::float4{ vertex.mPosition, 1.0f } };
+            const auto normal{ normalTransform * vertex.mNormals };
+            const auto length{ glm::length( normal ) };
+            vertex.mNormals = length > 0.0f ? normal / length : vertex.mNormals;
+            combined.mVertices.push_back( vertex );
+        }
+
+        // A mirroring transform turns triangles over: swap two corners to face them back.
+        const bool isMirrored{ glm::determinant( linear ) < 0.0f };
+        combined.mIndices.reserve( combined.mIndices.size() + geometry.mIndices.size() );
+
+        for ( core::usize triangle{}; triangle + 2 < geometry.mIndices.size(); triangle += 3 ) {
+            const auto a{ geometry.mIndices[triangle] };
+            const auto b{ geometry.mIndices[triangle + 1] };
+            const auto c{ geometry.mIndices[triangle + 2] };
+            combined.mIndices.push_back( first + a );
+            combined.mIndices.push_back( first + ( isMirrored ? c : b ) );
+            combined.mIndices.push_back( first + ( isMirrored ? b : c ) );
+        }
+    }
+
+    /** Joins the meshes that share a material. The combined ones come first; what can't join follows in its old order. */
+    static auto CombineMeshes( ModelDataDescription& data ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        auto& nodes{ data.mMeshNodes };
+        eastl::vector<MeshNodeDescription> result{};
+        eastl::vector<core::i32> combinedByMaterial( eastl::max<core::usize>( data.mMaterials.size(), 1 ), -1 );
+
+        for ( core::usize index{}; index < nodes.size(); ++index ) {
+            const auto& node{ nodes[index] };
+
+            if ( !IsCombinable( node ) ) {
+                continue;
+            }
+
+            const auto material{ eastl::min<core::usize>( node.MaterialIndex, combinedByMaterial.size() - 1 ) };
+
+            if ( combinedByMaterial[material] < 0 ) {
+                combinedByMaterial[material] = static_cast<core::i32>( result.size() );
+                auto& combined{ result.emplace_back() };
+                combined.mName = string::Format( "{} {}", data.mName, material );
+                combined.MaterialIndex = static_cast<core::u32>( material );
+            }
+
+            AppendMesh( nodes[GetGeometrySource( node, index )], node.mTransform, result[combinedByMaterial[material]] );
+        }
+
+        // Where each node's geometry went. The first kept node that draws a mesh owns it from now on.
+        eastl::vector<core::i32> owners( nodes.size(), -1 );
+
+        for ( core::usize index{}; index < nodes.size(); ++index ) {
+            if ( IsCombinable( nodes[index] ) ) {
+                continue;
+            }
+
+            auto kept{ nodes[index] };
+
+            if ( kept.mHasGeometry ) {
+                const auto source{ GetGeometrySource( kept, index ) };
+
+                if ( owners[source] < 0 ) {
+                    owners[source] = static_cast<core::i32>( result.size() );
+                    kept.mGeometrySourceIndex = -1;
+                    kept.mVertices = nodes[source].mVertices;
+                    kept.mIndices = nodes[source].mIndices;
+                }
+                else {
+                    kept.mGeometrySourceIndex = owners[source];
+                }
+            }
+
+            result.push_back( eastl::move( kept ) );
+        }
+
+        nodes = eastl::move( result );
+    }
+
     /** Optimizes every mesh and builds its render data, in parallel: the work a cooked model saves. */
     static auto CookGeometry( CookedModel& model ) -> void {
         MKT_BEGIN_PROFILER();
@@ -252,6 +346,10 @@ namespace mikoto::asset {
         }
 
         ApplyImportConfiguration( cooked.mData, options );
+
+        if ( options.mCombineMeshes ) {
+            CombineMeshes( cooked.mData );
+        }
 
         if ( !IsEmptyImport( cooked.mData ) ) {
             CookGeometry( cooked );

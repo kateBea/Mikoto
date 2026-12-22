@@ -67,7 +67,7 @@ body {
 /* A crystal is a turned square; a coin, a circle. */
 .gem {
     background-color: #8fd3ff;
-    transform: rotate( 45deg );
+    transform: rotate(45deg);
 }
 
 .coin {

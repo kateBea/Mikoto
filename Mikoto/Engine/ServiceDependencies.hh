@@ -76,7 +76,7 @@ namespace mikoto::threading {
 namespace mikoto::engine {
 
     template<typename Type>
-    concept ServiceType = std::derived_from<Type, core::IService> && !std::is_abstract_v<Type>;
+    concept ServiceType = std::derived_from<Type, core::ServiceBase> && !std::is_abstract_v<Type>;
 
     // Types, not instances: constructing this list never constructs a service.
     // Resolution happens once when registering services, never per frame.
@@ -88,7 +88,7 @@ namespace mikoto::engine {
             static_assert( ( !std::same_as<Owner, Dependencies> && ... ), "A service cannot depend on itself" );
 
             if constexpr ( Execution ) {
-                static_assert( ( std::derived_from<Dependencies, core::ISubsystem> && ... ), "UpdateAfter must name subsystems with Update()" );
+                static_assert( ( std::derived_from<Dependencies, core::SubsystemBase> && ... ), "UpdateAfter must name subsystems with Update()" );
             }
 
             return { std::type_index{ typeid( Dependencies ) }... };

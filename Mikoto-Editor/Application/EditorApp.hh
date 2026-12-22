@@ -25,7 +25,6 @@
 #include <Platform/Window.hh>
 #include <Platform/EventSystem.hh>
 
-#include <Theme/ThemeManager.hh>
 
 namespace mikoto::editor {
 
@@ -34,7 +33,6 @@ namespace mikoto::editor {
 
     // The splash's progress bar: the engine's services fill the first part, then the editor.
     inline constexpr core::f32 kStartupEngineShare{ 0.8f };
-    inline constexpr core::f32 kStartupThemeProgress{ 0.85f };
     inline constexpr core::f32 kStartupEditorProgress{ 0.9f };
 
     class EditorApp final : public engine::Application, public platform::Subscriber {
@@ -66,7 +64,6 @@ namespace mikoto::editor {
 
         eastl::string mOriginalTitle{};
         eastl::unique_ptr<engine::Engine> mEngine{};
-        eastl::unique_ptr<ThemeManager> mThemeManager{};
         StartupProgressTask mStartupProgressTask{};
 
         // Time in ms since last time

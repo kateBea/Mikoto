@@ -40,7 +40,6 @@
 #include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TerrainModule.hh>
-#include <Renderer/ForwardRenderer/Passes/WeatherModule.hh>
 #include <Renderer/Rhi/Utility.hh>
 
 #include <Scene/Components/DecalComponent.hh>
@@ -144,6 +143,7 @@ namespace mikoto::renderer {
         core::u32 mDebugFlags{};
         SPointer mElevationColors{};
         SPointer mSurface{};
+        core::u32 mActor{};
     };
 
     struct TerrainLayerData {
@@ -1437,13 +1437,8 @@ namespace mikoto::renderer {
 
             auto task{ FGTask::Raster( "Terrain_Depth" ) };
 
-            task.Reads( FGPipelineStage::eVertexShader, data.mVertices )
-                .Reads( FGPipelineStage::eVertexShader, data.mPatches )
-                .IndirectArguments( data.mPatchArguments )
-                .Reads( FGPipelineStage::eVertexShader, data.mSurfaces )
-                .Reads( data.mSurfaces )
-                .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
-                .DepthAttachment( prepassInfo.mPrepassDepthTarget )
+            DeclareActorReads( graph, task );
+            task.DepthAttachment( prepassInfo.mPrepassDepthTarget )
                 .ColorAttachment( visibilityBuffer ? prepassInfo.mVisibilityTarget : prepassInfo.mDepthPrepassColorTarget );
 
             graph.AddTask( task.Executes( [this, viewportWidth, viewportHeight, visibilityBuffer]( RasterContext &ctx, core::Blackboard &b ) {
@@ -1463,27 +1458,66 @@ namespace mikoto::renderer {
                 ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
                     rhi::Viewport( core::as<float>( viewportWidth ), core::as<float>( viewportHeight ) ) ) );
                 ctx.Bind( data.mTerrainDepthPipeline );
-                TerrainParameters parameters{
-                    .mVertices = ctx.GetAddress( data.mVertices ),
-                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                };
-                core::usize surfaceIndex{};
-                for ( const auto &terrain: mTerrains ) {
-                    parameters.mWorld = mScene->GetRegistry().get<scene::TransformComponent>( terrain.mEntity ).GetWorldTransform();
-                    parameters.mSurface = ctx.GetAddress( data.mSurfaces ) + surfaceIndex++ * sizeof( TerrainSurfaceData );
-                    parameters.mColumns = terrain.mWorld.GetResolutionX();
-                    parameters.mFirstVertex = terrain.mFirstVertex;
-                    parameters.mRows = terrain.mWorld.GetResolutionY();
-                    parameters.mPatches = ctx.GetAddress( data.mPatches ) + terrain.mPatchOffset * sizeof( core::uint2 );
-                    ctx.SetParameters( parameters );
-                    ctx.DrawIndirect( DrawIndirectState{}
-                        .SetBuffer( data.mPatchArguments )
-                        .SetDrawCount( 1 )
-                        .SetFirstDraw( static_cast<core::u32>( surfaceIndex - 1 ) ) );
-                }
+                DrawPatches( ctx, b, nullptr );
                 ctx.EndRender();
             } ) );
         }
     }
 
+    // The selected patches with positions only, as the depth pass and the actor masks draw them.
+    auto TerrainModule::DrawPatches( RasterContext &ctx, core::Blackboard &b, const ActorMask *mask ) const -> void {
+        const auto &data{ b.Get<TerrainModuleInfo>() };
+        const auto &registry{ mScene->GetRegistry() };
+        TerrainParameters parameters{
+            .mVertices = ctx.GetAddress( data.mVertices ),
+            .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+        };
+
+        for ( core::u32 index{}; index < mTerrains.size(); ++index ) {
+            const auto &terrain{ mTerrains[index] };
+            parameters.mActor = mask ? mask->mGetValue( terrain.mEntity ) : 0u;
+
+            if ( mask && parameters.mActor == 0 ) {
+                continue;
+            }
+
+            parameters.mWorld = registry.get<scene::TransformComponent>( terrain.mEntity ).GetWorldTransform();
+            parameters.mSurface = ctx.GetAddress( data.mSurfaces ) + index * sizeof( TerrainSurfaceData );
+            parameters.mColumns = terrain.mWorld.GetResolutionX();
+            parameters.mFirstVertex = terrain.mFirstVertex;
+            parameters.mRows = terrain.mWorld.GetResolutionY();
+            parameters.mPatches = ctx.GetAddress( data.mPatches ) + terrain.mPatchOffset * sizeof( core::uint2 );
+            ctx.SetParameters( parameters );
+            ctx.DrawIndirect( DrawIndirectState{}
+                .SetBuffer( data.mPatchArguments )
+                .SetDrawCount( 1 )
+                .SetFirstDraw( index ) );
+        }
+    }
+
+    auto TerrainModule::CanDrawActors( FrameGraph &graph ) const -> bool {
+        const auto *info{ graph.TryGetData<TerrainModuleInfo>() };
+        return info && info->mSurfaces.mHandle && info->mPatchArguments.mHandle;
+    }
+
+    auto TerrainModule::SetActorShaders( FGPipelineDescription &pipeline ) const -> void {
+        pipeline.PushShader( "TerrainDepth_Vert.slang", FGStageType::eVertex )
+            .PushShader( "TerrainActor_Frag.slang", FGStageType::ePixel );
+    }
+
+    auto TerrainModule::DeclareActorReads( FrameGraph &graph, FGTask &task ) const -> void {
+        const auto &data{ graph.GetData<TerrainModuleInfo>() };
+        task.Reads( FGPipelineStage::eVertexShader, data.mVertices )
+            .Reads( FGPipelineStage::eVertexShader, data.mPatches )
+            .IndirectArguments( data.mPatchArguments )
+            .Reads( FGPipelineStage::eVertexShader, data.mSurfaces )
+            .Reads( data.mSurfaces )
+            .Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData );
+    }
+
+    auto TerrainModule::DrawActors( RasterContext &context, core::Blackboard &blackboard, const ActorMask &mask ) const -> void {
+        if ( mScene ) {
+            DrawPatches( context, blackboard, &mask );
+        }
+    }
 }// namespace mikoto::renderer

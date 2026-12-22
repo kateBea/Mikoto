@@ -27,6 +27,8 @@
 #include <Renderer/ReflectionProbes/ReflectionProbeWorld.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 
+#include <Threading/TaskService.hh>
+
 namespace mikoto::renderer {
 
     static constexpr rhi::Format kProbeFormat{ rhi::Format::eRGBA16_FLOAT };
@@ -49,7 +51,24 @@ namespace mikoto::renderer {
     static constexpr auto kWorkName{ "ReflectionProbes" };
     static constexpr auto kFacePass{ "ReflectionProbe_Face" };
     static constexpr auto kPrefilterPass{ "ReflectionProbe_Prefilter" };
+    static constexpr auto kUnpackPass{ "ReflectionProbe_Unpack" };
+    static constexpr auto kPackPass{ "ReflectionProbe_Pack" };
+    static constexpr auto kReadbackPass{ "ReflectionProbe_Readback" };
     static constexpr auto kPublishPass{ "ReflectionProbe_Publish" };
+
+    // An RGBA16F texel, and the readback buffer's size before the first bake.
+    static constexpr core::usize kTexelBytes{ 8 };
+    static constexpr core::usize kIdleReadbackBytes{ 16 };
+
+    // Matches AtlasParams in base/ReflectionProbeAtlas_Helpers.slang.
+    struct AtlasParams {
+        core::u32 mSource{};
+        core::u32 mSampler{};
+        core::u32 mSize{};
+        core::u32 mMips{};
+        core::u32 mMip{};
+        core::u32 mFace{};
+    };
 
     MKT_NODISCARD static auto GetMipCount( core::u32 size ) -> core::u32 {
         return static_cast<core::u32>( std::bit_width( size ) );
@@ -69,6 +88,17 @@ namespace mikoto::renderer {
     MKT_NODISCARD static auto CreateSourceCube( core::u32 size ) -> rhi::TextureHandle {
         return CreateCube( string::Format( "ReflectionProbe_Source{}", size ), size,
             rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::CopyDest );
+    }
+
+    // Where a bake's atlas lands for the CPU; replaced by one of the right size for each bake.
+    MKT_NODISCARD static auto CreateReadbackStorage( core::usize bytes ) -> eastl::shared_ptr<FGSharedBufferStorage> {
+        auto storage{ eastl::make_shared<FGSharedBufferStorage>() };
+        storage->mDescription = rhi::BufferCreateDescription{}
+            .SetName( "ReflectionProbe_BakeReadback" )
+            .SetByteSize( bytes )
+            .SetBufferUsage( rhi::BufferUsageFlagsBits::CopyDest )
+            .SetHeapType( rhi::HeapType::eReadback );
+        return storage;
     }
 
     auto ReflectionProbeWorld::CanSubmitFace() const -> bool {
@@ -122,6 +152,30 @@ namespace mikoto::renderer {
 
         std::erase_if( mCubes, removed );
         std::erase_if( mProbeSources, removed );
+        std::erase_if( mBakeStates, removed );
+    }
+
+    auto ReflectionProbeWorld::LoadBake( core::u64 probe, core::u32 size, const ReflectionProbeBakeFile &file ) -> bool {
+        auto atlas{ LoadReflectionProbeBake( file, size ) };
+
+        if ( !atlas ) {
+            return false;
+        }
+
+        const std::lock_guard lock{ mMutex };
+        mUnpacks.push_back( { .mProbe = probe, .mSize = size, .mAtlas = eastl::move( atlas ) } );
+        return true;
+    }
+
+    auto ReflectionProbeWorld::SetBakeState( core::u64 probe, ReflectionProbeBakeState state ) -> void {
+        const std::lock_guard lock{ mMutex };
+        mBakeStates[probe] = state;
+    }
+
+    auto ReflectionProbeWorld::GetBakeState( core::u64 probe ) const -> ReflectionProbeBakeState {
+        const std::lock_guard lock{ mMutex };
+        const auto found{ mBakeStates.find( probe ) };
+        return found == mBakeStates.end() ? ReflectionProbeBakeState::eMissing : found->second;
     }
 
     auto ReflectionProbeWorld::RegisterWork( WorldRenderGraph &graph ) -> void {
@@ -158,6 +212,14 @@ namespace mikoto::renderer {
     auto ReflectionProbeWorld::Prepare() -> void {
         const std::lock_guard lock{ mMutex };
         mFrame = {};
+        BeginPack();
+
+        for ( auto &unpack: mUnpacks ) {
+            unpack.mTarget = AcquireCube( unpack.mProbe, unpack.mSize ).mCube;
+        }
+
+        mFrame.mUnpacks = eastl::move( mUnpacks );
+        mUnpacks.clear();
 
         if ( mPending.empty() ) {
             return;
@@ -196,17 +258,89 @@ namespace mikoto::renderer {
             source.mFaces = 0;
         }
 
-        // The cube is written in place when its size is unchanged: shading reads it after this graph.
-        auto &cube{ mCubes[face.mProbe] };
+        mFrame.mTarget = AcquireCube( face.mProbe, face.mSize ).mCube;
 
-        if ( !cube.mCube || cube.mSize != face.mSize ) {
+        // Saved from the next frame on, once this one published the cube.
+        if ( const auto &last{ mFrame.mFaces.back() }; last.mBake ) {
+            mPacks.push_back( { .mProbe = last.mProbe, .mSize = last.mSize, .mFile = *last.mBake, .mCube = mFrame.mTarget } );
+        }
+    }
+
+    // A cube is written in place when its size is unchanged: shading reads it after this graph.
+    auto ReflectionProbeWorld::AcquireCube( core::u64 probe, core::u32 size ) -> ProbeCube & {
+        auto &cube{ mCubes[probe] };
+
+        if ( !cube.mCube || cube.mSize != size ) {
             cube = ProbeCube{
-                .mCube = CreateCube( "ReflectionProbe_Cube", face.mSize, rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::RenderTarget ),
-                .mSize = face.mSize,
+                .mCube = CreateCube( "ReflectionProbe_Cube", size, rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::RenderTarget ),
+                .mSize = size,
             };
         }
 
-        mFrame.mTarget = cube.mCube;
+        return cube;
+    }
+
+    // The oldest bake, in two frames: its atlas and a readback buffer it fits in, which the graph
+    // imports at the start of the next frame, then the copies.
+    auto ReflectionProbeWorld::BeginPack() -> void {
+        if ( mPacks.empty() || mPacks.front().mRecorded || !mGraph ) {
+            return;
+        }
+
+        auto &pack{ mPacks.front() };
+
+        if ( pack.mAtlas ) {
+            pack.mRecorded = true;
+            mFrame.mPack = true;
+            mGraph->RegisterReadback( [this]( core::Blackboard &, const FGResourceManager &resources ) {
+                FinishPack( resources.GetBufferMappedAddress( mReadback ) );
+            } );
+            return;
+        }
+
+        const auto extent{ GetReflectionProbeAtlasSize( pack.mSize ) };
+        const auto bytes{ core::usize{ extent.x } * extent.y * kTexelBytes };
+        auto *device{ RenderSystem::Get().GetGpuDevice() };
+        pack.mAtlas = device->CreateTexture( rhi::TextureCreateDescription{}
+            .SetName( "ReflectionProbe_BakeAtlas" )
+            .SetWidth( extent.x )
+            .SetHeight( extent.y )
+            .SetDimensions( rhi::TextureDimension::eTexture2D )
+            .SetFormat( kProbeFormat )
+            .SetUsage( rhi::TextureUsageFlagsBits::RenderTarget | rhi::TextureUsageFlagsBits::CopySource ) );
+        mReadbackStorage = CreateReadbackStorage( bytes );
+    }
+
+    auto ReflectionProbeWorld::FinishPack( const void *texels ) -> void {
+        const std::lock_guard lock{ mMutex };
+
+        if ( mPacks.empty() ) {
+            return;
+        }
+
+        const auto pack{ mPacks.front() };
+        mPacks.erase( mPacks.begin() );
+        const auto extent{ GetReflectionProbeAtlasSize( pack.mSize ) };
+        const auto *first{ static_cast<const core::u16 *>( texels ) };
+        eastl::vector<core::u16> pixels{};
+
+        if ( first ) {
+            pixels.assign( first, first + core::usize{ extent.x } * extent.y * kTexelBytes / sizeof( core::u16 ) );
+        }
+
+        mReadbackStorage = CreateReadbackStorage( kIdleReadbackBytes );
+
+        // Encoding takes a while: a worker does it, and the main thread hears about it.
+        threading::TaskService::Get()->ExecuteWorkerTask( [alive = eastl::weak_ptr<bool>{ mAlive }, this, pack, pixels = eastl::move( pixels )]() {
+            const bool saved{ WriteReflectionProbeBake( pack.mFile, pack.mSize, pixels ) };
+
+            threading::TaskService::Get()->PushMainThreadTask( [alive, this, probe = pack.mProbe, saved]() {
+                // A probe changed since is out of date again, which its system has said.
+                if ( alive.lock() && GetBakeState( probe ) == ReflectionProbeBakeState::eBaking ) {
+                    SetBakeState( probe, saved ? ReflectionProbeBakeState::eSaved : ReflectionProbeBakeState::eMissing );
+                }
+            } );
+        } );
     }
 
     auto ReflectionProbeWorld::ImportSource( FGNodeBuilder &builder ) -> FGTextureHandle {
@@ -216,6 +350,13 @@ namespace mikoto::renderer {
 
     auto ReflectionProbeWorld::Register( FrameGraph &graph ) -> void {
         MKT_BEGIN_PROFILER();
+
+        // A rebuilt graph drops the readbacks of the old one: a bake under way starts again.
+        mGraph = &graph;
+
+        if ( !mPacks.empty() ) {
+            mPacks.front().mRecorded = false;
+        }
 
         // A source mip is rendered here, then copied into the source cube: whole-texture tracking
         // cannot read one mip of a texture while writing another ( GeometryShadingModule::RegisterSkyboxMipmaps ).
@@ -249,6 +390,8 @@ namespace mikoto::renderer {
             .SetFilter( rhi::SamplerFilter::eLinear )
             .SetWrap( rhi::SamplerWrapMode::eClampToEdge )
             .SetBorderColor( rhi::kColorBlack ) );
+
+        RegisterUnpack( graph );
 
         // The captured face into the source cube's base level.
         graph.AddTask( FGTask::Raster( kFacePass )
@@ -335,6 +478,8 @@ namespace mikoto::renderer {
             builder.UseResource( mFrame.mTargetHandle, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
         } );
 
+        RegisterPack( graph );
+
         // Every cube leaves sampled-ready: views read the probe cubes through bindless indices, and
         // the sources stay imported each frame so their access history carries on.
         graph.AddTask( FGTask::General( kPublishPass )
@@ -359,12 +504,140 @@ namespace mikoto::renderer {
                 publish( source );
             }
 
-            if ( mFrame.mFilter ) {
-                // The same import as the prefilter's ( imports are deduplicated per graph ).
-                const auto target{ builder.ImportTexture( mFrame.mTarget ) };
+            // The same imports as the passes that wrote them ( imports are deduplicated per graph ).
+            const auto publishCube = [&]( core::u64 probe, const rhi::TextureHandle &cube ) {
+                const auto target{ builder.ImportTexture( cube ) };
                 builder.UseResource( target, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
                 builder.UseResource( target, FGPipelineStage::eComputeShader, FGResourceAccess::eRead );
-                mCubes[mFrame.mProbe].mPublished = true;
+                mCubes[probe].mPublished = true;
+            };
+
+            for ( const auto &unpack: mFrame.mUnpacks ) {
+                publishCube( unpack.mProbe, unpack.mTarget );
+            }
+
+            if ( mFrame.mFilter ) {
+                publishCube( mFrame.mProbe, mFrame.mTarget );
+            }
+        } );
+    }
+
+    // Saved atlases into their probes' cubes, a draw per face and mip.
+    auto ReflectionProbeWorld::RegisterUnpack( FrameGraph &graph ) -> void {
+        mUnpackPipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "ReflectionProbe_UnpackPipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .AddColorFormat( kProbeFormat )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "ReflectionProbeUnpack_Frag.slang", FGStageType::ePixel ) );
+
+        graph.AddTask( FGTask::Raster( kUnpackPass )
+            .KeepAlive()
+            .Executes( [this]( RasterContext &ctx, core::Blackboard & ) {
+                for ( const auto &unpack: mFrame.mUnpacks ) {
+                    AtlasParams params{ .mSource = ctx.GetSRV( unpack.mAtlasHandle ), .mSize = unpack.mSize, .mMips = GetMipCount( unpack.mSize ) };
+
+                    for ( ; params.mMip < params.mMips; ++params.mMip ) {
+                        const auto size{ std::max( 1u, unpack.mSize >> params.mMip ) };
+                        const auto extent{ static_cast<core::f32>( size ) };
+
+                        for ( params.mFace = 0; params.mFace < kReflectionProbeFaceCount; ++params.mFace ) {
+                            ctx.SetParameters( params );
+                            ctx.BeginRender( RenderBeginDescription{}
+                                .SetRenderArea( rhi::Rect{ static_cast<core::i32>( size ), static_cast<core::i32>( size ) } )
+                                .AddRenderTarget( unpack.mTargetHandle, rhi::kColorBlack, rhi::LoadOp::eClear, params.mFace, params.mMip ) );
+                            ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( extent, extent ) ) );
+                            ctx.Bind( mUnpackPipeline );
+                            ctx.Draw( 3 );
+                            ctx.EndRender();
+                        }
+                    }
+                }
+            } ) );
+
+        graph.SetFrameResourceSetup( kUnpackPass, [this]( FGNodeBuilder &builder, core::Blackboard & ) {
+            const std::lock_guard lock{ mMutex };
+
+            for ( auto &unpack: mFrame.mUnpacks ) {
+                unpack.mAtlasHandle = builder.ImportTexture( unpack.mAtlas, kSampledUsage );
+                unpack.mTargetHandle = builder.ImportTexture( unpack.mTarget, mCubes[unpack.mProbe].mPublished ? kSampledUsage : rhi::ResourceUsage{} );
+                builder.UseResource( unpack.mAtlasHandle, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                builder.UseResource( unpack.mTargetHandle, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
+            }
+        } );
+    }
+
+    // A finished cube into its atlas, and the atlas to the CPU.
+    auto ReflectionProbeWorld::RegisterPack( FrameGraph &graph ) -> void {
+        if ( !mReadbackStorage ) {
+            mReadbackStorage = CreateReadbackStorage( kIdleReadbackBytes );
+        }
+
+        mReadback = graph.ImportBuffer( "ReflectionProbe_BakeReadback", [this] {
+            return mReadbackStorage;
+        } );
+        mPackPipeline = graph.Create( FGPipelineDescription{}
+            .SetName( "ReflectionProbe_PackPipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .AddColorFormat( kProbeFormat )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "ReflectionProbePack_Frag.slang", FGStageType::ePixel ) );
+
+        graph.AddTask( FGTask::Raster( kPackPass )
+            .KeepAlive()
+            .Executes( [this]( RasterContext &ctx, core::Blackboard & ) {
+                if ( !mFrame.mPack ) {
+                    return;
+                }
+
+                const auto size{ mPacks.front().mSize };
+                const auto extent{ GetReflectionProbeAtlasSize( size ) };
+                ctx.SetParameters( AtlasParams{
+                    .mSource = ctx.GetSRV( mFrame.mPackCubeHandle ),
+                    .mSampler = ctx.GetSampler( mSampler ),
+                    .mSize = size,
+                    .mMips = GetMipCount( size ),
+                } );
+                ctx.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ static_cast<core::i32>( extent.x ), static_cast<core::i32>( extent.y ) } )
+                    .AddRenderTarget( mFrame.mPackAtlasHandle, rhi::kColorBlack ) );
+                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
+                    rhi::Viewport( static_cast<core::f32>( extent.x ), static_cast<core::f32>( extent.y ) ) ) );
+                ctx.Bind( mPackPipeline );
+                ctx.Draw( 3 );
+                ctx.EndRender();
+            } ) );
+
+        graph.SetFrameResourceSetup( kPackPass, [this]( FGNodeBuilder &builder, core::Blackboard & ) {
+            if ( mFrame.mPack ) {
+                const auto &pack{ mPacks.front() };
+                mFrame.mPackCubeHandle = builder.ImportTexture( pack.mCube, kSampledUsage );
+                mFrame.mPackAtlasHandle = builder.ImportTexture( pack.mAtlas );
+                builder.UseResource( mFrame.mPackCubeHandle, FGPipelineStage::ePixelShader, FGResourceAccess::eRead );
+                builder.UseResource( mFrame.mPackAtlasHandle, FGPipelineStage::eRenderTarget, FGResourceAccess::eWrite );
+            }
+        } );
+
+        graph.AddTask( FGTask::Transfer( kReadbackPass )
+            .CopyDestination( mReadback )
+            .KeepAlive()
+            .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
+                if ( mFrame.mPack ) {
+                    ctx.CopyTextureToBuffer( mFrame.mPackAtlasHandle, mReadback );
+                }
+            } ) );
+
+        graph.SetFrameResourceSetup( kReadbackPass, [this]( FGNodeBuilder &builder, core::Blackboard & ) {
+            if ( mFrame.mPack ) {
+                builder.UseResource( mFrame.mPackAtlasHandle, FGPipelineStage::eCopy, FGResourceAccess::eRead );
             }
         } );
     }

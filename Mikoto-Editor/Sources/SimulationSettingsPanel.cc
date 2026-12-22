@@ -139,7 +139,7 @@ namespace mikoto::editor {
         ImGui::TextDisabled( "%s", MKT_LOC( "simulation_settings_rebuild_note" ).c_str() );
 
         if ( !physics ) {
-            ImGui::TextColored( ImVec4{ 1.0f, 0.55f, 0.35f, 1.0f }, "%s", MKT_LOC( "simulation_settings_no_engine" ).c_str() );
+            ImGui::TextColored( imgui::GetColor( imgui::ThemeColor::eWarning ), "%s", MKT_LOC( "simulation_settings_no_engine" ).c_str() );
             return;
         }
 
@@ -150,7 +150,7 @@ namespace mikoto::editor {
 
             for ( const auto &entry: kPhysicsCapabilityNames ) {
                 const bool enabled{ HasCapabilities( capabilities, entry.mCapability ) };
-                ImGui::TextColored( enabled ? ImVec4{ 0.55f, 0.9f, 0.55f, 1.0f } : ImVec4{ 0.5f, 0.5f, 0.5f, 1.0f }, "%s %s", enabled ? "+" : "-", entry.mName );
+                ImGui::TextColored( enabled ? imgui::GetColor( imgui::ThemeColor::eSuccess ) : ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ), "%s %s", enabled ? "+" : "-", entry.mName );
             }
 
             ImGui::TreePop();

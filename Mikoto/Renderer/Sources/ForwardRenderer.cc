@@ -96,6 +96,14 @@ namespace mikoto::renderer {
         return settings.mVisualizeCascades ? ShadowDebugView::eCascades : ShadowDebugView::eOff;
     }
 
+    static auto GetReflectionProbeDebugView( FinalImageType type ) -> ReflectionProbeDebugView {
+        switch ( type ) {
+            case FinalImageType::eReflectionProbes: return ReflectionProbeDebugView::eReflections;
+            case FinalImageType::eReflectionProbeCoverage: return ReflectionProbeDebugView::eCoverage;
+            default: return ReflectionProbeDebugView::eNone;
+        }
+    }
+
     static auto GetLuminanceView( const FinalImageType type ) -> LuminanceView {
         switch ( type ) {
             case FinalImageType::eLuminance: return LuminanceView::eLuminance;
@@ -232,6 +240,7 @@ namespace mikoto::renderer {
             .mCloudLighting = requirements.mCloudLighting,
             .mWaterRefractionPlanes = requirements.mWaterRefractionPlanes,
             .mTerrainVirtualTexture = requirements.mTerrainVirtualTexture,
+            .mGameUiLayers = requirements.mGameUiLayers,
             .mTransparency = {
                 .mOrderIndependent = settings.mTransparency.mMethod == TransparencyMethod::eOrderIndependent &&
                     settings.mMultisampling == rhi::Multisampling::eMsaaX1 && !rayTracing.mPathTracingEnabled,
@@ -264,9 +273,6 @@ namespace mikoto::renderer {
         auto state{ eastl::make_shared<WorldViewState>( key ) };
         auto &geometry{ state->mGeometryManagement };
 
-        // Path tracing bakes the same foliage pose into its acceleration geometry.
-        geometry.SetFoliageWindEnabled( true );
-
         // Camera occlusion trims raster draw streams, never the tracing or shadow geometry.
         geometry.SetOcclusionCullingEnabled( key.mOcclusionCulling && !key.mPathTracing );
 
@@ -292,7 +298,6 @@ namespace mikoto::renderer {
         state->mShadowMapping.SetCascadedShadowsEnabled( key.mCascadedShadows );
         state->mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
         state->mShadowMapping.SetSoftShadowsEnabled( mSettings.mSoftShadowsEnabled );
-        state->mOutlineModule.SetStyle( mSettings.mSelectionOutlineColor, mSettings.mSelectionOutlineWidth );
 
         // Hybrid overlays attach the viewport's single-sample depth even when raster MSAA is set.
         state->mGeometryShading.SetMultisampling( key.mPathTracing ? rhi::Multisampling::eMsaaX1 : key.mMultisampling );
@@ -300,7 +305,13 @@ namespace mikoto::renderer {
             key.mSceneRadianceOutput ? GeometryShadingModule::kCaptureSkyboxSize : GeometryShadingModule::kSkyboxSize );
 
         // Mesh draw registration captures geometry references: bind consumers first.
-        state->mOutlineModule.SetGeometryManager( geometry );
+        state->mMousePickingModule.SetGeometryManager( geometry );
+
+        for ( auto *mask: { &state->mMousePickingModule.GetMaskPass(), &state->mSceneOutlines.GetMaskPass(), &state->mSelectionOutline.GetMaskPass() } ) {
+            mask->SetGeometryManager( geometry );
+            mask->SetDrawers( { &state->mTerrainModule, &state->mWaterSimulation, &state->mHairModule } );
+        }
+
         state->mCloudsModule.SetGeometryManager( geometry );
         geometry.SetAccelerationBuildInputEnabled( key.mRayTracingPipelines );
 
@@ -552,6 +563,8 @@ namespace mikoto::renderer {
             .mCloudLighting = clouds != 0 && ( !pathTracing || landscapes ),
             .mWaterRefractionPlanes = core::as<core::u32>( WaterRefractionModule::GetPlanes( scene ).size() ),
             .mTerrainVirtualTexture = TerrainVirtualTexture::IsRequired( pathTracing ? nullptr : scene ),
+            // Kept once needed: menus open and close, and each change would rebuild the graph.
+            .mGameUiLayers = mState->mKey.mGameUiLayers || GameUiModule::RequiresLayers( mInputs.mUiTarget ),
         };
     }
 
@@ -657,6 +670,14 @@ namespace mikoto::renderer {
             mLastRenderedScene = scene;
         }
 
+        state.mMousePickingModule.SetScene( scene );
+        state.mMousePickingModule.SetCamera( camera );
+
+        for ( auto *outlines: { &state.mSceneOutlines, &state.mSelectionOutline } ) {
+            outlines->GetMaskPass().SetScene( scene );
+            outlines->GetMaskPass().SetCamera( camera );
+        }
+
         state.SetWorldState( scene ? scene->GetRenderState() : core::Ref<WorldRenderState>{} );
         state.SetCamera( camera );
 
@@ -665,7 +686,6 @@ namespace mikoto::renderer {
         state.mRenderPrepass.SetScene( scene );
         state.mDecalModule.SetScene( scene );
         state.mReflectionProbeModule.SetScene( scene );
-        state.mWeatherModule.SetScene( scene );
         state.mWaterSimulation.SetScene( scene );
         state.mPostEffectsPasses.SetScene( scene );
         state.mGeometryManagement.SetScene( scene );
@@ -698,7 +718,6 @@ namespace mikoto::renderer {
             state.mDebugPasses.SetDisplayAspect( viewportHeight > 0.0f ? viewportWidth / viewportHeight : 0.0f );
         }
         state.mCameraPass.SetCamera( camera );
-        state.mWeatherModule.SetCamera( camera );
         state.mRenderPrepass.SetCamera( camera );
         state.mDecalModule.SetCamera( camera );
         state.mTextRendering.SetCamera( camera );
@@ -766,7 +785,6 @@ namespace mikoto::renderer {
         // Quality settings that need no new graph.
         state.mShadowMapping.SetSoftShadowsEnabled( mSettings.mSoftShadowsEnabled );
         state.mShadowMapping.SetShadowMappDistance( mSettings.mShadowDistance );
-        state.mOutlineModule.SetStyle( mSettings.mSelectionOutlineColor, mSettings.mSelectionOutlineWidth );
         auto aberration{ mSettings.mChromaticAberration };
         aberration.mEnabled = aberration.mEnabled && !HasChromaticAberrationMaterial( mInputs.mWorld );
         state.mTonemapModule.SetChromaticAberration( aberration );
@@ -814,8 +832,13 @@ namespace mikoto::renderer {
         state.mGeometryShading.SetMergeWireframeToFinalOutput( view.mWireframeOverlay );
         SetPassEnabled( graph, kInfiniteGridPass, view.mInfiniteGrid );
 
+        // Outlines: the scene's own in every view, the selection where the editor names one.
+        state.mReflectionProbeModule.SetDebug( GetReflectionProbeDebugView( finalImage ), view.mSelection );
+        state.mSceneOutlines.GetSet().SetComponents( mInputs.mWorld );
+        state.mSelectionOutline.GetSet().SetSelection( mInputs.mWorld, view.mSelection,
+            { .mColor = mSettings.mSelectionOutlineColor, .mWidth = mSettings.mSelectionOutlineWidth } );
+
         // Editor overlays.
-        state.mOutlineModule.SetEnabled( view.mEditorOverlays && mInputs.mWorld != nullptr );
         const bool infoOverlay{ IsInfoOverlayShown( view ) };
         state.mDebugPasses.SetInfoOverlayEnabled( infoOverlay );
         state.mDebugPasses.SetInfoOverlayCorner( view.mInfoOverlayCorner );
@@ -823,9 +846,7 @@ namespace mikoto::renderer {
         state.mDebugOverlayModule.GetPhysicsSettings() = view.mPhysicsDebug;
         state.mDebugOverlayModule.GetSceneVolumeSettings() = view.mSceneVolumes;
 
-        // The hover highlight samples the ID image every frame while it is shown.
-        state.mOutlineModule.SetTextureDropHover( view.mHoverHighlight );
-        state.mMousePickingModule.SetContinuousRendering( view.mHoverHighlight != 0 );
+        state.mMousePickingModule.SetDropHover( view.mHoverHighlight );
 
         const auto armatureMode{ view.mEditorOverlays ? view.mArmatureDebugMode : ArmatureDebugMode::eDisabled };
         const bool meshesVisible{ armatureMode != ArmatureDebugMode::eArmatureOnly };
@@ -874,7 +895,8 @@ namespace mikoto::renderer {
         // The G-buffer geometry pass is optional in path tracing: material previews,
         // raster-lit terrain and post-process materials reading normals need it.
         const bool materialPreview{ finalImage == FinalImageType::eGBuffer_Color || finalImage == FinalImageType::eGBuffer_Emissive ||
-                                    finalImage == FinalImageType::eGBuffer_Normals || finalImage == FinalImageType::eGBuffer_Position };
+                                    finalImage == FinalImageType::eGBuffer_Normals || finalImage == FinalImageType::eGBuffer_Position ||
+                                    GetReflectionProbeDebugView( finalImage ) != ReflectionProbeDebugView::eNone };
         const auto *scene{ mInputs.mWorld };
         const bool landscapeReceiver{ scene && !scene->GetRegistry().view<scene::LandscapeComponent>().empty() };
         const bool postProcessNormals{ state.mPostEffectsPasses.GetSceneNormalsRequired( scene ) };
@@ -1234,9 +1256,9 @@ namespace mikoto::renderer {
 
     // IScenePicking.
 
-    auto ForwardRenderer::RequestPick( const ReadPixelViewportInfo &viewport ) -> bool {
+    auto ForwardRenderer::RequestPick( const ReadPixelViewportInfo &viewport, eastl::span<const core::u64> behind ) -> bool {
         return mHasSceneOutput && mState->mFrameGraph && mState->mFrameGraph->IsPassPresent( kSelectionPass ) &&
-               mLastRenderedScene && mState->mMousePickingModule.RequestPixel( viewport );
+               mLastRenderedScene && mState->mMousePickingModule.RequestPixel( viewport, behind );
     }
 
     auto ForwardRenderer::GetPickResult() -> eastl::optional<core::u32> {

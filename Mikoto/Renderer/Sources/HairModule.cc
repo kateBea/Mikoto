@@ -63,6 +63,7 @@ namespace mikoto::renderer {
         uint4 mEnvironment{ ~0u, ~0u, 0u, 0u };// irradiance cube, sampler, enabled
         u32 mTransmittance{};                  // read by the depth pass
         u32 mStage{};                          // kTransparencyStage*
+        u32 mActor{};                          // the groom's number in an actor mask
     };
 
     // True when the box lies entirely outside one clip plane.
@@ -221,13 +222,17 @@ namespace mikoto::renderer {
 
     auto HairModule::DrawStrands( RasterContext &ctx, HairRasterParameters parameters ) const -> void {
         for ( const auto &draw: mDraws ) {
-            parameters.mGroom = draw.mGroom;
-            parameters.mDrawn = draw.mDrawn;
-            parameters.mStride = draw.mStride;
-            parameters.mWidthScale = draw.mWidthScale;
-            ctx.SetParameters( parameters );
-            ctx.Draw( draw.mVertexCount );
+            DrawStrands( ctx, parameters, draw );
         }
+    }
+
+    auto HairModule::DrawStrands( RasterContext &ctx, HairRasterParameters parameters, const HairDraw &draw ) -> void {
+        parameters.mGroom = draw.mGroom;
+        parameters.mDrawn = draw.mDrawn;
+        parameters.mStride = draw.mStride;
+        parameters.mWidthScale = draw.mWidthScale;
+        ctx.SetParameters( parameters );
+        ctx.Draw( draw.mVertexCount );
     }
 
     // The strands' pipelines: what every pass shares.
@@ -447,6 +452,35 @@ namespace mikoto::renderer {
             DrawStrands( ctx, parameters );
             ctx.EndRender();
         } ) );
+    }
+
+    auto HairModule::CanDrawActors( FrameGraph &graph ) const -> bool {
+        return graph.TryGetData<HairModuleInfo>() != nullptr;
+    }
+
+    auto HairModule::SetActorShaders( FGPipelineDescription &pipeline ) const -> void {
+        pipeline.PushShader( "Hair_Vert.slang", FGStageType::eVertex )
+            .PushShader( "HairActor_Frag.slang", FGStageType::ePixel );
+    }
+
+    auto HairModule::DeclareActorReads( FrameGraph &graph, FGTask &task ) const -> void {
+        UseStrands( task, graph.GetData<HairModuleInfo>(), graph.GetData<CameraModuleInfo>().mCameraData );
+    }
+
+    auto HairModule::DrawActors( RasterContext &context, Blackboard &blackboard, const ActorMask &mask ) const -> void {
+        // Selected here: the path tracer has no raster strands to share the draws with.
+        eastl::vector<HairDraw> draws{};
+        ( void )SelectDraws( draws, false );
+
+        auto parameters{ GetStrandParameters( context, blackboard ) };
+
+        for ( const auto &draw: draws ) {
+            parameters.mActor = mask.mGetValue( mWorld->GetGrooms()[draw.mGroom].mEntity );
+
+            if ( parameters.mActor != 0 ) {
+                DrawStrands( context, parameters, draw );
+            }
+        }
     }
 
     // Keep in sync with base/HairShadow_Helpers.slang.

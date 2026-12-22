@@ -120,18 +120,18 @@ namespace mikoto::scene {
         return normals;
     }
 
-    auto GroomComponent::GetGroom( const MeshComponent *mesh ) const -> asset::GroomHandle {
-        if ( mBuiltRevision == mShapeRevision ) {
-            return mGroom;
+    auto GroomStrands::Follow( const GroomComponent &component, const MeshComponent *mesh ) -> void {
+        if ( mBuiltRevision == component.GetShapeRevision() ) {
+            return;
         }
 
-        mBuiltRevision = mShapeRevision;
+        mBuiltRevision = component.GetShapeRevision();
         mGroom = nullptr;
 
         try {
-            switch ( mSource ) {
+            switch ( component.GetSource() ) {
                 case GroomSource::eHairCap:
-                    mGroom = eastl::make_shared<asset::Groom>( asset::GenerateHairCap( mShape, mCapRadius ) );
+                    mGroom = eastl::make_shared<asset::Groom>( asset::GenerateHairCap( component.GetShape(), component.GetCapRadius() ) );
                     break;
 
                 case GroomSource::eFur: {
@@ -148,20 +148,20 @@ namespace mikoto::scene {
                     const eastl::span<const float3> positions{ vertices.data(), vertices.size() };
                     const auto indices{ renderData->GetIndices() };
                     const auto normals{ ComputeNormals( positions, indices ) };
-                    mGroom = eastl::make_shared<asset::Groom>( asset::GenerateFur( mShape, positions, { normals.data(), normals.size() }, indices ) );
+                    mGroom = eastl::make_shared<asset::Groom>( asset::GenerateFur( component.GetShape(), positions, { normals.data(), normals.size() }, indices ) );
                     break;
                 }
 
                 case GroomSource::eFile: {
                     // No file chosen yet is not an error: the inspector asks for one.
-                    if ( mFile.IsEmpty() ) {
+                    if ( component.GetFile().IsEmpty() ) {
                         break;
                     }
 
-                    auto groom{ eastl::make_shared<asset::Groom>( asset::ReadGroom( mFile ) ) };
+                    auto groom{ eastl::make_shared<asset::Groom>( asset::ReadGroom( component.GetFile() ) ) };
 
-                    if ( mFitToHead ) {
-                        asset::FitToHead( *groom, mCapRadius );
+                    if ( component.IsFittedToHead() ) {
+                        asset::FitToHead( *groom, component.GetCapRadius() );
                     }
 
                     mGroom = eastl::move( groom );
@@ -175,8 +175,6 @@ namespace mikoto::scene {
             MKT_CORE_LOGGER_ERROR( "Groom could not be built: {}", error.what() );
             mGroom = nullptr;
         }
-
-        return mGroom;
     }
 
     // =================================================

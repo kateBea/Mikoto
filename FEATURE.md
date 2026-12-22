@@ -157,7 +157,7 @@ the next priorities from longer-term candidates; release versions are not assign
 - [x] Scene viewport and Game preview
 - [x] Play, pause and simulation workflows
 - [x] Object picking, selection and transform gizmos
-- [x] Independent HighlightComponent outlines using antialiased silhouettes and separable jump flood with MSAA
+- [x] Outlines from OutlineComponent ( groups, widths, through or hidden behind objects ) and the editor's selection, with antialiased silhouettes and separable jump flood with MSAA
 - [x] Inspector editing for scene components
 - [x] Content browser with filtering, thumbnails and drag-and-drop workflows
 - [x] Prefab creation/instantiation and a prefab browser (editing workflows remain limited)

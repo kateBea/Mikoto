@@ -30,6 +30,7 @@
 #include <Application/CacheSettings.hh>
 #include <Application/InputActionsEditor.hh>
 #include <Application/TagsAndLayersEditor.hh>
+#include <Application/ThemeEditor.hh>
 #include <Application/UndoGestureTracker.hh>
 
 #include <Panels/Panel.hh>
@@ -68,6 +69,8 @@ namespace mikoto::editor {
         static constexpr core::i32 kPlatformCategory{ 5 };
         static constexpr core::i32 kAssistantCategory{ 6 };
         static constexpr core::i32 kCacheCategory{ 7 };
+
+        static constexpr core::cstr kDefaultTheme{ "Mikoto" };
 
         // Defaults of the text settings.
         static constexpr core::f32 kDefaultTextScale{ 1.20f };
@@ -117,7 +120,10 @@ namespace mikoto::editor {
 
         ImGuiTextFilter mFontFilter{};
 
-        core::i32 mTheme{};
+        // The theme by name; none by that name shows the default one.
+        eastl::string mTheme{ kDefaultTheme };
+        eastl::unique_ptr<ThemeEditor> mThemes{};
+
         core::f32 mTextScale{ kDefaultTextScale };
         core::f32 mTooltipDelay{ 0.4f };
         bool mCompact{ kDefaultCompactSpacing };

@@ -29,33 +29,9 @@
 
 #include <Math/Math.hh>
 
-#include <Renderer/Core/RenderSystem.hh>
-
 #include <Scene/Components/AudioComponents.hh>
-#include <Scene/Actor.hh>
 
 namespace mikoto::scene {
-
-    auto AudioListenerComponent::operator=( const AudioListenerComponent &other ) -> AudioListenerComponent & {
-        MKT_BEGIN_PROFILER();
-        // Keep the destination entity's allocated listener slot.
-        SetEnabled( other.mEnabled );
-        return *this;
-    }
-
-    AudioMixerComponent::AudioMixerComponent( const AudioMixerComponent &other )
-        : mVolume{ other.mVolume }, mIsMuted{ other.mIsMuted } {
-    }
-
-    auto AudioMixerComponent::operator=( const AudioMixerComponent &other ) -> AudioMixerComponent & {
-        if ( this != &other ) {
-            mRuntime.reset();
-            mVolume = other.mVolume;
-            mIsMuted = other.mIsMuted;
-        }
-
-        return *this;
-    }
 
     auto AudioMixerComponent::SetMute( bool mute ) -> void {
         mIsMuted = mute;
@@ -71,17 +47,6 @@ namespace mikoto::scene {
 
     auto AudioMixerComponent::GetVolume() const -> core::f32 {
         return mVolume;
-    }
-
-    auto AudioMixerComponent::GetMixer( audio::AudioDevice *device ) -> audio::AudioMixer * {
-        if ( device && device->IsInitialized() && ( !mRuntime || !mRuntime->IsInitialized() ) ) {
-            // Publish the runtime only after its native buses are ready.
-            auto mixer{ eastl::make_shared<audio::AudioMixer>( device ) };
-            mixer->Initialize();
-            mRuntime = eastl::move( mixer );
-        }
-
-        return mRuntime && mRuntime->IsInitialized() ? mRuntime.get() : nullptr;
     }
 
     AudioSourceComponent::AudioSourceComponent( const filesystem::Path &path ) {
@@ -109,142 +74,28 @@ namespace mikoto::scene {
         }
     }
 
-    AudioSourceComponent::AudioSourceComponent( const AudioSourceComponent &other ) {
-        MKT_BEGIN_PROFILER();
-        *this = other;
-    }
-
-    AudioSourceComponent::~AudioSourceComponent() {
-        MKT_BEGIN_PROFILER();
-
-        if ( mAudioSource ) {
-            mAudioSource->Stop();
-        }
-    }
-
-    auto AudioSourceComponent::GetSource() const -> audio::AudioSourceHandle {
-        MKT_BEGIN_PROFILER();
-        return mAudioSource;
-    }
-
     auto AudioSourceComponent::SetClip( const audio::AudioHandle &clip ) -> void {
-        MKT_BEGIN_PROFILER();
-        auto replacement = clip ? clip->CreateSource() : audio::AudioSourceHandle{};
-
-        if ( clip && !replacement ) {
-            return;// Failed replacement keeps the current working source.
-        }
-
-        mSettings = GetSettings();
-
-        if ( replacement ) {
-            replacement->SetSettings( mSettings );
-        }
-
-        if ( mAudioSource ) {
-            mAudioSource->Stop();
-        }
-
         mClip = clip;
-        mAudioSource = eastl::move( replacement );
+    }
+
+    auto AudioSourceComponent::SetSettings( const audio::SourceSettings &settings ) -> void {
+        mSettings = audio::SanitizeAudio( settings );
+        BumpRevision();
     }
 
     auto AudioSourceComponent::GetClip() const -> audio::AudioHandle {
-        MKT_BEGIN_PROFILER();
         return mClip;
     }
 
     auto AudioSourceComponent::GetSettings() const -> const audio::SourceSettings & {
-        return mAudioSource ? mAudioSource->GetSettings() : mSettings;
-    }
-
-    auto AudioSourceComponent::SetSettings( audio::SourceSettings settings ) -> void {
-        mSettings = audio::SanitizeAudio( settings );
-
-        if ( mAudioSource ) {
-            mAudioSource->SetSettings( mSettings );
-        }
-    }
-
-    AudioListenerComponent::AudioListenerComponent( const AudioListenerComponent &other )
-        : mEnabled{ other.mEnabled } {
-    }
-
-    auto AudioListenerComponent::SetListener( audio::AudioListener *listener ) -> void {
-        MKT_BEGIN_PROFILER();
-        mListener = listener;
-    }
-
-    auto AudioListenerComponent::Disable() -> void {
-        MKT_BEGIN_PROFILER();
-        SetEnabled( false );
-    }
-
-    auto AudioListenerComponent::GetListenerPtr() const -> audio::AudioListener * {
-        MKT_BEGIN_PROFILER();
-        return mListener;
+        return mSettings;
     }
 
     auto AudioListenerComponent::SetEnabled( bool value ) -> void {
-        MKT_BEGIN_PROFILER();
         mEnabled = value;
-
-        if ( mListener ) {
-            mListener->SetEnabled( value );
-        }
     }
 
     auto AudioListenerComponent::IsEnabled() const -> bool {
-        MKT_BEGIN_PROFILER();
         return mEnabled;
-    }
-
-    auto AudioListenerComponent::IsActive() -> bool {
-        MKT_BEGIN_PROFILER();
-        return mListener != nullptr;
-    }
-
-    auto AudioListenerComponent::GetListener() -> audio::AudioListener & {
-        MKT_BEGIN_PROFILER();
-        return *mListener;
-    }
-
-    auto AudioListenerComponent::GetListener() const -> const audio::AudioListener & {
-        MKT_BEGIN_PROFILER();
-        return *mListener;
-    }
-
-    auto AudioSourceComponent::operator=( const AudioSourceComponent &other ) -> AudioSourceComponent & {
-        if ( this != &other ) {
-            auto copy = other.mAudioSource ? other.mAudioSource->Clone() : audio::AudioSourceHandle{};
-
-            if ( mAudioSource ) {
-                mAudioSource->Stop();
-            }
-
-            mClip = other.mClip;
-            mSettings = other.GetSettings();
-            mOutputID = other.mOutputID;
-            mAudioSource = eastl::move( copy );
-        }
-
-        return *this;
-    }
-
-    auto AudioSourceComponent::operator=( AudioSourceComponent &&other ) noexcept -> AudioSourceComponent & {
-        MKT_BEGIN_PROFILER();
-
-        if ( this != &other ) {
-            if ( mAudioSource ) {
-                mAudioSource->Stop();
-            }
-
-            mClip = eastl::move( other.mClip );
-            mSettings = other.GetSettings();
-            mOutputID = other.mOutputID;
-            mAudioSource = eastl::move( other.mAudioSource );
-        }
-
-        return *this;
     }
 }// namespace mikoto::scene

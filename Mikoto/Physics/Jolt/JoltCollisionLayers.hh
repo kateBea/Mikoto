@@ -27,7 +27,9 @@
 
 namespace mikoto::physics::jolt {
 
-    /** Object layers bodies are placed in. The table below says which pairs collide. */
+    /** What a body is to the solver. The table below says which pairs collide. An object layer
+     * holds this in its low bits and the actor's own layer above them.
+     */
     enum class CollisionLayer : JPH::ObjectLayer {
         eStatic,// Bodies that never move; they only meet moving ones.
         eMoving,// Dynamic, kinematic and sensor bodies.
@@ -63,16 +65,26 @@ namespace mikoto::physics::jolt {
 
     inline constexpr std::array<const char *, kBroadPhaseGroupCount> kBroadPhaseGroupNames{ "Static", "Moving" };
 
-    MKT_NODISCARD constexpr auto ToObjectLayer( CollisionLayer layer ) -> JPH::ObjectLayer {
-        return static_cast<JPH::ObjectLayer>( layer );
+    // CollisionLayer's bits in an object layer; 32 actor layers above it still fit 16 bits.
+    inline constexpr core::u32 kActorLayerShift{ 1 };
+    inline constexpr core::usize kActorLayerCount{ 32 };
+    static_assert( kCollisionLayerCount <= ( 1u << kActorLayerShift ) );
+
+    MKT_NODISCARD constexpr auto ToObjectLayer( CollisionLayer layer, core::u32 actorLayer = 0 ) -> JPH::ObjectLayer {
+        return static_cast<JPH::ObjectLayer>( static_cast<core::u32>( layer ) | actorLayer << kActorLayerShift );
+    }
+
+    MKT_NODISCARD constexpr auto GetCollisionLayer( JPH::ObjectLayer layer ) -> CollisionLayer {
+        return static_cast<CollisionLayer>( layer & ( ( 1u << kActorLayerShift ) - 1u ) );
+    }
+
+    MKT_NODISCARD constexpr auto GetActorLayer( JPH::ObjectLayer layer ) -> core::u32 {
+        return static_cast<core::u32>( layer ) >> kActorLayerShift;
     }
 
     MKT_NODISCARD constexpr auto ToBroadPhaseLayer( BroadPhaseGroup group ) -> JPH::BroadPhaseLayer {
         return JPH::BroadPhaseLayer{ static_cast<JPH::BroadPhaseLayer::Type>( group ) };
     }
-
-    inline constexpr JPH::ObjectLayer kStaticLayer{ ToObjectLayer( CollisionLayer::eStatic ) };
-    inline constexpr JPH::ObjectLayer kMovingLayer{ ToObjectLayer( CollisionLayer::eMoving ) };
 
 }// namespace mikoto::physics::jolt
 

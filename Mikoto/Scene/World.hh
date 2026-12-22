@@ -16,9 +16,7 @@
 #define MIKOTO_SCENE_WORLD_HH
 
 #include <atomic>
-#include <chrono>
 #include <memory>
-#include <mutex>
 
 #include <ankerl/unordered_dense.h>
 
@@ -48,12 +46,14 @@
 #include <Renderer/Text/Font.hh>
 
 #include <Scene/ActorArchive.hh>
+#include <Scene/ActorCreation.hh>
 #include <Physics/ContactEvents.hh>
 #include <Physics/PhysicsWorldDescription.hh>
 
 #include <Scene/CameraShake.hh>
 #include <Scene/Component.hh>
 #include <Scene/DebugDraw.hh>
+#include <Scene/MeshResidency.hh>
 #include <Scene/Actor.hh>
 #include <Scene/Utility.hh>
 #include <Scene/WaterSurface.hh>
@@ -104,44 +104,6 @@ namespace mikoto::scene {
         GameClassReference mGameState{};
 
         auto operator==( const SceneGameRules & ) const -> bool = default;
-    };
-
-    struct ActorCreateInfo {
-        Actor *mRoot{};
-        eastl::string mName{};
-        asset::ModelHandle mModel{};
-        asset::AssetRef<asset::Model> mModelAsset{};
-
-        ActorType mEntityType{ ActorType::eEmpty };
-
-        // Light config
-        renderer::LightType mLightType{ renderer::LightType::eDirectional };
-
-        // Text config
-        renderer::FontHandle mFont{};
-        bool mIsWorldText{ false };
-
-        core::f32 mTextSize{ 12.0f };
-        core::f32 mTextSpacing{ 1.0f };
-        eastl::string mInitialContents{};
-
-        // PostProcess material
-
-        // Requested identity: streamed cells restore the GUIDs their actors had, so references
-        // to them survive an unload and reload. Zero, or a GUID in use, gets a new one.
-        core::u64 mGuid{};
-
-        auto SetRoot( Actor *root ) -> ActorCreateInfo &;
-        auto SetName( eastl::string_view name ) -> ActorCreateInfo &;
-        auto SetModel( asset::ModelHandle modelMesh ) -> ActorCreateInfo &;
-    };
-
-    /** Snapshot of a model creation command, read on the scene thread. */
-    struct ModelCreationProgress {
-        eastl::string mError{};
-        core::usize mNextMesh{};
-        asset::AssetRef<asset::Model> mReference{};
-        asset::AssetState mState{ asset::AssetState::eUnloaded };
     };
 
     struct WorldStatistics {
@@ -201,12 +163,11 @@ namespace mikoto::scene {
         auto SetAtmosphereSettings( const renderer::AtmosphereSettings &settings ) -> void;
 
         auto SetState( WorldState state ) -> void;
+
+        /** The scene file this world stands for; baked data lies beside it. Loading a file sets it. */
+        auto SetSourcePath( const filesystem::Path &path ) -> void;
         auto SetName( eastl::string_view name ) -> void;
 
-        // Highlight a subtree only when its root changes. Entity creation and
-        // destruction maintain membership without scanning the scene each frame.
-        auto SetHighlightRoot( core::u64 uniqueID ) -> void;
-        auto SetHighlightRoots( const eastl::vector<core::u64> &roots ) -> void;
         auto SetCompressionEnabled( bool enabled ) -> void override;
 
         template<typename ActorFunction>
@@ -283,6 +244,11 @@ namespace mikoto::scene {
          */
         auto LoadCell( const ActorArchive &cell ) -> eastl::vector<core::u64>;
 
+        /** CaptureCell for hierarchies that come back as they are now: every system first writes
+         * its running state to their components ( script fields ).
+         */
+        MKT_NODISCARD auto CaptureRunningCell( eastl::span<const core::u64> roots ) -> ActorArchive;
+
         /** Adds a scene's actors beside the live ones, keeping their saved ids, as Unreal streams
          * a level into a world. With @p applySettings the world also takes the
          * scene's name, lighting, atmosphere, tone mapping, partition, physics and game rules:
@@ -347,6 +313,7 @@ namespace mikoto::scene {
         MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
 
         /** Canonical save destination: .mktscn or .mktscn.zst according to this scene's setting. */
+        MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path &;
         MKT_NODISCARD auto GetSavePath( const filesystem::Path &filename ) const -> filesystem::Path;
         MKT_NODISCARD auto SerializeText( const filesystem::Path &filename, bool copyMaterials = false ) const -> eastl::string;
 
@@ -389,6 +356,9 @@ namespace mikoto::scene {
         MKT_NODISCARD auto InstantiateHierarchy( const ActorArchive &archive, Actor *parent = nullptr, const eastl::optional<core::float4x4> &rootTransform = {} ) -> Actor *;
 
         MKT_NODISCARD auto GetHierarchySignal() const -> eastl::shared_ptr<HierarchySignal>;
+
+        /** Changes when actors are created, destroyed or moved to another parent. */
+        MKT_NODISCARD auto GetHierarchyRevision() const -> core::u64;
         MKT_NODISCARD auto GetGeometryCache() const -> eastl::shared_ptr<renderer::SceneGeometryCache> &;
 
         /** Retrieves this world's persistent render data, creating CPU caches on first use.
@@ -483,6 +453,9 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetGeometryChanges() const -> const eastl::shared_ptr<GeometryChanges> &;
         MKT_NODISCARD auto GetModelCreationProgress( core::u64 rootID ) const -> eastl::optional<ModelCreationProgress>;
 
+        /** Creates actors from models and queues; component serializers finish models with it. */
+        MKT_NODISCARD auto GetActorCreation() -> ActorCreation &;
+
         /** Whether queued actors are still being created ( models expand over several frames ). */
         MKT_NODISCARD auto HasPendingActorCommands() const -> bool;
         MKT_NODISCARD auto GetActors() const -> const ankerl::unordered_dense::map<core::u64, eastl::unique_ptr<Actor>> &;
@@ -505,28 +478,10 @@ namespace mikoto::scene {
         ~World() override;
 
     private:
+        friend class ActorCreation;
+
+    private:
         // [Internal types]
-        struct ActorCommand {
-            enum class Type {
-                eCreate,
-                eDestroy
-            };
-
-            Type mType{ Type::eCreate };
-            ActorCreateInfo mCreateInfo{};
-
-            core::u64 mEntityID{};
-            core::u64 mParentID{};
-            core::u64 mModelRootID{};
-            core::u64 mAnimatorID{};
-
-            // A model created over several frames.
-            core::usize mNextMesh{};
-            asset::AssetHandle<asset::Model> mModelRequest{};
-
-            bool mFailureReported{};
-        };
-
         // How a document enters the world: as the whole scene, as a prefab instance ( new
         // identities, one root ), or as a streamed cell ( restored identities, references to
         // loaded actors outside the cell kept ).
@@ -536,31 +491,12 @@ namespace mikoto::scene {
             eCell,
         };
 
-        struct StreamingView {
-            const void *mOwner{};
-            core::float3 mPosition{};
-            core::f32 mRange{};
-            std::chrono::steady_clock::time_point mLastSeen{};
-        };
-
-        struct ImportedMaterials {
-            asset::ModelHandle mModel{};
-            ankerl::unordered_dense::map<core::u64, material::MaterialHandle> mMaterials{};
-        };
-
     private:
         // [Internal usage]
         auto LoadActorDocument( const YAML::Node &data, const filesystem::Path &sourcePath,
             const eastl::vector<material::MaterialHandle> *materials, ActorDocumentMode mode,
             Actor *parent = nullptr, const eastl::optional<core::float4x4> &rootTransform = {},
             eastl::vector<core::u64> *createdRoots = nullptr ) -> Actor *;
-
-        auto CollectEntityCommands() -> void;
-        auto ProcessPendingCommands() -> void;
-        auto ProcessDestroyCommands() -> void;
-
-        auto UpdateMeshResidency() -> void;
-        auto ResumeModelCreation( core::u64 rootID, const asset::AssetRef<asset::Model> &reference, core::usize nextMesh ) -> void;
 
         auto RunSystems( WorldPhase phase, WorldFrame &frame ) -> void;
 
@@ -579,23 +515,9 @@ namespace mikoto::scene {
 
         auto RebuildTransformOrder() -> void;
 
-        auto WorkerDestroyActor( core::u64 entityID ) -> void;
-        auto WorkerCreateActor( const ActorCreateInfo &info ) -> void;
-
         auto CreateActorDefault( const ActorCreateInfo &info ) -> Actor *;
-        auto SetupModelNode( Actor *entity, asset::ModelHandle model, core::i32 index ) -> void;
-        auto SetupMeshComponent( Actor *entity, asset::ModelHandle model, core::i32 index ) -> void;
-        auto SetupCameraComponent( Actor *entity, const asset::ModelCameraDescription &description ) -> void;
-        auto AddSingleActorWithRoot( Actor *root, asset::ModelHandle model, core::i32 index, core::u64 animatorID = 0 ) -> void;
-
-        MKT_NODISCARD auto ResolveCommandModel( ActorCommand &command ) -> asset::ModelHandle;
-        MKT_NODISCARD auto ProcessCreateCommand( ActorCommand &command, core::usize &created ) -> bool;
-
-        MKT_NODISCARD auto IsMeshResidencyRequired( entt::entity entity, const MeshComponent &mesh,
-            const TransformComponent &transform, const TagComponent &tag ) const -> bool;
 
         MKT_NODISCARD auto DestroyActorSingle( core::u64 entityID ) -> bool;
-        MKT_NODISCARD auto CreateActorSingle( const ActorCreateInfo &createInfo ) -> Actor *;
         MKT_NODISCARD auto WouldCreateHierarchyCycle( core::u64 entityID, core::u64 parentID ) const -> bool;
 
         MKT_NODISCARD static auto UpdateWorldTransforms(
@@ -608,6 +530,7 @@ namespace mikoto::scene {
         bool mLoadingActorArchive{};
 
         eastl::string mName{};
+        filesystem::Path mSourcePath{};
         bool mCompressionEnabled{};
         // Outlives registry storage; detached component copies hold weak bindings.
         eastl::shared_ptr<GeometryChanges> mGeometryChanges{ eastl::make_shared<GeometryChanges>() };
@@ -638,14 +561,6 @@ namespace mikoto::scene {
         // Installed from WorldSystemRegistry at construction, run by phase in Update.
         eastl::vector<eastl::unique_ptr<WorldSystem>> mSystems{};
 
-        // Deletion and creation is deferred until we call update
-        mutable std::mutex mCommandQueueMutex{};
-        eastl::vector<ActorCommand> mEntityCommands{};
-        eastl::vector<ActorCommand> mPendingEntityCommands{};
-
-        core::u64 mCommandGeneration{};
-        bool mProcessingEntityCommands{};
-
         // Unique because iterators are invalidated on resize
         ankerl::unordered_dense::map<core::u64, eastl::unique_ptr<Actor>> mEntities{};
 
@@ -674,20 +589,12 @@ namespace mikoto::scene {
         mutable eastl::shared_ptr<renderer::SceneGeometryCache> mGeometryCache{};
         mutable core::Ref<renderer::WorldRenderState> mRenderState{};
 
-        // Asset streaming
-        mutable eastl::vector<StreamingView> mStreamingViews{};
-        std::chrono::steady_clock::time_point mResidencyUpdate{};
+        // Queued actors, and which meshes stay loaded.
+        ActorCreation mCreation{ *this };
+        mutable MeshResidency mResidency{};
 
-        // Scene-owned so Play edits cannot mutate the editor scene's materials.
-        ankerl::unordered_dense::map<const asset::Model *, ImportedMaterials> mImportedMaterials{};
-
-        core::u64 mHighlightRoot{};
-        eastl::vector<core::u64> mHighlightRoots{};
-        eastl::vector<core::u64> mHighlightPending{};
-        ankerl::unordered_dense::set<core::u64> mHighlightedEntities{};
-        ankerl::unordered_dense::set<core::u64> mNextHighlightedEntities{};
-
-        bool mHighlightsDirty{ false };
+        // Who is under whom.
+        core::u64 mHierarchyRevision{ 1 };
         eastl::shared_ptr<HierarchySignal> mHierarchySignal{};
 
         // This is updated from when we create/destroy entities

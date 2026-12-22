@@ -40,7 +40,7 @@ namespace mikoto::threading {
         tf::Executor* mExecutor{};
     };
 
-    class TaskService final : public core::IService, public core::Singleton<TaskService> {
+    class TaskService final : public core::ServiceBase, public core::Singleton<TaskService> {
     public:
         explicit TaskService( const TaskServiceCreateInfo& options );
 

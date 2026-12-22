@@ -51,7 +51,7 @@ namespace mikoto::renderer::vulkan {
     };
 
     Denoiser::Denoiser( const DenoiserDescription &description )
-        : IDenoiser{ description }, mState{ eastl::make_unique<State>() } {
+        : DenoiserBase{ description }, mState{ eastl::make_unique<State>() } {
     }
 
     Denoiser::~Denoiser() {

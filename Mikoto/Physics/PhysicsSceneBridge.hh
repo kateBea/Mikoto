@@ -45,6 +45,7 @@
 #include <Physics/Shape.hh>
 
 #include <Scene/Component.hh>
+#include <Scene/TagsAndLayers.hh>
 
 namespace mikoto::scene {
     class Actor;
@@ -65,6 +66,12 @@ namespace mikoto::physics {
         entt::entity mEntity{ entt::null };
         core::u32 mParticle{};
         core::float3 mPosition{};
+    };
+
+    /** A joint that needed more than its break force. */
+    struct BrokenJoint {
+        core::u64 mActor{};// the actor with the joint component
+        core::f32 mForce{};// newtons
     };
 
     struct SoftBodyParticle {
@@ -111,6 +118,12 @@ namespace mikoto::physics {
         auto SetGravityBody( GravityBody body ) -> void;
         auto SetGravity( const core::float3 &gravity ) -> void;
 
+        /** Whether bodies on two layers collide in this world, until it is built again or the
+         * project's table changes.
+         */
+        auto SetLayersCollide( core::u32 a, core::u32 b, bool collide ) -> void;
+        MKT_NODISCARD auto DoLayersCollide( core::u32 a, core::u32 b ) const -> bool;
+
         auto RestartContactNotifications() -> void;
 
         auto EndSoftBodyGrab() -> void;
@@ -143,6 +156,9 @@ namespace mikoto::physics {
          * @return False while the joint is not simulated, or for joints without such an axis.
          */
         MKT_NODISCARD auto ReadJoint( core::u64 guid, core::f32 &position ) const -> bool;
+
+        /** The joints that broke since the last call. */
+        MKT_NODISCARD auto TakeBrokenJoints() -> eastl::vector<BrokenJoint>;
 
         MKT_NODISCARD auto IsSoftBodyGrabActive() const -> bool;
         MKT_NODISCARD auto BeginSoftBodyGrab( const SoftBodyHit &hit ) -> bool;
@@ -355,6 +371,8 @@ namespace mikoto::physics {
 
         // Joints and bridges ( PhysicsSceneBridgeJoints.cc ).
         auto SynchronizeJoints() -> void;
+        auto SynchronizeLayers() -> void;
+        auto BreakJoints( core::f32 step ) -> void;
         auto SynchronizeBridges() -> void;
         auto RemoveJoints( entt::entity body ) -> void;
         auto RemoveJoint( entt::entity entity ) -> void;
@@ -435,6 +453,10 @@ namespace mikoto::physics {
         PhysicsDebugDraw *mDebugDraw{};
 
         GravityBody mGravityBody{ GravityBody::eEarth };
+        // Which layers collide: the project's table when it was last looked at, and this world's.
+        scene::LayerCollisions mProjectCollisions{};
+        scene::LayerCollisions mCollisions{};
+
         core::f32 mStepDelta{};// the step between StartStep and FinishStep
 
         // Bodies.
@@ -443,6 +465,7 @@ namespace mikoto::physics {
 
         // Everything else the bridge keeps in the simulation, by entity.
         ankerl::unordered_dense::map<entt::entity, JointState> mJoints{};
+        eastl::vector<BrokenJoint> mBrokenJoints{};
         ankerl::unordered_dense::map<entt::entity, BridgeState> mBridges{};
         ankerl::unordered_dense::map<entt::entity, CharacterState> mCharacters{};
         ankerl::unordered_dense::map<entt::entity, RagdollState> mRagdolls{};

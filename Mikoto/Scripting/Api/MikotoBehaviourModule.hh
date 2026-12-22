@@ -481,6 +481,18 @@ namespace mikoto::script {
         return static_cast<T *>( FindBehaviour( reference.mWorld, reference.mActor, typeid( T ) ) );
     }
 
+    /** Gives the actor a behaviour of class T unless it has one, and returns it with its Awake and
+     * OnEnable run ( C#'s AddComponent<T> for native behaviours ); null when it could not be made.
+     */
+    template<typename T>
+    auto AddBehaviour( const Actor &actor ) -> T * {
+        if ( auto *existing{ GetBehaviour<T>( actor ) } ) {
+            return existing;
+        }
+
+        return actor.AddBehaviour( GetBehaviourClassName( typeid( T ) ), BehaviourLanguage::eCpp ) ? GetBehaviour<T>( actor ) : nullptr;
+    }
+
     /** The Game Instance as T, or null when the project's class is another ( Unreal's
      * GetGameInstance<T>() ).
      */

@@ -249,6 +249,8 @@ namespace mikoto::renderer {
                 return b.Get<GeomShadingModuleInfo>().mColorImage;
             case FinalImageType::ePostProcessVolumes:
             case FinalImageType::eShadowPath:
+            case FinalImageType::eReflectionProbes:
+            case FinalImageType::eReflectionProbeCoverage:
             case FinalImageType::eTonemap_Output:
                 return b.Get<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
 

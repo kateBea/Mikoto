@@ -167,6 +167,7 @@ namespace mikoto::physics {
                         PhysicsSoftBodyDescription description{
                             .mPose = { position, rotation },
                             .mUserData = tag.GetGuid(),
+                            .mLayer = tag.GetLayer(),
                             .mEdgeCompliance = component.GetEdgeCompliance(),
                             .mPressure = component.GetPressure(),
                             .mGravityFactor = component.GetGravityFactor(),

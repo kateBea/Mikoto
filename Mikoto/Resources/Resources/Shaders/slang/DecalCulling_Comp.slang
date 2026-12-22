@@ -19,50 +19,18 @@
 //
 //   slice( d ) = floor( ln( d / near ) * S / ln( far / near ) )
 //
-// Within those slices each cluster is tested against the box: an oriented box ( centre c, half axes
-// a_i ) and an axis-aligned one ( centre m, half size h ) are disjoint when some axis L separates them,
-//
-//   |dot( c - m, L )| > sum_i |dot( a_i, L )| + dot( h, |L| )
-//
-// Testing the three view axes and the box's three axes ( of the fifteen of the full separating axis
-// theorem, the edge cross products are left out ) keeps a few boxes that only nearly touch: shading
-// rejects their pixels exactly. Ericson, Real-Time Collision Detection, 4.4.1.
+// Within those slices each cluster is tested against the box ( base/ClusterBounds_Helpers ).
 
 #pragma once
 
 #include "base/Base.slang"
 #include "base/Camera_Helpers.slang"
+#include "base/ClusterBounds_Helpers.slang"
 #include "base/ClusteringLights_Helpers.slang"
 #include "base/DecalCulling_Helpers.slang"
 #include "base/Memory_Helpers.slang"
 
 MKT_DECLARE_PUSH_CONSTANT( DecalCullingParams, parameters );
-
-// Half the box's extent along L: sum_i |dot( a_i, L )|.
-float GetDecalExtent( float3 axes[3], float3 axis ) {
-    return abs( dot( axes[0], axis ) ) + abs( dot( axes[1], axis ) ) + abs( dot( axes[2], axis ) );
-}
-
-bool DecalTouchesCluster( float3 center, float3 axes[3], float3 extent, float3 clusterCenter, float3 clusterHalf ) {
-    float3 offset = center - clusterCenter;
-
-    if ( any( abs( offset ) > extent + clusterHalf ) ) {
-        return false;
-    }
-
-    for ( uint i = 0; i < 3; ++i ) {
-        float3 axis = axes[i];
-        if ( dot( axis, axis ) <= 0.0 ) {
-            continue;
-        }
-
-        if ( abs( dot( offset, axis ) ) > GetDecalExtent( axes, axis ) + dot( clusterHalf, abs( axis ) ) ) {
-            return false;
-        }
-    }
-
-    return true;
-}
 
 uint GetDepthSlice( float depth, float nearZ, float farZ, float slices ) {
     return uint( clamp( floor( log( max( depth, nearZ ) / nearZ ) * slices / log( farZ / nearZ ) ), 0.0, slices - 1.0 ) );
@@ -114,7 +82,7 @@ void main( uint3 thread : SV_DispatchThreadID ) {
             float3 clusterCenter = ( bounds.mMinPoint.xyz + bounds.mMaxPoint.xyz ) * 0.5;
             float3 clusterHalf = ( bounds.mMaxPoint.xyz - bounds.mMinPoint.xyz ) * 0.5;
 
-            if ( DecalTouchesCluster( center, axes, extent, clusterCenter, clusterHalf ) ) {
+            if ( BoxTouchesCluster( center, axes, extent, clusterCenter, clusterHalf ) ) {
                 InterlockedOrBufferUint( parameters.mMasks, GetDecalMaskOffset( cluster, word ), bit );
             }
         }

@@ -173,6 +173,7 @@ namespace mikoto::editor {
         }
 
         mPath = filesystem::Path{ directory / "Mikoto" / "preferences.toml" };
+        mThemes = eastl::make_unique<ThemeEditor>( filesystem::Path{ directory / "Mikoto" / "Editor" / "Themes" } );
         mFontChoices = GetBundledInterfaceFonts();
         mBundledFontCount = mFontChoices.size();
         mConsoleFontIndex = GetDefaultConsoleFontIndex();
@@ -218,7 +219,7 @@ namespace mikoto::editor {
         }
 
         const auto &table{ result.table() };
-        mTheme = glm::clamp( table["appearance"]["theme"].value_or( 0 ), 0, 7 );
+        mTheme = table["appearance"]["theme"].value_or( std::string{ kDefaultTheme } ).c_str();
 
         const auto family{ table["appearance"]["font_family"].value_or( std::string_view{ "" } ) };
         if ( !family.empty() ) {
@@ -345,7 +346,7 @@ namespace mikoto::editor {
         const toml::table table{
             { "version", 3 },
             { "appearance", toml::table{
-                                { "theme", mTheme },
+                                { "theme", mTheme.c_str() },
                                 { "font_family", mFontChoices[mFontIndex].mFamily.c_str() },
                                 { "text_scale", mTextScale },
                                 { "console_use_editor_font", mConsoleUseEditorFont },
@@ -368,6 +369,8 @@ namespace mikoto::editor {
 
     auto PreferencesPanel::Save() -> void {
         try {
+            // The preferences name the theme, so its file has to be there.
+            mThemes->Save( mTheme );
             const auto text{ CaptureText() };
             filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( mPath ) };
 
@@ -393,32 +396,9 @@ namespace mikoto::editor {
         auto &style{ ImGui::GetStyle() };
         style = mOriginalStyle;
 
-        if ( mTheme == 1 ) {
-            ImGui::StyleColorsDark();
-        }
-        else if ( mTheme == 2 ) {
-            ImGui::StyleColorsLight();
-        }
-
-        if ( mTheme == 3 ) {
-            ImGui::StyleColorsClassic();
-        }
-        else if ( mTheme == 4 ) {
-            ImGui::StyleColorsDark();
-            imgui::ImGuiService::Get()->SetThemeDarkModeDefault();
-        }
-        else if ( mTheme == 5 ) {
-            ImGui::StyleColorsDark();
-            imgui::ImGuiService::Get()->SetThemeDarkModeAlt();
-        }
-        else if ( mTheme == 6 ) {
-            ImGui::StyleColorsDark();
-        }
-        else if ( mTheme == 7 ) {
-            ImGui::StyleColorsLight();
-        }
-
-        style.Colors[ImGuiCol_ModalWindowDimBg] = { 0.0f, 0.0f, 0.0f, 0.65f };
+        const auto &theme{ mThemes->Resolve( mTheme ) };
+        theme.ApplyTo( style );
+        imgui::SetActiveThemeColors( theme );
         style.FontScaleMain = mTextScale;
 
         if ( mFontIndex != mAppliedFontIndex ) {
@@ -739,6 +719,15 @@ namespace mikoto::editor {
     }
 
     auto PreferencesPanel::OnRender( float ) -> void {
+        // A window of its own, open even while the preferences are closed.
+        const auto theme{ mThemes->DrawWindow( mTheme ) };
+        mPending |= theme.mChanged;
+        mDirty |= theme.mChanged;
+
+        if ( theme.mWantsSave ) {
+            Save();
+        }
+
         if ( !mPanelIsVisible ) {
             return;
         }
@@ -787,11 +776,8 @@ namespace mikoto::editor {
 
             if ( section( 0, MKT_LOC( "preferences_appearance_search" ).c_str() ) ) {
                 ImGui::SeparatorText( MKT_LOC( "preferences_appearance" ).c_str() );
-                const char *themes[]{ "Mikoto", MKT_LOC( "preferences_theme_dark" ).c_str(),
-                    MKT_LOC( "preferences_theme_light" ).c_str(), MKT_LOC( "preferences_theme_classic" ).c_str(),
-                    MKT_LOC( "preferences_theme_dark_default" ).c_str(), MKT_LOC( "preferences_theme_dark_alternative" ).c_str(),
-                    MKT_LOC( "preferences_theme_focused" ).c_str(), MKT_LOC( "preferences_theme_blindness" ).c_str() };
-                changed |= ImGui::Combo( imgui::widget::LocalizedLabel( "preferences_theme" ).c_str(), &mTheme, themes, IM_ARRAYSIZE( themes ) );
+                changed |= mThemes->DrawSelector( mTheme );
+                ImGui::Separator();
                 changed |= DrawFontSelector( mFontIndex, "preferences_ui_font" );
                 changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "preferences_text_scale" ).c_str(), &mTextScale, 0.8f, 1.6f, "%.2f" );
                 ImGui::SeparatorText( MKT_LOC( "preferences_console" ).c_str() );
@@ -1009,7 +995,7 @@ namespace mikoto::editor {
             ImGui::SameLine();
 
             if ( ImGui::Button( imgui::widget::LocalizedLabel( "preferences_reset_defaults" ).c_str() ) ) {
-                mTheme = 0;
+                mTheme = kDefaultTheme;
                 mFontIndex = 0;
                 mConsoleFontIndex = GetDefaultConsoleFontIndex();
                 mConsoleUseEditorFont = kDefaultConsoleUseEditorFont;

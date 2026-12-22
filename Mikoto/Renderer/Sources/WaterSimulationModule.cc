@@ -106,6 +106,37 @@ namespace mikoto::renderer {
     // Sources farther than this from a plane's rest surface ( beyond their radius ) skip it.
     static constexpr f32 kWaterWakeSurfaceMargin{ 1.0f };
 
+    // Matches WaterParameters in base/Water_Helpers.slang.
+    struct WaterParameters {
+        SPointer mVertices{};
+        SPointer mIndices{};
+        SPointer mCamera{};
+        SPointer mSurfaces{};
+        SPointer mWaves{};
+        SPointer mLights{};
+
+        core::u32 mSurface{};
+        core::u32 mLightCount{};
+
+        core::u32 mEnvironment{ 0xffffffffu };
+        core::u32 mIrradiance{ 0xffffffffu };
+        core::u32 mBrdf{ 0xffffffffu };
+        core::u32 mSampler{};
+
+        core::f32 mEnvironmentScale{ 1.0f };
+        core::i32 mToneMap{ -1 };
+
+        core::u32 mSceneColor{ 0xffffffffu };
+        core::u32 mSceneDepth{ 0xffffffffu };
+        core::u32 mScreenSampler{};
+
+        SPointer mFftDisplacement{};
+        SPointer mFftGradients{};
+        SPointer mShadows{};
+        core::u32 mShadowCount{};
+        core::u32 mActor{};
+    };
+
     // Keep these records in sync with base/Water_Helpers.slang. Using float4
     // groups avoids float3 array-stride differences between shader backends.
     struct WaterWaveGPU {
@@ -430,6 +461,32 @@ namespace mikoto::renderer {
 
     // The raster water surface over this view's colour: scene snapshots, the plane pass, coast
     // history and the underwater medium. Requires RegisterSimulation earlier in the same graph.
+    // The geometry every draw of the surface reads.
+    static auto GetSurfaceParameters( RasterContext &ctx, const core::Blackboard &b ) -> WaterParameters {
+        const auto &info{ b.Get<WaterSimulationModuleInfo>() };
+        return WaterParameters{
+            .mVertices = ctx.GetAddress( info.mVertices ),
+            .mIndices = ctx.GetAddress( info.mIndices ),
+            .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+            .mSurfaces = ctx.GetAddress( info.mSurfaces ),
+            .mWaves = ctx.GetAddress( info.mWaves ),
+            .mFftDisplacement = ctx.GetAddress( info.mFftDisplacement ),
+            .mFftGradients = ctx.GetAddress( info.mFftGradients ),
+        };
+    }
+
+    // Quadtree planes draw one patch instance per selected node.
+    static auto DrawPlane( RasterContext &ctx, const WaterParameters &parameters, const WaterSimulationModule::Plane &plane ) -> void {
+        ctx.SetParameters( parameters );
+
+        if ( plane.mPatchCount > 0 ) {
+            ctx.Draw( kWaterPatchVertexCount, plane.mPatchCount );
+        }
+        else {
+            ctx.Draw( plane.mIndexCount );
+        }
+    }
+
     auto WaterSimulationModule::RegisterRender( FrameGraph &graph, bool hdr ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -506,25 +563,15 @@ namespace mikoto::renderer {
 
             const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
 
-            for ( const auto stage: { FGPipelineStage::eVertexShader, FGPipelineStage::ePixelShader } ) {
-                task.Reads( stage, terrain.mVertices )
-                    .Reads( stage, terrain.mSamplingRecords )
-                    .Reads( stage, waterData.mCoast )
-                    .Reads( stage, waterData.mWake );
-            }
-
-            task.Reads( FGPipelineStage::eVertexShader, waterData.mVertices )
-                .Reads( FGPipelineStage::eVertexShader, waterData.mIndices )
-                .Reads( FGPipelineStage::eVertexShader, waterData.mWaves )
+            DeclareActorReads( graph, task );
+            task.Reads( terrain.mVertices )
+                .Reads( terrain.mSamplingRecords )
+                .Reads( waterData.mCoast )
+                .Reads( waterData.mWake )
                 .Reads( waterData.mWaves )
-                .Reads( FGPipelineStage::eVertexShader, waterData.mSurfaces )
-                .Reads( FGPipelineStage::eVertexShader, waterData.mPatches )
                 .Reads( waterData.mSurfaces )
-                .Reads( FGPipelineStage::eVertexShader, waterData.mFftDisplacement )
                 .Reads( waterData.mFftDisplacement )
-                .Reads( waterData.mFftGradients );
-
-            task.Reads( FGPipelineStage::eVertexShader, graph.GetData<CameraModuleInfo>().mCameraData )
+                .Reads( waterData.mFftGradients )
                 .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
                 .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
                 .ColorAttachment( colorTarget );
@@ -580,42 +627,7 @@ namespace mikoto::renderer {
 
                 ctx.Bind( info.mPipeline );
 
-                struct Parameters {
-                    SPointer mVertices{};
-                    SPointer mIndices{};
-                    SPointer mCamera{};
-                    SPointer mSurfaces{};
-                    SPointer mWaves{};
-                    SPointer mLights{};
-
-                    core::u32 mSurface{};
-                    core::u32 mLightCount{};
-
-                    core::u32 mEnvironment{ 0xffffffffu };
-                    core::u32 mIrradiance{ 0xffffffffu };
-                    core::u32 mBrdf{ 0xffffffffu };
-                    core::u32 mSampler{};
-
-                    core::f32 mEnvironmentScale{ 1.0f };
-                    core::i32 mToneMap{ -1 };
-
-                    core::u32 mSceneColor{ 0xffffffffu };
-                    core::u32 mSceneDepth{ 0xffffffffu };
-                    core::u32 mScreenSampler{};
-
-                    SPointer mFftDisplacement{};
-                    SPointer mFftGradients{};
-                    SPointer mShadows{};
-                    core::u32 mShadowCount{};
-                } params{};
-
-                params.mVertices = ctx.GetAddress( info.mVertices );
-                params.mIndices = ctx.GetAddress( info.mIndices );
-                params.mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
-                params.mSurfaces = ctx.GetAddress( info.mSurfaces );
-                params.mWaves = ctx.GetAddress( info.mWaves );
-                params.mFftDisplacement = ctx.GetAddress( info.mFftDisplacement );
-                params.mFftGradients = ctx.GetAddress( info.mFftGradients );
+                auto params{ GetSurfaceParameters( ctx, b ) };
 
                 if ( hdr ) {
                     params.mSceneColor = ctx.GetSRV( info.mSceneColor );
@@ -642,17 +654,8 @@ namespace mikoto::renderer {
                     params.mToneMap = static_cast<core::i32>( mScene->GetToneMapping() );
                 }
 
-                // Quadtree planes draw one patch instance per selected node.
                 for ( const auto &plane: mPlanes ) {
-                    ctx.SetParameters( params );
-
-                    if ( plane.mPatchCount > 0 ) {
-                        ctx.Draw( kWaterPatchVertexCount, plane.mPatchCount );
-                    }
-                    else {
-                        ctx.Draw( plane.mIndexCount );
-                    }
-
+                    DrawPlane( ctx, params, plane );
                     ++params.mSurface;
                 }
 
@@ -1360,6 +1363,41 @@ namespace mikoto::renderer {
                 ctx.EnsureBufferCapacity( info.mWaves, waves.size() * sizeof( WaterWaveGPU ) );
                 mUploads.Upload( info.mWaves, 0, waves.data(), waves.size() * sizeof( WaterWaveGPU ) );
             }
+        }
+    }
+
+    auto WaterSimulationModule::CanDrawActors( FrameGraph &graph ) const -> bool {
+        const auto *info{ graph.TryGetData<WaterSimulationModuleInfo>() };
+        return info && info->mSurfaces.mHandle && info->mPatches.mHandle;
+    }
+
+    auto WaterSimulationModule::SetActorShaders( FGPipelineDescription &pipeline ) const -> void {
+        pipeline.PushShader( "WaterPlane_Vert.slang", FGStageType::eVertex )
+            .PushShader( "WaterActor_Frag.slang", FGStageType::ePixel );
+    }
+
+    // What WaterPlane_Vert reads; the surface records hold the terrain, coast and wake addresses.
+    auto WaterSimulationModule::DeclareActorReads( FrameGraph &graph, FGTask &task ) const -> void {
+        const auto &water{ graph.GetData<WaterSimulationModuleInfo>() };
+        const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
+
+        for ( const auto buffer: { water.mVertices, water.mIndices, water.mWaves, water.mSurfaces, water.mPatches, water.mFftDisplacement,
+                  water.mCoast, water.mWake, terrain.mVertices, terrain.mSamplingRecords, graph.GetData<CameraModuleInfo>().mCameraData } ) {
+            task.Reads( FGPipelineStage::eVertexShader, buffer );
+        }
+    }
+
+    auto WaterSimulationModule::DrawActors( RasterContext &context, core::Blackboard &blackboard, const ActorMask &mask ) const -> void {
+        auto parameters{ GetSurfaceParameters( context, blackboard ) };
+
+        for ( const auto &plane: mPlanes ) {
+            parameters.mActor = mask.mGetValue( plane.mEntity );
+
+            if ( parameters.mActor != 0 ) {
+                DrawPlane( context, parameters, plane );
+            }
+
+            ++parameters.mSurface;
         }
     }
 }// namespace mikoto::renderer

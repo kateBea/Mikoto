@@ -19,6 +19,7 @@
 #include <Audio/AudioSource.hh>
 #include <Audio/AudioService.hh>
 
+#include <Scene/Components/AudioRuntime.hh>
 #include <Scene/World.hh>
 #include <Scene/Component.hh>
 
@@ -108,7 +109,8 @@ namespace mikoto::editor {
                 auto& component{ std::get<1>( entry ) };
                 auto& tag{ std::get<2>( entry ) };
 
-                auto source{ component.GetSource() };
+                const auto *voice{ mState->mActiveScene->GetRegistry().try_get<scene::AudioVoice>( entity ) };
+                auto source{ voice ? voice->GetSource() : audio::AudioSourceHandle{} };
                 ++count;
                 // Registry handles include the generation; truncated asset GUIDs
                 // could alias controls belonging to different voices.
@@ -127,7 +129,7 @@ namespace mikoto::editor {
                 ImGui::TextUnformatted( source->IsPlaying() ? MKT_LOC( "audio_mixer_playing" ).c_str() : source->IsPaused() ? MKT_LOC( "audio_mixer_paused" ).c_str()
                                                                                                                             : MKT_LOC( "audio_mixer_stopped" ).c_str() );
                 ImGui::TableSetColumnIndex( 2 );
-                auto settings{ source->GetSettings() };
+                auto settings{ component.GetSettings() };
                 bool changed{ imgui::ToggleSwitch( "3D", settings.mSpatialized ) };
                 imgui::widget::ItemTooltip( MKT_LOC( "audio_mixer_use_headphone_hrtf_positioning_off_preserves_stereo_for_music_and" ).c_str() );
                 ImGui::TableSetColumnIndex( 3 );
@@ -140,7 +142,7 @@ namespace mikoto::editor {
                 imgui::widget::ItemTooltip( MKT_LOC( "audio_mixer_source_gain_1_0_is_the_original_level_high_gains" ).c_str() );
 
                 if ( changed ) {
-                    source->SetSettings( settings );
+                    component.SetSettings( settings );
                 }
 
                 ImGui::TableSetColumnIndex( 4 );

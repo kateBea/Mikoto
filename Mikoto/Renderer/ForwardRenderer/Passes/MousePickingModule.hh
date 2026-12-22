@@ -16,11 +16,16 @@
 #define MIKOTO_RENDERER_FORWARD_RENDERER_MOUSE_PICKING_MODULE_HH
 
 #include <EASTL/optional.h>
+#include <EASTL/span.h>
+#include <EASTL/vector.h>
+
+#include <ankerl/unordered_dense.h>
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/ForwardRenderer/Passes/ActorMaskPass.hh>
 #include <Renderer/Rhi/Types.hh>
 
 namespace mikoto::renderer {
@@ -53,16 +58,26 @@ namespace mikoto::renderer {
     public:
         explicit MousePickingModule( rhi::RenderResolution resolution );
 
+        /** The ID image and its readback. Register after everything the actor drawers read. */
         auto RegisterSelectionBuffer( FrameGraph &graph ) -> void;
+
+        auto SetScene( const scene::World *world ) -> void;
+        auto SetCamera( const scene::Camera *camera ) -> void;
+        auto SetGeometryManager( GeometryModule &geometry ) -> void;
+
+        /** Draws actors that aren't meshes; takes the view's drawers. */
+        MKT_NODISCARD auto GetMaskPass() -> ActorMaskPass &;
 
         auto Invalidate() -> void;
         auto CancelPendingPick() -> void;
-        auto RequestPixel( const ReadPixelViewportInfo &viewport ) -> bool;
+        /** @param behind actors to look through, to reach what they cover. */
+        auto RequestPixel( const ReadPixelViewportInfo &viewport, eastl::span<const core::u64> behind = {} ) -> bool;
 
-        /** Redraws the ID image every frame instead of only for queued picks.
-         * @param enabled Set while another pass samples the ID image each frame.
-         */
-        auto SetContinuousRendering( bool enabled ) -> void;
+        /** Tints the actor under a dragged texture or material. Register after presentation. */
+        auto RegisterDropHover( FrameGraph &graph ) -> void;
+
+        /** The actor to tint, or 0 for none. The ID image is redrawn every frame meanwhile. */
+        auto SetDropHover( core::u32 id ) -> void;
 
         /** Returns the completed pick result and clears it. */
         MKT_NODISCARD auto GetPickResult() -> eastl::optional<core::u32>;
@@ -81,6 +96,9 @@ namespace mikoto::renderer {
 
     private:
         // [Internal usage]
+        auto GatherActors( ActorMask &mask ) -> void;
+
+        MKT_NODISCARD auto IsDrawnThisFrame() const -> bool;
         MKT_NODISCARD static auto MapPickingPixel(
             const ReadPixelViewportInfo &viewport,
             core::u32 width, core::u32 height ) -> eastl::optional<PickingPixel>;
@@ -88,15 +106,22 @@ namespace mikoto::renderer {
     private:
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
 
+        // The view.
+        const scene::World *mWorld{};
+        const scene::Camera *mCamera{};
+        GeometryModule *mGeometry{};
+        ActorMaskPass mMaskPass;
+
         ReadRegion mReadRegion{};
         eastl::vector<core::u32> mData{};
         eastl::optional<core::u32> mPickResult{};
         eastl::optional<PickingPixel> mQueuedPick{};
+        ankerl::unordered_dense::set<core::u64> mBehind{};// looked through by the queued pick
 
         core::u64 mReadbackGeneration{};
         bool mIsReadbackDone{};
         bool mIsReadbackInFlight{};
-        bool mRendersContinuously{};
+        core::u32 mDropHover{};
     };
 
 }// namespace mikoto::renderer

@@ -207,32 +207,18 @@ namespace mikoto::scene {
         return mPath;
     }
 
-    auto DecalComponent::GetAsset() const -> eastl::shared_ptr<const DecalAsset> {
-        if ( mAsset.IsEmpty() ) {
-            mAssetData.reset();
-            mLoadedAsset = {};
-            return nullptr;
+    auto DecalPlayback::Follow( const DecalComponent &decal ) -> void {
+        if ( mLoadedAsset == decal.mAsset && mLoadedRevision == DecalAsset::GetRevision() ) {
+            return;
         }
 
-        // Read again when the path changes or any asset was saved since.
-        if ( mAsset != mLoadedAsset || mLoadedRevision != DecalAsset::GetRevision() ) {
-            mAssetData = DecalAsset::Load( mAsset );
-            mLoadedAsset = mAsset;
-            mLoadedRevision = DecalAsset::GetRevision();
-        }
-
-        return mAssetData;
+        mAsset = decal.mAsset.IsEmpty() ? nullptr : DecalAsset::Load( decal.mAsset );
+        mLoadedAsset = decal.mAsset;
+        mLoadedRevision = DecalAsset::GetRevision();
     }
 
-    auto DecalComponent::GetLook() const -> const DecalSettings & {
-        const auto asset{ GetAsset() };
-        return asset ? asset->GetSettings() : mSettings;
-    }
-
-    auto DecalComponent::operator==( const DecalComponent &other ) const -> bool {
-        return mAsset == other.mAsset && mSettings == other.mSettings && mSize == other.mSize && mTint == other.mTint &&
-               mSortOrder == other.mSortOrder && mLayers == other.mLayers && mFadeDistance == other.mFadeDistance &&
-               mFadeLength == other.mFadeLength && mFrame == other.mFrame;
+    auto DecalPlayback::GetLook( const DecalComponent &decal ) const -> const DecalSettings & {
+        return mAsset ? mAsset->GetSettings() : decal.mSettings;
     }
 
     // Frame f of a columns x rows grid, numbered left to right from the top.
@@ -364,6 +350,7 @@ namespace mikoto::scene {
         decal.mDecal.mLayers = spawn.mLayers;
         decal.mDecal.mFrame = spawn.mFrame;
 
+        decal.mPlayback.Follow( decal.mDecal );
         mDecals.push_back( eastl::move( decal ) );
         mHandles.push_back( mNextHandle );
         return mNextHandle++;
@@ -388,6 +375,7 @@ namespace mikoto::scene {
         for ( core::usize index{}; index < mDecals.size(); ) {
             auto &decal{ mDecals[index] };
             decal.mAge += seconds;
+            decal.mPlayback.Follow( decal.mDecal );
 
             if ( decal.mLifetime > 0.0f && decal.mAge >= decal.mLifetime ) {
                 mDecals.erase( mDecals.begin() + index );

@@ -338,8 +338,8 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
 
-        MKT_NODISCARD auto InitializeDenoiser( rhi::IDenoiser *denoiser ) -> bool override;
-        MKT_NODISCARD auto DispatchDenoiser( rhi::IDenoiser *denoiser, const rhi::DenoiserDispatch &dispatch ) -> rhi::DenoiserResult override;
+        MKT_NODISCARD auto InitializeDenoiser( rhi::DenoiserBase *denoiser ) -> bool override;
+        MKT_NODISCARD auto DispatchDenoiser( rhi::DenoiserBase *denoiser, const rhi::DenoiserDispatch &dispatch ) -> rhi::DenoiserResult override;
 
         ~CommandList() override;
 

@@ -33,7 +33,7 @@ namespace mikoto::physics {
     /** One physics backend, process-wide: its SDK state, job system and shape cooking. The
      * physics service creates it on first request; every world it created shuts down first.
      */
-    class IPhysicsEngine : public core::IService {
+    class IPhysicsEngine : public core::ServiceBase {
     public:
         MKT_NODISCARD virtual auto GetBackend() const -> PhysicsBackend = 0;
         MKT_NODISCARD virtual auto GetName() const -> eastl::string_view = 0;

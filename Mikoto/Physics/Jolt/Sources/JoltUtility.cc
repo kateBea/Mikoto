@@ -128,7 +128,7 @@ namespace mikoto::physics::jolt {
             }
 
             JPH::Ref<JPH::VehicleConstraint> constraint{ new JPH::VehicleConstraint{ body, settings } };
-            constraint->SetVehicleCollisionTester( new JPH::VehicleCollisionTesterRay{ kMovingLayer } );
+            constraint->SetVehicleCollisionTester( new JPH::VehicleCollisionTesterRay{ body.GetObjectLayer() } );
 
             return constraint;
         }
@@ -209,10 +209,10 @@ namespace mikoto::physics::jolt {
         JPH::Ref<JPH::VehicleConstraint> constraint{ new JPH::VehicleConstraint{ body, settings } };
 
         if ( vehicle.mCylinderWheelCast || type == VehicleType::eMotorcycle ) {
-            constraint->SetVehicleCollisionTester( new JPH::VehicleCollisionTesterCastCylinder{ kMovingLayer, type == VehicleType::eMotorcycle ? 1.0f : .1f } );
+            constraint->SetVehicleCollisionTester( new JPH::VehicleCollisionTesterCastCylinder{ body.GetObjectLayer(), type == VehicleType::eMotorcycle ? 1.0f : .1f } );
         }
         else {
-            constraint->SetVehicleCollisionTester( new JPH::VehicleCollisionTesterRay{ kMovingLayer } );
+            constraint->SetVehicleCollisionTester( new JPH::VehicleCollisionTesterRay{ body.GetObjectLayer() } );
         }
 
         // Jolt's demo preserves its historical longitudinal grip with a 10x

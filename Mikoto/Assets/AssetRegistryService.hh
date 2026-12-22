@@ -81,7 +81,7 @@ namespace mikoto::asset {
     // This service will ultimately be scoped, we cannot tie this to the application
     // Every project will load its own, when we load a new project we load its asset service
     // and free everything from before
-    class AssetRegistryService final : public core::IService, public core::Singleton<AssetRegistryService> {
+    class AssetRegistryService final : public core::ServiceBase, public core::Singleton<AssetRegistryService> {
     public:
         explicit AssetRegistryService( const AssetRegistryServiceDescription& options );
 

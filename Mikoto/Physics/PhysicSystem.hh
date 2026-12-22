@@ -37,7 +37,7 @@ namespace mikoto::physics {
      * request, and picks the engine for a scene's world description. Each world's physics
      * system ( PhysicsWorldSystem, registered here ) owns that scene's world.
      */
-    class PhysicSystem final : public core::IService, public core::Singleton<PhysicSystem> {
+    class PhysicSystem final : public core::ServiceBase, public core::Singleton<PhysicSystem> {
     public:
         explicit PhysicSystem( const PhysicServiceCreateInfo &options );
 

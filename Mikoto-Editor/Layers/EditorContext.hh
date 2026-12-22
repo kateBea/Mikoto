@@ -24,7 +24,6 @@
 #include <EASTL/unique_ptr.h>
 #include <EASTL/vector.h>
 
-#include <Theme/Theme.hh>
 
 #include <Application/AnimationAssignment.hh>
 #include <Application/AssetImportDialog.hh>

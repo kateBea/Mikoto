@@ -52,6 +52,7 @@ namespace mikoto::physics {
             eastl::vector<b2ShapeId> mShapes{};
 
             core::u64 mUserData{};
+            core::u32 mLayer{};
 
             core::f64 mDepth{};
 
@@ -78,6 +79,8 @@ namespace mikoto::physics {
         auto ActivateActor( PhysicsActorID actor ) -> void override;
         auto SetActorMass( PhysicsActorID actor, core::f32 mass ) -> void override;
         auto SetActorTrigger( PhysicsActorID actor, bool trigger ) -> void override;
+        auto SetActorLayer( PhysicsActorID actor, core::u32 layer ) -> void override;
+        auto SetLayerCollisions( eastl::span<const core::u32> collisions ) -> void override;
         auto SetActorFreezeRotation( PhysicsActorID actor, bool frozen ) -> void override;
         auto SetActorGravityFactor( PhysicsActorID actor, core::f32 factor ) -> void override;
         auto SetActorLinearVelocity( PhysicsActorID actor, const core::float3 &velocity ) -> void override;
@@ -139,6 +142,8 @@ namespace mikoto::physics {
         auto ReadEvents() -> void;
         auto ApplyMass( Body &body ) -> void;
         auto CreateShapes( Body &body ) -> void;
+        auto ApplyFilter( const Body &body ) -> void;
+        MKT_NODISCARD auto MakeFilter( core::u32 layer ) const -> b2Filter;
         auto DestroyShapes( Body &body ) -> void;
 
         MKT_NODISCARD auto Find( PhysicsActorID actor ) -> Body *;
@@ -152,6 +157,9 @@ namespace mikoto::physics {
 
         // Bodies, and the actors their shapes belong to.
         ankerl::unordered_dense::map<core::u64, Body> mBodies{};
+
+        // One row per layer; the bridge sets the project's table before the first body.
+        eastl::array<core::u32, 32> mLayerCollisions{};
         ankerl::unordered_dense::map<core::u64, core::u64> mShapeUserData{};
 
         // Shape handles to reuse.

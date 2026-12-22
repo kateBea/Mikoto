@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <cstring>
+#include <fstream>
 #include <limits>
 
 #include <EASTL/sort.h>
@@ -20,7 +21,11 @@
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
 
+#include <Logging/Logger.hh>
+
 #include <Material/VolumeMaterial.hh>
+
+#include <Memory/BufferSpan.hh>
 
 #include <Renderer/Clouds/CloudShadowMap.hh>
 #include <Renderer/Core/CommandContext.hh>
@@ -77,6 +82,29 @@ namespace mikoto::renderer {
     // The legacy ambient sky colour ( CloudAmbientModel::eLegacy ).
     static constexpr float3 kLegacySkyColor{ 0.40f, 0.55f, 0.85f };
 
+    // The pixel of a block the near layer traces, frame by frame: a Bayer order, so consecutive
+    // frames land far apart.
+    static constexpr uint2 kNearSamples[]{
+        { 0, 0 }, { 2, 2 }, { 2, 0 }, { 0, 2 },
+        { 1, 1 }, { 3, 3 }, { 3, 1 }, { 1, 3 },
+        { 1, 0 }, { 3, 2 }, { 3, 0 }, { 1, 2 },
+        { 0, 1 }, { 2, 3 }, { 2, 1 }, { 0, 3 },
+    };
+
+    // The blue noise's bytes, or nothing when the file is missing or has another size.
+    static auto LoadBlueNoise() -> eastl::vector<ubyte> {
+        constexpr usize kBytes{ usize{ kCloudBlueNoiseSide } * kCloudBlueNoiseSide * kCloudBlueNoiseSlices };
+        eastl::vector<ubyte> noise( kBytes );
+        std::ifstream file{ kCloudBlueNoisePath, std::ios::binary };
+
+        if ( !file.read( reinterpret_cast<char *>( noise.data() ), as<std::streamsize>( kBytes ) ) ) {
+            MKT_CORE_LOGGER_ERROR( "Clouds: {} is missing or too short; the march uses interleaved gradient noise instead.", kCloudBlueNoisePath );
+            noise.clear();
+        }
+
+        return noise;
+    }
+
     // The march stops once every channel's transmittance is below this.
     static constexpr f32 kTransmittanceCutoff{ 0.005f };
 
@@ -116,6 +144,10 @@ namespace mikoto::renderer {
 
     auto CloudsModule::HasField( u32 index ) const -> bool {
         return index < mClouds.size() && mClouds[index].mRecord.mModel != as<u32>( material::VolumeDensityModel::eCloudscape );
+    }
+
+    auto CloudsModule::HasNearLayer() const -> bool {
+        return mSettings.mTraceResolution == CloudTraceResolution::eNearQuarter;
     }
 
     auto CloudsModule::Prepare( const scene::World *scene, const scene::Camera *camera, const AtmosphereData *atmosphere, bool aerialPerspective ) -> void {
@@ -163,13 +195,14 @@ namespace mikoto::renderer {
     }
 
     // Everything Clouds_Density.slang reads: the records ( placement, material, wind ), the fields,
-    // grids and density graphs, the interaction shapes, the detail strength, and the time when wind
-    // moves the noise. Lightning only lights the clouds, so its flashes are left out.
+    // grids and density graphs, the interaction shapes, the detail strength, the edge and base shaping,
+    // and the time when wind moves the noise. Lightning only lights the clouds, so its flashes are left out.
     auto CloudsModule::UpdateDensityHash() -> void {
         u64 hash{ CombineHash( mHashes.mGrid, mHashes.mGraphDensity ) };
         hash = CombineHash( hash, mInteractionHash );
         hash = HashBytes( mFieldHashes.data(), mFieldHashes.size() * sizeof( u64 ), hash );
         hash = HashValue( mFrame.mDetailStrength, HashValue( mFrame.mFieldSize, hash ) );
+        hash = HashValue( mFrame.mBaseFlatness, HashValue( mFrame.mEdgeSharpness, hash ) );
         bool windy{};
 
         for ( const auto &source: mClouds ) {
@@ -495,6 +528,12 @@ namespace mikoto::renderer {
         mFrame.mJitterModel = as<u32>( mSettings.mJitterModel );
         mFrame.mNearDetailFootprint = mSettings.mNearDetailFootprint;
         mFrame.mSplitDistance = mSettings.mSplitDistance;
+
+        mFrame.mNearSample = kNearSamples[mFrame.mFrameIndex % std::size( kNearSamples )];
+        mFrame.mLayerDistance = mSettings.mLayerDistance;
+        mFrame.mEdgeSharpness = mSettings.mEdgeSharpness;
+        mFrame.mBaseFlatness = mSettings.mBaseFlatness;
+        mFrame.mBaseDarkness = mSettings.mBaseDarkness;
     }
 
     // Reject history on camera cuts and teleports as well as content changes; ordinary motion
@@ -520,7 +559,8 @@ namespace mikoto::renderer {
 
     static auto GetTraceDivisor( CloudTraceResolution resolution ) -> u32 {
         switch ( resolution ) {
-            case CloudTraceResolution::eFull: {
+            case CloudTraceResolution::eFull:
+            case CloudTraceResolution::eNearQuarter: {
                 return 1;
             }
             case CloudTraceResolution::eHalf: {
@@ -562,6 +602,17 @@ namespace mikoto::renderer {
         info.mModels = buffer( "Clouds_Models", kCloudRecordsOffset + mCapacity * sizeof( CloudRecord ) );
         info.mAmbient = buffer( "Clouds_Ambient", sizeof( CloudAmbientLight ) );
         info.mPaths = buffer( "Clouds_Paths", kMaxCloudVolumes * kMaxCloudPathPoints * sizeof( float4 ) );
+
+        const auto noise{ LoadBlueNoise() };
+        info.mHasBlueNoise = !noise.empty();
+
+        if ( info.mHasBlueNoise ) {
+            info.mBlueNoise = graph.Create( FGBufferDescription{}
+                .SetName( "Clouds_BlueNoise" )
+                .SetSizeBytes( noise.size() )
+                .SetUsage( BufferUsageFlagsBits::Structured )
+                .SetInitialData( memory::BufferSpanHandle::New( noise.data(), noise.size() ) ) );
+        }
 
         info.mClampSampler = graph.Create( FGSamplerDescription{}
             .SetName( "Clouds_ClampLinear" )
@@ -642,46 +693,7 @@ namespace mikoto::renderer {
         info.mShadowOpticalDepth = shadowMap( "Clouds_ShadowOpticalDepth" );
         info.mShadowDepth = shadowMap( "Clouds_ShadowDepth" );
 
-        // View targets at the trace resolution. Alpha holds metric distances, so they stay float32.
-        const auto dimensions{ InferDimensions( mResolution ) };
-        const u32 width{ as<u32>( dimensions.first ) };
-        const u32 height{ as<u32>( dimensions.second ) };
-        const u32 divisor{ GetTraceDivisor( mSettings.mTraceResolution ) };
-        const u32 traceWidth{ ( width + divisor - 1 ) / divisor };
-        const u32 traceHeight{ ( height + divisor - 1 ) / divisor };
-        mFrame.mScreenSize = float2{ width, height };
-        mFrame.mTraceSize = float2{ traceWidth, traceHeight };
-
-        const auto view{ [&]( cstr name ) {
-            return FGTextureDescription{}
-                .SetName( name )
-                .SetWidth( traceWidth )
-                .SetHeight( traceHeight )
-                .SetFormat( Format::eRGBA32_FLOAT )
-                .SetUsage( storage | TextureUsageFlagsBits::CopySource | TextureUsageFlagsBits::CopyDest );
-        } };
-
-        // The raw trace is consumed in the same frame, so it may alias other memory; the filtered
-        // views swap with their history each frame.
-        info.mRawRadiance = graph.CreateTransient( view( "Clouds_RawRadiance" ) );
-        info.mRawTransmittance = graph.CreateTransient( view( "Clouds_RawTransmittance" ) );
-        info.mRadiance = graph.Create( view( "Clouds_FilteredRadiance" ) );
-        info.mTransmittance = graph.Create( view( "Clouds_FilteredTransmittance" ) );
-        info.mRadianceHistory = graph.Create( view( "Clouds_RadianceHistory" ) );
-        info.mTransmittanceHistory = graph.Create( view( "Clouds_TransmittanceHistory" ) );
-
-        // The scene copy and composite live only between the copy-in and copy-out passes.
-        const auto full{ [&]( cstr name, TextureUsageFlags usage ) {
-            return graph.CreateTransient( FGTextureDescription{}
-                .SetName( name )
-                .SetWidth( width )
-                .SetHeight( height )
-                .SetFormat( Format::eRGBA16_FLOAT )
-                .SetUsage( usage ) );
-        } };
-
-        info.mSceneCopy = full( "Clouds_SceneCopy", TextureUsageFlagsBits::CopyDest | TextureUsageFlagsBits::ShaderResource );
-        info.mComposite = full( "Clouds_Composite", TextureUsageFlagsBits::CopySource | TextureUsageFlagsBits::UnorderedAccess );
+        RegisterViewTargets( graph );
 
         // Graph programs are appended to the model buffer, which may grow: that must happen
         // before the upload pass records its barriers.
@@ -733,6 +745,52 @@ namespace mikoto::renderer {
         }
     }
 
+    // The view targets. They are half floats, with their distances in kilometres ( StoreCloudDistance ).
+    auto CloudsModule::RegisterViewTargets( FrameGraph &graph ) -> void {
+        auto &info{ graph.GetOrCreate<CloudsModuleInfo>() };
+        const auto dimensions{ InferDimensions( mResolution ) };
+        const uint2 screen{ as<u32>( dimensions.first ), as<u32>( dimensions.second ) };
+        const auto divided{ [&]( u32 divisor ) { return ( screen + divisor - 1u ) / divisor; } };
+        const auto trace{ divided( GetTraceDivisor( mSettings.mTraceResolution ) ) };
+        const auto nearTrace{ HasNearLayer() ? divided( kCloudNearBlock ) : uint2{} };
+
+        mFrame.mScreenSize = float2{ screen };
+        mFrame.mTraceSize = float2{ trace };
+        mFrame.mNearTraceSize = float2{ nearTrace };
+
+        const auto target{ []( cstr name, uint2 size, TextureUsageFlags usage ) {
+            return FGTextureDescription{}
+                .SetName( name )
+                .SetWidth( size.x )
+                .SetHeight( size.y )
+                .SetFormat( Format::eRGBA16_FLOAT )
+                .SetUsage( usage );
+        } };
+
+        // The raw traces are consumed in the same frame, so they may alias other memory; the
+        // filtered views swap with their history each frame.
+        const auto storage{ TextureUsageFlagsBits::ShaderResource | TextureUsageFlagsBits::UnorderedAccess };
+        info.mRawRadiance = graph.CreateTransient( target( "Clouds_RawRadiance", trace, storage ) );
+        info.mRawTransmittance = graph.CreateTransient( target( "Clouds_RawTransmittance", trace, storage ) );
+        info.mRadiance = graph.Create( target( "Clouds_FilteredRadiance", trace, storage ) );
+        info.mTransmittance = graph.Create( target( "Clouds_FilteredTransmittance", trace, storage ) );
+        info.mRadianceHistory = graph.Create( target( "Clouds_RadianceHistory", trace, storage ) );
+        info.mTransmittanceHistory = graph.Create( target( "Clouds_TransmittanceHistory", trace, storage ) );
+
+        if ( HasNearLayer() ) {
+            info.mNearRawRadiance = graph.CreateTransient( target( "Clouds_NearRawRadiance", nearTrace, storage ) );
+            info.mNearRawTransmittance = graph.CreateTransient( target( "Clouds_NearRawTransmittance", nearTrace, storage ) );
+            info.mNearRadiance = graph.Create( target( "Clouds_NearRadiance", screen, storage ) );
+            info.mNearTransmittance = graph.Create( target( "Clouds_NearTransmittance", screen, storage ) );
+            info.mNearRadianceHistory = graph.Create( target( "Clouds_NearRadianceHistory", screen, storage ) );
+            info.mNearTransmittanceHistory = graph.Create( target( "Clouds_NearTransmittanceHistory", screen, storage ) );
+        }
+
+        // The scene copy and composite live only between the copy-in and copy-out passes.
+        info.mSceneCopy = graph.CreateTransient( target( "Clouds_SceneCopy", screen, TextureUsageFlagsBits::CopyDest | TextureUsageFlagsBits::ShaderResource ) );
+        info.mComposite = graph.CreateTransient( target( "Clouds_Composite", screen, TextureUsageFlagsBits::CopySource | TextureUsageFlagsBits::UnorderedAccess ) );
+    }
+
     auto CloudsModule::Upload( TransferContext &ctx, Blackboard &b ) -> void {
         const auto &clouds{ b.Get<CloudsModuleInfo>() };
         const auto &terrain{ b.Get<TerrainModuleInfo>() };
@@ -746,6 +804,7 @@ namespace mikoto::renderer {
         mFrame.mBolts = ctx.GetAddress( clouds.mBolts );
         mFrame.mAmbient = ctx.GetAddress( clouds.mAmbient );
         mFrame.mPaths = ctx.GetAddress( clouds.mPaths );
+        mFrame.mBlueNoise = clouds.mHasBlueNoise ? ctx.GetAddress( clouds.mBlueNoise ) : 0;
         mFrame.mDistanceFields = ctx.GetAddress( clouds.mDistanceFields );
         mFrame.mTerrainVertices = ctx.GetAddress( terrain.mVertices );
         mFrame.mTerrainRecords = ctx.GetAddress( terrain.mSamplingRecords );

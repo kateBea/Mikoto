@@ -27,6 +27,7 @@
 
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/Core/FrameGraph.hh>
+#include <Renderer/Core/FrameGraphBarriers.hh>
 #include <Renderer/Core/FrameGraphPass.hh>
 #include <Renderer/Core/FrameGraphPassRecording.hh>
 #include <Renderer/Core/FrameGraphTypes.hh>
@@ -221,6 +222,85 @@ namespace mikoto::renderer {
                 mPass.mName.c_str(), name.c_str(), handle );
             MKT_ASSERT( false, "A frame graph pass uses a resource it did not declare." );
         }
+    }
+
+    // The declared use each state of a switchable target stands for.
+    static auto GetTargetScope( const FGTargetUse use ) -> FGBarrierHistory {
+        FGResourceTrack track{};
+
+        switch ( use ) {
+            case FGTargetUse::eAttachment: {
+                track.mStages.push_back( FGPipelineStage::eRenderTarget );
+                track.mAccess = FGResourceAccess::eWrite;
+                break;
+            }
+            case FGTargetUse::eSampled: {
+                track.mStages.push_back( FGPipelineStage::ePixelShader );
+                track.mAccess = FGResourceAccess::eRead;
+                break;
+            }
+            case FGTargetUse::eCopySource: {
+                track.mStages.push_back( FGPipelineStage::eCopy );
+                track.mAccess = FGResourceAccess::eRead;
+                break;
+            }
+        }
+
+        return GetUseScope( FGResourceType::eTexture, track );
+    }
+
+    static auto MakeTextureBarrier( rhi::ITexture *texture, const FGBarrierHistory &before, const FGBarrierHistory &after ) -> rhi::BarrierDescription {
+        rhi::TextureBarrierDescription barrier{};
+        barrier.mTexture = texture;
+        barrier.mStageBefore = before.mStages;
+        barrier.mStageAfter = after.mStages;
+        barrier.mAccessBefore = before.mAccess;
+        barrier.mAccessAfter = after.mAccess;
+        barrier.mLayoutBefore = before.mLayout;
+        barrier.mLayoutAfter = after.mLayout;
+
+        rhi::BarrierDescription description{};
+        description.mTextures.push_back( barrier );
+
+        return description;
+    }
+
+    auto FGPassRecording::SwitchTarget( const FGTextureHandle target, const FGTargetUse use ) -> void {
+        const auto &switchable{ mPass.mSwitchableTargets };
+
+        if ( eastl::find( switchable.begin(), switchable.end(), target.mHandle ) == switchable.end() ) {
+            MKT_ASSERT( use == FGTargetUse::eAttachment, "Only a target declared with SwitchableTarget can be read while its pass records." );
+            return;
+        }
+
+        auto entry{ eastl::find_if( mTargetUses.begin(), mTargetUses.end(), [target]( const auto &known ) { return known.first.mHandle == target.mHandle; } ) };
+
+        if ( entry == mTargetUses.end() ) {
+            // The graph's own barrier made it an attachment before the pass.
+            entry = &mTargetUses.emplace_back( target, FGTargetUse::eAttachment );
+
+            if ( use == FGTargetUse::eAttachment ) {
+                return;
+            }
+        }
+
+        // Two reads in a row need nothing; two render scopes still need the first one's writes.
+        if ( entry->second == use && use != FGTargetUse::eAttachment ) {
+            return;
+        }
+
+        mCommands.SetBarrier( MakeTextureBarrier( GetTexture( target ), GetTargetScope( entry->second ), GetTargetScope( use ) ) );
+        entry->second = use;
+    }
+
+    auto FGPassRecording::RestoreTargets() -> void {
+        for ( const auto &[target, use]: mTargetUses ) {
+            if ( use != FGTargetUse::eAttachment ) {
+                mCommands.SetBarrier( MakeTextureBarrier( GetTexture( target ), GetTargetScope( use ), GetTargetScope( FGTargetUse::eAttachment ) ) );
+            }
+        }
+
+        mTargetUses.clear();
     }
 
     auto FGPassRecording::SetParameters( const void *data, core::u32 bytes ) -> void {
@@ -583,9 +663,9 @@ namespace mikoto::renderer {
         mRecording.InvalidateParameters();
     }
 
-    static auto GetNativeDenoiser( FGPassRecording &recording, FGDenoiserHandle denoiser ) -> rhi::IDenoiser * {
+    static auto GetNativeDenoiser( FGPassRecording &recording, FGDenoiserHandle denoiser ) -> rhi::DenoiserBase * {
         recording.NoteUse( denoiser.mHandle );
-        return core::checked_cast<rhi::IDenoiser *>( recording.GetResources().Get( denoiser.mHandle ).mResource.GetPtr() );
+        return core::checked_cast<rhi::DenoiserBase *>( recording.GetResources().Get( denoiser.mHandle ).mResource.GetPtr() );
     }
 
     static auto ResolveDenoiserDispatch( FGPassRecording &recording, const FGDenoiserDispatch &dispatch ) -> rhi::DenoiserDispatch {
@@ -787,12 +867,44 @@ namespace mikoto::renderer {
                 continue;
             }
 
+            mRecording.SwitchTarget( target.mRenderTarget, FGTargetUse::eAttachment );
+
             // One mip and one array slice (a cube face) per attachment.
             pass.AddRenderTarget( texture, target.mClearColor, target.mLoadOp,
                 rhi::TextureSubresourceSet{ target.mMipLevel, 1, target.mFaceIndex, 1 } );
         }
 
         mRecording.GetCommands().BeginRenderPass( pass );
+    }
+
+    auto RasterContext::SampleTarget( const FGTextureHandle target ) -> core::u32 {
+        mRecording.SwitchTarget( target, FGTargetUse::eSampled );
+
+        return GetSRV( target );
+    }
+
+    auto RasterContext::CopyTarget( const FGTextureHandle target, const rhi::TextureSlice &region, const rhi::TextureHandle &destination ) -> void {
+        const rhi::TextureSlice corner{ .mWidth = region.mWidth, .mHeight = region.mHeight };
+        rhi::TextureHandle owned{ destination };
+        auto *texture{ owned.GetPtr() };
+        auto &commands{ mRecording.GetCommands() };
+
+        // Outside the graph, another pass may still be sampling it.
+        const FGBarrierHistory readable{
+            .mStages = rhi::PipelineStageFlagsBits::AllCommands,
+            .mAccess = rhi::BarrierAccessFlagsBits::ShaderSampledRead,
+            .mLayout = rhi::TextureLayoutBits::ShaderResource,
+        };
+        const FGBarrierHistory written{
+            .mStages = rhi::PipelineStageFlagsBits::Copy,
+            .mAccess = rhi::BarrierAccessFlagsBits::TransferWrite,
+            .mLayout = rhi::TextureLayoutBits::CopyDest,
+        };
+
+        mRecording.SwitchTarget( target, FGTargetUse::eCopySource );
+        commands.SetBarrier( MakeTextureBarrier( texture, readable, written ) );
+        commands.Copy( mRecording.GetTexture( target ), region, texture, corner );
+        commands.SetBarrier( MakeTextureBarrier( texture, written, readable ) );
     }
 
     auto RasterContext::EndRender() -> void {

@@ -205,6 +205,11 @@ namespace mikoto::scripting::api {
         return { static_cast<core::f32>( position.first ), static_cast<core::f32>( position.second ) };
     }
 
+    auto Input::GetMouseViewportPosition() -> core::float2 {
+        const auto *service{ ScriptingService::GetPtr() };
+        return service ? service->GetPointer() : core::float2{};
+    }
+
     auto Input::GetMouseDelta() -> core::float2 {
         const auto *input{ GetInput() };
         const auto delta{ input ? input->GetMouseDelta() : eastl::pair<core::f64, core::f64>{} };

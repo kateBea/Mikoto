@@ -172,10 +172,14 @@ static const float kCloudscapeAmbientExtinction = 0.5;
 
 // Ambient light at a height fraction h through the cloud, blending ground light below to sky
 // light above as sqrt( h ) ( Hillaire 2016 uses a top and a bottom ambient term ), dimmed by
-// the optical depth towards the sky and, inside dense profiles, by sqrt( 1 - profile ).
+// the optical depth towards the sky and, inside dense profiles, by sqrt( 1 - profile ). The base
+// darkness takes light from the lowest part of the cloud, where the sky above is hidden most:
+// a cumulus reads as grey below and white above.
 // The ambient intensity setting defaults to 0.25, which scaled the legacy constant colour. The
 // atmosphere's light is physical, so the default maps to 1.
 static const float kCloudDefaultAmbientIntensity = 0.25;
+static const float kCloudBaseHeight = 0.35;// Height fraction the base darkness fades out over.
+static const float kCloudDarkestBase = 0.2;// Light left at the very base at full darkness.
 
 float3 CloudAmbient( CloudsFrameData frame, float h, float profile, float skyOpticalDepth ) {
     float3 sky = frame.mAmbientColor.rgb;
@@ -189,7 +193,9 @@ float3 CloudAmbient( CloudsFrameData frame, float h, float profile, float skyOpt
         intensity /= kCloudDefaultAmbientIntensity;
     }
 
+    float base = 1 - smoothstep( 0, kCloudBaseHeight, h );
     float3 light = lerp( ground, sky, sqrt( saturate( h ) ) ) * intensity;
+    light *= lerp( 1, kCloudDarkestBase, base * saturate( frame.mBaseDarkness ) );
 
     return light * lerp( 1, sqrt( saturate( 1 - profile ) ), saturate( frame.mEdgeDarkening ) ) * exp( -max( skyOpticalDepth, 0 ) );
 }

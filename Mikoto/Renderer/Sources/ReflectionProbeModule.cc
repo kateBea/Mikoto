@@ -22,6 +22,10 @@
 #include <Core/Profiler.hh>
 
 #include <Renderer/Core/WorldRenderState.hh>
+#include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
+#include <Renderer/ForwardRenderer/Passes/GeometryScene.hh>
+#include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
+#include <Renderer/ForwardRenderer/Passes/PresentationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ReflectionProbeModule.hh>
 #include <Renderer/ReflectionProbes/ReflectionProbeWorld.hh>
 
@@ -34,6 +38,13 @@ namespace mikoto::renderer {
     // A sphere's volume is 4/3 pi r^3; a box's is the product of its full extents.
     static constexpr core::f32 kSphereVolumeFactor{ 4.0f / 3.0f * std::numbers::pi_v<core::f32> };
     static constexpr core::f32 kBoxVolumeFactor{ 8.0f };
+
+    // One bit per probe, and the culling's thread group ( ReflectionProbeCulling_Comp ).
+    static constexpr core::usize kClusterMaskBytes{ kMaxReflectionProbes / 8 };
+    static constexpr core::u32 kCullingGroupSize{ 64 };
+
+    // The mirror ball at a selected probe's capture point, in metres.
+    static constexpr core::f32 kMirrorBallRadius{ 0.25f };
 
     // A probe frame: the actor's rotation ( its scale removed ) and position. Rows map world to local.
     struct ProbeFrame {
@@ -58,14 +69,31 @@ namespace mikoto::renderer {
 
     auto ReadReflectionProbes( FGTask &task, const FrameGraph &graph ) -> FGTask & {
         if ( const auto *probes{ graph.TryGetData<ReflectionProbeModuleInfo>() } ) {
-            task.Reads( probes->mFrame ).Reads( probes->mRecords );
+            task.Reads( probes->mFrame ).Reads( probes->mRecords ).Reads( probes->mClusters );
         }
 
         return task;
     }
 
+    ReflectionProbeModule::ReflectionProbeModule( rhi::RenderResolution resolution )
+        : mResolution{ resolution } {}
+
     auto ReflectionProbeModule::SetScene( const scene::World *scene ) -> void {
         mScene = scene;
+    }
+
+    auto ReflectionProbeModule::SetDebug( ReflectionProbeDebugView view, eastl::span<const core::u64> selection ) -> void {
+        mDebugView = view;
+        mBallProbe = 0;
+
+        for ( const auto id: selection ) {
+            const auto *actor{ mScene ? mScene->FindByID( id ) : nullptr };
+
+            if ( actor && actor->HasComponent<scene::ReflectionProbeComponent>() ) {
+                mBallProbe = id;
+                return;
+            }
+        }
     }
 
     auto ReflectionProbeModule::Gather( TransferContext &ctx ) -> void {
@@ -73,6 +101,7 @@ namespace mikoto::renderer {
 
         mGathered.clear();
         mRecords.clear();
+        mBall.reset();
 
         auto *cubes{ mScene ? mScene->GetRenderState()->FindReflectionProbes() : nullptr };
 
@@ -114,6 +143,10 @@ namespace mikoto::renderer {
                 record.mProxyRows[row] = frame.mRows[row];
             }
 
+            if ( static_cast<core::u64>( tag.GetGuid() ) == mBallProbe ) {
+                mBall = MirrorBall{ .mCenter = core::float3{ record.mCapture }, .mCube = record.mCube };
+            }
+
             const auto extents{ core::float3{ record.mInfluenceExtents } };
             const auto radius{ record.mInfluenceExtents.w };
 
@@ -151,10 +184,12 @@ namespace mikoto::renderer {
 
         info.mFrame = buffer( "ReflectionProbe_Frame", sizeof( ReflectionProbeFrame ) );
         info.mRecords = buffer( "ReflectionProbe_Records", sizeof( ReflectionProbeRecord ) );
+        info.mClusters = buffer( "ReflectionProbe_Clusters", kClusterMaskBytes );
 
         graph.AddTask( FGTask::Transfer( "ReflectionProbe_Upload" )
             .CopyDestination( info.mFrame )
             .CopyDestination( info.mRecords )
+            .CopyDestination( info.mClusters )
             .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) -> void {
                 const auto &data{ b.Get<ReflectionProbeModuleInfo>() };
                 Gather( ctx );
@@ -164,10 +199,113 @@ namespace mikoto::renderer {
                     ctx.UploadArray( data.mRecords, 0, mRecords );
                 }
 
+                const auto *prepass{ b.TryGet<PrepassModuleInfo>() };
+                const auto clusters{ prepass ? prepass->mClusterCount : 0u };
+                ( void )ctx.EnsureBufferCapacity( data.mClusters, std::max( clusters, 1u ) * kClusterMaskBytes );
+
                 ctx.UploadValue( data.mFrame, 0, ReflectionProbeFrame{
+                    .mGridSize = prepass ? prepass->mGridSize : core::float4{},
                     .mRecords = ctx.GetAddress( data.mRecords ),
+                    .mClusters = ctx.GetAddress( data.mClusters ),
                     .mCount = static_cast<core::u32>( mRecords.size() ),
+                    .mClusterCount = clusters,
                 } );
+            } ) );
+    }
+
+    auto ReflectionProbeModule::RegisterCulling( FrameGraph &graph ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "ReflectionProbe_Culling" )
+            .SetPipelineType( rhi::PipelineType::eCompute )
+            .PushShader( "ReflectionProbeCulling_Comp.slang", FGStageType::eCompute ) ) };
+        const auto &probes{ graph.GetData<ReflectionProbeModuleInfo>() };
+
+        graph.AddTask( FGTask::Compute( "ReflectionProbe_Culling" )
+            .Writes( probes.mClusters )
+            .Reads( probes.mFrame )
+            .Reads( probes.mRecords )
+            .Reads( graph.GetData<PrepassModuleInfo>().mClusterBuffer )
+            .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+            .Executes( [this, pipeline]( ComputeContext &ctx, core::Blackboard &b ) -> void {
+                const auto &prepass{ b.Get<PrepassModuleInfo>() };
+
+                if ( mRecords.empty() || prepass.mClusterCount == 0 ) {
+                    return;
+                }
+
+                // Matches CullingParams in ReflectionProbeCulling_Comp.slang.
+                struct CullingParams {
+                    core::u64 mClusters{};
+                    core::u64 mCamera{};
+                    core::u64 mFrame{};
+                } params{
+                    .mClusters = ctx.GetAddress( prepass.mClusterBuffer ),
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mFrame = ctx.GetAddress( b.Get<ReflectionProbeModuleInfo>().mFrame ),
+                };
+                ctx.SetParameters( params );
+                ctx.Bind( pipeline );
+                ctx.Dispatch( ( prepass.mClusterCount + kCullingGroupSize - 1 ) / kCullingGroupSize, 1, 1 );
+            } ) );
+    }
+
+    auto ReflectionProbeModule::RegisterDebugOverlay( FrameGraph &graph ) -> void {
+        MKT_BEGIN_PROFILER();
+
+        const auto pipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "ReflectionProbe_Debug" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "ReflectionProbeDebug_Frag.slang", FGStageType::ePixel ) ) };
+        const auto &prepass{ graph.GetData<PrepassModuleInfo>() };
+
+        auto task{ FGTask::Raster( "ReflectionProbe_Debug" )
+            .Reads( prepass.mPrepassDepthTarget )
+            .Reads( prepass.mGBufferNormalTarget )
+            .Reads( graph.GetData<CameraModuleInfo>().mCameraData ) };
+        ReadReflectionProbes( task, graph );
+
+        graph.AddTask( task.ColorAttachment( graph.GetData<PresentationPassData>().mColorImage )
+            .Executes( [this, pipeline]( RasterContext &ctx, core::Blackboard &b ) -> void {
+                if ( mDebugView == ReflectionProbeDebugView::eNone && !mBall ) {
+                    return;
+                }
+
+                // Matches DebugParams in ReflectionProbeDebug_Frag.slang.
+                struct DebugParams {
+                    core::float4 mBall{};
+                    core::u64 mCamera{};
+                    core::u32 mDepth{};
+                    core::u32 mNormals{};
+                    core::u32 mSampler{};
+                    core::u32 mMode{};
+                    core::u32 mBallCube{};
+                } params{
+                    .mBall = mBall ? core::float4{ mBall->mCenter, kMirrorBallRadius } : core::float4{},
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget ),
+                    .mNormals = ctx.GetSRV( b.Get<PrepassModuleInfo>().mGBufferNormalTarget ),
+                    .mSampler = ctx.GetSampler( b.Get<GeometrySceneInfo>().mBasicSampler ),
+                    .mMode = static_cast<core::u32>( mDebugView ),
+                    .mBallCube = mBall ? mBall->mCube : 0u,
+                };
+                const auto [width, height]{ InferDimensions( mResolution ) };
+                ctx.SetParameters( params );
+                ctx.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ static_cast<core::i32>( width ), static_cast<core::i32>( height ) } )
+                    .AddRenderTarget( b.Get<PresentationPassData>().mColorImage, rhi::Color{}, rhi::LoadOp::eLoad ) );
+                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
+                    rhi::Viewport( static_cast<core::f32>( width ), static_cast<core::f32>( height ) ) ) );
+                ctx.Bind( pipeline );
+                ctx.Draw( 3 );
+                ctx.EndRender();
             } ) );
     }
 }// namespace mikoto::renderer

@@ -21,6 +21,8 @@
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/MediaPlayer.hh>
 
+#include <Scene/Components/VideoScreen.hh>
+
 namespace mikoto::renderer {
 
     using namespace mikoto::core;
@@ -38,7 +40,7 @@ namespace mikoto::renderer {
 
         // CPU playback selects pictures and prepares immutable decode descriptions
         // before any graph setup. Setup and recording share these strong snapshots.
-        for ( const auto [entity, component, tag]: registry.view<scene::VideoComponent, scene::TagComponent>().each() ) {
+        for ( const auto [entity, component, tag]: registry.view<scene::VideoScreen, scene::TagComponent>().each() ) {
             auto player{ component.GetPlayer() };
 
             if ( !tag.IsActive() || !player ) {

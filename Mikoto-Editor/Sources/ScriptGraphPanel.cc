@@ -564,8 +564,9 @@ namespace mikoto::editor {
             ed::EndNode();
 
             if ( node.mType != scripting::ScriptNodeType::eComment ) {
-                imgui::DrawBlueprintHeader( id, header, error ? ImVec4{ .6f, .15f, .15f, 1 } : node.mType == scripting::ScriptNodeType::eBeginPlay ? ImVec4{ .5f, .15f, .18f, 1 }
-                                                                                                                                                   : ImVec4{ .18f, .3f, .42f, 1 } );
+                imgui::DrawBlueprintHeader( id, header, imgui::GetColor( error                                                   ? imgui::ThemeColor::eGraphErrorHeader
+                                                                      : node.mType == scripting::ScriptNodeType::eBeginPlay ? imgui::ThemeColor::eGraphEventHeader
+                                                                                                                            : imgui::ThemeColor::eGraphHeader ) );
             }
 
             const auto position{ ed::GetNodePosition( id ) };

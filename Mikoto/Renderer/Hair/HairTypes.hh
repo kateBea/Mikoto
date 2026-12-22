@@ -75,16 +75,23 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kHairMaxCapsules{ 8 };
 
     struct HairGroomRecord {
+        // Placement.
         core::float4x4 mTransform{ 1.0f };// groom space to world, relative to the world's origin
         core::float4 mBoundsMinimum{};    // conservative world box for culling ( xyz ), w: unused
         core::float4 mBoundsMaximum{};
+
+        // Fibre optics.
         core::float4 mAbsorption{};       // sigma_a per unit fibre radius ( xyz ), w: eta
         core::float4 mRoughness{};        // beta_m, beta_n, cuticle tilt alpha ( radians ), w: unused
+
+        // Forces.
         core::float4 mSimulation{};       // damping, local stiffness, global stiffness, gravity ( m/s^2 )
         core::float4 mCollision{};        // sphere centre ( world ) and radius; radius 0: none
         core::float4 mWind{};             // wind velocity ( m/s ) at the groom, w: drag ( 1/s )
         core::float4 mStep{};             // step ( s ), step / previous step, time ( s ), unused
+
         core::float4 mColor{};            // raster single-pass transmittance exp( -4 sigma_a ), w: unused
+
         core::uint4 mLayout{};            // first strand, strand count, points per strand, first point
         core::uint4 mOptions{};           // flags, constraint iterations, first word of the density block, capsule count
         // Capsule c: end A ( xyz, world ) and radius ( w ) in [ 2 c ], end B in [ 2 c + 1 ].

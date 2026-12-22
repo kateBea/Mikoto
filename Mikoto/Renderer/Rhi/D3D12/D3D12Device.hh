@@ -77,6 +77,9 @@ namespace mikoto::renderer::d3d12 {
     public:
         explicit Fence( core::u64 initialValue );
 
+        MKT_NODISCARD operator HANDLE() const;
+        MKT_NODISCARD operator ID3D12Fence*() const;
+
         auto SetDebugName( eastl::string_view name ) -> void override;
 
         MKT_NODISCARD auto Signal( core::u64 fenceValue ) -> bool override;
@@ -89,14 +92,12 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
 
-        MKT_NODISCARD operator HANDLE() const;
-        MKT_NODISCARD operator ID3D12Fence*() const;
-
         ~Fence() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         HANDLE mFenceEvent{};
@@ -136,11 +137,13 @@ namespace mikoto::renderer::d3d12 {
     public:
         explicit GpuUploadManager( rhi::IGpuDevice* device );
 
-        auto SubAllocate( core::usize byteSize, core::usize alignment = 1 ) -> GpuUploadAllocation*;
         auto ReclaimMemory() -> void;
+        auto SubAllocate( core::usize byteSize, core::usize alignment = 1 ) -> GpuUploadAllocation*;
 
         ~GpuUploadManager();
+
     private:
+        // [Internal types]
         struct StagingAllocation {
             rhi::BufferHandle mBuffer{};
             eastl::unique_ptr<memory::MemoryArena<rhi::IBuffer, memory::FreeListFirstFitAllocator>> mMemoryArena{};
@@ -149,6 +152,8 @@ namespace mikoto::renderer::d3d12 {
         static constexpr core::u32 kMaxBuffers{ 32 };
         static constexpr core::u32 kMaxSubAllocations{ 100 };
 
+    private:
+        // [Internal usage]
         auto CreateBuffer( core::usize minimumSize ) -> StagingAllocation*;
         auto CreateSubAllocation( rhi::IBuffer* buffer ) -> GpuUploadAllocation*;
 
@@ -167,11 +172,11 @@ namespace mikoto::renderer::d3d12 {
     // https://diligentgraphics.com/diligent-engine/architecture/d3d12/managing-descriptor-heaps/
     class IDescriptorHeap : public core::INonCopyable, public core::INonMoveable {
     public:
-        virtual auto AllocateDescriptors( core::u32 count ) -> DescriptorIndex = 0;
         virtual auto AllocateDescriptor() -> DescriptorIndex = 0;
+        virtual auto AllocateDescriptors( core::u32 count ) -> DescriptorIndex = 0;
 
-        virtual auto ReleaseDescriptors( DescriptorIndex baseIndex, core::u32 count ) -> void = 0;
         virtual auto ReleaseDescriptor( DescriptorIndex index ) -> void = 0;
+        virtual auto ReleaseDescriptors( DescriptorIndex baseIndex, core::u32 count ) -> void = 0;
 
         MKT_NODISCARD virtual auto GetHeap() const -> ID3D12DescriptorHeap* = 0;
         MKT_NODISCARD virtual auto GetCpuHandle( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE = 0;
@@ -202,12 +207,13 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto GetHeap() const -> ID3D12DescriptorHeap* override;
         MKT_NODISCARD auto GetHeapType() const -> D3D12_DESCRIPTOR_HEAP_TYPE;
-        MKT_NODISCARD auto GetCpuHandle( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE override;
-        MKT_NODISCARD auto GetCpuHandleShaderVisible( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE override;
-        MKT_NODISCARD auto GetGpuHandle( DescriptorIndex index ) const -> D3D12_GPU_DESCRIPTOR_HANDLE override;
         MKT_NODISCARD auto GetShaderVisibleHeap() const -> ID3D12DescriptorHeap* override;
+        MKT_NODISCARD auto GetCpuHandle( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE override;
+        MKT_NODISCARD auto GetGpuHandle( DescriptorIndex index ) const -> D3D12_GPU_DESCRIPTOR_HANDLE override;
+        MKT_NODISCARD auto GetCpuHandleShaderVisible( DescriptorIndex index ) const -> D3D12_CPU_DESCRIPTOR_HANDLE override;
 
     private:
+        // [Internal usage]
         auto Grow( core::u32 minRequiredSize ) -> HRESULT;
 
     private:
@@ -301,6 +307,8 @@ namespace mikoto::renderer::d3d12 {
         explicit BindingLayout( const renderer::rhi::BindingLayoutDescription& desc );
         explicit BindingLayout( const renderer::rhi::DescriptorTableLayoutDescription& desc );
 
+        auto SetDebugName( eastl::string_view name ) -> void override;
+
         MKT_NODISCARD auto GetRegisterSpace() const -> core::u32 override;
 
         MKT_NODISCARD auto IsBindless() const -> bool override;
@@ -313,16 +321,15 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto GetNextIndexForDescriptor(D3D12_DESCRIPTOR_RANGE_TYPE descriptor ) const -> core::u32;
 
-        auto SetDebugName( eastl::string_view name ) -> void override;
-
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
 
         ~BindingLayout() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         core::u32 mRegisterSpace{};
@@ -352,6 +359,8 @@ namespace mikoto::renderer::d3d12 {
 
         auto SetDebugName( eastl::string_view name ) -> void override;
 
+        auto Update( const rhi::BindingTableDescription& desc ) -> void;
+
         MKT_NODISCARD auto GetNativeHandle( renderer::rhi::ObjectType type ) -> renderer::rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( renderer::rhi::ObjectType type ) const -> renderer::rhi::Object override;
 
@@ -359,13 +368,12 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetSamplerRange() const -> const DescriptorRange&;
 
         MKT_NODISCARD auto Snapshot() -> rhi::BindingTableHandle;
-        auto Update( const rhi::BindingTableDescription& desc ) -> void;
 
         ~BindingTable() override;
 
     protected:
-        auto Initialize() -> void override;
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         rhi::BindingLayoutHandle mBindingLayout{};
@@ -382,39 +390,44 @@ namespace mikoto::renderer::d3d12 {
 
     class DescriptorTable : public rhi::IDescriptorTable {
     public:
-        MKT_NODISCARD auto GetBindingLayout() const -> rhi::BindingLayoutHandle override;
-        auto ReleaseIndex( rhi::DescriptorTableIndex index, rhi::ResourceType type, core::u32 slot ) -> void override;
         explicit DescriptorTable( rhi::BindingLayoutHandle setLayout, DeviceResources& resources );
 
+        auto ReleaseIndex( rhi::DescriptorTableIndex index, rhi::ResourceType type, core::u32 slot ) -> void override;
+
         auto SetDebugName( eastl::string_view name ) -> void override;
+
+        auto UnRegisterIndex( DescriptorIndex index, rhi::ResourceType type, core::u32 slot ) -> void;
+
+        MKT_NODISCARD auto GetBindingLayout() const -> rhi::BindingLayoutHandle override;
 
         MKT_NODISCARD auto GetNativeHandle( renderer::rhi::ObjectType type ) -> renderer::rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( renderer::rhi::ObjectType type ) const -> renderer::rhi::Object override;
 
-        ~DescriptorTable() override;
-
         MKT_NODISCARD auto GetCapacity( core::u32 ) const -> core::u32 override;
 
         MKT_NODISCARD auto AllocateIndex( rhi::ResourceType type, core::u32 slot ) -> DescriptorIndex;
-        auto UnRegisterIndex( DescriptorIndex index, rhi::ResourceType type, core::u32 slot ) -> void;
 
         MKT_NODISCARD auto GetLayout() const -> const BindingLayout*;
+
+        ~DescriptorTable() override;
 
     private:
         friend class CommandList;
         friend class Device;
-        mutable ankerl::unordered_dense::map<core::u64, rhi::DeviceObjectHandle> mResources{};
-
-        auto Initialize() -> void override;
-        auto Destroy() -> void override;
 
     private:
+        // [Internal usage]
+        auto Destroy() -> void override;
+        auto Initialize() -> void override;
+
+    private:
+        mutable ankerl::unordered_dense::map<core::u64, rhi::DeviceObjectHandle> mResources{};
+
         DeviceResources* mDeviceResources{};
         rhi::BindingLayoutHandle mBindingLayout{};
         mutable std::mutex mDescriptorMutex{};
         ankerl::unordered_dense::map<core::u32, ankerl::unordered_dense::set<DescriptorIndex>> mSamplerIndices{};
         ankerl::unordered_dense::map<core::u32, ankerl::unordered_dense::set<DescriptorIndex>> mResourceIndices{};
-
     };
 
     class InputLayout : public renderer::rhi::IInputLayout {
@@ -424,14 +437,15 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetNumAttributes() const -> core::u32 override;
         MKT_NODISCARD auto GetAttributeDescription(core::u32 index) const -> const renderer::rhi::VertexAttributeDescription& override;
 
-        MKT_NODISCARD auto GetInputElements() -> const D3D12_INPUT_ELEMENT_DESC*;
         MKT_NODISCARD auto GetInputElementsCount() -> UINT;
+        MKT_NODISCARD auto GetInputElements() -> const D3D12_INPUT_ELEMENT_DESC*;
 
         ~InputLayout() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         eastl::vector<D3D12_INPUT_ELEMENT_DESC> mInputElems{};
@@ -444,8 +458,9 @@ namespace mikoto::renderer::d3d12 {
     // https://learn.microsoft.com/en-us/windows/win32/direct3d12/root-signatures
     class PipelineLayout : public renderer::rhi::IPipelineLayout {
     public:
-
         explicit PipelineLayout(const renderer::rhi::PipelineLayoutCreateDescription& description);
+
+        operator ID3D12RootSignature*() const;
 
         auto SetDebugName( const eastl::string_view name ) -> void override;
 
@@ -458,13 +473,11 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto GetDescription() const -> const renderer::rhi::PipelineLayoutCreateDescription& override;
 
-        operator ID3D12RootSignature*() const;
-
         ~PipelineLayout() override;
 
     protected:
-        auto Initialize() -> void override;
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         core::u32 mRootConstantIndex{};
@@ -484,40 +497,43 @@ namespace mikoto::renderer::d3d12 {
 
     class Queue final : public renderer::rhi::IQueue {
     public:
+        explicit Queue( renderer::rhi::QueueType type, renderer::rhi::QueueOpSupportFlags flags );
+
+        // Conversion operators
+        operator ID3D12CommandQueue*() const;
+
         auto GetType() const -> rhi::QueueType override;
         auto GetOpSupportFlags() const -> rhi::QueueOpSupportFlags override;
 
-    private:
-        rhi::QueueType mType{ rhi::QueueType::eInvalid };
-        rhi::QueueOpSupportFlags mOpSupportFlags{ rhi::QueueOpSupportFlagsBits::Graphics };
-
-    public:
-        explicit Queue( renderer::rhi::QueueType type, renderer::rhi::QueueOpSupportFlags flags );
-
         auto ExecuteCommandLists( const renderer::rhi::SubmitInfo& submitInfo ) -> void override;
-
-        // D3D12 Specifics
-        MKT_NODISCARD auto GetCurrentTimeline() -> core::u64;
-        MKT_NODISCARD auto AllocateCmdList() -> renderer::rhi::CommandListHandle;
 
         auto WaitIdle() -> void;
         auto WaitForSubmission( core::u64 value ) -> void;
         auto Signal(Fence* fence, core::u64 value) -> void;
 
-        // Conversion operators
-        operator ID3D12CommandQueue*() const;
+        // D3D12 Specifics
+        MKT_NODISCARD auto GetCurrentTimeline() -> core::u64;
+        MKT_NODISCARD auto AllocateCmdList() -> renderer::rhi::CommandListHandle;
 
         ~Queue() override;
 
     private:
+        friend class CommandList;
+
+    private:
+        // [Internal usage]
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
-    private:
-        friend class CommandList;
-
 #if defined( MIKOTO_ENABLE_TRACY )
         auto InitializeGpuProfiler( core::u64 connection ) -> void;
+#endif
+
+    private:
+        rhi::QueueType mType{ rhi::QueueType::eInvalid };
+        rhi::QueueOpSupportFlags mOpSupportFlags{ rhi::QueueOpSupportFlagsBits::Graphics };
+
+#if defined( MIKOTO_ENABLE_TRACY )
         eastl::shared_ptr<tracy::D3D12QueueCtx> mGpuProfiler{};
         eastl::optional<core::u64> mGpuProfilerConnection{};
 #endif
@@ -548,10 +564,10 @@ namespace mikoto::renderer::d3d12 {
     /** References and fine-grained uses owned by one command-buffer recording. */
     class CommandListResources {
     public:
+        auto Clear() -> void;
         auto Reserve( core::usize count ) -> void;
         auto Retain( const rhi::DeviceObject* resource ) -> void;
         auto Record( const rhi::BarrierDescription& barriers ) -> void;
-        auto Clear() -> void;
 
         /** Returns only usage recorded here; first imports need an explicit source scope. */
         MKT_NODISCARD auto GetUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage>;
@@ -589,46 +605,24 @@ namespace mikoto::renderer::d3d12 {
     // https://devblogs.microsoft.com/directx/a-look-inside-d3d12-resource-state-barriers/
     // https://learn.microsoft.com/en-us/windows/win32/direct3d12/recording-command-lists-and-bundles
     class CommandList final : public rhi::ICommandList {
-    private:
-        auto RetainResource( const rhi::DeviceObject* resource ) -> void;
-
-        auto ValidateQueryPool( rhi::IQueryPool* pool ) const -> QueryPool&;
-
-    private:
-        rhi::QueueType mQueueType{ rhi::QueueType::eInvalid };
-        core::u32 mSelfManagedCommandListCount{ 4 };
-
-        friend class QueryPool;
-        friend class AccelerationStructure;
-        friend class RayTracingPipeline;
-
-        auto PrepareRayTracing( rhi::DeviceObject& resource ) -> ID3D12GraphicsCommandList7*;
-        auto BuildOpacityMicromap( OpacityMicromap& micromap ) -> void;
-
     public:
-        MKT_NODISCARD auto GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> override;
-        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> override;
-
         explicit CommandList( rhi::IQueue* queue );
 
-        MKT_NODISCARD auto GetStatistics() const -> const rhi::CommandListStatistics& override;
+        MKT_NODISCARD operator ID3D12GraphicsCommandList7*() const;
 
-        auto Open( const rhi::CommandListBeginDescription& desc ) -> void override;
         auto Close() -> void override;
+        auto Open( const rhi::CommandListBeginDescription& desc ) -> void override;
         auto DecodeVideo( const rhi::VideoDecodeDescription& description ) -> void override;
 
         auto SetDebugName( eastl::string_view name ) -> void override;
 
         auto SetBarrier( const rhi::BarrierDescription& description ) -> void override;
 
-        auto AcquireResource( const rhi::BufferBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
         auto ReleaseResource( const rhi::BufferBarrierDescription& description, rhi::IQueue* destQueue ) -> void override;
+        auto AcquireResource( const rhi::BufferBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
 
-        auto AcquireResource( const rhi::TextureBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
         auto ReleaseResource( const rhi::TextureBarrierDescription& description, rhi::IQueue* destQueue ) -> void override;
-
-        MKT_NODISCARD auto InitializeDenoiser( rhi::IDenoiser* denoiser ) -> bool override;
-        MKT_NODISCARD auto DispatchDenoiser( rhi::IDenoiser* denoiser, const rhi::DenoiserDispatch& dispatch ) -> rhi::DenoiserResult override;
+        auto AcquireResource( const rhi::TextureBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
 
         auto SetClearColor( rhi::ITexture* renderTarget, rhi::Color color ) -> void override;
 
@@ -638,16 +632,16 @@ namespace mikoto::renderer::d3d12 {
 
         auto Resolve( rhi::ITexture* src, const rhi::TextureSlice& srcSlice, rhi::ITexture* dest, const rhi::TextureSlice& destSlice ) -> void override;
 
-        auto Write( rhi::IBuffer* buffer, core::usize destOffset, const void* data, core::usize byteSize ) -> void override;
-        auto Write( rhi::IBuffer* buffer, const void* data, core::usize byteSize ) -> void override;
         auto Copy( rhi::IBuffer* src, rhi::IBuffer* dest ) -> void override;
+        auto Write( rhi::IBuffer* buffer, const void* data, core::usize byteSize ) -> void override;
         auto Copy( rhi::IBuffer* src, rhi::IBuffer* dest, core::usize destOffset ) -> void override;
+        auto Write( rhi::IBuffer* buffer, core::usize destOffset, const void* data, core::usize byteSize ) -> void override;
 
         auto Copy( rhi::IBuffer* dest, rhi::ITexture* src ) -> void override;
         auto Copy( rhi::IBuffer* dest, rhi::ITexture* src, const rhi::TextureSlice& srcSlice ) -> void override;
 
-        auto BeginRenderPass( rhi::RenderPassDescription& state ) -> void override;
         auto EndRenderPass() -> void override;
+        auto BeginRenderPass( rhi::RenderPassDescription& state ) -> void override;
 
         auto BindPipeline( rhi::IPipeline* pipeline ) -> void override;
 
@@ -674,8 +668,8 @@ namespace mikoto::renderer::d3d12 {
         auto DrawIndexedIndirectCount( rhi::IBuffer *countBuffer, core::u32 offset,
             core::u32 countOffset, core::u32 maxDrawCount ) -> void override;
 
-        auto DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
         auto DispatchMeshIndirect( rhi::IBuffer *arguments, core::u32 offset ) -> void override;
+        auto DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
 
         auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
 
@@ -685,16 +679,13 @@ namespace mikoto::renderer::d3d12 {
 
         auto SetPushConstants( rhi::IPipelineLayout* pipelineLayout, const void* data, core::usize byteSize, rhi::ShaderFlags visibility ) -> void override;
 
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> renderer::rhi::Object override;
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> renderer::rhi::Object override;
-
         // https://renderdoc.org/docs/how/how_annotate_capture.html
         auto BeginDebugLabel( eastl::string_view name, rhi::Color color ) -> void override;
         auto EndDebugLabel() -> void override;
 
         auto CollectGpuProfile() -> void override;
-        auto BeginGpuProfileZone( eastl::string_view name, std::source_location source ) -> void override;
         auto EndGpuProfileZone() -> void override;
+        auto BeginGpuProfileZone( eastl::string_view name, std::source_location source ) -> void override;
 
         // A query pool is one submission batch. Reset only after its completion
         // fence. Begin/End must use this same recording; Resolve precedes host reads.
@@ -707,39 +698,39 @@ namespace mikoto::renderer::d3d12 {
         // Initial immutable build, including any unbuilt BLAS dependencies.
         auto Build( rhi::IAccelerationStructure* structure ) -> void override;
 
+        auto ClearState() -> void;
+
+        auto ReleaseCompletedResources() -> void;
+        auto MarkExecuted( rhi::IQueue* queue, core::u64 submissionID ) -> void;
+
+        MKT_NODISCARD auto GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> override;
+        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> override;
+
+        MKT_NODISCARD auto GetStatistics() const -> const rhi::CommandListStatistics& override;
+
+        MKT_NODISCARD auto InitializeDenoiser( rhi::IDenoiser* denoiser ) -> bool override;
+        MKT_NODISCARD auto DispatchDenoiser( rhi::IDenoiser* denoiser, const rhi::DenoiserDispatch& dispatch ) -> rhi::DenoiserResult override;
+
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> renderer::rhi::Object override;
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> renderer::rhi::Object override;
+
         MKT_NODISCARD auto GetQueueType() const -> rhi::QueueType override;
 
         // D3D12 Specifics
         MKT_NODISCARD auto IsInUse() const -> bool;
 
-        auto ClearState() -> void;
-
-        auto MarkExecuted( rhi::IQueue* queue, core::u64 submissionID ) -> void;
-        auto ReleaseCompletedResources() -> void;
-
-        MKT_NODISCARD operator ID3D12GraphicsCommandList7*() const;
         MKT_NODISCARD auto GetCommandList() const -> ID3D12CommandList*;
 
         ~CommandList() override;
 
     private:
-        // [Internal usage]
-        auto RecordBarrier( const rhi::BufferBarrierDescription& ) -> void;
-        auto RecordBarrier( const rhi::TextureBarrierDescription& ) -> void;
-        auto SetBarrier( const rhi::BufferBarrierDescription& ) -> void;
-        auto SetBarrier( const rhi::TextureBarrierDescription& ) -> void;
-        auto CommitBarriers() -> void;
-
-        auto Initialize() -> void override;
-        auto Destroy() -> void override;
-
-    private:
-        rhi::IQueue* mQueue{};
-        mutable std::mutex mRecordingMutex{};
+        // [Internal types]
+        friend class QueryPool;
+        friend class AccelerationStructure;
+        friend class RayTracingPipeline;
 
 #if defined( MIKOTO_ENABLE_TRACY )
         struct GpuProfileZone;
-        eastl::unique_ptr<GpuProfileZone> mGpuProfileZone{};
 #endif
 
         // We picked 5 at most, but can grow if needed
@@ -747,8 +738,38 @@ namespace mikoto::renderer::d3d12 {
         // may introduce unnecessary latency. With 4 we could be sure
         // that we will have at least one command buffer we can recycle
         // because GPU has finished executing its commands
-        core::u32 mRecordingContextIndex{};
         static constexpr core::u32 kMaxRecordingContext{ 5 };
+
+    private:
+        // [Internal usage]
+        auto RetainResource( const rhi::DeviceObject* resource ) -> void;
+
+        auto ValidateQueryPool( rhi::IQueryPool* pool ) const -> QueryPool&;
+
+        auto BuildOpacityMicromap( OpacityMicromap& micromap ) -> void;
+        auto PrepareRayTracing( rhi::DeviceObject& resource ) -> ID3D12GraphicsCommandList7*;
+
+        auto CommitBarriers() -> void;
+        auto SetBarrier( const rhi::BufferBarrierDescription& ) -> void;
+        auto SetBarrier( const rhi::TextureBarrierDescription& ) -> void;
+        auto RecordBarrier( const rhi::BufferBarrierDescription& ) -> void;
+        auto RecordBarrier( const rhi::TextureBarrierDescription& ) -> void;
+
+        auto Destroy() -> void override;
+        auto Initialize() -> void override;
+
+    private:
+        rhi::QueueType mQueueType{ rhi::QueueType::eInvalid };
+        core::u32 mSelfManagedCommandListCount{ 4 };
+
+        rhi::IQueue* mQueue{};
+        mutable std::mutex mRecordingMutex{};
+
+#if defined( MIKOTO_ENABLE_TRACY )
+        eastl::unique_ptr<GpuProfileZone> mGpuProfileZone{};
+#endif
+
+        core::u32 mRecordingContextIndex{};
         eastl::vector<RecordingContext> mRecordingContext{};
 
         RecordingContext* mCurrentRecordingContext{};
@@ -781,9 +802,11 @@ namespace mikoto::renderer::d3d12 {
     public:
         explicit ShaderTable( const rhi::ShaderTableDescription& description );
 
-        MKT_NODISCARD auto GetDesc() const -> rhi::ShaderTableDescription const& override;
+        DISABLE_COPY_AND_MOVE_FOR( ShaderTable );
+
         MKT_NODISCARD auto GetNumEntries() const -> core::u32 override;
         MKT_NODISCARD auto GetPipeline() const -> rhi::IPipeline* override;
+        MKT_NODISCARD auto GetDesc() const -> rhi::ShaderTableDescription const& override;
 
         MKT_NODISCARD auto GetRayGenerationRegion() const -> const D3D12_GPU_VIRTUAL_ADDRESS_RANGE&;
         MKT_NODISCARD auto GetMissRegion() const -> const D3D12_GPU_VIRTUAL_ADDRESS_RANGE_AND_STRIDE&;
@@ -794,9 +817,8 @@ namespace mikoto::renderer::d3d12 {
 
         ~ShaderTable() override;
 
-        DISABLE_COPY_AND_MOVE_FOR( ShaderTable );
-
     private:
+        // [Internal usage]
         auto Initialize() -> void override;
 
         auto Destroy() -> void override;
@@ -819,8 +841,20 @@ namespace mikoto::renderer::d3d12 {
     public:
         explicit Device( const rhi::GpuDeviceCreateInfo& createInfo );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
+
+        auto UpdateBindingTable( const rhi::BindingTableDescription& desc, rhi::BindingTableHandle table ) -> void override;
+
+        auto UnMap( rhi::IBuffer* buffer ) -> void override;
+
+        auto ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle descriptorTable, core::u32 bindingIndex, rhi::DescriptorTableIndex index ) -> void override;
+
+        auto RunGarbageCollection() -> void override;
+
+        auto WaitIdle() -> void override;
+
+        auto DumpMessages() -> void;
 
         MKT_NODISCARD auto CreateTexture( const rhi::TextureCreateDescription& description ) -> rhi::TextureHandle override;
         MKT_NODISCARD auto CreateTextureNative( rhi::ObjectType type, renderer::rhi::Object object, const rhi::TextureCreateDescription& description ) -> rhi::TextureHandle override;
@@ -828,11 +862,11 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto CreateBuffer( const rhi::BufferCreateDescription& description ) -> rhi::BufferHandle override;
         MKT_NODISCARD auto CreateVideoDecoder( const rhi::VideoDecoderDescription& description ) -> rhi::VideoDecoderHandle override;
 
+        MKT_NODISCARD auto SupportsPlacedResources() const -> bool override;
         MKT_NODISCARD auto CreateMemoryBlock( const rhi::GpuMemoryBlockDescription& description ) -> rhi::GpuMemoryBlockHandle override;
+        MKT_NODISCARD auto GetMemoryRequirements( const rhi::TextureCreateDescription& description ) const -> rhi::GpuMemoryRequirements override;
         MKT_NODISCARD auto CreatePlacedTexture( const rhi::TextureCreateDescription& description,
             rhi::GpuMemoryBlockHandle block, core::usize offset ) -> rhi::TextureHandle override;
-        MKT_NODISCARD auto SupportsPlacedResources() const -> bool override;
-        MKT_NODISCARD auto GetMemoryRequirements( const rhi::TextureCreateDescription& description ) const -> rhi::GpuMemoryRequirements override;
 
         MKT_NODISCARD auto CreateSampler( const rhi::SamplerCreateDescription& description ) -> rhi::SamplerHandle override;
 
@@ -857,14 +891,12 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto CreateBindingLayout( const rhi::BindingLayoutDescription& desc ) -> rhi::BindingLayoutHandle override;
         MKT_NODISCARD auto CreatePipelineLayout( const rhi::PipelineLayoutCreateDescription& desc ) -> rhi::PipelineLayoutHandle override;
         MKT_NODISCARD auto CreateBindingTable( const rhi::BindingTableDescription& desc, rhi::BindingLayoutHandle layout ) -> rhi::BindingTableHandle override;
-        auto UpdateBindingTable( const rhi::BindingTableDescription& desc, rhi::BindingTableHandle table ) -> void override;
 
         MKT_NODISCARD auto CreateQueryPool( const rhi::QueryPoolDescription& description ) -> rhi::QueryPoolHandle override;
         MKT_NODISCARD auto GetQueryCapabilities( rhi::QueryType type, rhi::QueueType queue ) const -> rhi::QueryCapabilities override;
 
         MKT_NODISCARD auto CreateFence( core::u64 fenceInitialValue ) -> rhi::FenceHandle override;
 
-        auto UnMap( rhi::IBuffer* buffer ) -> void override;
         MKT_NODISCARD auto Map(rhi::IBuffer* buffer ) -> void* override;
         MKT_NODISCARD auto ReadTextureRegion(
             const rhi::ITexture* texture, const rhi::Rect& region,
@@ -876,11 +908,6 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto CreateDescriptorTable( rhi::BindingLayoutHandle layout ) -> rhi::DescriptorTableHandle override;
         MKT_NODISCARD auto ResizeDescriptorTable( rhi::DescriptorTableHandle descriptorTable, core::u32 newSize, bool keepContents ) -> bool override;
         MKT_NODISCARD auto WriteDescriptorTable( rhi::DescriptorTableHandle descriptorTable, const rhi::BindingTableItem& item ) -> rhi::DescriptorTableIndex override;
-        auto ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle descriptorTable, core::u32 bindingIndex, rhi::DescriptorTableIndex index ) -> void override;
-
-        auto RunGarbageCollection() -> void override;
-
-        auto WaitIdle() -> void override;
 
         MKT_NODISCARD auto CreateSwapChain( const rhi::SwapChainDescription& description ) -> rhi::SwapChainHandle override;
 
@@ -888,15 +915,15 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto GetQueue( rhi::QueueType type ) -> rhi::IQueue* override;
 
-        MKT_NODISCARD auto GetProcessMemoryUsage() const -> rhi::ProcessGpuMemory override;
         MKT_NODISCARD auto GetMemoryUsage() const -> core::usize override;
         MKT_NODISCARD auto GetMemoryTotal() const -> core::usize override;
         MKT_NODISCARD auto GetMemoryAvailable() const -> core::usize override;
+        MKT_NODISCARD auto GetProcessMemoryUsage() const -> rhi::ProcessGpuMemory override;
 
         MKT_NODISCARD auto IsInitialized() const -> bool override;
 
-        MKT_NODISCARD auto GetGraphicsApi() const -> renderer::rhi::GraphicsAPI override;
         MKT_NODISCARD auto SupportsBCTextureCompression() const -> bool override;
+        MKT_NODISCARD auto GetGraphicsApi() const -> renderer::rhi::GraphicsAPI override;
         MKT_NODISCARD auto IsGraphicsApi( renderer::rhi::GraphicsAPI api ) const -> bool override;
         MKT_NODISCARD auto IsFeatureSupported( rhi::GpuFeatureSupportFlags supportFlags ) const -> bool override;
 
@@ -913,18 +940,9 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto IsSupported( DeviceFeatureSupport feature ) const -> bool;
 
-        auto DumpMessages() -> void;
-
-        static auto CALLBACK DebugMessageCallback(
-                D3D12_MESSAGE_CATEGORY,
-                D3D12_MESSAGE_SEVERITY severity,
-                D3D12_MESSAGE_ID,
-                LPCSTR description,
-                void* ) -> void;
-
         MKT_NODISCARD auto GetDevice() -> ID3D12Device2*;
-        MKT_NODISCARD auto GetVideoDevice() const -> ID3D12VideoDevice*;
         MKT_NODISCARD auto GetAdapter() -> IDXGIAdapter4*;
+        MKT_NODISCARD auto GetVideoDevice() const -> ID3D12VideoDevice*;
 
         MKT_NODISCARD auto GetHeapResources() -> DeviceResources*;
         MKT_NODISCARD auto GetHeapResources() const -> const DeviceResources*;
@@ -934,15 +952,22 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto CreateSwapChain(platform::IWindow* window, Microsoft::WRL::ComPtr<IDXGIFactory4> dxgiFactory) -> D3D12SwapChainHandle;
 
+        static auto CALLBACK DebugMessageCallback(
+                D3D12_MESSAGE_CATEGORY,
+                D3D12_MESSAGE_SEVERITY severity,
+                D3D12_MESSAGE_ID,
+                LPCSTR description,
+                void* ) -> void;
+
         ~Device() override = default;
 
     private:
         // [Internal usage]
-        auto QuerySupportedFeatures() -> void;
         auto InitInfoQueue() -> void;
         auto InitCommandQueues() -> void;
         auto InitDummyResources() -> void;
         auto InitMemoryAllocator() -> void;
+        auto QuerySupportedFeatures() -> void;
         auto InitDescriptorHeapManager() -> void;
 
     private:
@@ -969,12 +994,10 @@ namespace mikoto::renderer::d3d12 {
 
         DXGI_ADAPTER_DESC3 mDeviceDescription3{};
 
-        // [Memory management]
         DeviceResources mResourceHeaps{};
         eastl::unique_ptr<rhi::IGpuAllocator> mGpuAllocator{};
         eastl::unique_ptr<GpuUploadManager> mUploadManager{};
 
-        // [Command list management]
         ankerl::unordered_dense::map<renderer::rhi::QueueType, core::Ref<Queue>> mQueues{};
 
         ankerl::unordered_dense::map<DeviceFeatureSupport, bool> mDeviceFeaturesSupported{};

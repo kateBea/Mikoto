@@ -45,12 +45,15 @@ namespace mikoto::renderer {
         // Scene data, uploaded each frame.
         FGBufferHandle mFrame{};
         FGBufferHandle mModels{};// Header, records, then the authored grids.
+
+        // Things that move or light the clouds.
         FGBufferHandle mInteractions{};
         FGBufferHandle mHullPlanes{};
         FGBufferHandle mLocalLights{};
         FGBufferHandle mMeshShadows{};
         FGBufferHandle mBolts{};
         FGBufferHandle mAmbient{};
+
         FGBufferHandle mPaths{};
 
         // Baked once: noise and weather.
@@ -76,10 +79,12 @@ namespace mikoto::renderer {
         // The view: raw trace, filtered result and its history, and the composite.
         FGTextureHandle mRawRadiance{};
         FGTextureHandle mRawTransmittance{};
+
         FGTextureHandle mRadiance{};
         FGTextureHandle mTransmittance{};
         FGTextureHandle mRadianceHistory{};
         FGTextureHandle mTransmittanceHistory{};
+
         FGTextureHandle mSceneCopy{};
         FGTextureHandle mComposite{};
 
@@ -163,41 +168,9 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto HasDensityChanged() const -> bool;
 
     private:
-        // Scene gathering ( CloudsModule.cc ).
-        auto GatherClouds() -> void;
-        auto GatherCloud( entt::entity entity ) -> void;
-        auto GatherGrids() -> void;
-        auto PrepareFrame( const AtmosphereData *atmosphere, bool aerialPerspective ) -> void;
-        auto PrepareHistory() -> void;
-        auto Upload( TransferContext &ctx, core::Blackboard &blackboard ) -> void;
-
-        // Lights, interactions and mesh shadows ( CloudLighting.cc ).
-        auto PrepareLocalLighting() -> void;
-        auto PrepareInteractions() -> void;
+        // [Internal types]
         struct CloudHull;
-        auto GetHull( entt::entity entity, core::u64 guid ) -> const CloudHull *;
-        auto UploadMeshLighting( TransferContext &ctx, core::Blackboard &blackboard ) -> void;
-        auto RegisterLocalLighting( FrameGraph &graph ) -> void;
-        auto RegisterBolts( FrameGraph &graph ) -> void;
 
-        // Passes ( CloudsPasses.cc ).
-        auto RegisterNoise( FrameGraph &graph ) -> void;
-        auto RegisterFields( FrameGraph &graph ) -> void;
-        auto RegisterDistances( FrameGraph &graph ) -> void;
-        auto RegisterLightCaches( FrameGraph &graph ) -> void;
-        auto RegisterAmbient( FrameGraph &graph ) -> void;
-        auto RegisterTrace( FrameGraph &graph ) -> void;
-        auto RegisterTemporal( FrameGraph &graph ) -> void;
-        auto RegisterComposite( FrameGraph &graph ) -> void;
-
-        // The cloud shadow map ( CloudShadowMap.cc ).
-        auto RegisterShadowMap( FrameGraph &graph ) -> void;
-        auto PrepareShadowMap() -> void;
-
-        MKT_NODISCARD auto HasField( core::u32 index ) const -> bool;
-        auto UpdateDensityHash() -> void;
-
-    private:
         struct ShadowView {
             FGTextureHandle mTarget{};
             core::u32 mRecord{};
@@ -240,6 +213,50 @@ namespace mikoto::renderer {
             CloudLightningState mFlash{};
         };
 
+        struct ChangeHashes {
+            core::u64 mHistory{};     // Anything that invalidates the reprojected history.
+            core::u64 mGrid{};        // Authored grids and their layout in the model buffer.
+            core::u64 mGraphDensity{};// Graphs that shape density, for the light caches.
+        };
+
+    private:
+        // [Internal usage]
+
+        // Scene gathering ( CloudsModule.cc ).
+        auto GatherClouds() -> void;
+        auto GatherCloud( entt::entity entity ) -> void;
+        auto GatherGrids() -> void;
+        auto PrepareFrame( const AtmosphereData *atmosphere, bool aerialPerspective ) -> void;
+        auto PrepareHistory() -> void;
+        auto Upload( TransferContext &ctx, core::Blackboard &blackboard ) -> void;
+
+        // Lights, interactions and mesh shadows ( CloudLighting.cc ).
+        auto PrepareLocalLighting() -> void;
+        auto PrepareInteractions() -> void;
+        auto GetHull( entt::entity entity, core::u64 guid ) -> const CloudHull *;
+        auto UploadMeshLighting( TransferContext &ctx, core::Blackboard &blackboard ) -> void;
+        auto RegisterLocalLighting( FrameGraph &graph ) -> void;
+        auto RegisterBolts( FrameGraph &graph ) -> void;
+
+        // Passes ( CloudsPasses.cc ).
+        auto RegisterNoise( FrameGraph &graph ) -> void;
+        auto RegisterFields( FrameGraph &graph ) -> void;
+        auto RegisterDistances( FrameGraph &graph ) -> void;
+        auto RegisterLightCaches( FrameGraph &graph ) -> void;
+        auto RegisterAmbient( FrameGraph &graph ) -> void;
+        auto RegisterTrace( FrameGraph &graph ) -> void;
+        auto RegisterTemporal( FrameGraph &graph ) -> void;
+        auto RegisterComposite( FrameGraph &graph ) -> void;
+
+        // The cloud shadow map ( CloudShadowMap.cc ).
+        auto RegisterShadowMap( FrameGraph &graph ) -> void;
+        auto PrepareShadowMap() -> void;
+
+        auto UpdateDensityHash() -> void;
+
+        MKT_NODISCARD auto HasField( core::u32 index ) const -> bool;
+
+    private:
         rhi::RenderResolution mResolution{};
         CloudsSettings mSettings{};
         CloudsFrameData mFrame{};
@@ -261,21 +278,20 @@ namespace mikoto::renderer {
         eastl::vector<core::u64> mFieldHashes{};
         eastl::vector<bool> mFieldDirty{};
         eastl::vector<bool> mDistanceDirty{};
-        struct ChangeHashes {
-            core::u64 mHistory{};     // Anything that invalidates the reprojected history.
-            core::u64 mGrid{};        // Authored grids and their layout in the model buffer.
-            core::u64 mGraphDensity{};// Graphs that shape density, for the light caches.
-        };
 
+        // What the last frame was made from.
         ChangeHashes mHashes{};  // Last frame's.
         ChangeHashes mGathered{};// This frame's, while gathering.
         core::u64 mTerrainHash{};
         core::u64 mLocalLightHash{};
         core::u64 mInteractionHash{};
         core::u64 mDensityHash{};// What the density reads ( UpdateDensityHash ).
+
+        // What has to be rebuilt.
         bool mDensityChanged{};
         bool mLightingRegistered{};// The graph has the light caches and the shadow map.
         core::u64 mCasterRevision{};
+
         bool mNoiseDirty{ true };
         bool mHistoryValid{};
         bool mResetLighting{ true };
@@ -287,10 +303,15 @@ namespace mikoto::renderer {
         // Lights, interactions, bolts and mesh shadows.
         eastl::vector<CloudLocalLight> mLocalLights{};
         eastl::vector<CloudInteractionRecord> mInteractions{};
+
+        // Meshes that carve the clouds.
         eastl::vector<core::float4> mHullPlanes{};
         eastl::vector<core::float4> mPathPoints{};
         eastl::hash_map<core::u64, CloudHull> mHulls{};
+
         eastl::vector<CloudBoltSegment> mBolts{};
+
+        // Shadows meshes cast into the clouds.
         eastl::vector<CloudMeshShadow> mMeshShadows{};
         eastl::vector<ShadowView> mShadowViews{};
         eastl::vector<ShadowCacheEntry> mShadowCache{};

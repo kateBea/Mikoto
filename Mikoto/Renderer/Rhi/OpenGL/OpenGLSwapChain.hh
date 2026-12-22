@@ -25,17 +25,18 @@ namespace mikoto::renderer::opengl {
     public:
         explicit SwapChain( const renderer::rhi::SwapChainDescription &desc );
 
-        auto OnResize( const renderer::rhi::Extent2D &dimensions ) -> void override;
         auto SetPresentMode( renderer::rhi::PresentMode mode ) -> void override;
+        auto OnResize( const renderer::rhi::Extent2D &dimensions ) -> void override;
 
+        MKT_NODISCARD auto GetBackBufferCount() const -> core::u32 override;
         MKT_NODISCARD auto GetImageFormat() const -> renderer::rhi::Format override;
         MKT_NODISCARD auto GetNextBackBuffer() const -> renderer::rhi::TextureHandle override;
         MKT_NODISCARD auto GetBackBuffer( core::usize index ) const -> renderer::rhi::TextureHandle override;
-        MKT_NODISCARD auto GetBackBufferCount() const -> core::u32 override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         renderer::rhi::TextureHandle mImage{};

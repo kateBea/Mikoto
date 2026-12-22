@@ -50,12 +50,17 @@
 namespace mikoto::renderer {
 
     struct RayTracingInfo {
+        // Denoiser inputs.
         DenoiserInputs mDenoiser{};
         DlssInputs mReconstruction{};
         bool mReconstructionReady{};
+
+        // Results.
         FGTextureHandle mDirect{};
         FGTextureHandle mIndirect{};
         FGTextureHandle mAmbientOcclusion{};
+
+        // Which effects run.
         bool mAmbientOcclusionEnabled{};
         bool mShadowsEnabled{};
         bool mReflectionsEnabled{};
@@ -84,12 +89,17 @@ namespace mikoto::renderer {
         struct Instance {
             eastl::array<core::float4, 3> mObjectToWorld{};// row-major 3x4
             eastl::array<core::float4, 3> mWorldToObject{};// row-major 3x4
+
             core::u32 mMaterial{};
+
+            // Its geometry.
             core::u32 mTriangleOffset{};// global id of primitive 0 (the TLAS InstanceID)
             core::u32 mFirstIndex{};    // shape's first index in its index buffer
             core::u32 mFlags{};
             eastl::array<core::u32, kRayStreamCount> mStreams{};// byte offset of each stream
+
             core::u32 mHistoryVertex{};// first previous-position slot of a packed shape
+
             core::u32 mSurface{};      // surface kind and record ( kRaySurfaceKindShift ), for surface instances
             core::u32 mDecalLayers{};  // the decal layers it receives ( scene::kDecalLayer* )
         };
@@ -99,10 +109,14 @@ namespace mikoto::renderer {
         // mStreams are byte offsets into mAttributes; indices are 0-based.
         struct CachedMeshGeometry {
             core::u64 mHash{};
+
+            // Streams.
             eastl::vector<core::ubyte> mAttributes{};
             eastl::array<core::u32, kRayStreamCount> mStreams{};
             eastl::vector<core::u32> mIndices{};
+
             core::u32 mVertexCount{};
+
             core::float3 mMinimum{};
             core::float3 mMaximum{};
         };
@@ -123,11 +137,15 @@ namespace mikoto::renderer {
         // the pose before, so motion history needs no CPU copy.
         struct DeformedShape {
             core::u32 mSlot{};       // raster instance slot
+
+            // Its vertices.
             core::u32 mRegion{};     // first float4 of the region
             core::u32 mVertexCount{};
             core::u32 mMesh{};       // index into GeometryData::mMeshes ( its BLAS )
+
             core::u64 mRevision{};   // BLAS identity of the current contents
             core::u64 mInputs{};     // deformation revision and transform last written
+
             bool mFoliage{};         // wind moves it every frame
             bool mSettle{};          // rewritten last frame: one more pass brings the previous rows level
 
@@ -141,13 +159,18 @@ namespace mikoto::renderer {
         struct SurfaceShape {
             core::u32 mEntity{};
             core::u32 mRecord{};// its record in the kind's buffer ( SurfaceInstance::mRecord )
+
+            // Its vertices, a grid of rows and columns.
             core::u32 mRegion{};// first float4 of the region
             core::u32 mColumns{};
             core::u32 mRows{};
             core::u32 mMesh{};  // index into GeometryData::mMeshes ( its BLAS )
+
             RaySurfaceKind mKind{};
+
             core::u64 mRevision{};// BLAS identity of the current contents
             core::u64 mInputs{};  // source revision last written
+
             bool mSettle{};       // rewritten last frame: one more pass brings the previous rows level
 
             MKT_NODISCARD auto SameRegion( const SurfaceShape &other ) const -> bool {
@@ -161,20 +184,28 @@ namespace mikoto::renderer {
         };
 
         struct GeometryData {
+            // Shapes whose vertices never change.
             eastl::vector<core::ubyte> mAttributes{};
             eastl::vector<core::u32> mIndices{};
             eastl::vector<PackedShape> mPackedShapes{};
             core::u32 mPackedVertexCount{};
+
+            // Shapes rewritten when they move.
             eastl::vector<DeformedShape> mDeformedShapes{};
             eastl::vector<SurfaceShape> mSurfaceShapes{};
             core::u32 mDeformedFloat4s{};
+
             eastl::vector<Instance> mInstances{};
+
             eastl::vector<core::ubyte> mSceneData{};
             eastl::vector<material::MaterialGraphProgram> mGraphPrograms{};
             eastl::vector<rhi::TextureHandle> mTextures{};
+
             eastl::vector<FGAccelerationGeometry> mMeshes{};
+
             core::float3 mWorldMinimum{ std::numeric_limits<core::f32>::max() };
             core::float3 mWorldMaximum{ std::numeric_limits<core::f32>::lowest() };
+
             core::u32 mTriangleCount{};// global triangle ids handed out so far
             core::u32 mLightTree{};// byte offset of the LightTreeHeader in mSceneData; zero without bounded lights
             core::u32 mPathFeatures{};// kPathFeature* its materials and surfaces use
@@ -185,14 +216,20 @@ namespace mikoto::renderer {
         // Alpha-tested instances' micromaps by GetOpacityMicromapKey; an empty handle where baking
         // found nothing to drop, so it is not baked again.
         eastl::hash_map<core::u64, rhi::OpacityMicromapHandle> mOpacityMicromaps{};
+
+        // What each step was last done for.
         core::u64 mPackedSceneHash{};
         core::u64 mGeometryRevision{};
         core::u64 mUploadedRevision{};
         core::u64 mBuiltRevision{};
+
+        // Deformed shapes.
         core::u64 mDeformedRevisions{};// hands out BLAS identities for rewritten deformed shapes
         core::u32 mDeformSettle{};     // runs after the last change, so previous rows catch up
         bool mDeformedValid{};         // the deformed buffer holds the current packed layout
         bool mSurfacesValid{};         // its surface regions do too
+
+        // Storage, shared by the world's views.
         eastl::shared_ptr<FGSharedBufferStorage> mAttributes{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mDeformed{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mIndices{ eastl::make_shared<FGSharedBufferStorage>() };
@@ -215,7 +252,6 @@ namespace mikoto::renderer {
     public:
         explicit RayTracingModule( rhi::RenderResolution resolution = rhi::RenderResolution::e1080P );
         explicit RayTracingModule( core::uint2 dimensions );
-        ~RayTracingModule();
 
         // Register in this order so trace consumers see uploaded scene data and a built TLAS.
         auto RegisterUploadPass( FrameGraph &graph ) -> void;
@@ -267,17 +303,18 @@ namespace mikoto::renderer {
         auto ResetAccumulation() -> void;
         // Use on scene replacement or camera cuts, independently of SPP restarts.
         auto ResetReconstructionHistory() -> void;
-        MKT_NODISCARD auto GetReconstructionData() const -> const DlssRayData &;
         auto SetDenoiserSettings( const DenoiserSettings &settings ) -> void;
-        MKT_NODISCARD auto GetLightingRevision() const -> core::u64 {
-            return mLightingRevision;
-        }
+
         MKT_NODISCARD auto GetTraceFrameIndex() const -> core::u32 {
             return mTraceFrameIndex;
+        }
+        MKT_NODISCARD auto GetLightingRevision() const -> core::u64 {
+            return mLightingRevision;
         }
         MKT_NODISCARD auto GetTopologyRevision() const -> core::u64 {
             return mTopologyRevision;
         }
+        MKT_NODISCARD auto GetReconstructionData() const -> const DlssRayData &;
 
         /** DLSS RR's input: samples per pixel this frame traces, and those traced since the view
          *  last changed, before this frame ( the hand-off to OIDN accumulates them ). */
@@ -287,7 +324,6 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetStillPathSamples() const -> core::u32 {
             return mStillPathSamples;
         }
-
 
         // True after frame preparation, until a ray tracing pass reports a failure.
         MKT_NODISCARD auto IsReady() const -> bool;
@@ -310,51 +346,78 @@ namespace mikoto::renderer {
             return mShaderSpecialization.GetState();
         }
 
+        ~RayTracingModule();
+
     private:
+        // [Internal types]
+
         // GPU records mirror the declarations in PathTracing_Common.slang.
         struct FrameConstants {
+            // The camera.
             core::float4x4 mInverseViewProjection{ 1.0f };
             core::float4 mCamera{};
             core::float4x4 mShutterInverseViewProjection{ 1.0f };// the camera where the shutter opens
             core::float4 mShutter{};                             // xyz its position, w nonzero for motion blur
+
             glm::uvec4 mFrame{};
             core::float2 mDisplay{};
+
             core::u32 mOutput{};
             core::u32 mSceneIndex{};
             glm::uvec4 mOptions{};
+
+            // Scene buffers.
             core::u64 mAttributes{};
             core::u64 mIndices{};
             core::u64 mData{};
             core::u64 mViewEffects{};
+
             core::u32 mHistory{};
             core::u32 mAuxiliary{};
+
             core::u32 mMaterialSampler{};
             core::u32 mAtmosphereSampler{};
             eastl::array<core::u32, 3> mAtmosphereTextures{};
+
             core::u32 mLightTree{};
+
             core::u64 mArenaAttributes{};
+
+            // Ambient occlusion.
             core::u32 mOcclusionOutput{};
             core::u32 mOcclusionHistory{};
             glm::uvec4 mOcclusion{};// Enabled, samples, accumulated samples, cosine sampling.
             core::f32 mOcclusionMaxDistance{};
+
+            // OpenPBR's energy tables.
             eastl::array<core::u32, material::kOpenPbrTableCount> mOpenPbrTables{};// OpenPbrTableBindings
             core::u32 mOpenPbrSampler{};
+
             core::u64 mVolumes{};
             core::u64 mDenoiser{};
             core::u64 mReconstruction{};
+
             core::u64 mArenaIndices{};
             core::u64 mDeformed{};
             core::u64 mTerrainSurfaces{};// TerrainSurfaceData records, or zero without terrain
+
+            // Sky and spectral tables.
             core::u64 mEnvironmentDistribution{};// the sky's importance table
             core::u64 mRgbToSpectrumTable{};     // SpectrumModule's table
             core::u32 mSpectral{};               // nonzero: spectral path tracing
+
             core::u32 mFramePadding{};
+
             core::u64 mDecals{};                 // the view's decal frame ( DecalModule ), or zero
+
             core::uint2 mDispatchSize{};         // the traced image; compute groups round up past it
+
             glm::uvec4 mAovImages{};             // AOV images ( PathAovs order ); w nonzero when written
             glm::vec4 mSampling{};               // firefly cap, auto ratio, adaptive threshold, regularization
             glm::uvec4 mSamplingImages{};        // x adaptive sampling's statistics image
             glm::vec4 mShadowCatcher{};          // x enabled, y plane height
+
+            // Frames of the optional features.
             core::u64 mClouds{};                 // the clouds' frame record ( CloudsModule ), or zero
             core::u64 mRestir{};                 // the ReSTIR frame ( RestirFrame ), or zero
             core::u64 mRadianceCache{};          // the radiance cache's frame ( RadianceCacheFrame ), or zero
@@ -363,14 +426,18 @@ namespace mikoto::renderer {
 
         // Mirrors SceneRecord; 16-byte multiple so the records that follow stay aligned.
         struct SceneHeader {
+            // How many, and where they start.
             core::u32 mMaterialCount{};
             core::u32 mLightCount{};
             core::u32 mEmitterCount{};
             core::u32 mLightOffset{};
             core::u32 mEmitterOffset{};
+
+            // The environment.
             core::i32 mEnvironmentIndex{ kInvalidTextureIndex };
             core::u32 mFaceOffset{};
             core::u32 mHasFaces{};
+
             core::u32 mInstanceOffset{};
             core::u32 mInstanceCount{};
             core::u32 mDirectionalLightCount{};// lights are packed directional first
@@ -406,13 +473,17 @@ namespace mikoto::renderer {
         // Where one instance's shape lives: stream offsets, index range and BLAS identity.
         struct ShapeRange {
             eastl::array<core::u32, kRayStreamCount> mStreams{};
+
             core::u32 mFirstIndex{};
             core::u32 mIndexCount{};
             core::u32 mVertexCount{};
             core::u32 mHistoryVertex{};
+
             core::u32 mFlags{};
             core::u32 mSurface{};// InstanceRecord::mSurface
+
             core::u64 mRevision{};
+
             core::float3 mMinimum{};
             core::float3 mMaximum{};
         };
@@ -428,45 +499,89 @@ namespace mikoto::renderer {
 
         using GeometryData = WorldRayTracingData::GeometryData;
 
-        static auto HashBytes( core::u64 &hash, const void *data, core::usize bytes ) -> void;
-        static auto AppendSceneBytes( eastl::vector<core::ubyte> &data, const void *source, core::usize size ) -> void;
+        // Device addresses of the surfaces' sources; zero where this graph has none.
+        struct SurfaceSources {
+            core::u64 mTerrainVertices{};
 
-        static auto PackShape( const MeshInstance &instance ) -> CachedMeshGeometry;
-        static auto AppendPackedShape( GeometryData &next, const CachedMeshGeometry &shape ) -> ShapeRange;
-        static auto AppendInstance( GeometryData &next, const core::float4x4 &transform, core::u32 material, const ShapeRange &shape,
-            core::u32 decalLayers = 0, const rhi::OpacityMicromapHandle &micromap = {}, core::u64 micromapKey = 0 ) -> void;
+            // Water.
+            core::u64 mWaterSurfaces{};
+            core::u64 mWaterWaves{};
+            core::u64 mWaterDisplacement{};
 
-        // Opacity micromaps ( RayTracingScene.cc ): what identifies an instance's coverage ( zero when
-        // it is not alpha-tested on the CPU's terms ), its baked micromap, and the cached lookup.
-        static auto GetOpacityMicromapKey( const MeshInstance &instance ) -> core::u64;
-        static auto CreateOpacityMicromap( const MeshInstance &instance ) -> rhi::OpacityMicromapHandle;
+            // Grass.
+            core::u64 mGrassDescriptions{};
+            core::u64 mGrassBlades{};
+            core::u64 mGrassArguments{};
+
+            core::u64 mHairPositions{};
+        };
+
+        struct TracedWaterMaterial {
+            core::u64 mInputs{};// source material and water component revisions
+            material::SurfaceMaterialHandle mMaterial{};
+        };
+
+        // ReSTIR's modes, as RestirFrame::mFlags carries them ( base/Restir_Surface.slang ).
+        static constexpr core::u32 kRestirDirect{ 1u << 0 };
+        static constexpr core::u32 kRestirIndirect{ 1u << 1 };
+        static constexpr core::u32 kRestirPath{ 1u << 2 };
+
+        // Mirrors RestirFrame ( base/Restir_Surface.slang ).
+        struct RestirFrame {
+            // Buffer addresses.
+            core::u64 mSurfaces{};
+            core::u64 mPreviousSurfaces{};
+            core::u64 mReservoirs{};
+            core::u64 mGiSamples{};
+            core::u64 mGiReservoirs{};
+
+            core::uint2 mDimensions{};
+            core::u32 mFrameIndex{};
+            core::u32 mHistoryValid{};
+
+            core::u32 mColorImage{};
+            core::u32 mSamples{};
+
+            core::u32 mLightCandidates{};
+            core::u32 mFlags{};
+
+            // Address of the path reservoirs.
+            core::u64 mPtReservoirs{};
+        };
+
+        // Mirrors RadianceCacheFrame ( base/RadianceCache.slang ).
+        struct RadianceCacheFrame {
+            core::float4 mCamera{};
+
+            // Buffer addresses.
+            core::u64 mKeys{};
+            core::u64 mSums{};
+            core::u64 mEntries{};
+
+            core::u32 mCapacity{};
+            core::u32 mFrameIndex{};
+            core::u32 mReset{};
+            core::u32 mPadding{};
+        };
+
+        // Mirrors PathGuidingFrame ( base/PathGuiding.slang ).
+        struct PathGuidingFrame {
+            core::float4 mCamera{};
+
+            // Buffer addresses.
+            core::u64 mKeys{};
+            core::u64 mSums{};
+            core::u64 mBins{};
+
+            core::u32 mCapacity{};
+            core::u32 mFrameIndex{};
+            core::u32 mReset{};
+            core::u32 mPadding{};
+        };
+
+    private:
+        // [Internal usage]
         auto FindOpacityMicromap( const MeshInstance &instance, eastl::hash_map<core::u64, rhi::OpacityMicromapHandle> &used ) -> eastl::pair<core::u64, rhi::OpacityMicromapHandle>;
-        static auto AppendRectangleEmitters( GeometryData &next, const SceneInputs &inputs,
-            eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void;
-
-        /** @param sources Per instance: the arena mesh it reads, or nullptr for a packed shape.
-         *  @param bounds Receives each emitter's LightBounds, in emitter order. */
-        static auto CollectTriangleEmitters( const GeometryData &next,
-            eastl::span<const Material> materials,
-            eastl::span<const MeshRenderData *const> sources,
-            core::u32 triangleCount,
-            eastl::vector<LightBounds> &bounds ) -> eastl::vector<Emitter>;
-
-        /** The light tree over point and spot lights and emissive triangles ( directional lights
-         *  and the sky are sampled apart ). Writes each emitter's bit trail. */
-        static auto BuildSceneLightTree( eastl::span<const Light> lights,
-            eastl::span<Emitter> emitters,
-            eastl::span<const LightBounds> emitterBounds ) -> LightTree;
-
-        static auto PackSceneData( GeometryData &next,
-            const SceneInputs &inputs,
-            eastl::span<Material> materials,
-            eastl::span<const Emitter> emitters ) -> void;
-
-        static auto AppendLightTree( GeometryData &next, const LightTree &tree ) -> void;
-
-        template<typename T>
-        static auto Hash( core::u64 &hash, const T &value ) -> void;
 
         auto CollectMeshes( const scene::World &scene, SceneInputs &inputs ) const -> void;
         // Not const: packing the module's own terrain material may resolve its textures.
@@ -475,10 +590,6 @@ namespace mikoto::renderer {
         auto PrepareScene( const scene::World *scene, const rhi::TextureHandle &environment ) -> void;
         auto CollectEnvironment( const rhi::TextureHandle &environment, SceneInputs &inputs ) const -> void;
         auto PrepareView( const scene::Camera &camera, core::f32 environmentScale, core::f32 exposure, core::f32 gamma ) -> void;
-
-        // The kPathFeature* this frame needs: the scene's materials and surfaces, and the view's
-        // atmosphere and volumes.
-        MKT_NODISCARD auto GetPathFeatures() const -> core::u32;
 
         auto CreateTracePipeline( FrameGraph &graph ) -> void;
         auto CreateComputeTracePipeline( FrameGraph &graph ) -> void;
@@ -535,21 +646,31 @@ namespace mikoto::renderer {
 
         auto RegisterSurfacePass( FrameGraph &graph ) -> void;
 
-        // Device addresses of the surfaces' sources; zero where this graph has none.
-        struct SurfaceSources {
-            core::u64 mTerrainVertices{};
-            core::u64 mWaterSurfaces{};
-            core::u64 mWaterWaves{};
-            core::u64 mWaterDisplacement{};
-            core::u64 mGrassDescriptions{};
-            core::u64 mGrassBlades{};
-            core::u64 mGrassArguments{};
-            core::u64 mHairPositions{};
-        };
-
         /** Writes the surfaces whose source changed ( water: every frame ) into the deformed buffer.
          * @return True if any surface was rewritten. */
         auto WriteSurfaces( ComputeContext &context, const SurfaceSources &sources ) -> bool;
+
+        auto PrepareFrameUpload( TransferContext &context ) -> void;
+        auto PrepareGeometryUpload( TransferContext &context ) -> void;
+        auto CapturePositionHistory( PositionHistory &history ) -> void;
+        auto PrepareReconstructionUpload( TransferContext &context ) -> void;
+        auto PreparePositionHistoryUpload( TransferContext &context, FGBufferHandle buffer, PositionHistory &history ) -> void;
+
+        auto Trace( ComputeContext &context ) -> void;
+        auto Trace( RayTracingContext &context ) -> void;
+        auto UpdateHistory( TransferContext &context ) -> void;
+        auto BindFrameResources( TransferContext &context ) -> void;
+
+        auto RecordTraceError( const char *message ) -> void;
+
+        auto PackSceneMeshes( GeometryData &next, eastl::span<const MeshInstance> instances,
+            eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void;
+        auto PackSceneSurfaces( GeometryData &next, eastl::span<const SurfaceInstance> surfaces,
+            eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void;
+
+        // The kPathFeature* this frame needs: the scene's materials and surfaces, and the view's
+        // atmosphere and volumes.
+        MKT_NODISCARD auto GetPathFeatures() const -> core::u32;
 
         /** The material a terrain's grass is traced with: double-sided, the grass roughness; the
          * blades' colours arrive as the surface colour ( RayTracingGrassSurface_Comp ). */
@@ -564,36 +685,59 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetTracedWaterMaterial( core::u32 entity, const scene::WaterRenderComponent &water,
             const material::SurfaceMaterial &source ) -> material::SurfaceMaterial &;
 
-        auto PrepareFrameUpload( TransferContext &context ) -> void;
-        auto PrepareReconstructionUpload( TransferContext &context ) -> void;
-        auto CapturePositionHistory( PositionHistory &history ) -> void;
-        auto PreparePositionHistoryUpload( TransferContext &context, FGBufferHandle buffer, PositionHistory &history ) -> void;
-        auto PrepareGeometryUpload( TransferContext &context ) -> void;
-
-        auto Trace( RayTracingContext &context ) -> void;
-        auto Trace( ComputeContext &context ) -> void;
-        auto UpdateHistory( TransferContext &context ) -> void;
-        auto BindFrameResources( TransferContext &context ) -> void;
-
-        auto RecordTraceError( const char *message ) -> void;
-
-        auto PackSceneMeshes( GeometryData &next, eastl::span<const MeshInstance> instances,
-            eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void;
-        auto PackSceneSurfaces( GeometryData &next, eastl::span<const SurfaceInstance> surfaces,
-            eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void;
-
-        /** Static UVs and indices for blades triangle strips of bladeVertices each ( grass surfaces ). */
-        MKT_NODISCARD static auto AppendBladeStrips( GeometryData &next, core::u32 bladeVertices, core::u32 blades ) -> ShapeRange;
-
         MKT_NODISCARD auto IsOcclusionActive() const -> bool;
         MKT_NODISCARD auto PackScene( SceneInputs &inputs ) -> GeometryData;
         MKT_NODISCARD auto ResolveSceneTextures( TransferContext &context ) -> eastl::vector<core::ubyte>;
         MKT_NODISCARD auto PackMaterial( material::SurfaceMaterial &source,
             SceneInputs &inputs ) const -> Material;
 
+        static auto HashBytes( core::u64 &hash, const void *data, core::usize bytes ) -> void;
+        static auto AppendSceneBytes( eastl::vector<core::ubyte> &data, const void *source, core::usize size ) -> void;
+
+        static auto PackShape( const MeshInstance &instance ) -> CachedMeshGeometry;
+        static auto AppendPackedShape( GeometryData &next, const CachedMeshGeometry &shape ) -> ShapeRange;
+        static auto AppendInstance( GeometryData &next, const core::float4x4 &transform, core::u32 material, const ShapeRange &shape,
+            core::u32 decalLayers = 0, const rhi::OpacityMicromapHandle &micromap = {}, core::u64 micromapKey = 0 ) -> void;
+
+        // Opacity micromaps ( RayTracingScene.cc ): what identifies an instance's coverage ( zero when
+        // it is not alpha-tested on the CPU's terms ), its baked micromap, and the cached lookup.
+        static auto GetOpacityMicromapKey( const MeshInstance &instance ) -> core::u64;
+        static auto CreateOpacityMicromap( const MeshInstance &instance ) -> rhi::OpacityMicromapHandle;
+        static auto AppendRectangleEmitters( GeometryData &next, const SceneInputs &inputs,
+            eastl::vector<Material> &materials, eastl::vector<const MeshRenderData *> &sources ) -> void;
+
+        /** @param sources Per instance: the arena mesh it reads, or nullptr for a packed shape.
+         *  @param bounds Receives each emitter's LightBounds, in emitter order. */
+        static auto CollectTriangleEmitters( const GeometryData &next,
+            eastl::span<const Material> materials,
+            eastl::span<const MeshRenderData *const> sources,
+            core::u32 triangleCount,
+            eastl::vector<LightBounds> &bounds ) -> eastl::vector<Emitter>;
+
+        /** The light tree over point and spot lights and emissive triangles ( directional lights
+         *  and the sky are sampled apart ). Writes each emitter's bit trail. */
+        static auto BuildSceneLightTree( eastl::span<const Light> lights,
+            eastl::span<Emitter> emitters,
+            eastl::span<const LightBounds> emitterBounds ) -> LightTree;
+
+        static auto PackSceneData( GeometryData &next,
+            const SceneInputs &inputs,
+            eastl::span<Material> materials,
+            eastl::span<const Emitter> emitters ) -> void;
+
+        static auto AppendLightTree( GeometryData &next, const LightTree &tree ) -> void;
+
+        template<typename T>
+        static auto Hash( core::u64 &hash, const T &value ) -> void;
+
+        /** Static UVs and indices for blades triangle strips of bladeVertices each ( grass surfaces ). */
+        MKT_NODISCARD static auto AppendBladeStrips( GeometryData &next, core::u32 bladeVertices, core::u32 blades ) -> ShapeRange;
+
     private:
         // Frame graph resources for mesh data, frame constants, dispatch and history.
         DenoiserSettings mDenoiserSettings{};
+
+        // DLSS ray reconstruction.
         DlssInputs mReconstructionInputs{};
         DlssRayData mReconstructionData{};
         FGBufferHandle mReconstructionDataBuffer{};
@@ -604,56 +748,71 @@ namespace mikoto::renderer {
         bool mReconstructionHistoryValid{};
         bool mReconstructionDenoising{};
         bool mReconstructionOrthographic{};
+
+        // NRD.
         DenoiserInputs mDenoiserInputs{};
         DenoiserRayData mDenoiserData{};
         FGBufferHandle mDenoiserDataBuffer{};
         FGBufferHandle mPreviousPositionsBuffer{};
         PositionHistory mPreviousPositions{};
+
+        // Geometry this view's accumulation was made with.
         core::u64 mGeometryRevision{};
         core::u64 mTopologyHash{};
         core::u64 mTopologyRevision{};
         core::u64 mSeenDeformedRevision{};// shared deformed revision this view's accumulation reflects
         const scene::World *mDenoiserScene{};
+
+        // Geometry buffers.
         FGBufferHandle mAttributeBuffer{};
         FGBufferHandle mIndexBuffer{};
         FGBufferHandle mArenaAttributeBuffer{};
         FGBufferHandle mArenaIndexBuffer{};
         FGBufferHandle mDeformedBuffer{};
+
         FGPipelineHandle mDeformPipeline{};
         FGPipelineHandle mSurfacePipeline{};
+
+        // Terrain.
         FGBufferHandle mTerrainVertices{};
         bool mHasTerrainVertices{};
+
+        // Water.
         FGPipelineHandle mWaterSurfacePipeline{};
         FGBufferHandle mWaterSurfaces{};
         FGBufferHandle mWaterWaves{};
         FGBufferHandle mWaterDisplacement{};
         bool mHasWater{};
         const WaterSimulationModule *mWater{};
+
+        // Grass.
         FGPipelineHandle mGrassSurfacePipeline{};
         FGBufferHandle mGrassDescriptions{};
         FGBufferHandle mGrassBlades{};
         FGBufferHandle mGrassArguments{};
         bool mHasGrass{};
         const GrassModule *mGrass{};
+
+        // Hair.
         FGPipelineHandle mHairSurfacePipeline{};
         FGBufferHandle mHairPositions{};
         bool mHasHair{};
         const HairModule *mHair{};
 
-        struct TracedWaterMaterial {
-            core::u64 mInputs{};// source material and water component revisions
-            material::SurfaceMaterialHandle mMaterial{};
-        };
-
+        // Materials of surfaces that are not meshes, for hits.
         eastl::hash_map<core::u32, TracedWaterMaterial> mTracedWaterMaterials{};
         eastl::hash_map<core::u32, TracedWaterMaterial> mTracedGrassMaterials{};// keyed by terrain entity
         eastl::hash_map<core::u32, TracedWaterMaterial> mTracedHairMaterials{}; // keyed by groom entity
+
         const GeometryModule *mGeometry{};
         const TerrainModule *mTerrain{};
         material::SurfaceMaterialHandle mTerrainMaterial{};
+
         FGBufferHandle mSceneDataBuffer{};
         FGBufferHandle mViewEffectsBuffer{};
         FGBufferHandle mFrameConstantsBuffer{};
+
+        // Lookup tables.
         OpenPbrTablesModule mOpenPbrTablesModule{};
         OpenPbrTablesInfo mOpenPbrTables{};
         SpectrumModule mSpectrumModule{};
@@ -666,19 +825,26 @@ namespace mikoto::renderer {
         FGTextureHandle mRadianceOutput{};
         FGTextureHandle mAccumulatedLightingOutput{};
         FGTextureHandle mLightingHistory{};
+
         FGTextureHandle mOcclusionOutput{};
         FGTextureHandle mOcclusionHistory{};
+
         FGSamplerHandle mMaterialSampler{};
         FGSamplerHandle mAtmosphereSampler{};
+
+        // Pipelines.
         FGPipelineHandle mTracePipeline{};
         FGShaderTableHandle mTraceShaderTable{};
         FGPipelineHandle mReconstructionPipeline{};
         FGShaderTableHandle mReconstructionShaderTable{};
         FGPipelineHandle mEnvironmentPipeline{};
         FGShaderTableHandle mEnvironmentShaderTable{};
+
         PathShaderSpecialization mShaderSpecialization{};
+
         core::u32 mVolumeCount{};
         FGBufferHandle mEnvironmentDistributionBuffer{};
+
         FGAccelerationStructureHandle mSceneAccelerationStructure{};
 
         BufferUploadBatch mGeometryUploads{};
@@ -710,44 +876,28 @@ namespace mikoto::renderer {
         core::f64 mMeasuredFrameMilliseconds{};
         core::u64 mMeasuredSubmission{};
         core::u64 mBudgetSubmission{};
+
         core::u64 mLightingRevision{};
         core::u32 mAccumulatedOcclusionSamples{};
         bool mHybridShadowHistoryValid{};
         bool mAmbientOcclusionDebugEnabled{};
+
         core::u32 mTraceFrameIndex{};
 
         // Keep the scene dirty until the acceleration structure build has been recorded.
         core::u64 mPreparedGeometryRevision{};
+
         bool mGeometryUploadPending{};
         bool mAccelerationBuildPending{};
+
+        // What the trace pass was built with.
         bool mTracePassUsesPathTracing{};
         bool mTracePassUsesCompute{};
         bool mTracePassUsesOracle{};
         bool mTracePassUsesAovs{};
         bool mTracePassUsesAdaptiveSampling{};
         bool mTracePassUsesRestir{};
-        // ReSTIR's modes, as RestirFrame::mFlags carries them ( base/Restir_Surface.slang ).
-        static constexpr core::u32 kRestirDirect{ 1u << 0 };
-        static constexpr core::u32 kRestirIndirect{ 1u << 1 };
-        static constexpr core::u32 kRestirPath{ 1u << 2 };
         core::u32 mRestirFlags{};
-
-        // Mirrors RestirFrame ( base/Restir_Surface.slang ).
-        struct RestirFrame {
-            core::u64 mSurfaces{};
-            core::u64 mPreviousSurfaces{};
-            core::u64 mReservoirs{};
-            core::u64 mGiSamples{};
-            core::u64 mGiReservoirs{};
-            core::uint2 mDimensions{};
-            core::u32 mFrameIndex{};
-            core::u32 mHistoryValid{};
-            core::u32 mColorImage{};
-            core::u32 mSamples{};
-            core::u32 mLightCandidates{};
-            core::u32 mFlags{};
-            core::u64 mPtReservoirs{};
-        };
 
         RestirFrame mRestirFrame{};
         eastl::array<FGBufferHandle, 2> mRestirSurfaces{};// this frame's and last frame's, alternating
@@ -756,61 +906,49 @@ namespace mikoto::renderer {
         FGBufferHandle mRestirGiReservoirs{};
         FGBufferHandle mRestirPtReservoirs{};
 
-        // Mirrors RadianceCacheFrame ( base/RadianceCache.slang ).
-        struct RadianceCacheFrame {
-            core::float4 mCamera{};
-            core::u64 mKeys{};
-            core::u64 mSums{};
-            core::u64 mEntries{};
-            core::u32 mCapacity{};
-            core::u32 mFrameIndex{};
-            core::u32 mReset{};
-            core::u32 mPadding{};
-        };
-
+        // The radiance cache.
         bool mTracePassUsesRadianceCache{};
         RadianceCacheFrame mRadianceCacheFrame{};
+
         FGBufferHandle mRadianceCacheKeys{};
         FGBufferHandle mRadianceCacheSums{};
         FGBufferHandle mRadianceCacheEntries{};
         FGBufferHandle mRadianceCacheFrameBuffer{};
+
         FGPipelineHandle mRadianceCacheUpdatePipeline{};
         FGPipelineHandle mRadianceCacheResolvePipeline{};
+
         core::u32 mRadianceCacheFrameCount{};
         core::u64 mRadianceCacheGeometryRevision{};
 
-        // Mirrors PathGuidingFrame ( base/PathGuiding.slang ).
-        struct PathGuidingFrame {
-            core::float4 mCamera{};
-            core::u64 mKeys{};
-            core::u64 mSums{};
-            core::u64 mBins{};
-            core::u32 mCapacity{};
-            core::u32 mFrameIndex{};
-            core::u32 mReset{};
-            core::u32 mPadding{};
-        };
-
+        // Path guiding.
         bool mTracePassUsesPathGuiding{};
         PathGuidingFrame mPathGuidingFrame{};
+
         FGBufferHandle mPathGuidingKeys{};
         FGBufferHandle mPathGuidingSums{};
         FGBufferHandle mPathGuidingBins{};
         FGBufferHandle mPathGuidingFrameBuffer{};
+
         FGPipelineHandle mPathGuidingPipeline{};
+
         core::u32 mPathGuidingFrameCount{};
 
         // The shutter's opening for camera motion blur, from SetShutterOpen.
         bool mHasShutter{};
         core::float4x4 mShutterViewProjection{ 1.0f };
         core::float3 mShutterPosition{};
+
+        // ReSTIR.
         FGBufferHandle mRestirFrameBuffer{};
         FGPipelineHandle mRestirCandidatesPipeline{};
         FGPipelineHandle mRestirShadingPipeline{};
         eastl::array<FGPipelineHandle, 4> mRestirPtPipelines{};// initial, temporal, spatial, shading
         core::u32 mRestirFrameCount{};
         core::u64 mRestirGeometryRevision{};
+
         FGTextureHandle mSampleStatistics{};
+
         PathAovs mAovs{};
 
         bool mCanTraceFrame{};

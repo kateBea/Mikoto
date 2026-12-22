@@ -76,10 +76,14 @@ namespace mikoto::renderer {
     class ShaderLibrary final : public core::INonCopyable, public core::INonMoveable {
     public:
         explicit ShaderLibrary( const ShaderLibraryDescription &description );
-        ~ShaderLibrary();
 
         /** The device modules are created on. Compile() works before one is set. */
         auto SetDevice( rhi::IGpuDevice *device ) -> void;
+
+        /** Forgets loaded modules so the next request reloads them (the disk cache still
+         * decides whether that recompiles). Modules in use stay alive through their handles.
+         */
+        auto Clear() -> void;
 
         /** Whether ray generation is compiled with shader execution reordering: requested in the
          *  configuration together with ray-tracing pipelines, and supported by the device. */
@@ -106,15 +110,13 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetShader( eastl::string_view uri, rhi::ShaderType stage, eastl::string_view entryPoint = "main",
             eastl::span<const shaders::ShaderMacro> macros = {} ) -> rhi::ShaderModuleHandle;
 
-        /** Forgets loaded modules so the next request reloads them (the disk cache still
-         * decides whether that recompiles). Modules in use stay alive through their handles.
-         */
-        auto Clear() -> void;
-
         /** Base directory of relative shader paths. */
         MKT_NODISCARD auto GetRootPath() const -> const filesystem::Path & { return mRootPath; }
 
+        ~ShaderLibrary();
+
     private:
+        // [Internal types]
         struct Variant {
             filesystem::Path mPath{};
             rhi::ShaderType mStage{ rhi::ShaderType::eInvalid };
@@ -127,6 +129,7 @@ namespace mikoto::renderer {
         };
 
     private:
+        // [Internal usage]
         MKT_NODISCARD auto Resolve( eastl::string_view uri ) const -> filesystem::Path;
         MKT_NODISCARD auto FindVariant( const filesystem::Path &path, rhi::ShaderType stage, eastl::string_view entryPoint,
             eastl::span<const shaders::ShaderMacro> macros ) -> Variant *;

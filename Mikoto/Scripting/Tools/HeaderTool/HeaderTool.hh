@@ -91,6 +91,7 @@ namespace mikoto::headertool {
         HeaderError( int line, const std::string &message ) : std::runtime_error{ message }, mLine{ line } {
         }
 
+    public:
         int mLine{};
     };
 

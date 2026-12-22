@@ -44,17 +44,18 @@ namespace mikoto::editor {
         auto OnRender( float deltaTime ) -> void override;
         auto OnEvent( platform::Event &event ) -> void override;
 
-        MKT_NODISCARD auto GetName() const -> eastl::string_view override;
-
         // Used by the parts.
         auto SetCameraCapture( bool enabled ) -> void;
         auto UpdateDockSpacePanels( float ts ) -> void;
         auto UpdateSceneState( float ts ) -> void;
 
+        MKT_NODISCARD auto GetName() const -> eastl::string_view override;
+
     private:
+        // [Internal usage]
         auto UpdateEditorServices() -> void;
-        auto DrawLoadingWorkspace( float timeStep ) -> void;
         auto RenderWorkspace( float timeStep ) -> void;
+        auto DrawLoadingWorkspace( float timeStep ) -> void;
         auto UpdateWorkspaceViews( float timeStep ) -> void;
 
         auto DrawEmptyWorkspace() -> void;
@@ -76,10 +77,10 @@ namespace mikoto::editor {
         auto RenderScene( float ts ) -> void;
         auto DrawRenderingUnavailableNotice() -> void;
 
-        auto UpdateViewportState( float ts ) -> void;
         auto UpdateCameraState( float ts ) -> void;
+        auto UpdateViewportState( float ts ) -> void;
         auto UpdateRendererState( float ts ) -> void;
-        
+
         /**
          * @brief Dispatches console and profiler shortcuts even without an editable workspace.
          * @param event Key press to inspect.
@@ -89,12 +90,15 @@ namespace mikoto::editor {
 
     private:
         EditorContext mContext{};
+
+        // The parts, in construction order.
         eastl::unique_ptr<EditorMenuBar> mMenuBar{};
         eastl::unique_ptr<EditorChrome> mChrome{};
         eastl::unique_ptr<EditorWorkspace> mWorkspace{};
         eastl::unique_ptr<EditorPlaySession> mPlaySession{};
         eastl::unique_ptr<EditorAssetDrop> mAssetDrop{};
         eastl::unique_ptr<EditorMcp> mMcp{};
+
         MaterialMergePrompt mMaterialMerge{};
 
         eastl::string mName{};

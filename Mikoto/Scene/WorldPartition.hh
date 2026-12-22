@@ -152,6 +152,8 @@ namespace mikoto::scene {
         MKT_NODISCARD static auto GetCookDirectory( const filesystem::Path &sceneFile ) -> filesystem::Path;
 
     private:
+        // [Internal types]
+
         /** One cell file read on a worker; the main thread polls mDone. */
         struct CellRead {
             std::atomic<bool> mDone{};
@@ -161,20 +163,28 @@ namespace mikoto::scene {
 
         struct Cell {
             CellCoordinates mCoordinates{};
+
+            // Where it is read from.
             ActorArchive mArchive{};           // kept after the first read, so reloading needs no disk
             filesystem::Path mFile{};          // cooked cell file, empty for cells split in memory
             eastl::shared_ptr<CellRead> mRead{};// in flight
+
+            // What it created.
             eastl::vector<core::u64> mRoots{}; // Loaded root actors; empty while unloaded.
             core::usize mRootCount{};
             bool mLoaded{};
         };
 
-        auto BeginRead( Cell &cell ) -> void;
+    private:
+        // [Internal usage]
         auto FinishReads() -> void;
+        auto BeginRead( Cell &cell ) -> void;
         auto Load( World &world, Cell &cell ) -> void;
         auto Unload( World &world, Cell &cell ) -> void;
+
         MKT_NODISCARD auto GetDistance( const Cell &cell, eastl::span<const core::double3> sources ) const -> core::f64;
 
+    private:
         ankerl::unordered_dense::map<core::u64, Cell> mCells{};
         WorldPartitionSettings mSettings{};
         WorldPartitionStatistics mStatistics{};

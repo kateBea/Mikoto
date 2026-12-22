@@ -39,16 +39,19 @@ namespace mikoto::filesystem {
     public:
         explicit FileWatcherService( const FileWatcherServiceCreateInfo& info );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         /** @brief Calls back on changes to a file or folder; the files of one folder share its watch. */
         auto Watch( const Path& path, WatcherCallback&& callback ) -> void;
 
     private:
+        // [Internal usage]
+
         /** @brief The watch that already sees a folder: its own, or a parent's where watches cover subfolders. */
         MKT_NODISCARD auto FindWatcher( const std::filesystem::path& folder ) -> FileWatcher*;
 
+    private:
         bool mAcceptingWatches{};
         std::mutex mWatcherInsertMutex{};
 

@@ -122,6 +122,8 @@ namespace mikoto::script {
         }
 
     private:
+        // [Internal types]
+
         /** One behaviour the engine holds; the void * of the C entry points. */
         struct LiveInstance {
             std::unique_ptr<Behaviour> mObject{};
@@ -130,6 +132,8 @@ namespace mikoto::script {
             std::string mCaptured{};
         };
 
+    private:
+        // [Internal usage]
         static auto GetClasses() -> std::vector<std::unique_ptr<ClassInfo>> & {
             static std::vector<std::unique_ptr<ClassInfo>> classes{};
             return classes;
@@ -354,6 +358,15 @@ namespace mikoto::script {
      * hot reload loads them again ). Unity's ScriptableObject is shared the same way.
      */
     class AssetCache final {
+    private:
+        // [Internal constants]
+
+        // ScriptableAssetFile.hh's format.
+        static constexpr const char *kFileType{ "MikotoScriptableAsset" };
+        static constexpr const char *kTypeKey{ "Type" };
+        static constexpr const char *kClassKey{ "Class" };
+        static constexpr const char *kFieldsKey{ "Fields" };
+
     public:
         static auto Load( const std::string &path ) -> const ScriptableAsset * {
             auto &assets{ GetAssets() };
@@ -403,12 +416,7 @@ namespace mikoto::script {
         }
 
     private:
-        // ScriptableAssetFile.hh's format.
-        static constexpr const char *kFileType{ "MikotoScriptableAsset" };
-        static constexpr const char *kTypeKey{ "Type" };
-        static constexpr const char *kClassKey{ "Class" };
-        static constexpr const char *kFieldsKey{ "Fields" };
-
+        // [Internal usage]
         static auto GetAssets() -> std::map<std::string, std::unique_ptr<ScriptableAsset>> & {
             static std::map<std::string, std::unique_ptr<ScriptableAsset>> assets{};
             return assets;

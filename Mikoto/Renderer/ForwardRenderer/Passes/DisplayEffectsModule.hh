@@ -43,7 +43,6 @@ namespace mikoto::renderer {
 
         auto SetMultisampling( rhi::Multisampling multisampling ) -> void;
 
-
         auto RegisterLensDirtPass( FrameGraph& graph ) -> void;
         auto RegisterLensFlarePass( FrameGraph& graph ) -> void;
         auto RegisterMotionBlurrPass( FrameGraph& graph ) -> void;

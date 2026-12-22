@@ -30,18 +30,24 @@
 namespace mikoto::renderer {
 
     struct GrassModuleInfo {
+        // Contact shadows, in screen space.
         FGTextureHandle mGrassContactDepth{};
         FGTextureHandle mGrassContactMask{};
         FGPipelineHandle mGrassContactDepthPipeline{};
         FGPipelineHandle mGrassContactMeshDepthPipeline{};
+
         FGPipelineHandle mGrassShadowPipeline{};
         FGPipelineHandle mGrassContactPipeline{};
+
+        // Blades: patches, what each generates and its draws.
         FGBufferHandle mGrassDescriptions{};
         FGBufferHandle mGrassTiles{};
         FGBufferHandle mGrassBlades{};
         FGBufferHandle mGrassArguments{};
         FGBufferHandle mGrassMeshes{};
+
         FGBufferHandle mGrassHiZ{};
+
         FGPipelineHandle mGrassDepthPipeline{};
         FGPipelineHandle mGrassGeneratePipeline{};
         FGPipelineHandle mGrassRenderPipeline{};
@@ -59,48 +65,60 @@ namespace mikoto::renderer {
      */
     class GrassModule {
     public:
+        // One terrain's grass; its index is its GrassDescription and its run of draw arguments.
+        struct GrassDraw {
+            entt::entity mTerrain{ entt::null };
+
+            // Its range of blades.
+            core::u32 mCandidateCount{};
+            core::u32 mFirstBlade{};
+            core::u32 mCapacity{};
+
+            // Settings of the patch.
+            bool mCustomMesh{};
+            bool mCastShadows{};
+            bool mContactShadows{};
+
+            core::u32 mProxyVertices{};
+        };
+
         explicit GrassModule( rhi::RenderResolution resolution );
 
         auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
         auto SetTerrain( const TerrainModule *terrain ) -> void;
 
-        auto RegisterGrassPreparation( FrameGraph &graph ) -> void;
-        auto RegisterGrassShadows( FrameGraph &graph ) -> void;
         auto RegisterGrass( FrameGraph &graph ) -> void;
-
-        // One terrain's grass; its index is its GrassDescription and its run of draw arguments.
-        struct GrassDraw {
-            entt::entity mTerrain{ entt::null };
-            core::u32 mCandidateCount{};
-            core::u32 mFirstBlade{};
-            core::u32 mCapacity{};
-            bool mCustomMesh{};
-            bool mCastShadows{};
-            bool mContactShadows{};
-            core::u32 mProxyVertices{};
-        };
+        auto RegisterGrassShadows( FrameGraph &graph ) -> void;
+        auto RegisterGrassPreparation( FrameGraph &graph ) -> void;
 
         /** Grass this view generated last, filled once per frame by the grass upload. */
         MKT_NODISCARD auto GetDraws() const -> const eastl::vector<GrassDraw> &;
 
     private:
-        auto UploadGrass( TransferContext &context, core::Blackboard &blackboard ) -> void;
-
+        // [Internal types]
         struct GrassMeshVertex {
             core::float4 mPosition{};
             core::float4 mNormal{};
         };
 
         struct GrassMesh {
+            // Assets.
             asset::AssetHandle<asset::Model> mRequest{};
             asset::AssetHandle<asset::Texture> mTexture{};
             rhi::TextureHandle mInlineTexture{};
+
+            // What the vertices were read from.
             const MeshRenderData *mSource{};
             core::RevisionTracked::Revision mRevision{};
             core::u32 mMeshIndex{};
+
             eastl::vector<GrassMeshVertex> mVertices{};
         };
+
+    private:
+        // [Internal usage]
+        auto UploadGrass( TransferContext &context, core::Blackboard &blackboard ) -> void;
 
     private:
         const scene::World *mScene{};

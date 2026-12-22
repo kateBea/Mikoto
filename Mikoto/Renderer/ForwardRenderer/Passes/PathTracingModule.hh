@@ -44,11 +44,8 @@ namespace mikoto::renderer {
         explicit PathTracingModule( rhi::RenderResolution resolution = rhi::RenderResolution::e1080P );
         explicit PathTracingModule( core::uint2 dimensions );
 
-        // Exposes the transport module for explicit upload/build/trace/history registration.
-        MKT_NODISCARD auto GetRayTracingModule() -> RayTracingModule&;
-
-        auto SetAtmosphere( const AtmosphereData* data, const eastl::array<rhi::TextureHandle, 3>& textures ) -> void;
         auto SetBackground( SceneBackgroundType type, core::f32 blur ) -> void;
+        auto SetAtmosphere( const AtmosphereData* data, const eastl::array<rhi::TextureHandle, 3>& textures ) -> void;
 
         auto SetEnvironmentFaces( const eastl::array<rhi::TextureHandle, 6>& textures ) -> void;
 
@@ -64,6 +61,9 @@ namespace mikoto::renderer {
         auto RegisterSceneComposite( FrameGraph &graph, FGTextureHandle source, rhi::RenderResolution viewportResolution ) -> void;
 
         auto ResetAccumulation() -> void;
+
+        // Exposes the transport module for explicit upload/build/trace/history registration.
+        MKT_NODISCARD auto GetRayTracingModule() -> RayTracingModule&;
 
         MKT_NODISCARD auto IsReady() const -> bool;
         MKT_NODISCARD auto GetSampleCount() const -> core::u32;

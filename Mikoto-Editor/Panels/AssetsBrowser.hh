@@ -69,14 +69,15 @@ namespace mikoto::editor {
         auto OnRender( core::f32 timeStep ) -> void override;
 
     private:
+        // [Internal usage]
         auto UpdateScan() -> void;
         auto RefreshLibrary() -> void;
         auto CountSceneUsers( core::f32 timeStep ) -> void;
-        
+
         auto DrawGrid() -> void;
         auto DrawToolbar() -> void;
         auto DrawCard( const MaterialBrowserEntry &entry, core::f32 size ) -> void;
-        
+
         auto OpenMaterial( const filesystem::Path &path ) -> void;
 
         MKT_NODISCARD auto GetUsers( const MaterialBrowserEntry &entry ) const -> const eastl::vector<core::u64> *;
@@ -88,20 +89,20 @@ namespace mikoto::editor {
         eastl::shared_ptr<MaterialLibraryScan> mScan{};
         eastl::vector<MaterialBrowserEntry> mEntries{};
         eastl::hash_map<eastl::string, eastl::vector<core::u64>> mUsers{};// material file → actor GUIDs
-        
+
         filesystem::Path mRoot{};
         filesystem::Path mSelected{};
-        
+
         const scene::World *mCountedScene{};
-        
+
         ImGuiTextFilter mFilter{};
-        
+
         eastl::string mMessage{};
         core::f32 mThumbnailSize{ 112.0f };
         core::f32 mGridWidth{};      // the grid's width last frame, for the size slider's steps
         core::f32 mSinceCount{};     // seconds since the scene's users were counted
         core::i32 mTypeFilter{};     // 0: every type, else an index into the type list + 1
-        
+
         bool mSceneOnly{};
         bool mWasVisible{};          // the library is scanned again whenever the panel opens
     };
@@ -127,11 +128,15 @@ namespace mikoto::editor {
     };
 
     struct AnimationImportJob {
+        // Results, written by the worker.
         std::mutex mMutex{};
         eastl::vector<asset::AnimationSourceClip> mClips{};
         filesystem::Path mOutput{};
         eastl::string mError{};
+
         bool mReady{};
+
+        // Phase of the job.
         bool mImporting{};
         bool mCompleted{};
     };
@@ -139,37 +144,55 @@ namespace mikoto::editor {
     class AnimationsBrowserPanel final : public Panel {
     public:
         explicit AnimationsBrowserPanel( const AnimationsBrowserPanelCreateInfo &info );
+
         auto OnRender( core::f32 timeStep ) -> void override;
+
         ~AnimationsBrowserPanel() override;
 
     private:
-        auto RefreshLibrary() -> void;
+        // [Internal usage]
         auto UpdateJobs() -> void;
-        auto FilterLibrary() -> void;
-        auto BeginImport( const filesystem::Path &source, const filesystem::Path &existing = {}, core::u64 targetActor = 0 ) -> void;
         auto DrawImport() -> void;
-        auto ImportSelectedClip() -> void;
+        auto FilterLibrary() -> void;
+        auto RefreshLibrary() -> void;
         auto PlaySelectedClip() -> void;
+        auto ImportSelectedClip() -> void;
+        auto BeginImport( const filesystem::Path &source, const filesystem::Path &existing = {}, core::u64 targetActor = 0 ) -> void;
 
+    private:
         EditorState *mEditorState{};
         eastl::unique_ptr<ThumbnailCache> mThumbnailCache{};
+
+        // Work on other threads.
         eastl::shared_ptr<AnimationLibraryScan> mScan{};
         eastl::shared_ptr<AnimationImportJob> mImportJob{};
+
+        // Assets found, and those the filter keeps.
         eastl::vector<AnimationBrowserEntry> mEntries{};
         eastl::vector<core::usize> mFiltered{};
         eastl::vector<core::usize> mVisibleEntries{};
         eastl::vector<core::usize> mPreviousVisibleEntries{};
+
+        // The import being set up.
         asset::AssetHandle<asset::Model> mSkeletonRequest{};
         asset::AnimationImportDescription mImport{};
+
+        // Folders and files.
         filesystem::Path mRoot{};
         filesystem::Path mExistingAsset{};
         filesystem::Path mSelectAfterRefresh{};
+
+        // The animator that receives the imported clip.
         scene::WorldHandle mImportTargetWorld{};
         core::u64 mImportTargetActor{};
         core::u64 mImportTargetAnimator{};
+
+        // List state.
         ImGuiTextFilter mFilter{};
         core::i32 mSelected{ -1 };
         core::i32 mTakeIndex{};
+
+        // Import dialog.
         char mImportName[160]{};
         eastl::string mMessage{};
         bool mOpenImport{};

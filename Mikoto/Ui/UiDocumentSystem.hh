@@ -38,6 +38,13 @@ namespace mikoto::ui {
      */
     class UiDocumentSystem final : public scene::WorldSystem {
     public:
+        auto Detach( scene::World &world ) -> void override;
+        auto OnClear( scene::World &world ) -> void override;
+        auto Update( scene::WorldFrame &frame ) -> void override;
+        auto OnActorDestroying( scene::World &world, scene::Actor &actor ) -> void override;
+
+        MKT_NODISCARD auto GetPhase() const -> scene::WorldPhase override;
+
         static auto Register() -> void;
         static auto Unregister() -> void;
 
@@ -45,13 +52,8 @@ namespace mikoto::ui {
          * reach it before the system's first update ); null without a component or a file. */
         MKT_NODISCARD static auto Resolve( scene::World &world, scene::Actor &actor ) -> UiDocument *;
 
-        MKT_NODISCARD auto GetPhase() const -> scene::WorldPhase override;
-        auto Update( scene::WorldFrame &frame ) -> void override;
-        auto OnActorDestroying( scene::World &world, scene::Actor &actor ) -> void override;
-        auto OnClear( scene::World &world ) -> void override;
-        auto Detach( scene::World &world ) -> void override;
-
     private:
+        // [Internal usage]
         static auto Sync( scene::World &world, core::u64 owner, bool active, const scene::UiDocumentComponent &component ) -> UiDocument *;
     };
 

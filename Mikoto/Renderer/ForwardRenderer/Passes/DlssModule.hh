@@ -37,7 +37,6 @@ namespace mikoto::renderer {
     public:
         DlssModule( rhi::RenderResolution inputResolution, rhi::RenderResolution viewportResolution );
         DlssModule( core::uint2 inputSize, core::uint2 outputSize );
-        ~DlssModule();
 
         auto SetSettings( const DenoiserSettings &settings ) -> void;
         auto Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingModule &rays ) -> void;
@@ -48,12 +47,17 @@ namespace mikoto::renderer {
         /** Whether this frame's still view has gathered enough samples to hand off to OIDN. */
         MKT_NODISCARD auto IsHandingOff() const -> bool;
 
-        MKT_NODISCARD auto GetOutput() const -> FGTextureHandle;
         MKT_NODISCARD auto IsActive() const -> bool;
+        MKT_NODISCARD auto GetOutput() const -> FGTextureHandle;
         MKT_NODISCARD auto GetError() const -> const eastl::string &;
 
+        ~DlssModule();
+
     private:
+        // [Internal types]
         struct State;
+
+    private:
         eastl::unique_ptr<State> mState{};
         const RayTracingModule *mRays{};
         DenoiserSettings mSettings{};

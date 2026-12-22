@@ -148,13 +148,19 @@ namespace mikoto::scene {
         core::usize mEntityCount{ 0 };
         core::usize mMeshCount{ 0 };
         core::usize mLightCount{ 0 };
+
         core::usize mCameraCount{ 0 };
         core::usize mTextCount{ 0 };
+
+        // Physics.
         core::usize mRigidBodyCount{ 0 };
         core::usize mColliderCount{ 0 };
+
+        // Lights by type.
         core::usize mSpotLightCount{ 0 };
         core::usize mPointLightCount{ 0 };
         core::usize mDirectionalLightCount{ 0 };
+
         core::usize mScriptCount{ 0 };
         core::usize mParticleEmitterCount{ 0 };
         core::usize mAudioSourceCount{ 0 };
@@ -176,6 +182,12 @@ namespace mikoto::scene {
         // be released safely after a workspace destroys its previous scene.
         using HierarchySignal = entt::sigh<void( bool )>;
 
+        // Camera-relative rendering: the origin stays within this distance of
+        // the camera, on a grid of this size. A power-of-two grid keeps textures and spectra
+        // that tile at a power-of-two size continuous across a shift.
+        static constexpr core::f64 kOriginGrid{ 1024.0 };
+        static constexpr core::f64 kOriginRecenterDistance{ 2048.0 };
+
         /** New scenes save as raw YAML unless compression is requested; loading adopts the file's encoding. */
         explicit World( eastl::string_view name = "New World", bool compressOnSave = false );
 
@@ -185,8 +197,8 @@ namespace mikoto::scene {
 
         auto SetEnvironmentLightingSource( EnvironmentLightingSource source ) -> void;
 
-        auto SetAtmosphereSettings( const renderer::AtmosphereSettings &settings ) -> void;
         auto SetToneMapping( renderer::ToneMapper type ) -> void;
+        auto SetAtmosphereSettings( const renderer::AtmosphereSettings &settings ) -> void;
 
         auto SetState( WorldState state ) -> void;
         auto SetName( eastl::string_view name ) -> void;
@@ -257,13 +269,6 @@ namespace mikoto::scene {
          * particles with it and bumps the origin revision, which renderers watch.
          */
         auto SetOrigin( const core::double3 &origin ) -> void;
-        MKT_NODISCARD auto GetOrigin() const -> const core::double3 &;
-
-        // Camera-relative rendering: the origin stays within this distance of
-        // the camera, on a grid of this size. A power-of-two grid keeps textures and spectra
-        // that tile at a power-of-two size continuous across a shift.
-        static constexpr core::f64 kOriginGrid{ 1024.0 };
-        static constexpr core::f64 kOriginRecenterDistance{ 2048.0 };
 
         /** Moves the origin to the grid point nearest @p focus ( an absolute position, usually
          * the active camera's ) once the focus is farther than kOriginRecenterDistance from it.
@@ -272,14 +277,58 @@ namespace mikoto::scene {
          */
         auto FollowOrigin( const core::double3 &focus ) -> core::double3;
 
+        /** Instantiates a captured cell with its actors' identities restored. Throws, leaving
+         * the world unchanged, when the cell cannot load.
+         * @return The GUIDs of the cell's root actors.
+         */
+        auto LoadCell( const ActorArchive &cell ) -> eastl::vector<core::u64>;
+
+        /** Adds a scene's actors beside the live ones, keeping their saved ids, as Unreal streams
+         * a level into a world. With @p applySettings the world also takes the
+         * scene's name, lighting, atmosphere, tone mapping, partition, physics and game rules:
+         * opening a level. Throws, leaving the world unchanged, when the scene does not load or
+         * shares an actor id with a live actor.
+         * @return The scene's root actor ids.
+         */
+        auto AddScene( const YAML::Node &document, const filesystem::Path &path, bool applySettings ) -> eastl::vector<core::u64>;
+
+        /** The scene's own GameMode and GameState, saved with it. */
+        auto SetGameRules( const SceneGameRules &rules ) -> void;
+
+        /** Grid and streaming distances, saved with the scene. */
+        auto SetPartitionSettings( const WorldPartitionSettings &settings ) -> void;
+
+        /** How fast time runs outside Idle ( scripts' Time.TimeScale ): 0 pauses animation,
+         * physics and Update's step, 1 is real time. Going back to Idle resets it to 1.
+         */
+        auto SetTimeScale( core::f32 scale ) -> void;
+
+        /** Runs every system's FixedUpdate; the physics system calls it before each step. */
+        auto RunFixedUpdate( WorldFrame &frame, core::f32 step ) -> void;
+
+        /** Dimension, engine and capabilities of the scene's physics, saved with the scene. A
+         * change of engine or capabilities rebuilds the physics world at the next update.
+         */
+        auto SetPhysicsSettings( const physics::PhysicsSceneSettings &settings ) -> void;
+
+        /** Set by the world's physics system while it is attached. */
+        auto SetPhysics( physics::PhysicsSceneBridge *physics ) -> void;
+
+        /** Recomputes world matrices from local ones in parent-first order. Physics calls it
+         * after writing body poses back.
+         */
+        auto UpdateWorldTransformations() -> void;
+
+        MKT_NODISCARD auto GetOrigin() const -> const core::double3 &;
+
         /** Increments on every origin move. */
         MKT_NODISCARD auto GetOriginRevision() const -> core::u64;
 
         MKT_NODISCARD auto HasGpuParticleSimulators() const -> bool;
 
-        MKT_NODISCARD auto GetEnvironmentLightingSource() const -> EnvironmentLightingSource;
-        MKT_NODISCARD auto GetSkyLight() const -> const SkyLightComponent *;
         MKT_NODISCARD auto GetEnvironmentIntensity() const -> core::f32;
+        MKT_NODISCARD auto GetSkyLight() const -> const SkyLightComponent *;
+        MKT_NODISCARD auto GetEnvironmentLightingSource() const -> EnvironmentLightingSource;
         MKT_NODISCARD auto GetAtmosphereSettings() const -> const renderer::AtmosphereSettings &;
 
         /**
@@ -317,43 +366,13 @@ namespace mikoto::scene {
          */
         MKT_NODISCARD auto CaptureCell( eastl::span<const core::u64> roots ) const -> ActorArchive;
 
-        /** Instantiates a captured cell with its actors' identities restored. Throws, leaving
-         * the world unchanged, when the cell cannot load.
-         * @return The GUIDs of the cell's root actors.
-         */
-        auto LoadCell( const ActorArchive &cell ) -> eastl::vector<core::u64>;
-
-        /** A scene file for AddScene: decoded, with its relative asset paths made absolute.
-         * Touches no world, so it runs on any thread. Throws when the file cannot be read.
-         */
-        MKT_NODISCARD static auto ReadSceneDocument( const filesystem::Path &path ) -> YAML::Node;
-
-        /** Adds a scene's actors beside the live ones, keeping their saved ids, as Unreal streams
-         * a level into a world. With @p applySettings the world also takes the
-         * scene's name, lighting, atmosphere, tone mapping, partition, physics and game rules:
-         * opening a level. Throws, leaving the world unchanged, when the scene does not load or
-         * shares an actor id with a live actor.
-         * @return The scene's root actor ids.
-         */
-        auto AddScene( const YAML::Node &document, const filesystem::Path &path, bool applySettings ) -> eastl::vector<core::u64>;
-
-        /** The scene's own GameMode and GameState, saved with it. */
-        auto SetGameRules( const SceneGameRules &rules ) -> void;
         MKT_NODISCARD auto GetGameRules() const -> const SceneGameRules &;
 
-        /** Grid and streaming distances, saved with the scene. */
-        auto SetPartitionSettings( const WorldPartitionSettings &settings ) -> void;
         MKT_NODISCARD auto GetPartitionSettings() const -> const WorldPartitionSettings &;
 
         /** The cells of this world while it plays with partitioning enabled. */
         MKT_NODISCARD auto GetPartition() -> WorldPartition &;
         MKT_NODISCARD auto GetPartition() const -> const WorldPartition &;
-
-        /** Process-wide: scenes loaded from now on leave their streamed hierarchies in cooked cell
-         * files when the scene has a current cook ( WorldPartition::Cook ). The runtime enables it;
-         * the editor always loads whole scenes.
-         */
-        static auto SetCookedCellsEnabled( bool enabled ) -> void;
 
         /** The cooked cells this world was loaded with, read by WorldPartition::Build. */
         MKT_NODISCARD auto GetCookedCells() const -> const eastl::optional<CookedCells> &;
@@ -387,14 +406,7 @@ namespace mikoto::scene {
         /** The world's clock; only Update advances it, so every view samples the same time. */
         MKT_NODISCARD auto GetTime() const -> const WorldTime &;
 
-        /** How fast time runs outside Idle ( scripts' Time.TimeScale ): 0 pauses animation,
-         * physics and Update's step, 1 is real time. Going back to Idle resets it to 1.
-         */
-        auto SetTimeScale( core::f32 scale ) -> void;
         MKT_NODISCARD auto GetTimeScale() const -> core::f32;
-
-        /** Runs every system's FixedUpdate; the physics system calls it before each step. */
-        auto RunFixedUpdate( WorldFrame &frame, core::f32 step ) -> void;
 
         /** The contacts the physics steps reported since the last update, collected once for
          * every system at the start of Update; empty outside Play.
@@ -457,28 +469,16 @@ namespace mikoto::scene {
         /** The scene's physics: the bridge to its physics world, null without one. */
         MKT_NODISCARD auto GetPhysics() const -> physics::PhysicsSceneBridge *;
 
-        /** Dimension, engine and capabilities of the scene's physics, saved with the scene. A
-         * change of engine or capabilities rebuilds the physics world at the next update.
-         */
-        auto SetPhysicsSettings( const physics::PhysicsSceneSettings &settings ) -> void;
         MKT_NODISCARD auto GetPhysicsSettings() const -> const physics::PhysicsSceneSettings &;
 
         /** The animators of this world; component animator IDs are local to it. */
         MKT_NODISCARD auto GetAnimation() -> animation::AnimationWorld &;
         MKT_NODISCARD auto GetAnimation() const -> const animation::AnimationWorld &;
 
-        /** Set by the world's physics system while it is attached. */
-        auto SetPhysics( physics::PhysicsSceneBridge *physics ) -> void;
-
-        /** Recomputes world matrices from local ones in parent-first order. Physics calls it
-         * after writing body poses back.
-         */
-        auto UpdateWorldTransformations() -> void;
-
         MKT_NODISCARD auto GetRootActors() const -> const ankerl::unordered_dense::set<Actor *> &;
 
-        MKT_NODISCARD auto GetName() const -> eastl::string_view;
         MKT_NODISCARD auto GetActorCount() const -> core::usize;
+        MKT_NODISCARD auto GetName() const -> eastl::string_view;
         MKT_NODISCARD auto GetRegistry() const -> const entt::registry &;
         MKT_NODISCARD auto GetGeometryChanges() const -> const eastl::shared_ptr<GeometryChanges> &;
         MKT_NODISCARD auto GetModelCreationProgress( core::u64 rootID ) const -> eastl::optional<ModelCreationProgress>;
@@ -489,11 +489,23 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetRegistry() -> entt::registry &;
 
+        /** A scene file for AddScene: decoded, with its relative asset paths made absolute.
+         * Touches no world, so it runs on any thread. Throws when the file cannot be read.
+         */
+        MKT_NODISCARD static auto ReadSceneDocument( const filesystem::Path &path ) -> YAML::Node;
+
+        /** Process-wide: scenes loaded from now on leave their streamed hierarchies in cooked cell
+         * files when the scene has a current cook ( WorldPartition::Cook ). The runtime enables it;
+         * the editor always loads whole scenes.
+         */
+        static auto SetCookedCellsEnabled( bool enabled ) -> void;
+
         static auto ConvertSceneAssetPaths( YAML::Node node, const filesystem::Path &sceneFile, bool relative ) -> void;
 
         ~World() override;
 
     private:
+        // [Internal types]
         struct ActorCommand {
             enum class Type {
                 eCreate,
@@ -502,21 +514,18 @@ namespace mikoto::scene {
 
             Type mType{ Type::eCreate };
             ActorCreateInfo mCreateInfo{};
+
             core::u64 mEntityID{};
             core::u64 mParentID{};
             core::u64 mModelRootID{};
             core::u64 mAnimatorID{};
+
+            // A model created over several frames.
             core::usize mNextMesh{};
             asset::AssetHandle<asset::Model> mModelRequest{};
+
             bool mFailureReported{};
         };
-
-    private:
-        MKT_NODISCARD static auto UpdateWorldTransforms(
-            eastl::span<const core::usize> parents,
-            eastl::span<const TransformPose> localPoses,
-            eastl::span<TransformPose> worldPoses,
-            eastl::span<core::u8> dirty ) -> core::usize;
 
         // How a document enters the world: as the whole scene, as a prefab instance ( new
         // identities, one root ), or as a streamed cell ( restored identities, references to
@@ -527,57 +536,6 @@ namespace mikoto::scene {
             eCell,
         };
 
-        auto LoadActorDocument( const YAML::Node &data, const filesystem::Path &sourcePath,
-            const eastl::vector<material::MaterialHandle> *materials, ActorDocumentMode mode,
-            Actor *parent = nullptr, const eastl::optional<core::float4x4> &rootTransform = {},
-            eastl::vector<core::u64> *createdRoots = nullptr ) -> Actor *;
-
-        bool mLoadingActorArchive{};
-
-        auto ProcessPendingCommands() -> void;
-        auto CollectEntityCommands() -> void;
-        auto ProcessDestroyCommands() -> void;
-
-        auto UpdateMeshResidency() -> void;
-        auto ResumeModelCreation( core::u64 rootID, const asset::AssetRef<asset::Model> &reference, core::usize nextMesh ) -> void;
-
-        MKT_NODISCARD auto ProcessCreateCommand( ActorCommand &command, core::usize &created ) -> bool;
-        MKT_NODISCARD auto ResolveCommandModel( ActorCommand &command ) -> asset::ModelHandle;
-
-        MKT_NODISCARD auto IsMeshResidencyRequired( entt::entity entity, const MeshComponent &mesh,
-            const TransformComponent &transform, const TagComponent &tag ) const -> bool;
-
-        MKT_NODISCARD auto DestroyActorSingle( core::u64 entityID ) -> bool;
-        MKT_NODISCARD auto WouldCreateHierarchyCycle( core::u64 entityID, core::u64 parentID ) const -> bool;
-        MKT_NODISCARD auto CreateActorSingle( const ActorCreateInfo &createInfo ) -> Actor *;
-
-        auto RunSystems( WorldPhase phase, WorldFrame &frame ) -> void;
-
-        auto OnRigidBodyAdded( entt::registry &reg, entt::entity e ) -> void;
-        auto OnAnimatorRemoved( entt::registry &reg, entt::entity e ) -> void;
-
-        template<typename Collider>
-        auto OnColliderAdded( entt::registry &reg, entt::entity e ) -> void;
-        auto OnColliderRemoved( entt::registry &reg, entt::entity e ) -> void;
-        auto OnRigidBodyRemoved( entt::registry &reg, entt::entity e ) -> void;
-
-        auto OnTransformStorageChanged( entt::registry &registry, entt::entity entity ) -> void;
-        auto OnGeometryMembershipChanged( entt::registry &registry, entt::entity entity ) -> void;
-        auto OnGeometryDataChanged( entt::registry &registry, entt::entity entity ) -> void;
-        auto BindGeometryChanges( entt::registry &registry, entt::entity entity ) -> void;
-
-        auto RebuildTransformOrder() -> void;
-
-        auto WorkerDestroyActor( core::u64 entityID ) -> void;
-        auto WorkerCreateActor( const ActorCreateInfo &info ) -> void;
-
-        auto CreateActorDefault( const ActorCreateInfo &info ) -> Actor *;
-        auto SetupModelNode( Actor *entity, asset::ModelHandle model, core::i32 index ) -> void;
-        auto SetupCameraComponent( Actor *entity, const asset::ModelCameraDescription &description ) -> void;
-        auto SetupMeshComponent( Actor *entity, asset::ModelHandle model, core::i32 index ) -> void;
-        auto AddSingleActorWithRoot( Actor *root, asset::ModelHandle model, core::i32 index, core::u64 animatorID = 0 ) -> void;
-
-    private:
         struct StreamingView {
             const void *mOwner{};
             core::float3 mPosition{};
@@ -591,16 +549,76 @@ namespace mikoto::scene {
         };
 
     private:
+        // [Internal usage]
+        auto LoadActorDocument( const YAML::Node &data, const filesystem::Path &sourcePath,
+            const eastl::vector<material::MaterialHandle> *materials, ActorDocumentMode mode,
+            Actor *parent = nullptr, const eastl::optional<core::float4x4> &rootTransform = {},
+            eastl::vector<core::u64> *createdRoots = nullptr ) -> Actor *;
+
+        auto CollectEntityCommands() -> void;
+        auto ProcessPendingCommands() -> void;
+        auto ProcessDestroyCommands() -> void;
+
+        auto UpdateMeshResidency() -> void;
+        auto ResumeModelCreation( core::u64 rootID, const asset::AssetRef<asset::Model> &reference, core::usize nextMesh ) -> void;
+
+        auto RunSystems( WorldPhase phase, WorldFrame &frame ) -> void;
+
+        auto OnRigidBodyAdded( entt::registry &reg, entt::entity e ) -> void;
+        auto OnAnimatorRemoved( entt::registry &reg, entt::entity e ) -> void;
+
+        auto OnColliderRemoved( entt::registry &reg, entt::entity e ) -> void;
+        auto OnRigidBodyRemoved( entt::registry &reg, entt::entity e ) -> void;
+        template<typename Collider>
+        auto OnColliderAdded( entt::registry &reg, entt::entity e ) -> void;
+
+        auto BindGeometryChanges( entt::registry &registry, entt::entity entity ) -> void;
+        auto OnGeometryDataChanged( entt::registry &registry, entt::entity entity ) -> void;
+        auto OnTransformStorageChanged( entt::registry &registry, entt::entity entity ) -> void;
+        auto OnGeometryMembershipChanged( entt::registry &registry, entt::entity entity ) -> void;
+
+        auto RebuildTransformOrder() -> void;
+
+        auto WorkerDestroyActor( core::u64 entityID ) -> void;
+        auto WorkerCreateActor( const ActorCreateInfo &info ) -> void;
+
+        auto CreateActorDefault( const ActorCreateInfo &info ) -> Actor *;
+        auto SetupModelNode( Actor *entity, asset::ModelHandle model, core::i32 index ) -> void;
+        auto SetupMeshComponent( Actor *entity, asset::ModelHandle model, core::i32 index ) -> void;
+        auto SetupCameraComponent( Actor *entity, const asset::ModelCameraDescription &description ) -> void;
+        auto AddSingleActorWithRoot( Actor *root, asset::ModelHandle model, core::i32 index, core::u64 animatorID = 0 ) -> void;
+
+        MKT_NODISCARD auto ResolveCommandModel( ActorCommand &command ) -> asset::ModelHandle;
+        MKT_NODISCARD auto ProcessCreateCommand( ActorCommand &command, core::usize &created ) -> bool;
+
+        MKT_NODISCARD auto IsMeshResidencyRequired( entt::entity entity, const MeshComponent &mesh,
+            const TransformComponent &transform, const TagComponent &tag ) const -> bool;
+
+        MKT_NODISCARD auto DestroyActorSingle( core::u64 entityID ) -> bool;
+        MKT_NODISCARD auto CreateActorSingle( const ActorCreateInfo &createInfo ) -> Actor *;
+        MKT_NODISCARD auto WouldCreateHierarchyCycle( core::u64 entityID, core::u64 parentID ) const -> bool;
+
+        MKT_NODISCARD static auto UpdateWorldTransforms(
+            eastl::span<const core::usize> parents,
+            eastl::span<const TransformPose> localPoses,
+            eastl::span<TransformPose> worldPoses,
+            eastl::span<core::u8> dirty ) -> core::usize;
+
+    private:
+        bool mLoadingActorArchive{};
+
         eastl::string mName{};
         bool mCompressionEnabled{};
         // Outlives registry storage; detached component copies hold weak bindings.
         eastl::shared_ptr<GeometryChanges> mGeometryChanges{ eastl::make_shared<GeometryChanges>() };
         // Declared before the registry so animator removal callbacks can always reach it.
         animation::AnimationWorld mAnimation{};
+
         WindField mWind{};
         DebugDrawList mDebugDraw{};
         CameraShakePlayer mCameraShakes{};
         WaterSurfaceSnapshots mWaterSurfaces{};
+
         entt::registry mRegistry{};
         WorldState mWorldState{ WorldState::eIdle };
 

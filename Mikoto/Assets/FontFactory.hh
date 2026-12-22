@@ -40,16 +40,17 @@ namespace mikoto::asset {
     public:
         explicit FontFactory( const FontFactoryCreateInfo& options );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         auto LoadFont( const FontLoadDescription& description ) -> renderer::FontHandle;
         auto EnsureGlyphs( renderer::Font& font, eastl::span<const core::u32> codepoints ) -> void;
 
     private:
-        auto EnsureColorGlyphs( renderer::Font& font, eastl::span<const core::u32> codepoints ) -> void;
+        // [Internal usage]
         auto UploadAtlas( const renderer::FontAtlasData& data ) -> renderer::rhi::TextureHandle;
         auto UploadSlugAtlas( const renderer::SlugHornAtlasData& data ) -> renderer::SlugTexturePage;
+        auto EnsureColorGlyphs( renderer::Font& font, eastl::span<const core::u32> codepoints ) -> void;
 
     private:
         renderer::rhi::IGpuDevice* mDevice{};

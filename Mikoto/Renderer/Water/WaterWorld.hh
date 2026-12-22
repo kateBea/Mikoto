@@ -130,6 +130,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD static auto HasFftWater( const scene::World &world ) -> bool;
 
     private:
+        // [Internal types]
+
         // What the readback of one frame holds: patch ranges per entity, matched by sequence.
         struct SnapshotLayout {
             struct Entity {
@@ -147,11 +149,14 @@ namespace mikoto::renderer {
         // Readbacks complete a few frames late; a layout is kept for this many frames.
         static constexpr core::u32 kSnapshotLayoutCount{ 8 };
 
+    private:
+        // [Internal usage]
+        auto ResetStorages() -> void;
         auto CollectPatches() -> void;
         auto RecordSnapshotLayout() -> void;
         auto PublishSnapshot( const core::float4 *data, core::usize count ) -> void;
+
         MKT_NODISCARD auto GetSnapshotPatchCount() const -> core::u32;
-        auto ResetStorages() -> void;
 
         MKT_NODISCARD auto GetInverseDelta( core::usize index ) const -> core::f32;
 

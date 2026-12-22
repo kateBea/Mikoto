@@ -287,6 +287,8 @@ namespace mikoto::renderer::rhi {
      */
     class ISampler : public DeviceObject {
     public:
+        using DeviceObject::Initialize;
+
         /**
          * Returns the minification filter.
          * @returns The result of GetMinFilter.
@@ -322,8 +324,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of GetMipLevels.
          */
         MKT_NODISCARD virtual auto GetMipLevels() const -> float = 0;
-
-        using DeviceObject::Initialize;
 
     protected:
         /**

@@ -47,47 +47,12 @@ namespace mikoto::editor {
         explicit MaterialEditorPanel( const MaterialEditorPanelDescription &description );
 
         auto OnRender( float timeStep ) -> void override;
+
         ~MaterialEditorPanel() override = default;
 
     private:
+        // [Internal types]
         struct ModelLoad;
-
-    private:
-        auto DrawGraph() -> void;
-        auto DrawParameters() -> void;
-        auto DrawToolbar() -> void;
-        auto DrawMaterial() -> void;
-        auto DrawLighting() -> void;
-        auto DrawOtherMaterial() -> void;
-        auto RequestPreviewModel() -> void;
-        auto DrawMaterialDomain() -> void;
-        auto DrawPreview( core::f32 timeStep ) -> void;
-
-        auto LoadMaterial() -> void;
-        auto OpenMaterial( const filesystem::Path &path ) -> void;
-        auto CreateInstance() -> void;
-        auto DrawInstance( material::graph::MaterialGraphState &graph ) -> void;
-
-        auto SaveMaterial( bool choosePath ) -> void;
-
-        auto DrawTexture( material::MapType type, core::cstr label ) -> void;
-
-        auto SetAsset( material::MaterialHandle material ) -> void;
-        auto SetMaterial( core::Ref<material::SurfaceMaterial> material ) -> void;
-
-    private:
-        EditorState *mEditorState{};
-        renderer::rhi::IGpuDevice *mDevice{};
-        eastl::unique_ptr<renderer::ThumbnailRenderer> mRenderer{};
-        eastl::unique_ptr<ParticleMaterialPreview> mParticlePreview{};
-        eastl::unique_ptr<MaterialWorldPreview> mWorldPreview{};
-        eastl::shared_ptr<ModelLoad> mModelLoad{};
-        core::Ref<material::SurfaceMaterial> mMaterial{};
-
-        asset::ModelHandle mModel{};
-        renderer::rhi::TextureHandle mPreviewTexture{};
-        // Resource view of EditorState::mEditMaterial, also used to detect asset switches.
-        material::MaterialHandle mMaterialResource{};
 
         // A material as text, kept with the material itself: materials are shared objects in
         // memory, so undo restores the object in place even after the editor moved on.
@@ -100,8 +65,51 @@ namespace mikoto::editor {
             }
         };
 
-        MKT_NODISCARD auto CaptureUndoState() const -> eastl::optional<UndoState>;
+    private:
+        // [Internal usage]
+        auto DrawGraph() -> void;
+        auto DrawToolbar() -> void;
+        auto DrawMaterial() -> void;
+        auto DrawLighting() -> void;
+        auto DrawParameters() -> void;
+        auto DrawOtherMaterial() -> void;
+        auto DrawMaterialDomain() -> void;
+        auto RequestPreviewModel() -> void;
+        auto DrawPreview( core::f32 timeStep ) -> void;
+
+        auto LoadMaterial() -> void;
+        auto CreateInstance() -> void;
+        auto OpenMaterial( const filesystem::Path &path ) -> void;
+        auto DrawInstance( material::graph::MaterialGraphState &graph ) -> void;
+
+        auto SaveMaterial( bool choosePath ) -> void;
+
+        auto DrawTexture( material::MapType type, core::cstr label ) -> void;
+
+        auto SetAsset( material::MaterialHandle material ) -> void;
+        auto SetMaterial( core::Ref<material::SurfaceMaterial> material ) -> void;
+
         auto ApplyUndoState( const UndoState &state ) -> void;
+
+        MKT_NODISCARD auto CaptureUndoState() const -> eastl::optional<UndoState>;
+
+    private:
+        EditorState *mEditorState{};
+        renderer::rhi::IGpuDevice *mDevice{};
+
+        // Preview renderers.
+        eastl::unique_ptr<renderer::ThumbnailRenderer> mRenderer{};
+        eastl::unique_ptr<ParticleMaterialPreview> mParticlePreview{};
+        eastl::unique_ptr<MaterialWorldPreview> mWorldPreview{};
+
+        eastl::shared_ptr<ModelLoad> mModelLoad{};
+
+        core::Ref<material::SurfaceMaterial> mMaterial{};
+
+        asset::ModelHandle mModel{};
+        renderer::rhi::TextureHandle mPreviewTexture{};
+        // Resource view of EditorState::mEditMaterial, also used to detect asset switches.
+        material::MaterialHandle mMaterialResource{};
 
         UndoGestureTracker<UndoState> mUndoGesture{};
 
@@ -127,8 +135,12 @@ namespace mikoto::editor {
 
         bool mUnsaved{};
         bool mAutoRotate{};
+
+        // The preview has to be drawn again.
         bool mPreviewPending{};
         bool mPreviewDirty{ true };
+
+        // The particle emitter this material came from.
         const scene::World *mParticleTargetScene{};
         core::u64 mParticleTargetEntity{};
         core::usize mParticleTargetEmitter{};

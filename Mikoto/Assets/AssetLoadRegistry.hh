@@ -34,8 +34,45 @@ namespace mikoto::asset {
 
     template<typename T>
     class AssetLoadRegistry {
+    private:
+        // [Internal types]
+        using Entry = AssetLoadEntry<T>;
+        using EntryPtr = eastl::shared_ptr<Entry>;
+
     public:
         using LoadState = AssetState;
+
+        /** Old handles become unloaded. Already borrowed pointers remain alive with their handles. */
+        auto Invalidate( const filesystem::Path& path ) -> void {
+            EntryPtr retired{};
+            {
+                const std::lock_guard lock{ mMutex };
+                const auto it{ mEntries.find( GetHashedAssetID( path ) ) };
+                if ( it == mEntries.end() ) { return; }
+                retired = it->second;
+                {
+                    const std::lock_guard entryLock{ retired->mMutex };
+                    retired->mInvalidated = true;
+                    retired->BumpRevision();
+                    retired->mCompletion.notify_all();
+                }
+                mEntries.erase( it );
+            }
+        }
+
+        auto Clear() -> void {
+            decltype( mEntries ) retired{};
+            {
+                const std::lock_guard lock{ mMutex };
+                for ( const auto& [id, entry]: mEntries ) {
+                    const std::lock_guard entryLock{ entry->mMutex };
+                    entry->mInvalidated = true;
+                    entry->BumpRevision();
+                    entry->mCompletion.notify_all();
+                }
+                retired.swap( mEntries );
+            }
+        }
 
         /** Blocking import. Takes over queued dependencies; joins an import already running. */
         template<typename Loader>
@@ -107,38 +144,6 @@ namespace mikoto::asset {
             return entry->mInvalidated ? LoadState::eUnloaded : entry->mState;
         }
 
-        /** Old handles become unloaded. Already borrowed pointers remain alive with their handles. */
-        auto Invalidate( const filesystem::Path& path ) -> void {
-            EntryPtr retired{};
-            {
-                const std::lock_guard lock{ mMutex };
-                const auto it{ mEntries.find( GetHashedAssetID( path ) ) };
-                if ( it == mEntries.end() ) { return; }
-                retired = it->second;
-                {
-                    const std::lock_guard entryLock{ retired->mMutex };
-                    retired->mInvalidated = true;
-                    retired->BumpRevision();
-                    retired->mCompletion.notify_all();
-                }
-                mEntries.erase( it );
-            }
-        }
-
-        auto Clear() -> void {
-            decltype( mEntries ) retired{};
-            {
-                const std::lock_guard lock{ mMutex };
-                for ( const auto& [id, entry]: mEntries ) {
-                    const std::lock_guard entryLock{ entry->mMutex };
-                    entry->mInvalidated = true;
-                    entry->BumpRevision();
-                    entry->mCompletion.notify_all();
-                }
-                retired.swap( mEntries );
-            }
-        }
-
         MKT_NODISCARD auto GetMemoryUsage() const -> AssetMemoryUsage {
             AssetMemoryUsage result{};
             const std::lock_guard lock{ mMutex };
@@ -176,8 +181,22 @@ namespace mikoto::asset {
         }
 
     private:
-        using Entry = AssetLoadEntry<T>;
-        using EntryPtr = eastl::shared_ptr<Entry>;
+        // [Internal usage]
+        MKT_NODISCARD auto GetEntry( const filesystem::Path &path ) -> EntryPtr {
+            const std::lock_guard lock{ mMutex };
+            auto& entry{ mEntries[GetHashedAssetID( path )] };
+            if ( !entry ) {
+                entry = eastl::make_shared<Entry>();
+                entry->mReference = AssetRef<T>{ path };
+            }
+            return entry;
+        }
+
+        MKT_NODISCARD auto FindEntry( const filesystem::Path &path ) const -> EntryPtr {
+            const std::lock_guard lock{ mMutex };
+            const auto it{ mEntries.find( GetHashedAssetID( path ) ) };
+            return it == mEntries.end() ? EntryPtr{} : it->second;
+        }
 
         template<typename Loader>
         MKT_NODISCARD static auto LoadBlocking( const EntryPtr &entry, Loader &&loader ) -> core::Ref<T> {
@@ -193,22 +212,6 @@ namespace mikoto::asset {
             Load( entry, eastl::forward<Loader>( loader ), false );
             const std::lock_guard lock{ entry->mMutex };
             return entry->mInvalidated ? core::Ref<T>{} : entry->mAsset;
-        }
-
-        MKT_NODISCARD auto GetEntry( const filesystem::Path &path ) -> EntryPtr {
-            const std::lock_guard lock{ mMutex };
-            auto& entry{ mEntries[GetHashedAssetID( path )] };
-            if ( !entry ) {
-                entry = eastl::make_shared<Entry>();
-                entry->mReference = AssetRef<T>{ path };
-            }
-            return entry;
-        }
-
-        MKT_NODISCARD auto FindEntry( const filesystem::Path &path ) const -> EntryPtr {
-            const std::lock_guard lock{ mMutex };
-            const auto it{ mEntries.find( GetHashedAssetID( path ) ) };
-            return it == mEntries.end() ? EntryPtr{} : it->second;
         }
 
         template<typename Loader>

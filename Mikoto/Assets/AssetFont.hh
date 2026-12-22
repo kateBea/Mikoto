@@ -46,9 +46,6 @@ namespace mikoto::asset {
         static constexpr AssetType kType{ AssetType::eFont };
 
     public:
-        // Fonts loaded by path alone are rasterized at this size.
-        static inline const Description kDefaultDescription{ .mSize = 24.0f };
-
         explicit Font( core::Ref<renderer::Font> resource );
 
         MKT_NODISCARD auto GetResource() const -> core::Ref<renderer::Font>;
@@ -57,6 +54,11 @@ namespace mikoto::asset {
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
 
         ~Font() override;
+
+    public:
+        // Fonts loaded by path alone are rasterized at this size.
+        static inline const Description kDefaultDescription{ .mSize = 24.0f };
+
     private:
         core::Ref<renderer::Font> mResource{};
     };

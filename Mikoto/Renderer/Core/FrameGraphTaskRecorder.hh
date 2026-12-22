@@ -49,6 +49,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD static auto GetQueueName( rhi::QueueType queue ) -> core::cstr;
 
     private:
+        // [Internal types]
         struct QueueRecording {
             // Reused across frames; mAcquired of them are handed out this frame.
             eastl::vector<rhi::CommandListHandle> mCommands{};
@@ -61,9 +62,10 @@ namespace mikoto::renderer {
         static constexpr core::usize kQueueTypeCount{ 6 };
 
     private:
+        // [Internal usage]
         MKT_NODISCARD auto GetQueue( rhi::QueueType queue ) -> QueueRecording &;
-        MKT_NODISCARD auto GetCommands( rhi::QueueType queue, core::u32 ordinal ) -> rhi::CommandListHandle;
         MKT_NODISCARD auto GetTimeline( rhi::QueueType queue ) -> rhi::FenceHandle;
+        MKT_NODISCARD auto GetCommands( rhi::QueueType queue, core::u32 ordinal ) -> rhi::CommandListHandle;
 
     private:
         rhi::IGpuDevice *mDevice{};

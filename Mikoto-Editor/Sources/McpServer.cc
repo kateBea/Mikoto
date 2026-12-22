@@ -125,12 +125,12 @@ namespace mikoto::editor::mcp {
             } );
         }
 
-        MKT_NODISCARD auto Listen( const core::u16 port ) -> bool {
-            return mHttp.Listen( kLoopbackAddress, port );
-        }
-
         auto Stop() -> void {
             mHttp.Stop();
+        }
+
+        MKT_NODISCARD auto Listen( const core::u16 port ) -> bool {
+            return mHttp.Listen( kLoopbackAddress, port );
         }
 
         MKT_NODISCARD auto IsListening() const -> bool {
@@ -145,6 +145,7 @@ namespace mikoto::editor::mcp {
     class HttpTransport final {
     public:
         auto Stop() -> void {}
+
         MKT_NODISCARD auto IsListening() const -> bool { return false; }
     };
 #endif

@@ -218,8 +218,11 @@ namespace mikoto::scripting {
         }
 
     private:
+        // [Internal types]
         using NodeType = ScriptNodeType;
 
+    private:
+        // [Internal usage]
         auto Line( eastl::string_view source ) -> void {
             constexpr core::usize spacesPerIndent{ 4 };
             mResult.mSource.append( mIndent * spacesPerIndent, ' ' );
@@ -410,6 +413,7 @@ namespace mikoto::scripting {
             return name;
         }
 
+    private:
         const ScriptGraph& mGraph;
         ScriptLanguage mLanguage{};
         ScriptCompileResult& mResult;

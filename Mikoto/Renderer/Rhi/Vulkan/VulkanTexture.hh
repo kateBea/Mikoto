@@ -35,30 +35,31 @@ namespace mikoto::renderer::vulkan {
     public:
         explicit Sampler( const rhi::SamplerCreateDescription &desc );
 
+        MKT_NODISCARD operator VkSampler() const;
+
         auto SetDebugName( eastl::string_view name ) -> void override;
 
-        MKT_NODISCARD auto GetMinFilter() const -> rhi::SamplerFilter override;
-        MKT_NODISCARD auto GetMagFilter() const -> rhi::SamplerFilter override;
+        MKT_NODISCARD auto GetMipLevels() const -> float override;
         MKT_NODISCARD auto GetWrapU() const -> rhi::SamplerWrapMode override;
         MKT_NODISCARD auto GetWrapV() const -> rhi::SamplerWrapMode override;
         MKT_NODISCARD auto GetWrapW() const -> rhi::SamplerWrapMode override;
-        MKT_NODISCARD auto GetMipLevels() const -> float override;
+        MKT_NODISCARD auto GetMinFilter() const -> rhi::SamplerFilter override;
+        MKT_NODISCARD auto GetMagFilter() const -> rhi::SamplerFilter override;
 
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
 
-        MKT_NODISCARD operator VkSampler() const;
-
         ~Sampler() override;
 
     private:
+        // [Internal usage]
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
     private:
         VkSampler mSampler{ VK_NULL_HANDLE };
         VkSamplerCreateInfo mCreateInfo{};
-        
+
         core::f32 mMipLevels{ 1.0f };
         rhi::Color mBorderColor{};
 
@@ -67,7 +68,6 @@ namespace mikoto::renderer::vulkan {
         rhi::SamplerWrapMode mWrapU{ rhi::SamplerWrapMode::eRepeat };
         rhi::SamplerWrapMode mWrapV{ rhi::SamplerWrapMode::eRepeat };
         rhi::SamplerWrapMode mWrapW{ rhi::SamplerWrapMode::eRepeat };
-
     };
 
     struct ExternalTextureDescription {
@@ -85,6 +85,8 @@ namespace mikoto::renderer::vulkan {
         explicit Texture( const rhi::TextureCreateDescription &data );
         explicit Texture( const ExternalTextureDescription &spec );
 
+        MKT_NODISCARD operator VkImage() const;
+
         auto SetDebugName( eastl::string_view name ) -> void override;
 
         // Binds the image into @p block at @p offset instead of a dedicated
@@ -97,19 +99,19 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
         MKT_NODISCARD auto GetStorageSizeBytes() const -> core::usize override;
 
-        MKT_NODISCARD auto GetInitialLayout() const -> rhi::TextureLayoutFlags override;
-        MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
         MKT_NODISCARD auto GetWidth() const -> core::u32 override;
-        MKT_NODISCARD auto GetHeight() const -> core::u32 override;
         MKT_NODISCARD auto GetDepth() const -> core::u32 override;
+        MKT_NODISCARD auto GetHeight() const -> core::u32 override;
+        MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
+        MKT_NODISCARD auto GetInitialLayout() const -> rhi::TextureLayoutFlags override;
 
         MKT_NODISCARD auto GetTextureUsage() const -> rhi::TextureUsageFlags override;
 
         MKT_NODISCARD auto GetImage() const -> asset::ImageHandle override;
 
-        MKT_NODISCARD auto GetDimension() const -> rhi::TextureDimension override;
-        MKT_NODISCARD auto GetSampleCount() const -> rhi::Multisampling override;
         MKT_NODISCARD auto GetMipLevelCount() const -> core::u32 override;
+        MKT_NODISCARD auto GetSampleCount() const -> rhi::Multisampling override;
+        MKT_NODISCARD auto GetDimension() const -> rhi::TextureDimension override;
 
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
@@ -118,13 +120,12 @@ namespace mikoto::renderer::vulkan {
 
         MKT_NODISCARD auto GetRenderView( core::u32 mipLevel, core::u32 face = 0 ) const -> const VkImageView &;
 
-        MKT_NODISCARD operator VkImage() const;
-
         ~Texture() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
         auto CopyInitialData( memory::BufferSpanHandle buffer ) -> void;
 

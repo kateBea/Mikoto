@@ -37,16 +37,23 @@ namespace mikoto::mediaplayer {
 
     struct VideoTrackInfo {
         core::u32 mTrackIndex{};
+
+        // Displayed size, and the coded one it is cropped from.
         core::u32 mWidth{};
         core::u32 mHeight{};
         core::u32 mCodedWidth{};
         core::u32 mCodedHeight{};
         core::u32 mCropLeft{};
         core::u32 mCropTop{};
+
+        // Colour description, as H.273 codes.
         core::u32 mTransferCharacteristics{ 1 };
         core::u32 mMatrixCoefficients{ 1 };
         bool mFullRange{};
+
         core::float2 mChromaOffset{};
+
+        // Container timing and packet framing.
         core::u32 mTimeScale{};
         core::u32 mNalLengthBytes{};
 
@@ -85,9 +92,11 @@ namespace mikoto::mediaplayer {
     struct EncodedPacket {
         TrackKind mTrack{ TrackKind::eVideo };
         core::u64 mSampleIndex{};
+
         Timestamp mDecodeTime{};
         Timestamp mPresentationTime{};
         Timestamp mDuration{};
+
         eastl::vector<core::ubyte> mBytes{};
         bool mRandomAccess{};
     };

@@ -70,7 +70,6 @@ namespace mikoto::network {
          */
         explicit NetworkService( const NetworkServiceCreateInfo &options );
 
-
         /** @brief Initializes the shared context and starts the optional worker.
          *
          * Loads the default TLS verification paths when OpenSSL is available.
@@ -78,7 +77,6 @@ namespace mikoto::network {
          * a fresh backend context; existing socket handles retain the old context.
          */
         auto Initialize() -> void override;
-
 
         /** @brief Stops request submission, cancels networking work and joins the worker.
          *
@@ -88,7 +86,6 @@ namespace mikoto::network {
          */
         auto Shutdown() -> void override;
 
-
         /** @brief Dispatches up to 256 ready handlers without waiting for traffic.
          *
          * Call regularly on the owning thread in manual-polling mode to advance
@@ -96,7 +93,6 @@ namespace mikoto::network {
          * while the service is uninitialized, inactive or sleeping.
          */
         auto PollTasks() -> void;
-
 
         /** @brief Creates a socket and starts an asynchronous connection.
          *
@@ -110,7 +106,6 @@ namespace mikoto::network {
          */
         MKT_NODISCARD auto CreateSocket( SocketType type, eastl::string_view host, core::u16 port, SecurityProtocol security = SecurityProtocol::eNone ) -> SocketHandle;
 
-
         /** @brief Creates a socket and waits for its connection attempt to finish.
          *
          * @param type Transport type; currently only TCP is implemented.
@@ -120,7 +115,6 @@ namespace mikoto::network {
          * @return Connected socket, or empty when configuration or connection fails.
          */
         MKT_NODISCARD auto CreateSocketSync( SocketType type, eastl::string_view host, core::u16 port, SecurityProtocol security = SecurityProtocol::eNone ) -> SocketHandle;
-
 
         /** @brief Creates a plain TCP connection to port 80.
          *
@@ -133,7 +127,6 @@ namespace mikoto::network {
          */
         MKT_NODISCARD auto CreateSocketHttp( eastl::string_view host, bool wait = true ) -> SocketHandle;
 
-
         /** @brief Creates a TLS connection to port 443.
          *
          * Requires OpenSSL support. Connects the transport without sending an HTTP request.
@@ -145,7 +138,6 @@ namespace mikoto::network {
          */
         MKT_NODISCARD auto CreateSocketHttps( eastl::string_view host, bool wait = true ) -> SocketHandle;
 
-
         /** @brief Provides access to the service's shared Asio context.
          *
          * Use only while initialized; do not stop or restart the context externally.
@@ -156,11 +148,6 @@ namespace mikoto::network {
          * and reinitialization or destruction.
          */
         MKT_NODISCARD auto GetContext() -> asio::io_context &;
-
-
-        /** @brief Shuts down networking before releasing the service's backend ownership. */
-        ~NetworkService() override;
-
 
         /** @brief Checks whether this build includes OpenSSL transport support.
          *
@@ -175,7 +162,16 @@ namespace mikoto::network {
 #endif
         }
 
+        /** @brief Shuts down networking before releasing the service's backend ownership. */
+        ~NetworkService() override;
+
     private:
+        friend class HttpClient;
+        friend class HttpServer;
+
+    private:
+        // [Internal usage]
+
         /** @brief Creates the TCP transport used by the public socket factories.
          *
          * @param host Server hostname or IP address.
@@ -188,9 +184,6 @@ namespace mikoto::network {
         MKT_NODISCARD auto CreateTcpSocket( eastl::string_view host, core::u16 port, bool synchronous, SecurityProtocol security ) -> SocketHandle;
 
     private:
-        friend class HttpClient;
-        friend class HttpServer;
-
         NetworkServiceCreateInfo mOptions{};
         std::shared_ptr<SocketContext> mContext{ std::make_shared<SocketContext>() };
         eastl::unique_ptr<asio::executor_work_guard<asio::io_context::executor_type>> mWorkGuard{};

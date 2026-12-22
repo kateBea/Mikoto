@@ -41,14 +41,40 @@ namespace mikoto::material::graph {
     public:
         explicit MaterialGraphState( MaterialDomain domain );
 
-        /** Where material instances find their parents ( set by the asset registry ). */
-        static auto SetParentResolver( ParentResolver resolver ) -> void;
+        /** Makes this an instance of the material at @p path; parameter values stay.
+         * @return False when the parent cannot be loaded or renders as another domain.
+         */
+        auto SetParent( eastl::string_view path ) -> bool;
 
-        /** Where Function Call nodes find their functions ( set by the asset registry ). */
-        static auto SetFunctionResolver( FunctionResolver resolver ) -> void;
+        /** Keeps the parent's document as this material's own graph. */
+        auto DetachFromParent() -> void;
 
-        /** The material function at @p path, through the resolver; null when it cannot load. */
-        MKT_NODISCARD static auto ResolveFunction( eastl::string_view path ) -> const MaterialDocument *;
+        auto SetDocument( MaterialDocument document ) -> void;
+
+        /** Compiles and encodes the document; a material function is only checked and an
+         * instance first takes its parent's current document.
+         * @return False with diagnostics when it does not compile; the previous program stays.
+         */
+        auto Apply() -> bool;
+
+        /** Overrides a parameter, as a material instance does; re-encodes without recompiling.
+         * @return False for an unknown parameter, a value of another type or a failed encode.
+         */
+        auto SetParameterValue( eastl::string_view name, const Value &value ) -> bool;
+
+        /** Returns a parameter to its default; re-encodes when it had a value. */
+        auto ClearParameterValue( eastl::string_view name ) -> bool;
+
+        /** Static switch overrides apply at the next Apply. */
+        auto SetStaticSwitch( eastl::string_view name, bool value ) -> void;
+        auto ClearStaticSwitch( eastl::string_view name ) -> void;
+
+        /** Reads a saved graph, converting version-1 graphs. A converted graph whose output
+         * was a built-in material becomes no graph: the material's own settings, saved next
+         * to it, already hold what that node carried. Applies the graph afterwards, so a
+         * loaded material has its program without an editor.
+         */
+        auto Deserialize( const YAML::Node &data ) -> void;
 
         MKT_NODISCARD auto GetDomain() const -> MaterialDomain { return mDocument.GetDomain(); }
         MKT_NODISCARD auto GetDocument() const -> const MaterialDocument & { return mDocument; }
@@ -59,30 +85,15 @@ namespace mikoto::material::graph {
         MKT_NODISCARD auto IsInstance() const -> bool { return !mParent.empty(); }
         MKT_NODISCARD auto GetParent() const -> const eastl::string & { return mParent; }
 
-        /** Makes this an instance of the material at @p path; parameter values stay.
-         * @return False when the parent cannot be loaded or renders as another domain.
-         */
-        auto SetParent( eastl::string_view path ) -> bool;
-
-        /** Keeps the parent's document as this material's own graph. */
-        auto DetachFromParent() -> void;
-
         /** The document for editing; call Apply afterwards. An instance's edits are
          * replaced by its parent's document at the next Apply.
          */
         MKT_NODISCARD auto EditDocument() -> MaterialDocument & { return mDocument; }
-        auto SetDocument( MaterialDocument document ) -> void;
 
         /** Whether anything is connected to the output: without that the material renders
          * from its own settings and has no program.
          */
         MKT_NODISCARD auto HasGraph() const -> bool;
-
-        /** Compiles and encodes the document; a material function is only checked and an
-         * instance first takes its parent's current document.
-         * @return False with diagnostics when it does not compile; the previous program stays.
-         */
-        auto Apply() -> bool;
 
         /** The program to render with. A graph reading parameter collections re-encodes here
          * when a collection value changed since its last encode.
@@ -96,17 +107,6 @@ namespace mikoto::material::graph {
         MKT_NODISCARD auto GetParameters() const -> const eastl::vector<IRParameter> & { return mParameters; }
         MKT_NODISCARD auto GetParameterValue( eastl::string_view name ) const -> eastl::optional<Value>;
 
-        /** Overrides a parameter, as a material instance does; re-encodes without recompiling.
-         * @return False for an unknown parameter, a value of another type or a failed encode.
-         */
-        auto SetParameterValue( eastl::string_view name, const Value &value ) -> bool;
-
-        /** Returns a parameter to its default; re-encodes when it had a value. */
-        auto ClearParameterValue( eastl::string_view name ) -> bool;
-
-        /** Static switch overrides apply at the next Apply. */
-        auto SetStaticSwitch( eastl::string_view name, bool value ) -> void;
-        auto ClearStaticSwitch( eastl::string_view name ) -> void;
         MKT_NODISCARD auto GetStaticSwitch( eastl::string_view name ) const -> eastl::optional<bool>;
 
         /** Whether there is anything to save: nodes besides the output, a parent, or overrides. */
@@ -115,27 +115,37 @@ namespace mikoto::material::graph {
         /** @return Null when there is nothing to save ( no graph and no overrides ). */
         MKT_NODISCARD auto Serialize() const -> YAML::Node;
 
-        /** Reads a saved graph, converting version-1 graphs. A converted graph whose output
-         * was a built-in material becomes no graph: the material's own settings, saved next
-         * to it, already hold what that node carried. Applies the graph afterwards, so a
-         * loaded material has its program without an editor.
-         */
-        auto Deserialize( const YAML::Node &data ) -> void;
+        /** Where material instances find their parents ( set by the asset registry ). */
+        static auto SetParentResolver( ParentResolver resolver ) -> void;
+
+        /** Where Function Call nodes find their functions ( set by the asset registry ). */
+        static auto SetFunctionResolver( FunctionResolver resolver ) -> void;
+
+        /** The material function at @p path, through the resolver; null when it cannot load. */
+        MKT_NODISCARD static auto ResolveFunction( eastl::string_view path ) -> const MaterialDocument *;
 
     private:
-        MKT_NODISCARD auto GetConnectedOutputs() const -> core::u32;
-        auto WriteOverrides( YAML::Node &data ) const -> void;
-        auto ReadOverrides( const YAML::Node &data ) -> void;
-        MKT_NODISCARD auto PullParent() -> bool;
+        // [Internal usage]
         auto Encode() -> bool;
+        auto ReadOverrides( const YAML::Node &data ) -> void;
+        auto WriteOverrides( YAML::Node &data ) const -> void;
         auto EraseParameterValue( eastl::string_view name ) -> bool;
+
+        MKT_NODISCARD auto PullParent() -> bool;
+        MKT_NODISCARD auto GetConnectedOutputs() const -> core::u32;
         MKT_NODISCARD auto FindMaterialParameter( eastl::string_view name ) const -> const IRParameter *;
 
+    private:
+        // The authored graph.
         MaterialDocument mDocument{};
         eastl::string mParent{};
+
+        // What it compiles to.
         MaterialIR mIR{};
         MaterialGraphProgram mProgram{};
         eastl::vector<IRDiagnostic> mDiagnostics{};
+
+        // Parameters, and the values this material overrides.
         eastl::vector<IRParameter> mParameters{};
         eastl::vector<eastl::pair<eastl::string, Value>> mParameterValues{};
         ankerl::unordered_dense::map<eastl::string, bool> mStaticSwitches{};

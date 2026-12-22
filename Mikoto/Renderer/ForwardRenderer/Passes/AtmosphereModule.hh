@@ -33,15 +33,20 @@ namespace mikoto::renderer {
     // Earth-like participating media. Distances inside the solver are kilometers;
     // mWorldUnitsPerKilometer explicitly defines the scene-to-atmosphere scale.
     struct AtmosphereSettings {
+        // The planet.
         core::f32 mPlanetRadius{ 6360.0f };
         core::f32 mAtmosphereHeight{ 100.0f };
         core::f32 mWorldUnitsPerKilometer{ 1000.0f };
         core::f32 mGroundHeight{};
+
+        // How much each part of the air scatters.
         core::f32 mRayleighScale{ 1.0f };
         core::f32 mMieScale{ 1.0f };
         core::f32 mOzoneScale{ 1.0f };
         core::f32 mMieAnisotropy{ 0.8f };
+
         core::f32 mGroundAlbedo{ 0.1f };
+
         core::f32 mSunElevation{ 35.0f };
         core::f32 mSunAzimuth{ 135.0f };
         // The sun's illuminance in lux when no directional light is the sun ( mUseDirectionalLight ).
@@ -63,13 +68,18 @@ namespace mikoto::renderer {
     struct AtmosphereModuleInfo {
         FGBufferHandle mParameters{};
         FGSamplerHandle mSampler{};
+
+        // Lookup tables.
         FGTextureHandle mTransmittance{};
         FGTextureHandle mMultipleScattering{};
         FGTextureHandle mSkyView{};
         FGTextureHandle mEnvironmentCube{};
+
+        // Air between the camera and the scene.
         FGTextureHandle mAerialRadiance{};
         FGTextureHandle mAerialTransmittance{};
         FGTextureHandle mSceneCopy{};
+
         FGPipelineHandle mLutPipeline{};
         FGPipelineHandle mAerialPipeline{};
         FGPipelineHandle mCompositePipeline{};
@@ -81,11 +91,14 @@ namespace mikoto::renderer {
     // Matches AtmosphereData in Atmosphere_Common.slang. Vector-sized fields
     // keep the buffer ABI explicit across C++ and Slang.
     struct AtmosphereData {
+        // The planet and its air.
         core::float4 mRadii{};
         core::float4 mRayleigh{};
         core::float4 mMie{};
         core::float4 mOzone{};
         core::float4 mGround{};
+
+        // The sun and the view.
         core::float4 mSunDirection{};
         core::float4 mSunIlluminance{};
         core::float4 mView{};
@@ -97,10 +110,10 @@ namespace mikoto::renderer {
 
         auto RegisterTransmittance( FrameGraph& graph ) -> void;
         auto RegisterParameterUpload( FrameGraph& graph ) -> void;
-        
+
         auto RegisterSkyView( FrameGraph& graph ) -> void;
         auto RegisterMultipleScattering( FrameGraph& graph ) -> void;
-        
+
         auto RegisterEnvironment( FrameGraph& graph ) -> void;
         auto RegisterAerialPerspective( FrameGraph& graph ) -> void;
 
@@ -119,8 +132,9 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetData() const -> const AtmosphereData&;
 
     private:
-        auto RegisterLookupTablePass( FrameGraph& graph, core::cstr name, FGTextureHandle output, core::u32 stage ) -> void;
+        // [Internal usage]
         auto RegisterCompositePass( FrameGraph& graph, core::u32 stage ) -> void;
+        auto RegisterLookupTablePass( FrameGraph& graph, core::cstr name, FGTextureHandle output, core::u32 stage ) -> void;
 
         auto Draw( RasterContext& ctx, core::Blackboard& blackboard, core::u32 stage, core::u32 face = 0 ) -> void;
 

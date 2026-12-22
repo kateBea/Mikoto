@@ -40,7 +40,7 @@ namespace mikoto::asset {
         explicit Texture( core::Ref<renderer::rhi::ITexture> resource, AssetRef<Texture> reference = {} );
 
         MKT_NODISCARD auto CanEvict() const -> bool;
-        
+
         MKT_NODISCARD auto GetWidth() const -> core::u32;
         MKT_NODISCARD auto GetHeight() const -> core::u32;
         MKT_NODISCARD auto GetImage() const -> asset::ImageHandle;
@@ -60,8 +60,8 @@ namespace mikoto::asset {
         MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path&;
 
         ~Texture() override;
-    private:
 
+    private:
         AssetRef<Texture> mReference{};
         core::Ref<renderer::rhi::ITexture> mResource{};
     };

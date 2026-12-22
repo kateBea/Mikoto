@@ -102,9 +102,11 @@ namespace mikoto::renderer::rhi {
         // indices are uint32. Input buffers must declare AccelStructureBuildInput usage.
         BufferHandle mVertices{};
         BufferHandle mIndices{};
+
         core::u32 mVertexCount{};
         core::u32 mVertexStride{ 12 };
         core::u32 mIndexCount{};
+
         core::usize mVertexOffset{};// Byte offset of this mesh's first position in the vertex buffer.
         core::usize mIndexOffset{}; // Byte offset of this mesh in the index buffer.
         // Optional: per-triangle opacity, baked for this geometry's triangles ( one index each ).

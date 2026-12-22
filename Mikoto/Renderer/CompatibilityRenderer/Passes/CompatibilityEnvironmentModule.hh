@@ -57,6 +57,12 @@ namespace mikoto::renderer {
         /** Resolves this frame's sky and wakes the bake when it changed. */
         auto Prepare( FrameGraph &graph, const material::SkyboxMaterial *skybox, core::f32 strength, core::f32 blur ) -> void;
 
+        auto BindSources( ShaderContext &context, const CompatibilityTargets &targets ) const -> void;
+        auto BindLighting( ShaderContext &context, const CompatibilityTargets &targets ) const -> void;
+
+        /** Draws the sky behind the scene, inside the scene pass. */
+        auto DrawSkybox( RasterContext &context, const CompatibilityTargets &targets, const CompatibilityFrameConstants &frame ) const -> void;
+
         MKT_NODISCARD auto GetEnvironment() const -> const CompatibilityEnvironment & { return mEnvironment; }
 
         /** Fixed slots of the sky sources ( CompatibilityEnvironment.slang ) and of the lighting atlas and BRDF table. */
@@ -65,12 +71,6 @@ namespace mikoto::renderer {
 
         /** Declares the graph textures the bindings below may read. */
         static auto DeclareReads( FGTask &task, const CompatibilityTargets &targets ) -> void;
-
-        auto BindSources( ShaderContext &context, const CompatibilityTargets &targets ) const -> void;
-        auto BindLighting( ShaderContext &context, const CompatibilityTargets &targets ) const -> void;
-
-        /** Draws the sky behind the scene, inside the scene pass. */
-        auto DrawSkybox( RasterContext &context, const CompatibilityTargets &targets, const CompatibilityFrameConstants &frame ) const -> void;
 
     private:
         CompatibilityEnvironment mEnvironment{};

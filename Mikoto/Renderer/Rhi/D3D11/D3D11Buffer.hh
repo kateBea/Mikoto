@@ -40,7 +40,9 @@ namespace mikoto::renderer::d3d11 {
     class Buffer final : public rhi::IBuffer {
     public:
         explicit Buffer( const rhi::BufferCreateDescription &description );
-        
+
+        MKT_NODISCARD operator ID3D11Resource*() const;
+
         auto SetDebugName( const eastl::string_view name ) -> void override;
 
         MKT_NODISCARD auto GetGpuDeviceAddress() -> rhi::DeviceAddress override;
@@ -49,21 +51,20 @@ namespace mikoto::renderer::d3d11 {
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
 
+        MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
         MKT_NODISCARD auto GetUsage() const -> rhi::BufferUsageFlags override;
         MKT_NODISCARD auto GetDataType() const -> rhi::BufferDataType override;
         MKT_NODISCARD auto GetData() const -> memory::BufferSpanHandle override;
-        MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
-        
-        MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
-        MKT_NODISCARD auto GetCount() const -> core::usize override;
 
-        MKT_NODISCARD operator ID3D11Resource*() const;
+        MKT_NODISCARD auto GetCount() const -> core::usize override;
+        MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
 
         ~Buffer() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         memory::BufferSpanHandle mUploadContents{};

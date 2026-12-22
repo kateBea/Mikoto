@@ -42,8 +42,11 @@ namespace mikoto::editor {
         ~LightingPanel() override = default;
 
     private:
-        auto DrawEnvironment() -> void;
+        // [Internal usage]
         auto DrawAtmosphere() -> void;
+        auto DrawEnvironment() -> void;
+
+    private:
         EditorState* mEditorState{};
         eastl::string mEnvironmentError{};
     };

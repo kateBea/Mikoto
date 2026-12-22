@@ -41,12 +41,15 @@ namespace mikoto::core {
         using Duration = std::chrono::duration<i64, std::ratio<1, 10000000>>;
         using SystemTime = std::chrono::sys_time<Duration>;
 
+        // Ticks of 100 nanoseconds in each unit.
         static constexpr i64 kTicksPerMicrosecond{ 10 };
         static constexpr i64 kTicksPerMillisecond{ 10000 };
         static constexpr i64 kTicksPerSecond{ 10000000 };
         static constexpr i64 kTicksPerMinute{ 60 * kTicksPerSecond };
         static constexpr i64 kTicksPerHour{ 60 * kTicksPerMinute };
         static constexpr i64 kTicksPerDay{ 24 * kTicksPerHour };
+
+        // Range, and the Unix epoch in ticks.
         static constexpr i64 kMaxTicks{ 3155378975999999999 };
         static constexpr i64 kUnixEpochTicks{ 621355968000000000 };
 
@@ -69,6 +72,12 @@ namespace mikoto::core {
         auto operator=( const DateTime& other ) -> DateTime& = default;
         auto operator=( DateTime&& other ) -> DateTime& = default;
 
+        MKT_NODISCARD auto operator==( const DateTime& other ) const -> bool;
+        MKT_NODISCARD auto operator<=>( const DateTime& other ) const -> std::strong_ordering;
+        MKT_NODISCARD auto operator+( Duration value ) const -> DateTime;
+        MKT_NODISCARD auto operator-( Duration value ) const -> DateTime;
+        MKT_NODISCARD auto operator-( const DateTime& other ) const -> Duration;
+
         MKT_NODISCARD auto GetTicks() const -> i64;
         MKT_NODISCARD auto GetKind() const -> DateTimeKind;
         MKT_NODISCARD auto GetYear() const -> i32;
@@ -85,16 +94,6 @@ namespace mikoto::core {
         /** @brief Returns midnight on the same date, retaining Kind. */
         MKT_NODISCARD auto GetDate() const -> DateTime;
         MKT_NODISCARD auto GetTimeOfDay() const -> Duration;
-
-        MKT_NODISCARD static auto MinValue() -> DateTime;
-        MKT_NODISCARD static auto MaxValue() -> DateTime;
-        MKT_NODISCARD static auto UtcNow() -> DateTime;
-        MKT_NODISCARD static auto Now() -> DateTime;
-        MKT_NODISCARD static auto Today() -> DateTime;
-        MKT_NODISCARD static auto IsLeapYear( i32 year ) -> bool;
-        MKT_NODISCARD static auto DaysInMonth( i32 year, i32 month ) -> i32;
-        /** @brief Changes interpretation without converting or changing ticks. */
-        MKT_NODISCARD static auto SpecifyKind( const DateTime& value, DateTimeKind kind ) -> DateTime;
 
         /** @brief Adds time, preserving Kind. All arithmetic throws std::out_of_range on overflow. */
         MKT_NODISCARD auto Add( Duration value ) const -> DateTime;
@@ -115,13 +114,8 @@ namespace mikoto::core {
         MKT_NODISCARD auto ToLocalTime() const -> DateTime;
         /** @brief Converts using the host timezone; Unspecified is treated as local for this conversion. */
         MKT_NODISCARD auto ToUniversalTime() const -> DateTime;
-        /** @brief Bridges C++ system-clock instants; returned DateTime has Utc Kind. */
-        MKT_NODISCARD static auto FromSystemTime( SystemTime time ) -> DateTime;
         /** @brief Converts to UTC first; 100 ns precision covers the entire DateTime range. */
         MKT_NODISCARD auto ToSystemTime() const -> SystemTime;
-        /** @brief Windows FILETIME interoperability: 100 ns ticks since 1601-01-01 UTC. */
-        MKT_NODISCARD static auto FromFileTimeUtc( i64 fileTime ) -> DateTime;
-        MKT_NODISCARD static auto FromFileTime( i64 fileTime ) -> DateTime;
         /** @brief Local values convert to UTC; Unspecified is interpreted as UTC, matching .NET. */
         MKT_NODISCARD auto ToFileTimeUtc() const -> i64;
         /** @brief Converts to UTC first; dates before 1601 throw std::out_of_range. */
@@ -129,6 +123,26 @@ namespace mikoto::core {
 
         /** @brief Formats .NET-style invariant standard/custom patterns. Empty format means G. */
         MKT_NODISCARD auto ToString( eastl::string_view format = {} ) const -> eastl::string;
+
+        MKT_NODISCARD auto Equals( const DateTime& other ) const -> bool;
+        MKT_NODISCARD auto CompareTo( const DateTime& other ) const -> i32;
+
+        MKT_NODISCARD static auto MinValue() -> DateTime;
+        MKT_NODISCARD static auto MaxValue() -> DateTime;
+        MKT_NODISCARD static auto UtcNow() -> DateTime;
+        MKT_NODISCARD static auto Now() -> DateTime;
+        MKT_NODISCARD static auto Today() -> DateTime;
+        MKT_NODISCARD static auto IsLeapYear( i32 year ) -> bool;
+        MKT_NODISCARD static auto DaysInMonth( i32 year, i32 month ) -> i32;
+        /** @brief Changes interpretation without converting or changing ticks. */
+        MKT_NODISCARD static auto SpecifyKind( const DateTime& value, DateTimeKind kind ) -> DateTime;
+
+        /** @brief Bridges C++ system-clock instants; returned DateTime has Utc Kind. */
+        MKT_NODISCARD static auto FromSystemTime( SystemTime time ) -> DateTime;
+        /** @brief Windows FILETIME interoperability: 100 ns ticks since 1601-01-01 UTC. */
+        MKT_NODISCARD static auto FromFileTimeUtc( i64 fileTime ) -> DateTime;
+        MKT_NODISCARD static auto FromFileTime( i64 fileTime ) -> DateTime;
+
         /** @brief Parses invariant ISO-8601 or invariant numeric dates; offsets normalize to UTC. */
         MKT_NODISCARD static auto Parse( eastl::string_view text ) -> DateTime;
         /** @brief Parses a supported pattern exactly; invalid input throws std::invalid_argument. */
@@ -137,14 +151,7 @@ namespace mikoto::core {
         MKT_NODISCARD static auto TryParse( eastl::string_view text, DateTime& result ) noexcept -> bool;
         MKT_NODISCARD static auto TryParseExact( eastl::string_view text, eastl::string_view format, DateTime& result ) noexcept -> bool;
 
-        MKT_NODISCARD auto CompareTo( const DateTime& other ) const -> i32;
-        MKT_NODISCARD auto Equals( const DateTime& other ) const -> bool;
         MKT_NODISCARD static auto Compare( const DateTime& left, const DateTime& right ) -> i32;
-        MKT_NODISCARD auto operator==( const DateTime& other ) const -> bool;
-        MKT_NODISCARD auto operator<=>( const DateTime& other ) const -> std::strong_ordering;
-        MKT_NODISCARD auto operator+( Duration value ) const -> DateTime;
-        MKT_NODISCARD auto operator-( Duration value ) const -> DateTime;
-        MKT_NODISCARD auto operator-( const DateTime& other ) const -> Duration;
 
         ~DateTime() = default;
 

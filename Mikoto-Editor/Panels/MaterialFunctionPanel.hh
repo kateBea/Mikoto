@@ -44,14 +44,7 @@ namespace mikoto::editor {
         auto OnRender( core::f32 timeStep ) -> void override;
 
     private:
-        auto DrawToolbar() -> void;
-        auto DrawDiscardPrompt() -> void;
-        auto DrawGraph() -> void;
-        auto New() -> void;
-        auto Open( const filesystem::Path &path ) -> void;
-        auto RequestOpen( const filesystem::Path &path ) -> void;
-        auto Save( bool choosePath ) -> void;
-        auto Check() -> void;
+        // [Internal types]
 
         // The function as text with its file: one undo step per finished edit.
         struct UndoState {
@@ -63,9 +56,22 @@ namespace mikoto::editor {
             }
         };
 
-        MKT_NODISCARD auto CaptureUndoState() const -> UndoState;
+    private:
+        // [Internal usage]
+        auto New() -> void;
+        auto Check() -> void;
+        auto DrawGraph() -> void;
+        auto DrawToolbar() -> void;
+        auto DrawDiscardPrompt() -> void;
+        auto Save( bool choosePath ) -> void;
+        auto Open( const filesystem::Path &path ) -> void;
+        auto RequestOpen( const filesystem::Path &path ) -> void;
+
         auto ApplyUndoState( const UndoState &state ) -> void;
 
+        MKT_NODISCARD auto CaptureUndoState() const -> UndoState;
+
+    private:
         EditorState *mState{};
         material::graph::MaterialGraphState mFunction{ material::graph::MaterialDomain::eSurface };
         MaterialGraphEditor mGraph{};

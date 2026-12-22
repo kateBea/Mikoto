@@ -58,8 +58,6 @@ namespace mikoto::scripting {
         /** How often Update looks at the scripts' write times. */
         static constexpr std::chrono::milliseconds kCheckInterval{ 500 };
 
-        MKT_NODISCARD static auto Get( Language language ) -> ScriptBuilder &;
-
         /** Starts a build when a script is newer than the last build, and reports a finished
          * build to the Console.
          */
@@ -75,15 +73,23 @@ namespace mikoto::scripting {
         MKT_NODISCARD auto GetBuildCount() const -> core::u64;
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
 
+        MKT_NODISCARD static auto Get( Language language ) -> ScriptBuilder &;
+
     private:
+        // [Internal usage]
         explicit ScriptBuilder( Language language );
 
+    private:
+        // The build in progress, and the last one.
         Language mLanguage{};
         std::future<ScriptBuildResult> mBuild{};
         eastl::optional<ScriptBuildResult> mLastResult{};
+
+        // What it was built from.
         std::filesystem::file_time_type mBuiltSources{};
         std::chrono::steady_clock::time_point mChecked{};
         std::filesystem::path mProject{};
+
         core::u64 mBuildCount{};
         bool mRequested{};
     };

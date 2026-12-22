@@ -32,12 +32,14 @@ namespace mikoto::scene {
      */
     class SpringArmSystem final : public WorldSystem {
     public:
-        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
+        auto Detach( World &world ) -> void override;
         auto Update( WorldFrame &frame ) -> void override;
         auto LateUpdate( WorldFrame &frame ) -> void override;
-        auto Detach( World &world ) -> void override;
+
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
 
     private:
+        // [Internal types]
         struct ArmState {
             core::double3 mPivot{};     // the lagged focus above the target
             core::f32 mSide{};          // -1 left shoulder, +1 right, between while swapping
@@ -47,6 +49,8 @@ namespace mikoto::scene {
             bool mStarted{};
         };
 
+    private:
+        // [Internal usage]
         auto UpdateArm( World &world, core::u64 id, SpringArmComponent &arm, core::f32 dt ) -> bool;
 
     private:

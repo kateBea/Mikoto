@@ -47,11 +47,13 @@ namespace mikoto::editor {
         ~WorldPartitionPanel() override = default;
 
     private:
-        auto DrawSettings() -> void;
+        // [Internal usage]
         auto DrawCook() -> void;
         auto DrawPreview() -> void;
+        auto DrawSettings() -> void;
         auto DrawStatistics() -> void;
 
+    private:
         EditorState *mEditorState{};
         eastl::string mCookStatus{};
         bool mPreview{ true };

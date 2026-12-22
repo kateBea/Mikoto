@@ -109,22 +109,15 @@ namespace mikoto::editor::mcp {
     class McpServer final {
     public:
         explicit McpServer( Catalog& catalog );
-        ~McpServer();
 
         McpServer( const McpServer& ) = delete;
+
         auto operator=( const McpServer& ) -> McpServer& = delete;
 
-        /**
-         * @brief Starts listening on loopback.
-         * @returns False when networking is not built in or the port is taken.
-         */
-        MKT_NODISCARD auto Start( const ServerOptions& options ) -> bool;
         auto Stop() -> void;
-        MKT_NODISCARD auto IsRunning() const -> bool;
 
         /** @brief Applies settings that do not need a restart ( filter, instructions ). */
         auto SetOptions( const ServerOptions& options ) -> void;
-        MKT_NODISCARD auto GetOptions() const -> const ServerOptions& { return mOptions; }
 
         /**
          * @brief Sets the project's token and the clients it approved.
@@ -134,16 +127,9 @@ namespace mikoto::editor::mcp {
         auto SetProjectAccess( std::string token, eastl::span<const std::string> approved ) -> void;
         auto SetAccessCallback( AccessCallback callback ) -> void;
 
-        MKT_NODISCARD auto GetSessionToken() const -> const std::string& { return mSessionToken; }
-        MKT_NODISCARD auto GetEndpoint() const -> std::string;
-
         /** @brief Answers queued requests and advances the running tool call. Main thread. */
         auto Update() -> void;
 
-        MKT_NODISCARD auto GetClients() const -> eastl::span<const ClientRecord> { return mClients; }
-
-        /** @brief The first client waiting for approval, if any. */
-        MKT_NODISCARD auto GetPendingClient() const -> const ClientRecord*;
         auto ResolveClient( std::string_view name, bool approve ) -> void;
 
         /** @brief Removes a client's approval; it is asked again on its next request. */
@@ -152,7 +138,27 @@ namespace mikoto::editor::mcp {
         /** @brief Queues a request; called by the transport thread. */
         auto Enqueue( Exchange exchange ) -> void;
 
+        /**
+         * @brief Starts listening on loopback.
+         * @returns False when networking is not built in or the port is taken.
+         */
+        MKT_NODISCARD auto Start( const ServerOptions& options ) -> bool;
+        MKT_NODISCARD auto IsRunning() const -> bool;
+
+        MKT_NODISCARD auto GetOptions() const -> const ServerOptions& { return mOptions; }
+
+        MKT_NODISCARD auto GetEndpoint() const -> std::string;
+        MKT_NODISCARD auto GetSessionToken() const -> const std::string& { return mSessionToken; }
+
+        MKT_NODISCARD auto GetClients() const -> eastl::span<const ClientRecord> { return mClients; }
+
+        /** @brief The first client waiting for approval, if any. */
+        MKT_NODISCARD auto GetPendingClient() const -> const ClientRecord*;
+
+        ~McpServer();
+
     private:
+        // [Internal types]
         struct Request {
             nlohmann::json mMessage{};
             nlohmann::json mId{};
@@ -162,29 +168,33 @@ namespace mikoto::editor::mcp {
             Exchange mExchange{};
         };
 
-        auto Process( Exchange exchange ) -> void;
-        auto Dispatch( Request request ) -> void;
-        auto FinishActiveCall() -> void;
+    private:
+        // [Internal usage]
         auto ExpireApprovals() -> void;
-        auto ReleaseApprovals( std::string_view client, bool approved ) -> void;
+        auto FinishActiveCall() -> void;
+        auto Dispatch( Request request ) -> void;
+        auto Process( Exchange exchange ) -> void;
         auto RejectAll( std::string_view message ) -> void;
-
-        MKT_NODISCARD auto CheckModernHeaders( const Request& request ) const -> eastl::optional<std::string>;
-        MKT_NODISCARD auto Authorize( const Exchange& exchange, bool& trusted ) const -> bool;
-        MKT_NODISCARD auto IsOriginAllowed( const Exchange& exchange ) const -> bool;
+        auto ReleaseApprovals( std::string_view client, bool approved ) -> void;
 
         auto Respond( Request& request, nlohmann::json result, std::string sessionId = {} ) -> void;
         auto RespondError( Request& request, core::u32 status, ErrorCode code, std::string_view message, nlohmann::json data = nullptr ) -> void;
 
-        MKT_NODISCARD auto MakeDiscoverResult() const -> nlohmann::json;
-        MKT_NODISCARD auto MakeInitializeResult( const nlohmann::json& params ) const -> nlohmann::json;
-        MKT_NODISCARD auto ListTools() const -> nlohmann::json;
-        MKT_NODISCARD auto ListResources() const -> nlohmann::json;
         auto CallTool( Request request ) -> void;
-        MKT_NODISCARD auto SearchTools( std::string_view name, const nlohmann::json& arguments ) const -> ToolResult;
         auto ReadResource( Request& request ) -> void;
 
         auto TouchClient( std::string_view name, std::string_view version, bool trusted ) -> ClientRecord&;
+
+        MKT_NODISCARD auto IsOriginAllowed( const Exchange& exchange ) const -> bool;
+        MKT_NODISCARD auto Authorize( const Exchange& exchange, bool& trusted ) const -> bool;
+        MKT_NODISCARD auto CheckModernHeaders( const Request& request ) const -> eastl::optional<std::string>;
+
+        MKT_NODISCARD auto ListTools() const -> nlohmann::json;
+        MKT_NODISCARD auto ListResources() const -> nlohmann::json;
+        MKT_NODISCARD auto MakeDiscoverResult() const -> nlohmann::json;
+        MKT_NODISCARD auto MakeInitializeResult( const nlohmann::json& params ) const -> nlohmann::json;
+        MKT_NODISCARD auto SearchTools( std::string_view name, const nlohmann::json& arguments ) const -> ToolResult;
+
         MKT_NODISCARD auto FindClient( std::string_view name ) -> ClientRecord*;
 
     private:

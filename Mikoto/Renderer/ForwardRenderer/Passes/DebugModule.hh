@@ -148,8 +148,8 @@ namespace mikoto::renderer {
         auto SetMultisampling( rhi::Multisampling multisampling ) -> void;
 
         auto SetOverdrawDebugViewEnabled( bool enabled ) -> void;
-        auto SetMeshletDebugViewEnabled( bool enabled, bool useMeshShader ) -> void;
         auto RegisterMeshletDebugView( FrameGraph &graph ) -> void;
+        auto SetMeshletDebugViewEnabled( bool enabled, bool useMeshShader ) -> void;
 
         // Camera-space mesh coverage: hidden surfaces contribute because depth testing is off.
         auto RegisterOverdrawDebugView( FrameGraph& graph ) -> void;
@@ -158,8 +158,8 @@ namespace mikoto::renderer {
         auto SetArmatureMode( ArmatureDebugMode mode ) -> void;
         auto RegisterArmaturePass( FrameGraph& graph ) -> void;
 
-        auto RegisterTrianglePass( FrameGraph& graph ) -> void;
         auto RegisterTexturePass( FrameGraph& graph ) -> void;
+        auto RegisterTrianglePass( FrameGraph& graph ) -> void;
         auto RegisterSimpleComputePass( FrameGraph& graph ) -> void;
 
         auto SetInfoOverlayEnabled( bool enabled ) -> void;
@@ -173,22 +173,14 @@ namespace mikoto::renderer {
         /** The info overlay's rows for @p graph's last frame. */
         MKT_NODISCARD auto BuildInfoOverlay( FrameGraph& graph ) const -> eastl::vector<InfoOverlayRow>;
 
-
     private:
+        // [Internal types]
         struct ArmatureModel {
             asset::ModelHandle mModel{};
             eastl::vector<eastl::vector<core::i32>> mBoneParents{};
             bool mUsedThisFrame{};
         };
 
-        // Builds topology on first use and retains its immutable model until the
-        // diagnostic is disabled, the scene changes, or the model leaves the view.
-        MKT_NODISCARD auto GetArmatureBoneParents( const asset::ModelHandle &model ) -> const eastl::vector<eastl::vector<core::i32>> &;
-        auto GatherArmatures() -> void;
-        auto GatherInfoOverlay( TransferContext& ctx, FrameGraph& graph ) -> void;
-        auto LayoutInfoOverlay( FrameGraph& graph, core::f32 scale ) -> void;
-
-    private:
         static constexpr core::usize kMaxInfoOverlayQuads{ 4096 };
 
         enum class InfoOverlayFont : core::u8 {
@@ -214,38 +206,56 @@ namespace mikoto::renderer {
 
         // The overlay's text as last laid out ( LayoutInfoOverlay ).
         struct InfoOverlayLayout {
+            // Text and lines.
             eastl::vector<InfoOverlayRun> mLabels{};
             eastl::vector<InfoOverlayRun> mValues{};
             eastl::vector<core::f32> mRules{};// Row tops of the rules.
+
             core::float2 mContentSize{};
             core::f32 mScale{};
+
             std::chrono::steady_clock::time_point mTime{};
             bool mLaidOut{};
         };
 
+        static constexpr core::usize kMaxArmatureBones{ 32'768 };
+
+    private:
+        // [Internal usage]
+        auto GatherArmatures() -> void;
+        auto LayoutInfoOverlay( FrameGraph& graph, core::f32 scale ) -> void;
+        auto GatherInfoOverlay( TransferContext& ctx, FrameGraph& graph ) -> void;
+
+        // Builds topology on first use and retains its immutable model until the
+        // diagnostic is disabled, the scene changes, or the model leaves the view.
+        MKT_NODISCARD auto GetArmatureBoneParents( const asset::ModelHandle &model ) -> const eastl::vector<eastl::vector<core::i32>> &;
+
+    private:
         bool mOverdrawDebugViewEnabled{};
         bool mMeshletDebugViewEnabled{};
         bool mUseMeshShaderDebugView{};
 
         bool mInfoOverlayEnabled{};
         InfoOverlayCorner mInfoOverlayCorner{ InfoOverlayCorner::eBottomRight };
+
         core::f32 mDisplayAspect{};// Zero: the render target's own.
+
+        // What the overlay draws.
         eastl::array<FontHandle, eastl::size( kInfoOverlayFonts )> mInfoFonts{};
         FGBufferHandle mInfoBuffer{};
         eastl::vector<CanvasQuad> mInfoQuads{};// Panel, rules and glyphs Slug cannot draw.
         FGBufferHandle mInfoGlyphBuffer{};
+
         InfoOverlayLayout mInfoLayout{};
         FGTextureHandle mInfoBackdrop{};// The tone-mapped scene the frosted panel blurs.
         eastl::vector<TextDrawParameters> mInfoGlyphs{};// Slug outline glyphs ( SlugHornText shaders ).
 
-        static constexpr core::usize kMaxArmatureBones{ 32'768 };
-        
         const scene::World* mScene{};
-        
+
         eastl::vector<ArmatureBone> mArmatureBones{};
         ankerl::unordered_dense::map<const asset::Model *, ArmatureModel> mArmatureModels{};
         ArmatureDebugMode mArmatureMode{ ArmatureDebugMode::eDisabled };
-        
+
         renderer::rhi::RenderResolution mResolution{ renderer::rhi::RenderResolution::e1080P };
     };
 }// namespace mikoto::renderer

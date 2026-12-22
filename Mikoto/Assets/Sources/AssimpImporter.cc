@@ -66,8 +66,9 @@ namespace mikoto::asset {
     class ProjectLocalModelIO final : public Assimp::IOSystem {
     public:
         explicit ProjectLocalModelIO( const AssetDependencyResolver &resolver );
-        auto Exists( const char *path ) const -> bool override;
+
         auto getOsSeparator() const -> char override;
+        auto Exists( const char *path ) const -> bool override;
         auto Close( Assimp::IOStream *stream ) -> void override;
         auto Open( const char *path, const char *mode ) -> Assimp::IOStream * override;
 
@@ -105,24 +106,28 @@ namespace mikoto::asset {
     class AssimpAnimationImporter final : public ozz::animation::offline::OzzImporter {
     public:
         explicit AssimpAnimationImporter( const aiScene& scene );
+
         auto Load( core::cstr filename ) -> bool override;
-        auto Import( ozz::animation::offline::RawSkeleton* skeleton, const NodeType& types ) -> bool override;
         auto GetAnimationNames() -> AnimationNames override;
-        auto Import( core::cstr name, const ozz::animation::Skeleton& skeleton, core::f32 rate,
-            ozz::animation::offline::RawAnimation* animation ) -> bool override;
         auto GetNodeProperties( core::cstr name ) -> NodeProperties override;
+        auto Import( ozz::animation::offline::RawSkeleton* skeleton, const NodeType& types ) -> bool override;
         auto Import( core::cstr, core::cstr, core::cstr, NodeProperty::Type, core::f32, ozz::animation::offline::RawFloatTrack* ) -> bool override;
         auto Import( core::cstr, core::cstr, core::cstr, NodeProperty::Type, core::f32, ozz::animation::offline::RawFloat2Track* ) -> bool override;
         auto Import( core::cstr, core::cstr, core::cstr, NodeProperty::Type, core::f32, ozz::animation::offline::RawFloat3Track* ) -> bool override;
         auto Import( core::cstr, core::cstr, core::cstr, NodeProperty::Type, core::f32, ozz::animation::offline::RawFloat4Track* ) -> bool override;
+        auto Import( core::cstr name, const ozz::animation::Skeleton& skeleton, core::f32 rate,
+            ozz::animation::offline::RawAnimation* animation ) -> bool override;
 
-        auto SetTargetSkeleton( const ozz::animation::Skeleton &skeleton, const aiAnimation &clip ) -> void;
+        auto FindNode( core::cstr name ) const -> const aiNode*;
         auto SetTimeRange( core::f32 start, core::f32 end ) -> void;
         auto GetNodeName( const aiNode* node ) const -> const eastl::string&;
-        auto FindNode( core::cstr name ) const -> const aiNode*;
+        auto SetTargetSkeleton( const ozz::animation::Skeleton &skeleton, const aiAnimation &clip ) -> void;
 
     private:
+        // [Internal usage]
         auto RegisterNode( const aiNode* node ) -> void;
+
+    private:
         const aiScene& mScene;
         ankerl::unordered_dense::map<const aiNode*, eastl::string> mNames{};
         ankerl::unordered_dense::map<eastl::string, const aiNode*> mSourceNodes{};

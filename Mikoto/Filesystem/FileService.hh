@@ -39,8 +39,8 @@ namespace mikoto::filesystem {
     public:
         explicit FileService( const FileServiceCreateInfo& options );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         // Reuse the normalized cache entry and apply pending watcher changes.
         // Returns an empty handle on I/O failure; a valid empty file has a handle.
@@ -56,8 +56,9 @@ namespace mikoto::filesystem {
         ~FileService() override = default;
 
     private:
-        auto OpenFile( const Path& path, bool create ) -> FileHandle;
+        // [Internal usage]
         auto WatchFile( FileHandle file ) -> void;
+        auto OpenFile( const Path& path, bool create ) -> FileHandle;
 
     private:
         mutable std::mutex mFileLoadMutex{};

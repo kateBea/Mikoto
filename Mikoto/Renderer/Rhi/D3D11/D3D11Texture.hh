@@ -39,12 +39,26 @@ namespace mikoto::renderer::d3d11 {
 
     class Sampler final : public rhi::ISampler {
     public:
-        MKT_NODISCARD auto GetMinFilter() const -> rhi::SamplerFilter override;
-        MKT_NODISCARD auto GetMagFilter() const -> rhi::SamplerFilter override;
+        explicit Sampler( const rhi::SamplerCreateDescription &desc );
+
+        auto SetDebugName( const eastl::string_view name ) -> void override;
+
+        MKT_NODISCARD auto GetMipLevels() const -> float override;
         MKT_NODISCARD auto GetWrapU() const -> rhi::SamplerWrapMode override;
         MKT_NODISCARD auto GetWrapV() const -> rhi::SamplerWrapMode override;
         MKT_NODISCARD auto GetWrapW() const -> rhi::SamplerWrapMode override;
-        MKT_NODISCARD auto GetMipLevels() const -> float override;
+        MKT_NODISCARD auto GetMinFilter() const -> rhi::SamplerFilter override;
+        MKT_NODISCARD auto GetMagFilter() const -> rhi::SamplerFilter override;
+
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
+
+        ~Sampler() override;
+
+    private:
+        // [Internal usage]
+        auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         float mMipLevels{ 1.0f };
@@ -58,21 +72,6 @@ namespace mikoto::renderer::d3d11 {
 
         rhi::Color mBorderColor{};
 
-    public:
-        explicit Sampler( const rhi::SamplerCreateDescription &desc );
-
-        auto SetDebugName( const eastl::string_view name ) -> void override;
-
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
-
-        ~Sampler() override;
-
-    private:
-        auto Destroy() -> void override;
-        auto Initialize() -> void override;
-
-    private:
         Microsoft::WRL::ComPtr<ID3D11SamplerState> mSampler{};
     };
 
@@ -80,37 +79,38 @@ namespace mikoto::renderer::d3d11 {
     public:
         explicit Texture( const renderer::rhi::TextureCreateDescription &data );
 
+        MKT_NODISCARD operator ID3D11Resource *() const;
+        MKT_NODISCARD operator ID3D11RenderTargetView *() const;
+
         auto SetDebugName( eastl::string_view name ) -> void override;
 
         MKT_NODISCARD auto GetStorageSizeBytes() const -> core::usize override;
 
-        MKT_NODISCARD auto GetInitialLayout() const -> rhi::TextureLayoutFlags override;
-        MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
         MKT_NODISCARD auto GetWidth() const -> core::u32 override;
-        MKT_NODISCARD auto GetHeight() const -> core::u32 override;
         MKT_NODISCARD auto GetDepth() const -> core::u32 override;
+        MKT_NODISCARD auto GetHeight() const -> core::u32 override;
+        MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
+        MKT_NODISCARD auto GetInitialLayout() const -> rhi::TextureLayoutFlags override;
 
         MKT_NODISCARD auto GetTextureUsage() const -> rhi::TextureUsageFlags override;
 
         MKT_NODISCARD auto GetImage() const -> asset::ImageHandle override;
 
         MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
-        MKT_NODISCARD auto GetDimension() const -> rhi::TextureDimension override;
         MKT_NODISCARD auto GetSampleCount() const -> rhi::Multisampling override;
+        MKT_NODISCARD auto GetDimension() const -> rhi::TextureDimension override;
 
         MKT_NODISCARD auto GetMipLevelCount() const -> core::u32 override;
 
         MKT_NODISCARD auto GetNativeHandle( renderer::rhi::ObjectType type ) -> renderer::rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( renderer::rhi::ObjectType type ) const -> renderer::rhi::Object override;
 
-        MKT_NODISCARD operator ID3D11Resource *() const;
-        MKT_NODISCARD operator ID3D11RenderTargetView *() const;
-
         ~Texture() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         core::u32 mWidth{};

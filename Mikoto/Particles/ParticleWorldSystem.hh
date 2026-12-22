@@ -51,6 +51,8 @@ namespace mikoto::particles {
         MKT_NODISCARD auto GetPhase() const -> scene::WorldPhase override;
 
     private:
+        // [Internal usage]
+
         // The simulator's mesh as animated and placed this frame.
         MKT_NODISCARD auto MakeMeshPose( const scene::World &world, const scene::Actor &owner, const ParticleSimulatorComponent &simulator, const core::float4x4 &emitter ) -> ParticleMeshPose;
 

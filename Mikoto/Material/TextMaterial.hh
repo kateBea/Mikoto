@@ -30,16 +30,13 @@ namespace mikoto::material {
 
     class TextMaterial final : public IMaterial {
     public:
-        auto ApplyGraph() -> void override;
-        MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
-        MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
-
-        auto SetCompressionEnabled( bool enabled ) -> void override;
-        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
-
         explicit TextMaterial( eastl::string_view name = "TextMaterial" );
 
         TextMaterial( const TextMaterial& other );
+
+        auto ApplyGraph() -> void override;
+
+        auto SetCompressionEnabled( bool enabled ) -> void override;
 
         auto Deserialize( const filesystem::Path& filename ) -> void override;
         auto Serialize( const filesystem::Path& filename ) const -> void override;
@@ -51,6 +48,11 @@ namespace mikoto::material {
         auto SetColor( const core::float4& color ) -> void;
         auto SetName( eastl::string_view newName ) -> void override;
 
+        MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
+        MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
+
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+
         MKT_NODISCARD auto GetOpacity() const -> core::f32;
         MKT_NODISCARD auto GetColor() const -> const core::float4&;
         MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path&;
@@ -61,10 +63,10 @@ namespace mikoto::material {
         ~TextMaterial() override;
 
     private:
-
         // [Internal usage]
-        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
         auto RestoreProperties( const YAML::Node& node ) -> void;
+
+        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
 
     private:
         graph::MaterialGraphState mGraph{ graph::MaterialDomain::eText };

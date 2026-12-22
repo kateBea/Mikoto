@@ -51,7 +51,6 @@ namespace mikoto::audio {
          */
         explicit AudioService( const AudioServiceCreateInfo& options );
 
-
         /**
          * @brief Initializes the device and allocates a fixed listener pool.
          *
@@ -61,32 +60,12 @@ namespace mikoto::audio {
          */
         auto Initialize() -> void override;
 
-
         /**
          * @brief Detaches listeners and shuts down and releases the device.
          *
          * @note Repeated shutdown is a no-op. Outstanding sources and clips are invalidated.
          */
         auto Shutdown() -> void override;
-
-
-        /**
-         * @brief Gets the service-owned audio device.
-         *
-         * @return Borrowed device pointer, or null before initialization/after shutdown. Do not
-         * delete it.
-         */
-        MKT_NODISCARD auto GetDevice() -> AudioDevice*;
-
-
-        /**
-         * @brief Gets the service-owned audio device.
-         *
-         * @return Borrowed device pointer, or null before initialization/after shutdown. Do not
-         * delete it.
-         */
-        MKT_NODISCARD auto GetDevice() const -> const AudioDevice*;
-
 
         /**
          * @brief Releases a claimed listener slot for reuse.
@@ -98,6 +77,21 @@ namespace mikoto::audio {
          */
         auto ReleaseListener( AudioListener* listener ) -> void;
 
+        /**
+         * @brief Gets the service-owned audio device.
+         *
+         * @return Borrowed device pointer, or null before initialization/after shutdown. Do not
+         * delete it.
+         */
+        MKT_NODISCARD auto GetDevice() -> AudioDevice*;
+
+        /**
+         * @brief Gets the service-owned audio device.
+         *
+         * @return Borrowed device pointer, or null before initialization/after shutdown. Do not
+         * delete it.
+         */
+        MKT_NODISCARD auto GetDevice() const -> const AudioDevice*;
 
         /**
          * @brief Claims a free listener slot and applies its initial position.
@@ -108,14 +102,12 @@ namespace mikoto::audio {
          */
         MKT_NODISCARD auto CreateListener( const core::float3& position = {} ) -> AudioListener*;
 
-
         /**
          * @brief Destroys the owned device and listener storage.
          *
          * @note All borrowed device/listener pointers become invalid.
          */
         ~AudioService() override = default;
-
 
     private:
         eastl::unique_ptr<AudioDevice> mDevice{};

@@ -37,9 +37,9 @@ namespace mikoto::editor {
 
     class NullPicking final : public renderer::IScenePicking {
     public:
-        auto RequestPick( const renderer::ReadPixelViewportInfo & ) -> bool override { return false; }
-        auto GetPickResult() -> eastl::optional<core::u32> override { return eastl::nullopt; }
         auto CancelPick() -> void override {}
+        auto GetPickResult() -> eastl::optional<core::u32> override { return eastl::nullopt; }
+        auto RequestPick( const renderer::ReadPixelViewportInfo & ) -> bool override { return false; }
 
         auto ReadSelectionRectangle( const renderer::ReadPixelViewportInfo &, const renderer::ReadPixelViewportInfo & ) const
             -> eastl::vector<core::u32> override {
@@ -49,17 +49,17 @@ namespace mikoto::editor {
 
     class NullDiagnostics final : public renderer::ISceneDiagnostics {
     public:
-        auto GetStatistics() const -> renderer::FrameGraphStatistics override { return {}; }
-        auto GetShadowDiagnostics() const -> const renderer::ShadowDiagnostics & override { return mShadows; }
+        auto IsDenoiserActive() const -> bool override { return false; }
+        auto GetPathSampleCount() const -> core::u32 override { return {}; }
+        auto GetTraceDimensions() const -> core::uint2 override { return {}; }
         auto GetSharedMaterialCount() const -> core::usize override { return {}; }
         auto GetPhysicsDebugLineCount() const -> core::u32 override { return {}; }
         auto GetDroppedPhysicsDebugLineCount() const -> core::usize override { return {}; }
-        auto GetPathSampleCount() const -> core::u32 override { return {}; }
-        auto IsDenoiserActive() const -> bool override { return false; }
-        auto GetPathShaderState() const -> renderer::PathShaderState override { return renderer::PathShaderState::eUniversal; }
+        auto GetStatistics() const -> renderer::FrameGraphStatistics override { return {}; }
         auto GetRayTracingError() const -> const eastl::string & override { return mError; }
         auto GetRenderStateError() const -> const eastl::string & override { return mError; }
-        auto GetTraceDimensions() const -> core::uint2 override { return {}; }
+        auto GetShadowDiagnostics() const -> const renderer::ShadowDiagnostics & override { return mShadows; }
+        auto GetPathShaderState() const -> renderer::PathShaderState override { return renderer::PathShaderState::eUniversal; }
 
     private:
         renderer::ShadowDiagnostics mShadows{};

@@ -199,19 +199,22 @@ namespace mikoto::editor {
         auto Threshold( const Source &source, core::f32 cutoff ) -> Source;
 
     private:
-        auto Export( const GraphNode &node, eastl::string_view pin ) -> Source;
-        auto ExportNode( const GraphNode &node, eastl::string_view pin ) -> Source;
-        auto ExportTable( const GraphNode &node ) -> eastl::optional<Source>;
-        auto ExportTexture( const GraphNode &node, eastl::string_view pin ) -> Source;
+        // [Internal usage]
         auto ExportParameter( const GraphNode &node ) -> Source;
-        auto ExportCall( const GraphNode &node, eastl::string_view pin ) -> Source;
-        auto ExportFunction( const GraphNode &call ) -> const ExportedFunction *;
-        auto Add( const std::string &category, const std::string &type ) -> mx::NodePtr;
+        auto ExportTable( const GraphNode &node ) -> eastl::optional<Source>;
         auto Report( const GraphNode &node, eastl::string_view what ) -> void;
+        auto Export( const GraphNode &node, eastl::string_view pin ) -> Source;
+        auto ExportFunction( const GraphNode &call ) -> const ExportedFunction *;
+        auto ExportNode( const GraphNode &node, eastl::string_view pin ) -> Source;
+        auto ExportCall( const GraphNode &node, eastl::string_view pin ) -> Source;
+        auto ExportTexture( const GraphNode &node, eastl::string_view pin ) -> Source;
+        auto Add( const std::string &category, const std::string &type ) -> mx::NodePtr;
 
-        static auto SetValue( const mx::InputPtr &input, const Value &value, const std::string &type ) -> void;
         auto GetFileName( const Value &value ) const -> std::string;
 
+        static auto SetValue( const mx::InputPtr &input, const Value &value, const std::string &type ) -> void;
+
+    private:
         const MaterialDocument &mDocument;
         mx::NodeGraphPtr mGraph{};
         std::filesystem::path mDirectory{};
@@ -1096,10 +1099,12 @@ namespace mikoto::editor {
             : mExporter{ exporter }, mGraph{ graph }, mShader{ shader }, mNames{ names }, mMessages{ messages } {
         }
 
-        auto ExportOpenPbr( const MaterialDocument &graph, const GraphNode &surface, const material::SurfaceMaterial &material ) -> void;
         auto ExportProperties( const material::SurfaceMaterial &material ) -> void;
+        auto ExportOpenPbr( const MaterialDocument &graph, const GraphNode &surface, const material::SurfaceMaterial &material ) -> void;
 
     private:
+        // [Internal usage]
+
         // Connects input @p name to @p source: a constant directly, a graph result through a
         // node-graph output named after the input. A null name drops it.
         auto Shade( core::cstr name, const std::string &type, const Source &source ) -> void;
@@ -1108,10 +1113,10 @@ namespace mikoto::editor {
         auto ShadeLinked( const MaterialDocument &graph, const GraphNode &surface, eastl::string_view pin, core::cstr name, const std::string &type = "float" ) -> bool;
 
         auto Set( core::cstr name, core::f32 value ) -> void;
-        auto Set( core::cstr name, const core::float3 &value ) -> void;
         auto Drop( bool authored, eastl::string_view what ) -> void;
+        auto Set( core::cstr name, const core::float3 &value ) -> void;
 
-
+    private:
         MaterialXExporter &mExporter;
         mx::NodeGraphPtr mGraph{};
         mx::NodePtr mShader{};

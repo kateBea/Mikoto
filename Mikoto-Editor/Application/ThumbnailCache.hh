@@ -65,16 +65,17 @@ namespace mikoto::editor {
                 renderer::rhi::IGpuDevice *device,
                 eastl::string_view thumbNailsPath = "Assets/.cache/Thumbnails" );
 
+        auto UploadReady() -> void;
+        auto SetDirectory( const filesystem::Path &path ) -> void;
+        auto CreateThumbnailAsync( const filesystem::Path &path ) -> void;
+
         MKT_NODISCARD auto Contains( const filesystem::Path &path ) const -> bool;
         MKT_NODISCARD auto GetThumbnail( const filesystem::Path &path ) const -> Thumbnail;
 
-        auto CreateThumbnailAsync( const filesystem::Path &path ) -> void;
         MKT_NODISCARD auto CreateThumbnail( const filesystem::Path &path ) -> Thumbnail;
-        auto SetDirectory( const filesystem::Path &path ) -> void;
-        auto UploadReady() -> void;
 
     private:
-        // [Internal usage]
+        // [Internal types]
         struct CacheState;
 
     private:

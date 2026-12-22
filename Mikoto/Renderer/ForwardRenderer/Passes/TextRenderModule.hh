@@ -51,16 +51,22 @@ namespace mikoto::renderer {
 
         core::float2 mTexCoords[4]{};
 
+        // Distance field fonts.
         core::u32 mTextureAtlasID{};
         core::f32 mDistanceRange{};
         GlyphImageType mImageType{ GlyphImageType::eOutline };
         core::f32 mOutlineWidth{};
+
+        // Slug's outline fonts.
         core::float4 mGlyphPlaneBounds{};
         core::float4 mBandTransform{};
         core::u32 mGlyphBands[4]{};
+
         core::float2 mViewport{};
+
         core::u32 mCurveTextureID{};
         core::u32 mBandTextureID{};
+
         core::float4 mOutlineColor{};
         // SlugHorn's unfiltered curve list: texture, first texel, count, reserved.
         core::u32 mSlugStroke[4]{};
@@ -90,18 +96,14 @@ namespace mikoto::renderer {
         explicit TextRenderModule( renderer::rhi::RenderResolution resolution );
 
         auto SetScene( const scene::World* scene ) -> void;
-        auto SetCamera( const scene::Camera* camera ) -> void;
         auto RegisterTextRender( FrameGraph& graph ) -> void;
+        auto SetCamera( const scene::Camera* camera ) -> void;
 
         // Register after presentation so screen text stays independent of exposure and scene effects.
         auto RegisterScreenPass( FrameGraph& graph ) -> void;
 
     private:
-        static auto CreatePipeline( const char* name, bool slug, bool world ) -> FGPipelineDescription;
-
-        auto SetupTextRenderData( TransferContext& ctx, core::Blackboard& b ) -> void;
-
-    private:
+        // [Internal types]
         struct DrawBatch {
             core::u32 mOffset{};
             core::u32 mCount{};
@@ -118,6 +120,12 @@ namespace mikoto::renderer {
             eastl::vector<core::u32> mCharacters;
             bool mUsed{};
         };
+
+    private:
+        // [Internal usage]
+        auto SetupTextRenderData( TransferContext& ctx, core::Blackboard& b ) -> void;
+
+        static auto CreatePipeline( const char* name, bool slug, bool world ) -> FGPipelineDescription;
 
     private:
         const scene::World* mScene{};

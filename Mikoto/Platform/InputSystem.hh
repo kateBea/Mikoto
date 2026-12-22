@@ -48,9 +48,31 @@ namespace mikoto::platform {
     public:
         explicit InputSystem( const InputServiceCreateInfo& options );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
         auto Update( core::f32 timeStep ) -> void override;
+
+        /** The project's input actions ( Project Settings ), read at every Update. */
+        auto SetActionMap( InputActionMap map ) -> void;
+
+        auto AddMouseScroll( const platform::IWindow* window, core::f32 x, core::f32 y ) -> void;
+
+        /** @brief Holds a key or mouse button down as if the user did, until released here.
+         *
+         * For automation ( agents driving Play, tests ): synthetic controls add to the real ones
+         * and feed the actions bound to them.
+         */
+        auto SetSyntheticKey( KeyCode key, bool pressed ) -> void;
+        auto SetSyntheticMouseButton( MouseButton button, bool pressed ) -> void;
+
+        /** @brief Adds a value to an action, on top of its bindings ( clamped like them ). */
+        auto SetSyntheticAction( eastl::string_view name, core::f32 value ) -> void;
+
+        /** @brief Releases every synthetic key, button and action. */
+        auto ClearSyntheticInput() -> void;
+
+        auto SetFocus( platform::IWindow* newHandle ) -> void;
+        auto ClearFocus( const platform::IWindow* window ) -> void;
 
         MKT_NODISCARD auto IsKeyPressed( KeyCode keyCode ) const -> bool;
         MKT_NODISCARD auto IsKeyReleased( KeyCode keyCode ) const -> bool;
@@ -80,8 +102,6 @@ namespace mikoto::platform {
         /** Gamepads by player slot: the first connected is slot 0; a disconnect frees its slot. */
         MKT_NODISCARD auto GetGamepadID( core::u32 slot ) const -> eastl::optional<core::u32>;
 
-        /** The project's input actions ( Project Settings ), read at every Update. */
-        auto SetActionMap( InputActionMap map ) -> void;
         MKT_NODISCARD auto GetActionMap() const -> const InputActionMap &;
 
         /** An action's value in [-1, 1]; 0 for a name the map does not have. Every gamepad counts. */
@@ -91,21 +111,6 @@ namespace mikoto::platform {
         MKT_NODISCARD auto IsActionPressed( eastl::string_view name ) const -> bool;
         MKT_NODISCARD auto WasActionPressedThisFrame( eastl::string_view name ) const -> bool;
         MKT_NODISCARD auto WasActionReleasedThisFrame( eastl::string_view name ) const -> bool;
-        auto AddMouseScroll( const platform::IWindow* window, core::f32 x, core::f32 y ) -> void;
-
-        /** @brief Holds a key or mouse button down as if the user did, until released here.
-         *
-         * For automation ( agents driving Play, tests ): synthetic controls add to the real ones
-         * and feed the actions bound to them.
-         */
-        auto SetSyntheticKey( KeyCode key, bool pressed ) -> void;
-        auto SetSyntheticMouseButton( MouseButton button, bool pressed ) -> void;
-
-        /** @brief Adds a value to an action, on top of its bindings ( clamped like them ). */
-        auto SetSyntheticAction( eastl::string_view name, core::f32 value ) -> void;
-
-        /** @brief Releases every synthetic key, button and action. */
-        auto ClearSyntheticInput() -> void;
 
         /** @brief Tests whether the gamepad with this connection ID is available. */
         MKT_NODISCARD auto IsGamepadConnected( core::u32 deviceID ) const -> bool;
@@ -121,24 +126,14 @@ namespace mikoto::platform {
         /** @returns The raw device axis normalized to [-1, 1]. */
         MKT_NODISCARD auto GetSteeringWheelAxis( core::u32 deviceID, SteeringWheelAxis axis ) const -> core::f32;
 
-        MKT_NODISCARD auto GetClipBoardContents() const -> eastl::string;
         MKT_NODISCARD auto HasFocus() const -> bool;
-
-        auto SetFocus( platform::IWindow* newHandle ) -> void;
-        auto ClearFocus( const platform::IWindow* window ) -> void;
+        MKT_NODISCARD auto GetClipBoardContents() const -> eastl::string;
 
         ~InputSystem() override = default;
 
     private:
+        // [Internal types]
         friend auto PollWindowEvents() -> void;
-
-        auto ProcessDeviceEvent( const SDL_Event& event ) -> void;
-
-        platform::IWindow* mEventWindow{};
-        platform::IWindow* mHandle{ nullptr };
-        eastl::pair<core::f32, core::f32> mMouseScroll{};
-
-        eastl::hash_map<core::u32, SDL_Gamepad*> mGamepads{};
 
         // Control states at each Update, the last and the one before, for the frame edges.
         static constexpr core::usize kKeyCount{ MKT_KEY_MENU + 1 };
@@ -156,11 +151,23 @@ namespace mikoto::platform {
             eastl::vector<core::f32> mActions{};
         };
 
+    private:
+        // [Internal usage]
+        auto ProcessDeviceEvent( const SDL_Event& event ) -> void;
+
+        auto SampleControls() -> void;
+
         MKT_NODISCARD auto ReadBinding( const InputBinding &binding ) const -> core::f32;
         MKT_NODISCARD auto ReadAction( const ControlFrame &frame, eastl::string_view name ) const -> core::f32;
 
-        auto SampleControls() -> void;
         MKT_NODISCARD auto FindGamepadSlot( core::u32 deviceID ) const -> eastl::optional<core::usize>;
+
+    private:
+        platform::IWindow* mEventWindow{};
+        platform::IWindow* mHandle{ nullptr };
+        eastl::pair<core::f32, core::f32> mMouseScroll{};
+
+        eastl::hash_map<core::u32, SDL_Gamepad*> mGamepads{};
 
         ControlFrame mCurrent{};
         ControlFrame mPrevious{};

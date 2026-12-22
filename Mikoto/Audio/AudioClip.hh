@@ -46,14 +46,12 @@ namespace mikoto::audio {
          */
         explicit Audio( filesystem::FileHandle file, core::f32 volume );
 
-
         /**
          * @brief Gets the retained source file.
          *
          * @return Shared file handle, possibly empty.
          */
         MKT_NODISCARD auto GetFile() const -> filesystem::FileHandle;
-
 
         /**
          * @brief Creates an independent playback source with this clip's default gain.
@@ -63,7 +61,6 @@ namespace mikoto::audio {
          */
         MKT_NODISCARD auto CreateSource() const -> AudioSourceHandle;
 
-
         /**
          * @brief Gets the filename used as the track name.
          *
@@ -71,26 +68,26 @@ namespace mikoto::audio {
          */
         MKT_NODISCARD auto GetTrackName() const -> eastl::string_view;
 
-
         /**
          * @brief Unregisters the clip if allocated.
          */
         ~Audio() override;
 
     private:
+        friend class AudioDevice;
+
+    private:
+        // [Internal usage]
+
         /**
          * @brief Unregisters the clip and clears its device association.
          */
         auto Destroy() -> void override;
 
-
         /**
          * @brief Registers the clip with its initialized device without decoding audio.
          */
         auto Initialize() -> void override;
-
-    private:
-        friend class AudioDevice;
 
     private:
         core::f32 mDefaultVolume{ 1.0f };

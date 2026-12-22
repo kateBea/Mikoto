@@ -90,28 +90,43 @@ namespace mikoto::editor {
      * keeps its own state and reaches the others through here.
      */
     struct EditorContext {
+        // Window, device and panels.
         platform::IWindow *mWindow{};
         renderer::rhi::IGpuDevice *mDevice{};
         core::Registry<Panel> mPanelRegistry{};
+
+        // State the panels share.
         eastl::unique_ptr<EditorState> mEditorState{};
+
+        // The editor's camera and the renderers of its views.
         eastl::unique_ptr<scene::SceneCamera> mEditorCamera{};
         eastl::unique_ptr<renderer::ISceneRenderer> mEditorRenderer{};
         eastl::unique_ptr<renderer::ISceneRenderer> mGameRenderer{};
         eastl::unique_ptr<renderer::ThumbnailRenderer> mThumbnailRenderer{};
+
         eastl::unique_ptr<platform::ActionManager> mActionManager{};
         project::ProjectHandle mProject{};
+
+        // Work in progress.
         WorkspaceOperation mWorkspaceOperation{};
         BackgroundTasks mBackgroundTasks{};// non-modal work, shown in the status bar
+
+        // Dock area, and the message of the last failed workflow.
         ImVec2 mWorkspacePosition{};
         ImVec2 mWorkspaceSize{};
         eastl::string mWorkflowError{};
+
+        // Dialogs.
         WorldSelector mWorldSelector{};
         ProjectCreationDialog mNewProjectDialog{};
+
+        // Requests, handled between frames.
         bool mCloseApproved{};
         WorkspaceAction mPendingWorkspaceAction{ WorkspaceAction::eNone };
         bool mPlayRequested{};
         bool mStopRequested{};
         bool mResetLayoutRequested{};
+
         renderer::rhi::TextureHandle mTitleBarIcon{};
         // Renderer display settings
         bool mShowImGuiDebugInfo{};
@@ -120,6 +135,7 @@ namespace mikoto::editor {
 
         // The parts, set by the EditorLayer at construction.
         EditorLayer *mLayer{};
+
         EditorMenuBar *mMenuBar{};
         EditorChrome *mChrome{};
         EditorWorkspace *mWorkspace{};

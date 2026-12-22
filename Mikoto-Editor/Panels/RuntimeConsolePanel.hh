@@ -37,12 +37,13 @@ namespace mikoto::editor {
     public:
         explicit RuntimeConsolePanel( const RuntimeConsolePanelCreateInfo& info );
 
-        auto OnRender( float timeStep ) -> void override;
         auto FocusCommandInput() -> void;
+        auto OnRender( float timeStep ) -> void override;
 
         ~RuntimeConsolePanel() override = default;
 
     private:
+        // [Internal types]
         struct DisplayLine {
             core::u64 mEntryID{};
             core::usize mOffset{};
@@ -72,26 +73,30 @@ namespace mikoto::editor {
             core::f32 mWidth{};
         };
 
-        auto UpdateLogCache( bool rebuild ) -> void;
+    private:
+        // [Internal usage]
+        auto DrawToolbar() -> bool;
         auto ClearConsole() -> void;
         auto ResetFilters() -> void;
-        auto ExportVisibleLogs() -> void;
-        auto DrawToolbar() -> bool;
-        auto DrawLogBody( bool rebuild ) -> void;
         auto DrawStatusBar() -> void;
         auto DrawCommandBar() -> void;
+        auto ExportVisibleLogs() -> void;
+        auto DrawMessageDetails() -> void;
+        auto DrawLogBody( bool rebuild ) -> void;
+        auto MeasureLog( CachedLog& log ) -> void;
+        auto UpdateLogCache( bool rebuild ) -> void;
+        auto AppendDisplayLines( const CachedLog& log ) -> void;
+        auto SetCommandInput( eastl::string_view command ) -> void;
+        auto CommandInputCallback( ImGuiInputTextCallbackData& data ) -> int;
+        auto DrawLogLine( const CachedLog& log, const DisplayLine& line ) -> void;
         auto DrawCommandHistory( const ImVec2& buttonMin, const ImVec2& buttonMax ) -> void;
         auto DrawAvailableCommands( const ImVec2& buttonMin, const ImVec2& buttonMax ) -> void;
-        auto SetCommandInput( eastl::string_view command ) -> void;
-        auto DrawMessageDetails() -> void;
-        auto MeasureLog( CachedLog& log ) -> void;
-        auto AppendDisplayLines( const CachedLog& log ) -> void;
-        auto DrawLogLine( const CachedLog& log, const DisplayLine& line ) -> void;
-        auto CommandInputCallback( ImGuiInputTextCallbackData& data ) -> int;
-        MKT_NODISCARD auto IsLogVisible( const CachedLog& log ) const -> bool;
-        MKT_NODISCARD auto GetVisibleText() const -> eastl::string;
-        MKT_NODISCARD auto GetPrefixWidth() const -> core::f32;
 
+        MKT_NODISCARD auto GetPrefixWidth() const -> core::f32;
+        MKT_NODISCARD auto GetVisibleText() const -> eastl::string;
+        MKT_NODISCARD auto IsLogVisible( const CachedLog& log ) const -> bool;
+
+    private:
         EditorState *mState{};
 
         bool mScrollToBottom{ false };
@@ -99,25 +104,39 @@ namespace mikoto::editor {
         bool mWasAtBottom{ true };
         bool mPaused{};
 
+        // Requests for the next frame.
         bool mFocusCommandInput{};
         bool mFocusSearch{};
+
+        // What a line shows.
         bool mWrapText{};
         bool mShowTimestamps{ true };
         bool mShowSources{ true };
         bool mShowThreadIDs{};
+
         bool mFiltersDirty{};
+
+        // Requests from the toolbar and the context menu.
         bool mCopyVisibleRequested{};
         bool mExportRequested{};
         bool mOpenMessageDetails{};
+
+        // Whether sources seen for the first time are shown.
         bool mNewSourcesEnabled{ true };
+
         bool mCompactMetadata{};
         bool mMinimalMetadata{};
 
+        // Search fields.
         ImGuiTextFilter mTextFilter{};
         ImGuiTextFilter mHistoryFilter{};
         ImGuiTextFilter mCommandFilter{};
+
+        // Requests to focus them.
         bool mFocusHistoryFilter{};
         bool mFocusCommandFilter{};
+
+        // What the log shows.
         eastl::array<bool, 4> mShowLevels{ true, true, true, true };
         eastl::map<eastl::string, SourceFilter> mSources{};
 

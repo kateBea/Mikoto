@@ -53,15 +53,20 @@ namespace mikoto::scene {
     struct VehicleWheelDescription {
         core::float3 mPosition{};
         core::float3 mSuspensionDirection{ 0.0f, -1.0f, 0.0f };
+
         core::f32 mRadius{ 0.35f };
         core::f32 mWidth{ 0.22f };
+
+        // Suspension.
         core::f32 mSuspensionMin{ 0.15f };
         core::f32 mSuspensionMax{ 0.45f };
         core::f32 mSuspensionFrequency{ 2.0f };
         core::f32 mSuspensionDamping{ 0.7f };
+
         core::f32 mMaxSteerAngle{ 0.5235988f };
         core::f32 mMaxBrakeTorque{ 1500.0f };
         core::f32 mMaxHandBrakeTorque{ 4000.0f };
+
         bool mDriven{ true };
         bool mSteered{};
         auto operator==( const VehicleWheelDescription & ) const -> bool = default;
@@ -72,6 +77,7 @@ namespace mikoto::scene {
      * chassis at unit world scale; scale imported body visuals as children.
      */
     struct VehicleComponent {
+    public:
         explicit VehicleComponent() = default;
 
         VehicleComponent( const VehicleComponent &other ) = default;
@@ -80,14 +86,31 @@ namespace mikoto::scene {
         auto operator=( const VehicleComponent &other ) -> VehicleComponent & = default;
         auto operator=( VehicleComponent &&other ) -> VehicleComponent & = default;
 
+        // An empty wheel list selects the corresponding Jolt sample's wheel layout.
+        auto SetVehicleType( VehicleType type ) -> void;
+        auto SetWheelDescriptions( const eastl::vector<VehicleWheelDescription> &wheels ) -> void;
+
+        /** Reject invalid authoring data before it reaches the physics solver. */
+        MKT_NODISCARD auto IsValid() const -> bool;
+
+        /** Runtime controls do not require recreating the constraint. */
+        MKT_NODISCARD auto HasSameSettings( const VehicleComponent &other ) const -> bool;
+        MKT_NODISCARD auto GetVehicleType() const -> VehicleType;
+        MKT_NODISCARD auto GetWheelDescriptions() const -> const eastl::vector<VehicleWheelDescription> &;
+
         ~VehicleComponent() = default;
 
+    public:
+        // Chassis and wheels.
         core::f32 mHalfTrack{ 0.85f };
         core::f32 mHalfWheelbase{ 1.35f };
         core::f32 mWheelRadius{ 0.35f };
         core::f32 mWheelWidth{ 0.22f };
+
+        // Suspension.
         core::f32 mSuspensionMin{ 0.15f };
         core::f32 mSuspensionMax{ 0.45f };
+
         core::f32 mMaxSteerDegrees{ 30.0f };
         core::f32 mEngineTorque{ 500.0f };
         /** Suspension attachment and mass offsets are relative to the chassis origin. */
@@ -106,18 +129,6 @@ namespace mikoto::scene {
         core::f32 mSteer{};
         core::f32 mBrake{};
         core::f32 mHandBrake{};
-
-        // An empty wheel list selects the corresponding Jolt sample's wheel layout.
-        auto SetVehicleType( VehicleType type ) -> void;
-        auto SetWheelDescriptions( const eastl::vector<VehicleWheelDescription> &wheels ) -> void;
-
-        /** Reject invalid authoring data before it reaches the physics solver. */
-        MKT_NODISCARD auto IsValid() const -> bool;
-
-        /** Runtime controls do not require recreating the constraint. */
-        MKT_NODISCARD auto HasSameSettings( const VehicleComponent &other ) const -> bool;
-        MKT_NODISCARD auto GetVehicleType() const -> VehicleType;
-        MKT_NODISCARD auto GetWheelDescriptions() const -> const eastl::vector<VehicleWheelDescription> &;
 
     private:
         VehicleType mVehicleType{ VehicleType::eWheeled };
@@ -161,21 +172,16 @@ namespace mikoto::scene {
 
         auto operator=( RigidBodyComponent && ) noexcept -> RigidBodyComponent & = default;
 
-        ~RigidBodyComponent() = default;
         auto SetMass( const float mass ) -> void;
 
-        MKT_NODISCARD auto GetMass() const -> float;
-
-        MKT_NODISCARD auto static GetMaxBodyMass() -> float;
+        auto SetBodyType( const BodyType type ) -> void;
         auto SetFriction( const float friction ) -> void;
         auto SetUseGravity( const bool enabled ) -> void;
-        auto SetBodyType( const BodyType type ) -> void;
 
         /** Keeps the body from turning ( Unity's Rigidbody2D.freezeRotation ): characters stay
          * upright. Box2D honours it; 3D backends do not yet ( pending.md ).
          */
         auto SetFreezeRotation( bool value ) -> void;
-        MKT_NODISCARD auto IsRotationFrozen() const -> bool;
 
         auto SetLinearVelocity( float x, float y, float z ) -> void;
 
@@ -189,22 +195,31 @@ namespace mikoto::scene {
 
         auto SetRestitution( float value ) -> void;
 
+        auto RemoveBodyID() -> void;
+
+        MKT_NODISCARD auto GetMass() const -> float;
+
+        MKT_NODISCARD auto IsRotationFrozen() const -> bool;
+
         MKT_NODISCARD auto GetFriction() const -> float;
 
         MKT_NODISCARD auto UseGravity() const -> bool;
 
+        MKT_NODISCARD auto IsDynamic() const -> bool;
         MKT_NODISCARD auto GetBodyType() const -> BodyType;
         MKT_NODISCARD auto IsBodyType( const BodyType type ) const -> bool;
-        MKT_NODISCARD auto IsDynamic() const -> bool;
 
-        MKT_NODISCARD auto GetBodyID() const -> core::u64;
         MKT_NODISCARD auto IsValidBodyID() const -> bool;
+        MKT_NODISCARD auto GetBodyID() const -> core::u64;
 
         MKT_NODISCARD auto GetLinearVelocity() const -> core::float3;
         MKT_NODISCARD auto GetAngularVelocity() const -> core::float3;
 
-        auto RemoveBodyID() -> void;
         MKT_NODISCARD auto GetRestitution() const -> float;
+
+        MKT_NODISCARD auto static GetMaxBodyMass() -> float;
+
+        ~RigidBodyComponent() = default;
 
     private:
         float mMass{ 1.0f };
@@ -223,9 +238,6 @@ namespace mikoto::scene {
 
     class MeshColliderComponent {
     public:
-        auto SetConvex( bool value ) -> void;
-        // Convex hulls support moving bodies. Triangle meshes are static only.
-        MKT_NODISCARD auto IsConvex() const -> bool;
         explicit MeshColliderComponent() = default;
 
         MeshColliderComponent( const MeshColliderComponent &other ) = default;
@@ -234,7 +246,7 @@ namespace mikoto::scene {
         auto operator=( const MeshColliderComponent &other ) -> MeshColliderComponent & = default;
         auto operator=( MeshColliderComponent &&other ) -> MeshColliderComponent & = default;
 
-        ~MeshColliderComponent() = default;
+        auto SetConvex( bool value ) -> void;
 
         /**
          * @brief Updates the local collider offset.
@@ -245,6 +257,9 @@ namespace mikoto::scene {
          * @brief Updates trigger behaviour.
          * @param value True to make the collider a trigger. */
         auto SetTrigger( const bool value ) -> void;
+
+        // Convex hulls support moving bodies. Triangle meshes are static only.
+        MKT_NODISCARD auto IsConvex() const -> bool;
 
         /**
          * @brief Returns the local collider offset.
@@ -260,6 +275,8 @@ namespace mikoto::scene {
          * @brief Returns the concrete collider kind.
          * @returns Mesh collider type. */
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
+
+        ~MeshColliderComponent() = default;
 
     private:
         core::float3 mOffset{};
@@ -277,7 +294,6 @@ namespace mikoto::scene {
         auto operator=( const CapsuleColliderComponent &other ) -> CapsuleColliderComponent & = default;
         auto operator=( CapsuleColliderComponent &&other ) -> CapsuleColliderComponent & = default;
 
-        ~CapsuleColliderComponent() = default;
         /** @brief Sets the radius of the capsule hemispheres. @param radius New non-negative radius. */
         auto SetRadius( const core::f32 radius ) -> void;
         /** @brief Sets half the height of the cylindrical capsule section. @param height New non-negative half-height. */
@@ -295,8 +311,11 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
         /** @brief Returns whether the shape is a trigger. @returns Trigger state. */
         MKT_NODISCARD auto IsTrigger() const -> bool;
+
         /** @brief Returns the concrete collider kind. @returns Capsule collider type. */
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
+
+        ~CapsuleColliderComponent() = default;
 
     private:
         core::f32 mRadius{ 0.5f };
@@ -315,7 +334,6 @@ namespace mikoto::scene {
         auto operator=( const SphereColliderComponent &other ) -> SphereColliderComponent & = default;
         auto operator=( SphereColliderComponent &&other ) -> SphereColliderComponent & = default;
 
-        ~SphereColliderComponent() = default;
         /** @brief Sets the sphere radius. @param radius New non-negative radius. */
         auto SetRadius( const core::f32 radius ) -> void;
         /** @brief Updates the local collider offset. @param offset Offset from the entity origin. */
@@ -329,8 +347,11 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
         /** @brief Returns whether the shape is a trigger. @returns Trigger state. */
         MKT_NODISCARD auto IsTrigger() const -> bool;
+
         /** @brief Returns the concrete collider kind. @returns Sphere collider type. */
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
+
+        ~SphereColliderComponent() = default;
 
     private:
         core::f32 mRadius{ 0.5f };
@@ -348,7 +369,6 @@ namespace mikoto::scene {
         auto operator=( const BoxColliderComponent &other ) -> BoxColliderComponent & = default;
         auto operator=( BoxColliderComponent &&other ) -> BoxColliderComponent & = default;
 
-        ~BoxColliderComponent() = default;
         /** @brief Sets box half extents in local space. @param extents Positive half extents. */
         auto SetHalfExtents( const core::float3 &extents ) -> void;
         /** @brief Updates the local collider offset. @param offset Offset from the entity origin. */
@@ -362,8 +382,11 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
         /** @brief Returns whether the shape is a trigger. @returns Trigger state. */
         MKT_NODISCARD auto IsTrigger() const -> bool;
+
         /** @brief Returns the concrete collider kind. @returns Box collider type. */
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
+
+        ~BoxColliderComponent() = default;
 
     private:
         core::float3 mHalfExtents{ 0.5f };
@@ -451,13 +474,14 @@ namespace mikoto::scene {
         auto SetOffset( const core::float3 &value ) -> void;
 
         auto SetTrigger( bool value ) -> void;
-        MKT_NODISCARD auto GetLandscapeEntityID() const -> core::u64;
-        MKT_NODISCARD auto GetHeightmap() const -> const asset::AssetRef<asset::Texture> &;
-        MKT_NODISCARD auto GetSampleSpacing() const -> const core::float2 &;
+
+        MKT_NODISCARD auto IsTrigger() const -> bool;
         MKT_NODISCARD auto GetHeightScale() const -> core::f32;
         MKT_NODISCARD auto GetBaseElevation() const -> core::f32;
+        MKT_NODISCARD auto GetLandscapeEntityID() const -> core::u64;
         MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
-        MKT_NODISCARD auto IsTrigger() const -> bool;
+        MKT_NODISCARD auto GetSampleSpacing() const -> const core::float2 &;
+        MKT_NODISCARD auto GetHeightmap() const -> const asset::AssetRef<asset::Texture> &;
 
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
@@ -466,9 +490,12 @@ namespace mikoto::scene {
     private:
         core::u64 mLandscapeEntityID{};
         asset::AssetRef<asset::Texture> mHeightmap{};
+
+        // How texels become metres.
         core::float2 mSampleSpacing{ 1.0f };
         core::f32 mHeightScale{ 64.0f };
         core::f32 mBaseElevation{ 0.0f };
+
         core::float3 mOffset{ 0.0f };
         bool mTrigger{ false };
     };
@@ -491,10 +518,11 @@ namespace mikoto::scene {
         auto SetOffset( const core::float3 &value ) -> void;
 
         auto SetTrigger( bool value ) -> void;
-        MKT_NODISCARD auto GetColliderEntities() const -> const eastl::vector<core::u64> &;
+
+        MKT_NODISCARD auto IsTrigger() const -> bool;
         MKT_NODISCARD auto GetMode() const -> CompoundColliderMode;
         MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
-        MKT_NODISCARD auto IsTrigger() const -> bool;
+        MKT_NODISCARD auto GetColliderEntities() const -> const eastl::vector<core::u64> &;
 
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
@@ -525,10 +553,11 @@ namespace mikoto::scene {
         auto SetOffset( const core::float3 &value ) -> void;
 
         auto SetTrigger( bool value ) -> void;
+
+        MKT_NODISCARD auto IsTrigger() const -> bool;
         MKT_NODISCARD auto GetRadius() const -> core::f32;
         MKT_NODISCARD auto GetHalfHeight() const -> core::f32;
         MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
-        MKT_NODISCARD auto IsTrigger() const -> bool;
 
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
@@ -561,11 +590,12 @@ namespace mikoto::scene {
         auto SetOffset( const core::float3 &value ) -> void;
 
         auto SetTrigger( bool value ) -> void;
-        MKT_NODISCARD auto GetTopRadius() const -> core::f32;
-        MKT_NODISCARD auto GetBottomRadius() const -> core::f32;
-        MKT_NODISCARD auto GetHalfHeight() const -> core::f32;
-        MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
+
         MKT_NODISCARD auto IsTrigger() const -> bool;
+        MKT_NODISCARD auto GetTopRadius() const -> core::f32;
+        MKT_NODISCARD auto GetHalfHeight() const -> core::f32;
+        MKT_NODISCARD auto GetBottomRadius() const -> core::f32;
+        MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
 
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
@@ -599,11 +629,12 @@ namespace mikoto::scene {
         auto SetOffset( const core::float3 &value ) -> void;
 
         auto SetTrigger( bool value ) -> void;
-        MKT_NODISCARD auto GetTopRadius() const -> core::f32;
-        MKT_NODISCARD auto GetBottomRadius() const -> core::f32;
-        MKT_NODISCARD auto GetHalfHeight() const -> core::f32;
-        MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
+
         MKT_NODISCARD auto IsTrigger() const -> bool;
+        MKT_NODISCARD auto GetTopRadius() const -> core::f32;
+        MKT_NODISCARD auto GetHalfHeight() const -> core::f32;
+        MKT_NODISCARD auto GetBottomRadius() const -> core::f32;
+        MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
 
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
@@ -635,10 +666,11 @@ namespace mikoto::scene {
         auto SetOffset( const core::float3 &value ) -> void;
 
         auto SetTrigger( bool value ) -> void;
-        MKT_NODISCARD auto GetNormal() const -> const core::float3 &;
-        MKT_NODISCARD auto GetDistance() const -> core::f32;
-        MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
+
         MKT_NODISCARD auto IsTrigger() const -> bool;
+        MKT_NODISCARD auto GetDistance() const -> core::f32;
+        MKT_NODISCARD auto GetNormal() const -> const core::float3 &;
+        MKT_NODISCARD auto GetOffset() const -> const core::float3 &;
 
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
@@ -679,24 +711,29 @@ namespace mikoto::scene {
         auto SetCollideConnected( bool value ) -> void;
 
         auto SetEnabled( bool value ) -> void;
+
+        MKT_NODISCARD auto IsEnabled() const -> bool;
         MKT_NODISCARD auto GetBodyAEntityID() const -> core::u64;
         MKT_NODISCARD auto GetBodyBEntityID() const -> core::u64;
+        MKT_NODISCARD auto CanConnectedBodiesCollide() const -> bool;
         MKT_NODISCARD auto GetAnchorA() const -> const core::float3 &;
         MKT_NODISCARD auto GetAnchorB() const -> const core::float3 &;
         MKT_NODISCARD auto GetRotationA() const -> const core::quat &;
         MKT_NODISCARD auto GetRotationB() const -> const core::quat &;
-        MKT_NODISCARD auto CanConnectedBodiesCollide() const -> bool;
-        MKT_NODISCARD auto IsEnabled() const -> bool;
 
         ~JointComponent() = default;
 
     private:
+        // Bodies.
         core::u64 mBodyAEntityID{};
         core::u64 mBodyBEntityID{};
+
+        // Where it holds each of them.
         core::float3 mAnchorA{ 0.0f };
         core::float3 mAnchorB{ 0.0f };
         core::quat mRotationA{ 1.0f, 0.0f, 0.0f, 0.0f };
         core::quat mRotationB{ 1.0f, 0.0f, 0.0f, 0.0f };
+
         bool mCollideConnected{ false };
         bool mEnabled{ true };
     };
@@ -717,6 +754,7 @@ namespace mikoto::scene {
         auto SetMaxDistance( core::f32 value ) -> void;
 
         auto SetSpring( const JointSpringSettings &value ) -> void;
+
         MKT_NODISCARD auto GetMinDistance() const -> core::f32;
         MKT_NODISCARD auto GetMaxDistance() const -> core::f32;
         MKT_NODISCARD auto GetSpring() const -> const JointSpringSettings &;
@@ -775,10 +813,11 @@ namespace mikoto::scene {
         auto SetLimitSpring( const JointSpringSettings &value ) -> void;
 
         auto SetMotor( const JointMotorSettings &value ) -> void;
+
         MKT_NODISCARD auto GetMinAngle() const -> core::f32;
         MKT_NODISCARD auto GetMaxAngle() const -> core::f32;
-        MKT_NODISCARD auto GetLimitSpring() const -> const JointSpringSettings &;
         MKT_NODISCARD auto GetMotor() const -> const JointMotorSettings &;
+        MKT_NODISCARD auto GetLimitSpring() const -> const JointSpringSettings &;
 
         ~HingeJointComponent() = default;
 
@@ -807,10 +846,11 @@ namespace mikoto::scene {
         auto SetLimitSpring( const JointSpringSettings &value ) -> void;
 
         auto SetMotor( const JointMotorSettings &value ) -> void;
+
         MKT_NODISCARD auto GetMinDistance() const -> core::f32;
         MKT_NODISCARD auto GetMaxDistance() const -> core::f32;
-        MKT_NODISCARD auto GetLimitSpring() const -> const JointSpringSettings &;
         MKT_NODISCARD auto GetMotor() const -> const JointMotorSettings &;
+        MKT_NODISCARD auto GetLimitSpring() const -> const JointSpringSettings &;
 
         ~SliderJointComponent() = default;
 
@@ -833,6 +873,7 @@ namespace mikoto::scene {
         auto operator=( ConeJointComponent &&other ) -> ConeJointComponent & = default;
 
         auto SetHalfConeAngle( core::f32 value ) -> void;
+
         MKT_NODISCARD auto GetHalfConeAngle() const -> core::f32;
 
         ~ConeJointComponent() = default;
@@ -861,10 +902,11 @@ namespace mikoto::scene {
         auto SetMaxTwistAngle( core::f32 value ) -> void;
 
         auto SetMotors( const eastl::array<JointMotorSettings, 3> &value ) -> void;
-        MKT_NODISCARD auto GetNormalHalfConeAngle() const -> core::f32;
-        MKT_NODISCARD auto GetPlaneHalfConeAngle() const -> core::f32;
+
         MKT_NODISCARD auto GetMinTwistAngle() const -> core::f32;
         MKT_NODISCARD auto GetMaxTwistAngle() const -> core::f32;
+        MKT_NODISCARD auto GetPlaneHalfConeAngle() const -> core::f32;
+        MKT_NODISCARD auto GetNormalHalfConeAngle() const -> core::f32;
         MKT_NODISCARD auto GetMotors() const -> const eastl::array<JointMotorSettings, 3> &;
 
         ~SwingTwistJointComponent() = default;
@@ -902,23 +944,28 @@ namespace mikoto::scene {
         auto SetMaxRotation( const core::float3 &value ) -> void;
 
         auto SetMotors( const eastl::array<JointMotorSettings, 6> &value ) -> void;
-        MKT_NODISCARD auto GetTranslationMotion() const -> const eastl::array<JointAxisMotion, 3> &;
-        MKT_NODISCARD auto GetRotationMotion() const -> const eastl::array<JointAxisMotion, 3> &;
-        MKT_NODISCARD auto GetMinTranslation() const -> const core::float3 &;
-        MKT_NODISCARD auto GetMaxTranslation() const -> const core::float3 &;
+
         MKT_NODISCARD auto GetMinRotation() const -> const core::float3 &;
         MKT_NODISCARD auto GetMaxRotation() const -> const core::float3 &;
+        MKT_NODISCARD auto GetMinTranslation() const -> const core::float3 &;
+        MKT_NODISCARD auto GetMaxTranslation() const -> const core::float3 &;
         MKT_NODISCARD auto GetMotors() const -> const eastl::array<JointMotorSettings, 6> &;
+        MKT_NODISCARD auto GetRotationMotion() const -> const eastl::array<JointAxisMotion, 3> &;
+        MKT_NODISCARD auto GetTranslationMotion() const -> const eastl::array<JointAxisMotion, 3> &;
 
         ~SixDofJointComponent() = default;
 
     private:
+        // Which axes are free, limited or locked.
         eastl::array<JointAxisMotion, 3> mTranslationMotion{};
         eastl::array<JointAxisMotion, 3> mRotationMotion{};
+
+        // Limits.
         core::float3 mMinTranslation{ 0.0f };
         core::float3 mMaxTranslation{ 0.0f };
         core::float3 mMinRotation{ 0.0f };
         core::float3 mMaxRotation{ 0.0f };
+
         eastl::array<JointMotorSettings, 6> mMotors{};
     };
 
@@ -942,11 +989,12 @@ namespace mikoto::scene {
         auto SetMaxFrictionForce( core::f32 value ) -> void;
 
         auto SetMotor( const JointMotorSettings &value ) -> void;
-        MKT_NODISCARD auto GetControlPoints() const -> const eastl::vector<JointPathPoint> &;
+
         MKT_NODISCARD auto IsLooping() const -> bool;
         MKT_NODISCARD auto GetInitialFraction() const -> core::f32;
         MKT_NODISCARD auto GetMaxFrictionForce() const -> core::f32;
         MKT_NODISCARD auto GetMotor() const -> const JointMotorSettings &;
+        MKT_NODISCARD auto GetControlPoints() const -> const eastl::vector<JointPathPoint> &;
 
         ~PathJointComponent() = default;
 
@@ -974,9 +1022,10 @@ namespace mikoto::scene {
         auto SetHingeBEntityID( core::u64 value ) -> void;
 
         auto SetRatio( core::f32 value ) -> void;
+
+        MKT_NODISCARD auto GetRatio() const -> core::f32;
         MKT_NODISCARD auto GetHingeAEntityID() const -> core::u64;
         MKT_NODISCARD auto GetHingeBEntityID() const -> core::u64;
-        MKT_NODISCARD auto GetRatio() const -> core::f32;
 
         ~GearJointComponent() = default;
 
@@ -1002,9 +1051,10 @@ namespace mikoto::scene {
         auto SetSliderEntityID( core::u64 value ) -> void;
 
         auto SetRatio( core::f32 value ) -> void;
+
+        MKT_NODISCARD auto GetRatio() const -> core::f32;
         MKT_NODISCARD auto GetHingeEntityID() const -> core::u64;
         MKT_NODISCARD auto GetSliderEntityID() const -> core::u64;
-        MKT_NODISCARD auto GetRatio() const -> core::f32;
 
         ~RackAndPinionJointComponent() = default;
 
@@ -1034,11 +1084,12 @@ namespace mikoto::scene {
         auto SetMinLength( core::f32 value ) -> void;
 
         auto SetMaxLength( core::f32 value ) -> void;
-        MKT_NODISCARD auto GetFixedPointA() const -> const core::float3 &;
-        MKT_NODISCARD auto GetFixedPointB() const -> const core::float3 &;
+
         MKT_NODISCARD auto GetRatio() const -> core::f32;
         MKT_NODISCARD auto GetMinLength() const -> core::f32;
         MKT_NODISCARD auto GetMaxLength() const -> core::f32;
+        MKT_NODISCARD auto GetFixedPointA() const -> const core::float3 &;
+        MKT_NODISCARD auto GetFixedPointB() const -> const core::float3 &;
 
         ~PulleyJointComponent() = default;
 
@@ -1089,37 +1140,42 @@ namespace mikoto::scene {
          * so a frame without a step cannot drop it; the strongest pending request wins. */
         auto RequestJump( core::f32 speed ) -> void;
 
-        /** Physics: the pending jump speed, cleared by the call. Zero when none is pending. */
-        MKT_NODISCARD auto ConsumeJump() -> core::f32;
-
         /** Physics: the ground state of the last step. */
         auto SetGrounded( bool grounded ) -> void;
 
         /** Forgets movement, any pending jump and the ground state ( copies start at rest ). */
         auto ResetInputs() -> void;
 
-        MKT_NODISCARD auto GetMoveVelocity() const -> const core::float3 &;
+        /** Physics: the pending jump speed, cleared by the call. Zero when none is pending. */
+        MKT_NODISCARD auto ConsumeJump() -> core::f32;
+
+        MKT_NODISCARD auto IsEnabled() const -> bool;
         MKT_NODISCARD auto IsGrounded() const -> bool;
-        MKT_NODISCARD auto GetControllerType() const -> CharacterControllerType;
         MKT_NODISCARD auto GetRadius() const -> core::f32;
+        MKT_NODISCARD auto DoesStickToFloor() const -> bool;
         MKT_NODISCARD auto GetHalfHeight() const -> core::f32;
+        MKT_NODISCARD auto GetMaxStrength() const -> core::f32;
         MKT_NODISCARD auto GetMaxSlopeAngle() const -> core::f32;
         MKT_NODISCARD auto GetMaxStepHeight() const -> core::f32;
-        MKT_NODISCARD auto GetMaxStrength() const -> core::f32;
         MKT_NODISCARD auto GetGravityFactor() const -> core::f32;
-        MKT_NODISCARD auto DoesStickToFloor() const -> bool;
-        MKT_NODISCARD auto IsEnabled() const -> bool;
+        MKT_NODISCARD auto GetMoveVelocity() const -> const core::float3 &;
+        MKT_NODISCARD auto GetControllerType() const -> CharacterControllerType;
 
         ~CharacterControllerComponent() = default;
 
     private:
         CharacterControllerType mControllerType{ CharacterControllerType::eVirtual };
+
+        // Capsule.
         core::f32 mRadius{ 0.3f };
         core::f32 mHalfHeight{ 0.6f };
+
+        // Movement.
         core::f32 mMaxSlopeAngle{ 0.7853982f };
         core::f32 mMaxStepHeight{ 0.4f };
         core::f32 mMaxStrength{ 100.0f };
         core::f32 mGravityFactor{ 1.0f };
+
         bool mStickToFloor{ true };
         bool mEnabled{ true };
 
@@ -1147,10 +1203,11 @@ namespace mikoto::scene {
         auto SetSimulationBlend( core::f32 value ) -> void;
 
         auto SetEnabled( bool value ) -> void;
+
+        MKT_NODISCARD auto IsEnabled() const -> bool;
+        MKT_NODISCARD auto GetSimulationBlend() const -> core::f32;
         MKT_NODISCARD auto GetSkeleton() const -> const asset::AssetRef<asset::Skeleton> &;
         MKT_NODISCARD auto GetBoneMappings() const -> const eastl::vector<RagdollBoneDescription> &;
-        MKT_NODISCARD auto GetSimulationBlend() const -> core::f32;
-        MKT_NODISCARD auto IsEnabled() const -> bool;
 
         ~RagdollComponent() = default;
 
@@ -1201,16 +1258,17 @@ namespace mikoto::scene {
         auto SetSolverIterations( core::u32 value ) -> void;
 
         auto SetEnabled( bool value ) -> void;
-        MKT_NODISCARD auto GetModel() const -> const asset::AssetRef<asset::Model> &;
+
+        MKT_NODISCARD auto IsEnabled() const -> bool;
+        MKT_NODISCARD auto GetPressure() const -> core::f32;
         MKT_NODISCARD auto GetMeshIndex() const -> core::u32;
         MKT_NODISCARD auto GetVertexMass() const -> core::f32;
         MKT_NODISCARD auto GetGravityFactor() const -> core::f32;
         MKT_NODISCARD auto GetLinearDamping() const -> core::f32;
-        MKT_NODISCARD auto GetPressure() const -> core::f32;
         MKT_NODISCARD auto GetEdgeCompliance() const -> core::f32;
-        MKT_NODISCARD auto GetPinnedVertices() const -> const eastl::vector<core::u32> &;
         MKT_NODISCARD auto GetSolverIterations() const -> core::u32;
-        MKT_NODISCARD auto IsEnabled() const -> bool;
+        MKT_NODISCARD auto GetModel() const -> const asset::AssetRef<asset::Model> &;
+        MKT_NODISCARD auto GetPinnedVertices() const -> const eastl::vector<core::u32> &;
 
         ~SoftBodyComponent() = default;
 
@@ -1220,13 +1278,17 @@ namespace mikoto::scene {
     private:
         asset::AssetRef<asset::Model> mModel{};
         core::u32 mMeshIndex{};
+
         core::f32 mVertexMass{ 1.0f };
         core::f32 mGravityFactor{ 1.0f };
         core::f32 mLinearDamping{ 0.05f };
         core::f32 mPressure{ 0.0f };
+
+        // Constraints.
         core::f32 mEdgeCompliance{ 0.0f };
         eastl::vector<core::u32> mPinnedVertices{};
         core::u32 mSolverIterations{ kDefaultSoftBodySolverIterations };
+
         bool mEnabled{ true };
     };
 
@@ -1263,11 +1325,11 @@ namespace mikoto::scene {
         auto SetWindVelocity( const core::float3 &velocity ) -> void;
         auto SetWindGustStrength( core::f32 strength ) -> void;
 
-        MKT_NODISCARD auto GetBendCompliance() const -> core::f32;
         MKT_NODISCARD auto GetDrag() const -> core::f32;
         MKT_NODISCARD auto GetLift() const -> core::f32;
-        MKT_NODISCARD auto GetWindVelocity() const -> const core::float3 &;
+        MKT_NODISCARD auto GetBendCompliance() const -> core::f32;
         MKT_NODISCARD auto GetWindGustStrength() const -> core::f32;
+        MKT_NODISCARD auto GetWindVelocity() const -> const core::float3 &;
 
         ~ClothComponent() = default;
 
@@ -1299,11 +1361,12 @@ namespace mikoto::scene {
         auto SetAngularDrag( core::f32 value ) -> void;
 
         auto SetEnabled( bool value ) -> void;
-        MKT_NODISCARD auto GetWaterVolumeEntityID() const -> core::u64;
-        MKT_NODISCARD auto GetBuoyancyFactor() const -> core::f32;
+
+        MKT_NODISCARD auto IsEnabled() const -> bool;
         MKT_NODISCARD auto GetLinearDrag() const -> core::f32;
         MKT_NODISCARD auto GetAngularDrag() const -> core::f32;
-        MKT_NODISCARD auto IsEnabled() const -> bool;
+        MKT_NODISCARD auto GetBuoyancyFactor() const -> core::f32;
+        MKT_NODISCARD auto GetWaterVolumeEntityID() const -> core::u64;
 
         ~BuoyancyComponent() = default;
 
@@ -1338,12 +1401,13 @@ namespace mikoto::scene {
         auto SetWaterSurfaceEntityID( core::u64 value ) -> void;
 
         auto SetEnabled( bool value ) -> void;
-        MKT_NODISCARD auto GetHalfExtents() const -> const core::float3 &;
-        MKT_NODISCARD auto GetSurfaceOffset() const -> core::f32;
-        MKT_NODISCARD auto GetDensity() const -> core::f32;
-        MKT_NODISCARD auto GetFlowVelocity() const -> const core::float3 &;
-        MKT_NODISCARD auto GetWaterSurfaceEntityID() const -> core::u64;
+
         MKT_NODISCARD auto IsEnabled() const -> bool;
+        MKT_NODISCARD auto GetDensity() const -> core::f32;
+        MKT_NODISCARD auto GetSurfaceOffset() const -> core::f32;
+        MKT_NODISCARD auto GetWaterSurfaceEntityID() const -> core::u64;
+        MKT_NODISCARD auto GetHalfExtents() const -> const core::float3 &;
+        MKT_NODISCARD auto GetFlowVelocity() const -> const core::float3 &;
 
         ~WaterVolumeComponent() = default;
 

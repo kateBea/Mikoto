@@ -172,10 +172,12 @@ namespace mikoto::editor {
             return mMaterialNames.emplace( &material, name ).first->second;
         }
 
+    public:
         eastl::string mMaterials{};
         eastl::string mWorld{};
 
     private:
+        // [Internal usage]
         auto DefineTexture( const eastl::string &material, const material::SurfaceMaterial &source ) -> eastl::string {
             if ( !source.IsTextureUsed( material::MapType::eBaseColor ) ) {
                 return {};

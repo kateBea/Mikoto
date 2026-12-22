@@ -57,10 +57,6 @@ namespace mikoto::particles {
         // That mesh this frame; an invalid pose without one. ParticleWorldSystem keeps it current.
         auto SetMeshPose( ParticleMeshPose pose ) -> void;
 
-        MKT_NODISCARD auto UsesMesh() const -> bool;
-        MKT_NODISCARD auto GetMeshSource() const -> core::u64;
-        MKT_NODISCARD auto GetMeshPose() const -> const ParticleMeshPose &;
-
         // Replaces what the effect exposes, keeping its emitters and live particles ( editor ).
         auto SetUserParameters( eastl::vector<ParticleUserParameter> parameters ) -> void;
 
@@ -76,6 +72,10 @@ namespace mikoto::particles {
         // Names the effect does not have are kept but do nothing, so they return with it.
         auto SetOverrides( eastl::vector<ParticleParameterOverride> overrides ) -> void;
 
+        MKT_NODISCARD auto UsesMesh() const -> bool;
+        MKT_NODISCARD auto GetMeshSource() const -> core::u64;
+        MKT_NODISCARD auto GetMeshPose() const -> const ParticleMeshPose &;
+
         MKT_NODISCARD auto GetOverrides() const -> eastl::span<const ParticleParameterOverride>;
 
         // The value in use: this component's or the effect's default. Empty for an unknown name.
@@ -87,6 +87,8 @@ namespace mikoto::particles {
         MKT_NODISCARD auto GetInstances() const -> eastl::span<const ParticleEmitterInstance>;
 
     private:
+        // [Internal usage]
+
         // Gives the instances the effect's emitters with this component's parameter values.
         auto ApplyParameters() -> void;
 

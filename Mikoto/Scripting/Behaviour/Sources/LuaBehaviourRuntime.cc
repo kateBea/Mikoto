@@ -334,37 +334,8 @@ namespace mikoto::scripting {
             list->add( mSelf );
         }
 
-        // Stops its coroutines and leaves the actor's list, so GetBehaviour never returns a
-        // destroyed behaviour.
-        ~LuaBehaviourInstance() override {
-            const sol::state_view lua{ mSelf.lua_state() };
-
-            if ( const auto stop{ lua.get<sol::optional<sol::protected_function>>( "MikotoStopAllCoroutines" ) } ) {
-                ( void )( *stop )( mSelf );
-            }
-
-            auto behaviours{ GetActorBehaviours( mSelf.lua_state() ) };
-            auto list{ behaviours.get<sol::optional<sol::table>>( mActor ) };
-
-            if ( !list ) {
-                return;
-            }
-
-            const auto count{ list->size() };
-
-            for ( std::size_t index{ 1 }; index <= count; ++index ) {
-                if ( list->get<sol::table>( index ) == mSelf ) {
-                    sol::state_view{ mSelf.lua_state() }["table"]["remove"]( *list, index );
-                    break;
-                }
-            }
-
-            if ( list->size() == 0 ) {
-                behaviours[mActor] = sol::lua_nil;
-            }
-        }
-
         LuaBehaviourInstance( const LuaBehaviourInstance & ) = delete;
+
         auto operator=( const LuaBehaviourInstance & ) -> LuaBehaviourInstance & = delete;
 
         auto CaptureFields() -> eastl::optional<eastl::string> override {
@@ -404,7 +375,38 @@ namespace mikoto::scripting {
             }
         }
 
+        // Stops its coroutines and leaves the actor's list, so GetBehaviour never returns a
+        // destroyed behaviour.
+        ~LuaBehaviourInstance() override {
+            const sol::state_view lua{ mSelf.lua_state() };
+
+            if ( const auto stop{ lua.get<sol::optional<sol::protected_function>>( "MikotoStopAllCoroutines" ) } ) {
+                ( void )( *stop )( mSelf );
+            }
+
+            auto behaviours{ GetActorBehaviours( mSelf.lua_state() ) };
+            auto list{ behaviours.get<sol::optional<sol::table>>( mActor ) };
+
+            if ( !list ) {
+                return;
+            }
+
+            const auto count{ list->size() };
+
+            for ( std::size_t index{ 1 }; index <= count; ++index ) {
+                if ( list->get<sol::table>( index ) == mSelf ) {
+                    sol::state_view{ mSelf.lua_state() }["table"]["remove"]( *list, index );
+                    break;
+                }
+            }
+
+            if ( list->size() == 0 ) {
+                behaviours[mActor] = sol::lua_nil;
+            }
+        }
+
     private:
+        // [Internal usage]
         auto Check( const sol::protected_function_result &result ) const -> void {
             if ( !result.valid() ) {
                 const auto error{ result.get<sol::error>() };
@@ -412,6 +414,7 @@ namespace mikoto::scripting {
             }
         }
 
+    private:
         LuaSession &mSession;
         const LuaClass *mClass{};
         sol::table mSelf{};

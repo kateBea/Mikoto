@@ -62,8 +62,10 @@ namespace mikoto::editor {
         auto Draw( EditorState &state ) -> void;
 
     private:
+        // [Internal usage]
         auto Watch( EditorState &state ) -> void;
 
+    private:
         eastl::vector<core::u64> mOffered{};
         MaterialCount mCount{};
     };

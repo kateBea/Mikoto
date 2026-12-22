@@ -41,7 +41,6 @@ namespace mikoto::core {
 
     class Exception : public std::exception {
     public:
-
         // Named to GetReason because windows is annoying with macros
         MKT_NODISCARD auto GetReason() const noexcept -> const eastl::string&;
 
@@ -56,15 +55,17 @@ namespace mikoto::core {
         explicit RuntimeException( const char* msg );
 
         RuntimeException( const RuntimeException& ) = default;
-        RuntimeException& operator=( const RuntimeException& ) = default;
 
         RuntimeException( RuntimeException&& ) noexcept = default;
-        RuntimeException& operator=( RuntimeException&& ) noexcept = default;
 
-        ~RuntimeException() override = default;
+        RuntimeException& operator=( const RuntimeException& ) = default;
+
+        RuntimeException& operator=( RuntimeException&& ) noexcept = default;
 
         MKT_NODISCARD auto what() const noexcept -> const char* override;
         MKT_NODISCARD auto Message() const noexcept -> const eastl::string&;
+
+        ~RuntimeException() override = default;
 
     private:
         eastl::string mMessage{};

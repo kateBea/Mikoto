@@ -94,10 +94,6 @@ namespace mikoto::scene {
 
     class WorldSystem {
     public:
-        virtual ~WorldSystem() = default;
-
-        MKT_NODISCARD virtual auto GetPhase() const -> WorldPhase = 0;
-
         /** Connects registry observers; called once when the world installs the system. */
         virtual auto Attach( World &world ) -> void {
             ( void )world;
@@ -151,6 +147,10 @@ namespace mikoto::scene {
             ( void )previous;
             ( void )next;
         }
+
+        MKT_NODISCARD virtual auto GetPhase() const -> WorldPhase = 0;
+
+        virtual ~WorldSystem() = default;
     };
 
     using WorldSystemFactory = eastl::function<eastl::unique_ptr<WorldSystem>()>;
@@ -160,8 +160,8 @@ namespace mikoto::scene {
      */
     class WorldSystemRegistry final {
     public:
-        static auto Register( eastl::string_view name, WorldSystemFactory factory ) -> void;
         static auto Unregister( eastl::string_view name ) -> void;
+        static auto Register( eastl::string_view name, WorldSystemFactory factory ) -> void;
 
         MKT_NODISCARD static auto CreateSystems() -> eastl::vector<eastl::unique_ptr<WorldSystem>>;
     };

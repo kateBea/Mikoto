@@ -60,16 +60,19 @@ namespace mikoto::renderer {
         auto SetImage( rhi::TextureHandle image ) -> void;
 
         auto Cancel() -> void;
-        MKT_NODISCARD auto Request( const ReadPixelViewportInfo &viewport, rhi::Extent2D size ) -> bool;
+
         MKT_NODISCARD auto NeedsIds() const -> bool { return mPending.has_value(); }
+        MKT_NODISCARD auto Request( const ReadPixelViewportInfo &viewport, rhi::Extent2D size ) -> bool;
 
         /** Returns the completed pick result and clears the pending request. */
         MKT_NODISCARD auto GetPickResult() -> eastl::optional<core::u32>;
         MKT_NODISCARD auto ReadRectangle( const ReadPixelViewportInfo &first, const ReadPixelViewportInfo &last ) const -> eastl::vector<core::u32>;
 
     private:
+        // [Internal usage]
         auto ReadRegion( core::uint2 offset, rhi::Extent2D size, eastl::span<core::uint2> pixels ) const -> bool;
 
+    private:
         rhi::IGpuDevice *mDevice{};
         rhi::TextureHandle mImage{};
         FGPipelineHandle mOutlinePipeline{};

@@ -247,6 +247,7 @@ namespace mikoto::particles {
         MKT_NODISCARD auto GetStorage( ParticleGpuStorage storage ) const -> const eastl::shared_ptr<renderer::FGSharedBufferStorage> &;
 
     private:
+        // [Internal types]
         enum class SlotState : core::u8 {
             eFree,
             eUsed,
@@ -259,6 +260,16 @@ namespace mikoto::particles {
             bool mSeen{};
         };
 
+        // Where a table's rows are in the mesh data; holding the table keeps its address its own.
+        struct PackedTable {
+            ParticleMeshTableHandle mTable{};
+            core::u32 mTriangleFirst{};
+            core::u32 mVertexFirst{};
+            core::u32 mSkinFirst{};
+        };
+
+    private:
+        // [Internal usage]
         auto AllocateSlot( core::u64 instance ) -> core::u32;
         auto LowerCurve( const ParticleCurve &curve ) -> core::u32;
         auto LowerStack( const eastl::vector<ParticleModule> &stack ) -> core::u32;
@@ -283,18 +294,13 @@ namespace mikoto::particles {
         eastl::vector<core::float4> mModules{};
         eastl::vector<core::float4> mCurves{};
         eastl::vector<ParticleGpuSpawnRequest> mSpawns{};
+
+        // Meshes emitted from.
         eastl::vector<ParticleGpuMesh> mMeshes{};
         eastl::vector<core::float4x4> mPalettes{};
+
         core::u32 mSpawnTotal{};
         core::u32 mLiveBound{};
-
-        // Where a table's rows are in the mesh data; holding the table keeps its address its own.
-        struct PackedTable {
-            ParticleMeshTableHandle mTable{};
-            core::u32 mTriangleFirst{};
-            core::u32 mVertexFirst{};
-            core::u32 mSkinFirst{};
-        };
 
         eastl::vector<ParticleMeshTableHandle> mMeshTables{};// Per record of mMeshes.
         eastl::vector<PackedTable> mPackedTables{};

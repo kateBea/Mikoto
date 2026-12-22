@@ -69,8 +69,8 @@ namespace mikoto::renderer {
 
         explicit PhysicsDebugRendererSimple( const PhysicsDebugRendererSimpleCreateInfo& spec );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         auto Render() -> void;
 
@@ -82,8 +82,8 @@ namespace mikoto::renderer {
         auto SetOrigin( const core::double3& origin ) -> void;
 
         auto BeginFrame() -> void;
-        auto GetLines() const -> const eastl::vector<DebugLine>&;
         auto GetDroppedLineCount() const -> core::usize;
+        auto GetLines() const -> const eastl::vector<DebugLine>&;
 
         auto DrawLine( const core::double3& from, const core::double3& to, const core::float4& color ) -> void override;
         auto DrawTriangle( const core::double3& a, const core::double3& b, const core::double3& c, const core::float4& color ) -> void override;
@@ -95,17 +95,19 @@ namespace mikoto::renderer {
         MKT_NODISCARD static auto Create( const PhysicsDebugRendererSimpleCreateInfo& spec ) -> eastl::unique_ptr<PhysicsDebugRendererSimple>;
 
     private:
-        // [Internal usage]
-        auto InitSimpleDrawPasses() -> void;
-
-        auto RenderLines( RasterContext& context ) -> void;
-        auto RenderTexts() -> void;
-        auto RenderTriangles( RasterContext& context ) -> void;
-
-    private:
+        // [Internal constants]
         static constexpr core::usize kMaxVerticesLines{ kMaxLines };
         static constexpr core::usize kMaxVerticesTriangles{ 64'000 };
 
+    private:
+        // [Internal usage]
+        auto InitSimpleDrawPasses() -> void;
+
+        auto RenderTexts() -> void;
+        auto RenderLines( RasterContext& context ) -> void;
+        auto RenderTriangles( RasterContext& context ) -> void;
+
+    private:
         rhi::IGpuDevice* mDevice{};
         core::u32 mRenderWidth{ 1920 };
         core::u32 mRenderHeight{ 1080 };
@@ -123,12 +125,17 @@ namespace mikoto::renderer {
         bool mIsImguiWindowActiveTriangles{};
 
         eastl::unique_ptr<FrameGraph> mGraph{};
+
+        // Vertices.
         FGBufferHandle mLinesBuffer{};
         FGBufferHandle mTrianglesBuffer{};
+
+        // Targets.
         FGTextureHandle mLinesColorTarget{};
         FGTextureHandle mTrianglesColorTarget{};
         FGTextureHandle mLinesDepthTarget{};
         FGTextureHandle mTrianglesDepthTarget{};
+
         FGPipelineHandle mPipelineLines{};
         FGPipelineHandle mPipelineTriangles{};
 

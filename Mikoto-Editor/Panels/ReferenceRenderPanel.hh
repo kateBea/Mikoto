@@ -62,11 +62,13 @@ namespace mikoto::editor {
     class ReferenceRenderPanel final : public Panel {
     public:
         explicit ReferenceRenderPanel( const ReferenceRenderPanelCreateInfo &description );
-        ~ReferenceRenderPanel() override;
 
         auto OnRender( float timeStep ) -> void override;
 
+        ~ReferenceRenderPanel() override;
+
     private:
+        // [Internal types]
         enum class Phase : core::u32 { eIdle, eRendering, eComparing, eDone };
         enum class CaptureKind : core::u32 { eNone, eCheckpoint, eFinal };
         enum class RenderMode : core::u32 { ePathTraced, eRaster };
@@ -85,16 +87,18 @@ namespace mikoto::editor {
             core::f64 mRelativeMse{};
         };
 
+    private:
+        // [Internal usage]
+        auto DrawResults() -> void;
         auto DrawSettings() -> void;
         auto DrawProgress() -> void;
-        auto DrawResults() -> void;
         auto DrawEnergyTables() -> void;
 
-        auto StartRender( RenderMode mode ) -> void;
-        auto StopRender() -> void;
         auto Trace() -> void;
-        auto OnCaptured( renderer::ReferenceImage image ) -> void;
+        auto StopRender() -> void;
         auto PollComparison() -> void;
+        auto StartRender( RenderMode mode ) -> void;
+        auto OnCaptured( renderer::ReferenceImage image ) -> void;
 
         auto LoadGolden() -> void;
         auto SaveGolden() -> void;
@@ -103,6 +107,7 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetGoldenPath() const -> filesystem::Path;
         MKT_NODISCARD auto GetResolution() const -> renderer::rhi::RenderResolution;
 
+    private:
         EditorState *mState{};
         renderer::rhi::IGpuDevice *mDevice{};
 

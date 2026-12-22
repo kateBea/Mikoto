@@ -28,8 +28,8 @@ namespace mikoto::core {
 
     class SystemStats final : public core::ISubsystem, public core::Singleton<SystemStats> {
     public:
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         // Can be called by background thread every x time
         // to avoid overhead spinning cpu
@@ -47,7 +47,6 @@ namespace mikoto::core {
         MKT_NODISCARD auto GetSharedRam() const -> core::f64;
         MKT_NODISCARD auto GetFreeRam() const -> core::f64;
         MKT_NODISCARD auto GetTotalRam() const -> core::f64;
-
 
     private:
         core::f64 mSharedRam{ 0.0 };

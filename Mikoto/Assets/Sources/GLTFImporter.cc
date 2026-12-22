@@ -661,6 +661,7 @@ namespace mikoto::asset {
         }
 
     private:
+        // [Internal usage]
         auto Initialize() -> void {
             if ( mInitialized ) {
                 return;
@@ -680,6 +681,7 @@ namespace mikoto::asset {
             mInitialized = true;
         }
 
+    private:
         const fastgltf::Asset& mModel;
 
         // Names are views into the immutable document, never temporary lookup strings.
@@ -696,6 +698,7 @@ namespace mikoto::asset {
         }
 
     private:
+        // [Internal usage]
         bool Load( const char* ) override {
             // Ozz's file-oriented API calls Load after the glTF document has already been parsed.
             return true;
@@ -969,6 +972,7 @@ namespace mikoto::asset {
             return false;
         }
 
+    private:
         const fastgltf::Asset& m_model;
         const eastl::vector<core::ubyte>& mIncludedNodes;
         GltfAnimationIndex& mIndex;

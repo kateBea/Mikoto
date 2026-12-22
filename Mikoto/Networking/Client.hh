@@ -58,7 +58,6 @@ namespace mikoto::network {
          */
         explicit HttpClient( eastl::string_view url );
 
-
         /** @brief Configures an endpoint with a default request target of '/'.
          *
          * @param host Server hostname or unbracketed IP address.
@@ -66,11 +65,6 @@ namespace mikoto::network {
          * @param security Plain TCP or verified TLS transport.
          */
         HttpClient( eastl::string_view host, core::u16 port, SecurityProtocol security = SecurityProtocol::eNone );
-
-
-        /** @brief Cancels pending asynchronous I/O and releases owned connections. */
-        ~HttpClient();
-
 
         /** @brief Starts a nonblocking GET, including DNS, connection and optional TLS handshake.
          *
@@ -83,12 +77,10 @@ namespace mikoto::network {
                 std::chrono::milliseconds timeout = std::chrono::seconds{ 5 },
                 core::usize maxResponseBytes = 1024 * 1024 ) -> void;
 
-
         /** @brief Collects progress and completed results from the networking worker.
          * Call on the owning thread. Terminal requests remain available through the getters.
          */
         auto Poll() -> void;
-
 
         /** @brief Schedules cancellation and transport closure on the networking executor.
          * Completed, failed and already-cancelled requests are unchanged.
@@ -96,20 +88,17 @@ namespace mikoto::network {
          */
         auto Cancel() -> void;
 
-
         /** @brief Checks whether an asynchronous request still needs polling.
          *
          * @return True while connecting, sending or receiving.
          */
         MKT_NODISCARD auto IsPending() const -> bool;
 
-
         /** @brief Reads asynchronous request progress.
          *
          * @return Current status, or Idle before the first asynchronous request.
          */
         MKT_NODISCARD auto GetStatus() const -> Status;
-
 
         /** @brief Returns the latest asynchronous response; HTTP errors such as 404 are valid responses.
          *
@@ -118,13 +107,11 @@ namespace mikoto::network {
          */
         MKT_NODISCARD auto GetResponse() const -> const HttpResponse &;
 
-
         /** @brief Reads the asynchronous transport, validation or timeout error.
          *
          * @return Client-owned diagnostic string; empty when no error was recorded.
          */
         MKT_NODISCARD auto GetError() const -> const eastl::string &;
-
 
         /** @brief Reports buffered asynchronous response bytes, including headers and transfer framing.
          *
@@ -132,13 +119,11 @@ namespace mikoto::network {
          */
         MKT_NODISCARD auto GetReceivedBytes() const -> core::usize;
 
-
         /** @brief Measures asynchronous request duration, frozen on completion, failure or cancellation.
          *
          * @return Elapsed milliseconds, or zero before a request starts.
          */
         MKT_NODISCARD auto GetElapsedMilliseconds() const -> double;
-
 
         /** @brief Performs a blocking GET; intended for worker-thread use.
          *
@@ -147,7 +132,6 @@ namespace mikoto::network {
          * @return Parsed response, with status '0' on failure.
          */
         MKT_NODISCARD auto Get( eastl::string_view path, eastl::string_view contentType = {} ) -> HttpResponse;
-
 
         /** @brief Performs a blocking POST; intended for worker-thread use.
          *
@@ -158,15 +142,22 @@ namespace mikoto::network {
          */
         MKT_NODISCARD auto Post( eastl::string_view path, eastl::string_view body, eastl::string_view contentType = "application/octet-stream" ) -> HttpResponse;
 
-
         /** @brief Checks endpoint syntax and availability of the requested transport security.
          *
          * @return True for a usable configuration; does not check server reachability.
          */
         MKT_NODISCARD auto IsValid() const -> bool;
 
+        /** @brief Cancels pending asynchronous I/O and releases owned connections. */
+        ~HttpClient();
 
     private:
+        // [Internal types]
+        struct AsyncRequest;
+
+    private:
+        // [Internal usage]
+
         /** @brief Sends a blocking request and reads until the server closes the connection.
          *
          * @param request Complete serialized HTTP request.
@@ -174,13 +165,11 @@ namespace mikoto::network {
          */
         MKT_NODISCARD auto SendRawRequest( eastl::string_view request ) -> HttpResponse;
 
-
         /** @brief Establishes the blocking transport when necessary.
          *
          * @return True when a connected socket is available.
          */
         MKT_NODISCARD auto EnsureSocket() -> bool;
-
 
         /** @brief Serializes an HTTP/1.1 request with Connection: close.
          *
@@ -197,7 +186,6 @@ namespace mikoto::network {
             eastl::string_view contentType ) const -> eastl::string;
 
     private:
-        struct AsyncRequest;
         std::shared_ptr<AsyncRequest> mAsyncRequest{};
 
         SocketHandle mSocket{};

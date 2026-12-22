@@ -53,20 +53,19 @@ namespace mikoto::mediaplayer {
     class VideoPlayback final : public core::ReferenceCounted<VideoPlayback> {
     public:
         explicit VideoPlayback( VideoPlaybackDescription description );
-        ~VideoPlayback() override;
 
         /** Advances the clock, collects the finished job and schedules the next one. */
         auto Update( core::f64 timeStep ) -> void;
 
-        auto SetSettings( const PlaybackSettings &settings ) -> void;
         auto SetPosition( core::float3 position ) -> void;
         auto SetFailure( eastl::string_view error ) -> void;
+        auto SetSettings( const PlaybackSettings &settings ) -> void;
 
         auto Play() -> void;
         auto Stop() -> void;
         auto Pause() -> void;
-        auto Seek( core::f64 seconds ) -> void;
         auto ConsumePicture() -> void;
+        auto Seek( core::f64 seconds ) -> void;
 
         MKT_NODISCARD auto GetState() const -> PlaybackState;
         MKT_NODISCARD auto GetTimeSeconds() const -> core::f64;
@@ -81,40 +80,62 @@ namespace mikoto::mediaplayer {
         /** Whether decoding and presentation stop after the first displayable frame. */
         MKT_NODISCARD auto IsPosterFrameOnly() const -> bool;
 
+        ~VideoPlayback() override;
+
     private:
+        // [Internal types]
         struct Job;
 
-        auto Reset( core::f64 seconds ) -> void;
-        /** The speed setting, kept within what the sound can be resampled to. */
-        MKT_NODISCARD auto GetSpeed() const -> core::f64;
+    private:
+        // [Internal usage]
         auto CollectJob() -> void;
         auto ScheduleJob() -> void;
+        auto Reset( core::f64 seconds ) -> void;
 
+        /** The speed setting, kept within what the sound can be resampled to. */
+        MKT_NODISCARD auto GetSpeed() const -> core::f64;
+
+    private:
+        // The clip and how it plays.
         core::Ref<asset::VideoClip> mClip{};
         asset::AssetHandle<asset::VideoClip> mAsset{};
         PlaybackSettings mSettings{};
+
         audio::AudioDevice *mAudioDevice{};
+
         PlaybackState mState{ PlaybackState::eLoading };
         eastl::string mError{};
+
+        // Decoding, on workers.
         eastl::shared_ptr<H264Parser> mParser{};
         eastl::unique_ptr<VideoAudioStream> mAudio{};
         eastl::shared_ptr<AacDecoder> mAudioDecoder{};
+
+        // Decoded pictures and sound waiting for their time.
         eastl::deque<core::Ref<H264Picture>> mPictures{};
         eastl::deque<PcmBlock> mPendingPcm{};
         // The job in flight, shared with its worker. Dropping it ( a seek, or destruction )
         // abandons the job: the worker finishes into its own copy and nobody waits.
         eastl::shared_ptr<Job> mJob{};
+
         core::float3 mPosition{};
+
+        // Playback position.
         core::u64 mEpoch{};
         core::f64 mTimeSeconds{};
         core::u64 mPreviewSample{};
+
+        // Next samples to decode.
         core::u64 mNextVideoSample{};
         core::u64 mNextAudioSample{};
         // The sound track in use, resolved from the settings when the cursors were last built.
         core::u32 mAudioTrack{};
+
+        // Requests.
         eastl::optional<core::f64> mSeekTime{};
         bool mPreview{};
         bool mPosterFrameOnly{};
+
         bool mVideoEnded{};
         bool mAudioEnded{};
         bool mStartedAudio{};

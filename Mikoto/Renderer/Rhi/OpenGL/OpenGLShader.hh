@@ -22,10 +22,13 @@ namespace mikoto::renderer::opengl {
 
     struct CombinedSamplerBinding {
         eastl::string mName{};
+
+        // Slots in the shader.
         core::u32 mTextureSlot{};
         core::u32 mTextureSet{};
         core::u32 mSamplerSlot{};
         core::u32 mSamplerSet{};
+
         bool mDummySampler{};
         GLuint mUnit{};
     };
@@ -47,8 +50,9 @@ namespace mikoto::renderer::opengl {
         ~Shader() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
         // Rewrites SPIR-V as GLSL 460 with combined image samplers.
         auto CrossCompileSpirv() -> void;

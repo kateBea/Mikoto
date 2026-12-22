@@ -30,26 +30,28 @@
 template <typename T>
 class HdriToCubemap
 {
-    public:
+public:
         HdriToCubemap(const std::string& fileLocation, int cubemapResolution, bool filterLinear = true);
-        ~HdriToCubemap();
 
-        bool isHdri () const {return m_isHdri; }
-        int getCubemapResolution () const {return m_cubemapResolution;}
-        int getNumChannels() const {return m_channels;}
+        T* getUp(){ return m_faces[4]; }
         T** getFaces() { return m_faces; }
-        T* getFront() { return m_faces[0]; }
         T* getBack(){ return m_faces[1]; }
         T* getLeft(){ return m_faces[2]; }
-        T* getRight(){ return m_faces[3]; }
-        T* getUp(){ return m_faces[4]; }
         T* getDown(){ return m_faces[5]; }
+        T* getRight(){ return m_faces[3]; }
+        T* getFront() { return m_faces[0]; }
+        bool isHdri () const {return m_isHdri; }
+        int getNumChannels() const {return m_channels;}
         void writeCubemap(const std::string& outputFolder = "");
+        int getCubemapResolution () const {return m_cubemapResolution;}
 
-    private:
+        ~HdriToCubemap();
+
+private:
+    // [Internal usage]
         void calculateCubemap();
 
-    private:
+private:
         bool m_isHdri;
         int m_width, m_height, m_channels;
         bool m_filterLinear;

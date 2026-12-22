@@ -26,6 +26,7 @@ namespace mikoto::editor {
     class AboutPanel final : public Panel {
     public:
         explicit AboutPanel( const AboutPanelCreateInfo& info );
+
         auto OnRender( core::f32 timeStep ) -> void override;
     };
 }// namespace mikoto::editor

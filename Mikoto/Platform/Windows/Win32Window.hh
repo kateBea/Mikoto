@@ -32,16 +32,10 @@ namespace mikoto::platform {
     class Win32Window final : public IWindow {
     public:
         explicit Win32Window( const WindowProperties& props );
-        ~Win32Window() override;
 
         auto Init() -> void override;
         auto Shutdown() -> void override;
         auto ProcessEvents() -> void override;
-
-        MKT_NODISCARD auto GetNativeWindow() const -> std::any override {
-            MKT_BEGIN_PROFILER();
-            return m_WindowHandle;
-        }
 
         auto SetScreenMode( ScreenMode mode ) -> void override;
 
@@ -49,6 +43,11 @@ namespace mikoto::platform {
         auto SetCursorType( CursorType type ) -> void override;
 
         auto ResetCursorType() -> void override;
+
+        MKT_NODISCARD auto GetNativeWindow() const -> std::any override {
+            MKT_BEGIN_PROFILER();
+            return m_WindowHandle;
+        }
 
         MKT_NODISCARD auto IsKeyPressed( platform::KeyCode keyCode ) const -> bool override;
         MKT_NODISCARD auto IsKeyReleased( platform::KeyCode keyCode ) const -> bool override;
@@ -62,6 +61,7 @@ namespace mikoto::platform {
         MKT_NODISCARD auto GetMouseY() const -> double override;
         MKT_NODISCARD auto GetMousePos() const -> std::pair<double, double> override;
 
+        ~Win32Window() override;
     };
 
 } // namespace Mikoto

@@ -69,15 +69,19 @@ namespace mikoto::renderer {
 
     /** GPU record of one view's grid ( base/Transparency_Helpers.slang ). */
     struct TransparencyFrame {
+        // Buffer addresses.
         core::u64 mOccupancy{};
         core::u64 mWarp{};
         core::u64 mExtinction{};
         core::u64 mTransmittance{};
         core::u64 mOpaque{};
+
+        // The grid.
         core::uint2 mCells{};
         core::u32 mCellSize{};
         core::u32 mSlices{};
         core::u32 mChannels{ 1 };
+
         core::f32 mNear{};
         core::f32 mFar{};
         core::u32 mEnabled{};
@@ -144,11 +148,6 @@ namespace mikoto::renderer {
         auto SetSettings( const TransparencySettings &settings ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
 
-        MKT_NODISCARD auto IsOrderIndependent() const -> bool { return mLayout.mOrderIndependent; }
-
-        /** Grid memory of this view in bytes; zero with the sorted method. */
-        MKT_NODISCARD auto GetGridBytes() const -> core::u64;
-
         /** Buffers, targets, pipelines and the frame record; before the camera, which carries the
          * record's address to every surface pass. */
         auto RegisterResources( FrameGraph &graph ) -> void;
@@ -164,11 +163,18 @@ namespace mikoto::renderer {
         /** Step 7, then the debug view when one is chosen. */
         auto RegisterResolve( FrameGraph &graph ) -> void;
 
+        MKT_NODISCARD auto IsOrderIndependent() const -> bool { return mLayout.mOrderIndependent; }
+
+        /** Grid memory of this view in bytes; zero with the sorted method. */
+        MKT_NODISCARD auto GetGridBytes() const -> core::u64;
+
     private:
-        MKT_NODISCARD auto GetCellCount() const -> core::uint2;
+        // [Internal usage]
         MKT_NODISCARD auto GetVoxelCount() const -> core::u64;
+        MKT_NODISCARD auto GetCellCount() const -> core::uint2;
         MKT_NODISCARD auto GetChannelCount() const -> core::u32;
 
+    private:
         TransparencyLayout mLayout{};
         TransparencySettings mSettings{};
         const scene::Camera *mCamera{};

@@ -44,40 +44,49 @@ namespace mikoto::imgui {
         auto Init() -> void override;
         auto Shutdown() -> void override;
 
-        auto BeginFrame() -> void override;
         auto EndFrame() -> void override;
+        auto BeginFrame() -> void override;
 
         MKT_NODISCARD auto GetFinalComposition() -> renderer::rhi::TextureHandle override;
 
-        MKT_NODISCARD auto ConstructImGuiTextureID( const renderer::rhi::ITexture* texture ) -> ImTextureID override;
         MKT_NODISCARD auto ConstructImGuiTextureID( renderer::rhi::TextureHandle texture ) -> ImTextureID override;
+        MKT_NODISCARD auto ConstructImGuiTextureID( const renderer::rhi::ITexture* texture ) -> ImTextureID override;
 
     private:
+        // [Internal types]
 
         // Descriptors travel with the sampled texture. Owning the pool as well
         // keeps delayed releases independent of the ImGui context's lifetime.
         class TexturePool final : public renderer::rhi::DeviceObject {
         public:
             using renderer::rhi::DeviceObject::Initialize;
+
             ~TexturePool() override;
+
+        public:
             VkDescriptorPool mPool{};
             std::mutex mMutex{};
 
         private:
-            auto Initialize() -> void override;
+            // [Internal usage]
             auto Destroy() -> void override;
+            auto Initialize() -> void override;
         };
 
         class TextureBinding final : public renderer::rhi::DeviceObject {
         public:
             using renderer::rhi::DeviceObject::Initialize;
             TextureBinding( renderer::rhi::TextureHandle texture, core::Ref<TexturePool> pool );
+
             ~TextureBinding() override;
+
+        public:
             VkDescriptorSet mDescriptorSet{};
 
         private:
-            auto Initialize() -> void override;
+            // [Internal usage]
             auto Destroy() -> void override;
+            auto Initialize() -> void override;
 
         private:
             core::Ref<TexturePool> mPool{};
@@ -92,11 +101,12 @@ namespace mikoto::imgui {
         };
 
     private:
-        auto InitImGuiForVulkan() -> void;
+        // [Internal usage]
         auto CreateImages() -> void;
+        auto InitImGuiForVulkan() -> void;
 
-        auto RecordRenderCommands() -> void;
         auto RecordViewportState() -> void;
+        auto RecordRenderCommands() -> void;
 
     private:
         VkExtent3D mDimensions{ 2560, 1440, 1 };

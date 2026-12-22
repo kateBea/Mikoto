@@ -45,13 +45,19 @@ namespace mikoto::mediaplayer {
 
     /** Push constants of VideoPresent_Comp.slang, which composes a decoded NV12 frame into RGB. */
     struct alignas( 16 ) VideoConversionParameters {
+        // Which part of the picture shows, and where.
         core::float4 mUvRect{};      // xy scale, zw offset from video UV to decoded-surface UV ( coded crop )
         core::float4 mSourceRect{};  // the picture's crop in video UV: xy corner, zw size
         core::float4 mBorder{};      // rgb border colour ( linear ), w saturation
+
+        // Look.
         core::float4 mTint{};        // rgb tint times 2^exposure, w contrast
         core::float4 mCrt{};         // x curvature, y scanline strength, z vignette, w scanline count
+
         core::float2 mChromaOffset{};// chroma siting, in decoded-surface UV
         core::float2 mFitScale{};    // output UV to picture UV around the centre: above 1 shows borders
+
+        // Output size, and bindless descriptors.
         core::u32 mSize{};           // output width ( low 16 bits ), height ( high 16 bits )
         core::u32 mLuma{};           // bindless SRV of the R8 luma plane
         core::u32 mChroma{};         // bindless SRV of the R8G8 chroma plane
@@ -101,13 +107,14 @@ namespace mikoto::mediaplayer {
         /** Drops decodes recorded by any consumer; pending ones remain. */
         auto ClearRecordedDecodeWork() -> void;
 
+        auto MarkConverted() -> void;
+
         /** Whether the frame to show is decoded but not yet converted to RGB. */
         MKT_NODISCARD auto NeedsConversion() const -> bool;
         MKT_NODISCARD auto GetConversionSource() const -> renderer::rhi::VideoSurfaceHandle;
         MKT_NODISCARD auto MakeConversionParameters( core::u32 luma, core::u32 chroma, core::u32 output, core::u32 sampler ) const -> VideoConversionParameters;
         /** Thread groups of VideoPresent_Comp for the RGB texture. */
         MKT_NODISCARD auto GetConversionGroups() const -> core::uint3;
-        auto MarkConverted() -> void;
 
         /** Mip levels of GetTexture(); 1 without mip maps. */
         MKT_NODISCARD auto GetMipCount() const -> core::u32;
@@ -133,39 +140,59 @@ namespace mikoto::mediaplayer {
         MKT_NODISCARD auto GetSkippedPictureCount() const -> core::u64;
 
     private:
+        // [Internal types]
         struct ReferenceSlot {
             renderer::rhi::VideoReferencePicture mPicture{};
             bool mUsed{};
         };
 
+    private:
+        // [Internal usage]
         auto ResetDecoder() -> void;
-        auto AcquireBitstream() -> void;
         auto EnsureOutput() -> void;
+        auto AcquireBitstream() -> void;
         auto PreparePicture( core::Ref<H264Picture> picture, core::Ref<DecodedVideoFrame> frame ) -> void;
+
         MKT_NODISCARD auto IsLate( const H264Picture &picture ) const -> bool;
 
+    private:
         renderer::rhi::IGpuDevice *mDevice{};
         VideoBitstreamCache *mBitstreams{};
+
+        // What plays, and its decoder.
         VideoPlaybackHandle mPlayback{};
         renderer::rhi::VideoDecoderHandle mDecoder{};
         core::Ref<VideoBitstream> mBitstream{};
+
+        // Output image and its mip chain.
         renderer::rhi::TextureHandle mOutput{};
         eastl::vector<renderer::rhi::TextureHandle> mMipScratch{};
+
         VideoPictureSettings mPicture{};
+
+        // Decoded frames: reusable, waiting to show, and the one on screen.
         eastl::vector<core::Ref<DecodedVideoFrame>> mFramePool{};
         eastl::deque<core::Ref<DecodedVideoFrame>> mDisplayQueue{};
+
+        // References and work of the next decode.
         eastl::vector<ReferenceSlot> mDpb{};
         eastl::vector<VideoDecodeWork> mDecodeWork{};
         core::Ref<DecodedVideoFrame> mCurrentFrame{};
+
+        // Revisions, to notice changes.
         core::u64 mEpoch{ ~core::u64{} };
         core::u64 mGeneration{};
         core::u64 mConvertedGeneration{};
         core::u64 mRevision{};
+
         core::u64 mSkippedPictures{};
+
+        // Picture order count, as H.264 8.2.1 derives it.
         core::i32 mPreviousPocMsb{};
         core::i32 mPreviousPocLsb{};
         core::i32 mPreviousFrameNumber{};
         core::i32 mFrameNumberOffset{};
+
         bool mResetDecoder{ true };
         bool mHasPicture{};
     };

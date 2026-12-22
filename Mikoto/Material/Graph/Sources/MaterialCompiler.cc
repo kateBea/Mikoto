@@ -62,14 +62,7 @@ namespace mikoto::material::graph {
         }
 
     private:
-        MKT_NODISCARD static auto FindIndex( const eastl::vector<PinInfo> &pins, eastl::string_view name ) -> core::usize {
-            const auto found{ eastl::find_if( pins.begin(), pins.end(), [name]( const PinInfo &pin ) {
-                return pin.mName == name;
-            } ) };
-
-            return core::as<core::usize>( found - pins.begin() );
-        }
-
+        // [Internal usage]
         auto Report( NodeID node, eastl::string_view message ) -> void {
             mBuilder.SetSource( node );
             mBuilder.Error( message );
@@ -212,6 +205,15 @@ namespace mikoto::material::graph {
             return results;
         }
 
+        MKT_NODISCARD static auto FindIndex( const eastl::vector<PinInfo> &pins, eastl::string_view name ) -> core::usize {
+            const auto found{ eastl::find_if( pins.begin(), pins.end(), [name]( const PinInfo &pin ) {
+                return pin.mName == name;
+            } ) };
+
+            return core::as<core::usize>( found - pins.begin() );
+        }
+
+    private:
         IRBuilder &mBuilder;
         const CompileOptions &mOptions;
         const MaterialDocument &mDocument;

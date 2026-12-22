@@ -33,7 +33,9 @@ namespace mikoto::editor {
     class AudioMixerPanel final : public Panel {
     public:
         explicit AudioMixerPanel( const AudioMixerPanelCreateInfo& info );
+
         auto OnRender( core::f32 timeStep ) -> void override;
+
     private:
         EditorState* mState{};
 

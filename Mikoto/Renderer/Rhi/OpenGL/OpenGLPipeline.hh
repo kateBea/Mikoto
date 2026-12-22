@@ -26,8 +26,8 @@ namespace mikoto::renderer::opengl {
         Pipeline( const renderer::rhi::GraphicsPipelineDescription &desc, eastl::shared_ptr<DeviceState> state );
         Pipeline( const renderer::rhi::ComputePipelineDescription &desc, eastl::shared_ptr<DeviceState> state );
 
-        auto GetPipelineLayout() const -> renderer::rhi::PipelineLayoutHandle override;
         auto GetPipelineType() const -> rhi::PipelineType override;
+        auto GetPipelineLayout() const -> renderer::rhi::PipelineLayoutHandle override;
 
         auto Bind( GLuint vao ) const -> void;
         auto BindCombinedSamplers( const BindingTableSnapshots &tables ) const -> void;
@@ -35,9 +35,11 @@ namespace mikoto::renderer::opengl {
         auto Topology() const -> GLenum;
 
         ~Pipeline() override;
+
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         rhi::GraphicsPipelineDescription mGraphics{};

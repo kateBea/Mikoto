@@ -55,6 +55,10 @@ namespace mikoto::renderer {
          */
         auto SynchronizeOrigin( core::u64 revision ) -> void;
 
+        /** Shuts the capture views down while the world isn't updated ( the editor's world during
+         * Play ); they come back on the next capture. */
+        auto ReleaseReflectionCaptureViews() -> void;
+
         /** Retrieves mutable world preparation data; used only on the render thread.
          *
          * @return Persistent geometry slots, arenas and deformation storage.
@@ -113,25 +117,25 @@ namespace mikoto::renderer {
         /** The scene renderers that capture this world's probe faces, created on first use. */
         MKT_NODISCARD auto GetReflectionCaptureViews() -> ReflectionCaptureViews &;
 
-        /** Shuts the capture views down while the world isn't updated ( the editor's world during
-         * Play ); they come back on the next capture. */
-        auto ReleaseReflectionCaptureViews() -> void;
-
         /** The world's own frame graph, run once a frame before its views. */
         MKT_NODISCARD auto GetRenderGraph() -> WorldRenderGraph & { return mGraph; }
 
         ~WorldRenderState() override;
 
     private:
+        // Data every world has.
         eastl::unique_ptr<WaterWorld> mWater{};
         WorldLightData mLights{};
         GeometryWorld mGeometry{};
         WorldRenderGraph mGraph{};
+
+        // Data of features the world uses.
         eastl::optional<WorldRayTracingData> mRayTracing{};
         eastl::hash_map<const void *, eastl::unique_ptr<IWorldRenderExtension>> mExtensions{};
         eastl::unique_ptr<HairWorld> mHair{};
         eastl::unique_ptr<ReflectionProbeWorld> mReflectionProbes{};
         eastl::unique_ptr<ReflectionCaptureViews> mReflectionCaptureViews{};
+
         core::u64 mOriginRevision{};
     };
 }// namespace mikoto::renderer

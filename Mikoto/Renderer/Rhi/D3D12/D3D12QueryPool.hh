@@ -29,20 +29,20 @@
 namespace mikoto::renderer::d3d12 {
     class Device;
     class QueryPool final : public rhi::IQueryPool {
-        friend class CommandList;
-
     public:
         QueryPool( const rhi::QueryPoolDescription& description );
 
-
-        MKT_NODISCARD auto GetDescription() const -> const rhi::QueryPoolDescription& override;
         MKT_NODISCARD auto GetCapabilities() const -> const rhi::QueryCapabilities& override;
+        MKT_NODISCARD auto GetDescription() const -> const rhi::QueryPoolDescription& override;
         MKT_NODISCARD auto GetElapsedMilliseconds( core::u64 begin, core::u64 end ) const -> core::f64 override;
         MKT_NODISCARD auto TryGetResult( core::u32 index, const rhi::IFence& completion, core::u64 value, rhi::QueryResult& result ) -> bool override;
 
         ~QueryPool() override;
 
     private:
+        // [Internal types]
+        friend class CommandList;
+
         // CPU recording state, separate from completion of the GPU submission.
         enum class SlotState : core::ubyte {
             eNeedsReset,
@@ -53,8 +53,9 @@ namespace mikoto::renderer::d3d12 {
         };
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
         auto ReadCompleted( core::u32 index, rhi::QueryResult& result ) -> bool override;
 
         auto ValidateRange( core::u32 first, core::u32 count ) const -> void override;

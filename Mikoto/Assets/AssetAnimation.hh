@@ -29,9 +29,13 @@ namespace mikoto::asset {
     struct AnimationImportDescription {
         filesystem::Path mSource{};
         filesystem::Path mSkeletonModel{};
+
         eastl::string mName{};
+
+        // What to take from the source.
         core::u32 mClipIndex{};
         core::u32 mRigIndex{};
+
         core::f32 mSampleRate{ 30.0f };
         core::f32 mStartTime{};
         core::f32 mEndTime{ -1.0f }; // Negative selects the source clip's end, in seconds.
@@ -68,6 +72,7 @@ namespace mikoto::asset {
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
 
         ~Animation() override;
+
     private:
         ModelHandle mModel{};
         core::u32 mChannelCount{};
@@ -75,7 +80,7 @@ namespace mikoto::asset {
 
         AnimationImportDescription mImport{};
         const animation::SkinnedAnimation *mResource{};
-        
+
         eastl::unique_ptr<animation::SkinnedAnimation> mOwnedResource{};
     };
 }// namespace mikoto::asset

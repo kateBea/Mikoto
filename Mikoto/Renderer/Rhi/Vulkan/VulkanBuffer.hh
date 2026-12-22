@@ -32,17 +32,24 @@ namespace mikoto::renderer::vulkan {
     public:
         explicit Buffer( const rhi::BufferCreateDescription& createInfo );
 
+        MKT_NODISCARD operator VkBuffer() const;
+
         // The video profile is consumed during allocation and is not retained.
         auto Initialize( rhi::IGpuDevice* device, const VkVideoProfileInfoKHR& profile ) -> void;
 
         auto SetDebugName( eastl::string_view name) -> void override;
 
+        auto PersistentMap() -> void;
+        auto PersistentUnmap() -> void;
+        auto InvalidateHostReads() -> void;
+        auto FlushHostWrites( core::usize offset, core::usize size ) -> void;
+
+        MKT_NODISCARD auto GetCount() const -> core::usize override;
+        MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
+        MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
         MKT_NODISCARD auto GetUsage() const -> rhi::BufferUsageFlags override;
         MKT_NODISCARD auto GetDataType() const -> rhi::BufferDataType override;
         MKT_NODISCARD auto GetData() const -> memory::BufferSpanHandle override;
-        MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
-        MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
-        MKT_NODISCARD auto GetCount() const -> core::usize override;
 
         MKT_NODISCARD auto GetGpuDeviceAddress() -> rhi::DeviceAddress override;
         MKT_NODISCARD auto GetShaderDeviceAddress() -> rhi::DeviceAddress override;
@@ -54,16 +61,10 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetMappedAddress() -> void*;
         MKT_NODISCARD auto GetMappedAddress() const -> const void*;
 
-        auto PersistentMap() -> void;
-        auto PersistentUnmap() -> void;
-        auto InvalidateHostReads() -> void;
-        auto FlushHostWrites( core::usize offset, core::usize size ) -> void;
-
-        MKT_NODISCARD operator VkBuffer() const;
-
         ~Buffer() override;
 
     private:
+        // [Internal usage]
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 

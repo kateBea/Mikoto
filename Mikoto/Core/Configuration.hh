@@ -32,6 +32,8 @@ namespace mikoto::core {
 
     class Configuration {
     public:
+        virtual auto Load( const filesystem::Path& filePath ) -> void = 0;
+
         MKT_NODISCARD auto IsLoaded() const -> bool;
 
         template<typename T>
@@ -46,8 +48,6 @@ namespace mikoto::core {
 
             return defaultValue;
         }
-
-        virtual auto Load( const filesystem::Path& filePath ) -> void = 0;
 
         virtual ~Configuration() = default;
 

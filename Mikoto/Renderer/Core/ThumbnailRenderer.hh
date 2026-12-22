@@ -50,15 +50,15 @@ namespace mikoto::renderer {
 
     class ThumbnailRenderer final : public IRenderer {
     public:
-        explicit ThumbnailRenderer( const ThumbnailRendererCreateInfo& spec );
-
-        auto Initialize() -> void override;
-        auto Shutdown() -> void override;
-
         // Render-thread API. One job is retained until its submission completes;
         // CPU model preparation is asynchronous; Poll never waits. The callback receives owned RGBA pixels for caching.
         // A supplied image bypasses model rendering and is uploaded directly.
         using PreviewCallback = eastl::function<void( asset::ImageHandle )>;
+
+        explicit ThumbnailRenderer( const ThumbnailRendererCreateInfo& spec );
+
+        auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         auto BeginModelPreview( asset::ModelHandle model,
             const ThumbnailPreviewSettings& settings,
@@ -70,9 +70,10 @@ namespace mikoto::renderer {
         auto BeginPostProcessPreview( const rhi::TextureHandle& source, const material::PostProcessMaterial& material ) -> bool;
 
         auto Poll() -> void;
+
         MKT_NODISCARD auto IsBusy() const -> bool;
-        MKT_NODISCARD auto GetPreviewTexture() const -> rhi::TextureHandle;
         MKT_NODISCARD auto GetPreviewError() const -> eastl::string_view;
+        MKT_NODISCARD auto GetPreviewTexture() const -> rhi::TextureHandle;
 
         MKT_NODISCARD auto UploadPreview( asset::ImageHandle image ) -> rhi::TextureHandle;
 
@@ -102,10 +103,12 @@ namespace mikoto::renderer {
         ~ThumbnailRenderer() override;
 
     private:
+        // [Internal types]
         struct Preparation;
         struct PostProcessPreview;
 
     private:
+        // [Internal usage]
         auto SubmitPreview( const ThumbnailPreviewSettings& settings, material::MaterialHandle material ) -> void;
 
     private:
@@ -114,7 +117,7 @@ namespace mikoto::renderer {
 
         eastl::string mError{};
         eastl::string mShaderPath{};
-        
+
         eastl::unique_ptr<FrameGraph> mGraph{};
         eastl::unique_ptr<ThumbnailPasses> mPasses{};
         eastl::shared_ptr<Preparation> mPreparation{};
@@ -129,11 +132,11 @@ namespace mikoto::renderer {
         core::u32 mHeight{};
         PreviewCallback mCallback{};
         rhi::TextureHandle mFlatPreview{};
-        
+
         bool mBusy{};
         bool mCompleted{};
         bool mShowPostProcessPreview{};
-        
+
         filesystem::Path mAssetCacheThumbnails{ "Assets/.cache/Thumbnails" };
     };
 

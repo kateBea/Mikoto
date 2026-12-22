@@ -69,6 +69,7 @@ namespace mikoto::particles {
         MKT_NODISCARD auto Sample( ParticleMeshSource source, eastl::span<const core::float4x4> palette, ParticleRandom &random ) const -> ParticleMeshPoint;
 
     private:
+        // [Internal usage]
         auto BuildAliasTable() -> void;
 
         // Vertex by vertex: position and normal in the current pose.

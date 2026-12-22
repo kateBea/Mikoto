@@ -36,9 +36,9 @@ namespace mikoto::asset {
 
         MKT_NODISCARD auto CanEvict() const -> bool; 
         MKT_NODISCARD auto GetName() const -> const eastl::string&;
-        MKT_NODISCARD auto GetResource() const -> core::Ref<material::IMaterial>;
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
-        
+        MKT_NODISCARD auto GetResource() const -> core::Ref<material::IMaterial>;
+
         ~Material() override;
 
     private:

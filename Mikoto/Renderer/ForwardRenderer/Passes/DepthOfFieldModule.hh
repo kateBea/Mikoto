@@ -59,13 +59,15 @@ namespace mikoto::renderer {
         explicit DepthOfFieldModule( rhi::RenderResolution resolution );
 
         auto SetCamera( const scene::Camera *camera ) -> void;
-        auto SetQuality( DepthOfFieldQuality quality, bool visualize ) -> void;
         auto RegisterPasses( FrameGraph &graph, bool enabled ) -> void;
+        auto SetQuality( DepthOfFieldQuality quality, bool visualize ) -> void;
 
         // Whether this frame's camera blurs anything.
         MKT_NODISCARD auto IsActive() const -> bool;
 
     private:
+        // [Internal types]
+
         // Level 0 is the half-resolution colour without its sprites, the others halve it further.
         static constexpr core::u32 kSourceLevels{ 4 };
 
@@ -88,14 +90,17 @@ namespace mikoto::renderer {
             FGTextureHandle mResult{};
         };
 
-        auto CreateResources( FrameGraph &graph ) -> void;
+    private:
+        // [Internal usage]
         auto RegisterFrame( FrameGraph &graph ) -> void;
-        auto RegisterSource( FrameGraph &graph ) -> void;
         auto RegisterTiles( FrameGraph &graph ) -> void;
+        auto RegisterSource( FrameGraph &graph ) -> void;
         auto RegisterLayers( FrameGraph &graph ) -> void;
+        auto CreateResources( FrameGraph &graph ) -> void;
         auto RegisterSprites( FrameGraph &graph ) -> void;
         auto RegisterRecombine( FrameGraph &graph ) -> void;
 
+    private:
         const scene::Camera *mCamera{};
         core::uint2 mSize{};
         core::uint2 mHalfSize{};

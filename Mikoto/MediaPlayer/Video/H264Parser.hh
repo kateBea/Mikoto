@@ -51,9 +51,9 @@ namespace mikoto::mediaplayer {
         /** Each slice's start in the picture's packed bytes, with 4-byte start codes before every slice. */
         MKT_NODISCARD auto GetSliceOffsets() const -> eastl::span<const core::u32>;
 
+        MKT_NODISCARD auto GetDuration() const -> Timestamp;
         MKT_NODISCARD auto GetSampleIndex() const -> core::u64;
         MKT_NODISCARD auto GetPresentationTime() const -> Timestamp;
-        MKT_NODISCARD auto GetDuration() const -> Timestamp;
 
         MKT_NODISCARD auto IsIdr() const -> bool;
         MKT_NODISCARD auto IsReference() const -> bool;
@@ -67,12 +67,12 @@ namespace mikoto::mediaplayer {
 
         eastl::vector<h264::SliceHeader> mSlices{};
         eastl::vector<core::u32> mSliceOffsets{};
-        
+
         core::u64 mSampleIndex{};
-        
+
         Timestamp mPresentationTime{};
         Timestamp mDuration{};
-        
+
         bool mIdr{};
         bool mReference{};
     };
@@ -86,6 +86,7 @@ namespace mikoto::mediaplayer {
         MKT_NODISCARD auto ParsePicture( const EncodedPacket& packet ) -> core::Ref<H264Picture>;
 
     private:
+        // [Internal usage]
         auto ReadParameterSet( eastl::span<const core::ubyte> bytes ) -> void;
 
     private:
@@ -94,7 +95,7 @@ namespace mikoto::mediaplayer {
 
         eastl::array<bool, h264::MAX_SPS_ID + 1> mHasSps{};
         eastl::array<bool, h264::MAX_PPS_ID + 1> mHasPps{};
-        
+
         core::u32 mNalLengthBytes{};
     };
 }

@@ -38,12 +38,13 @@ namespace mikoto::asset {
             const void* data, core::usize size,
             const renderer::rhi::ResourceUsage& usage ) -> void;
 
-        auto Write( renderer::rhi::TextureHandle texture, const void* data, core::usize size ) -> void;
         auto Finish() -> void;
+        auto Write( renderer::rhi::TextureHandle texture, const void* data, core::usize size ) -> void;
 
         ~ModelUploadBatch();
-    private:
 
+    private:
+        // [Internal types]
         struct Batch {
             renderer::rhi::CommandListHandle mCommand{};
             eastl::vector<renderer::rhi::BufferHandle> mBuffers{};
@@ -52,6 +53,7 @@ namespace mikoto::asset {
         };
 
     private:
+        // [Internal usage]
         auto Submit() -> void;
         auto RetireOldest() -> void;
         auto Prepare( core::usize size ) -> void;

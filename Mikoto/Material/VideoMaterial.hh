@@ -136,26 +136,29 @@ namespace mikoto::material {
     public:
         explicit VideoMaterial( eastl::string_view name = "VideoMaterial", const VideoMaterialDescription &settings = {} );
         VideoMaterial( const VideoMaterial &other );
-        ~VideoMaterial() override;
 
         auto ApplyGraph() -> void override;
-        MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
-        MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
 
         auto SetCompressionEnabled( bool enabled ) -> void override;
-        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
 
-        auto Serialize( const filesystem::Path &filename ) const -> void override;
-        auto Deserialize( const filesystem::Path &filename ) -> void override;
-        auto Serialize( filesystem::FileHandle file ) const -> void override;
         auto Deserialize( filesystem::FileHandle file ) -> void override;
+        auto Serialize( filesystem::FileHandle file ) const -> void override;
+        auto Deserialize( const filesystem::Path &filename ) -> void override;
+        auto Serialize( const filesystem::Path &filename ) const -> void override;
 
         auto SetName( eastl::string_view newName ) -> void override;
-        MKT_NODISCARD auto GetName() const -> const eastl::string & override;
-        MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path &;
 
         /** The settings as authored and saved. */
         auto SetAuthored( const VideoMaterialDescription &settings ) -> void;
+
+        MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
+        MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
+
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+
+        MKT_NODISCARD auto GetName() const -> const eastl::string & override;
+        MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path &;
+
         MKT_NODISCARD auto GetAuthored() const -> const VideoMaterialDescription &;
 
         /** What screens use: the authored settings with the graph's linked settings applied. */
@@ -165,13 +168,18 @@ namespace mikoto::material {
         /** Changes whenever GetSettings may have changed: an edit, or a graph or parameter change. */
         MKT_NODISCARD auto GetSettingsRevision() const -> core::u64;
 
+        ~VideoMaterial() override;
+
     private:
+        // [Internal usage]
+
         /** Applies the graph's linked settings over the authored ones.
          * @return Why a linked setting was left authored ( it varies per pixel or over time ), or empty.
          */
         auto ResolveSettings() const -> eastl::string;
-        MKT_NODISCARD auto SerializeProperties() const -> YAML::Node;
         auto RestoreProperties( const YAML::Node &node ) -> void;
+
+        MKT_NODISCARD auto SerializeProperties() const -> YAML::Node;
 
     private:
         graph::MaterialGraphState mGraph{ graph::MaterialDomain::eVideo };

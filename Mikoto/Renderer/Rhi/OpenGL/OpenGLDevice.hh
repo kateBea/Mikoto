@@ -61,25 +61,27 @@ namespace mikoto::renderer::opengl {
     public:
         Fence( core::u64 initial, eastl::shared_ptr<DeviceState> state );
 
-        MKT_NODISCARD auto GetCompletionValue() const -> core::u64 override;
-        MKT_NODISCARD auto Signal( core::u64 value ) -> bool override;
-        MKT_NODISCARD auto Wait( core::u64 value, core::u64 timeoutMs ) -> bool override;
-
         auto WaitOnGpu( core::u64 value ) -> void;
+
+        MKT_NODISCARD auto Signal( core::u64 value ) -> bool override;
+        MKT_NODISCARD auto GetCompletionValue() const -> core::u64 override;
+        MKT_NODISCARD auto Wait( core::u64 value, core::u64 timeoutMs ) -> bool override;
 
         MKT_NODISCARD auto SignalOnGpu( core::u64 value ) -> bool;
 
         ~Fence() override;
 
     private:
-        auto Initialize() -> void override;
-        auto Destroy() -> void override;
-
-    private:
+        // [Internal types]
         struct Pending {
             core::u64 mValue{};
             GLsync mSync{};
         };
+
+    private:
+        // [Internal usage]
+        auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         // Context ownership and native resource state.
@@ -101,8 +103,9 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto GetDescription() const -> const rhi::BindingLayoutDescription&;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         rhi::BindingLayoutDescription mDescription{};
@@ -122,8 +125,9 @@ namespace mikoto::renderer::opengl {
         auto Snapshot() const -> core::Ref<BindingTable>;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         rhi::BindingLayoutHandle mLayout{};
@@ -138,15 +142,20 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto GetDescription() const -> const rhi::PipelineLayoutCreateDescription& override;
 
         MKT_NODISCARD static auto GetPushConstantBinding() -> GLuint;
-    private:
-        auto Initialize() -> void override;
-        auto Destroy() -> void override;
 
     private:
-        rhi::PipelineLayoutCreateDescription mDescription{};
+        // [Internal constants]
 
         // Reserved UBO binding. Portable GLSL declares layout(std140, binding=15).
         static constexpr GLuint kPushConstantBinding{ 15 };
+
+    private:
+        // [Internal usage]
+        auto Destroy() -> void override;
+        auto Initialize() -> void override;
+
+    private:
+        rhi::PipelineLayoutCreateDescription mDescription{};
     };
 
     using BindingTableSnapshots = eastl::vector<eastl::pair<core::u32, core::Ref<BindingTable>>>;
@@ -155,22 +164,34 @@ namespace mikoto::renderer::opengl {
     public:
         Queue( renderer::rhi::QueueType type, eastl::shared_ptr<DeviceState> state );
 
-        MKT_NODISCARD auto GetType() const -> rhi::QueueType override;
-        MKT_NODISCARD auto GetOpSupportFlags() const -> rhi::QueueOpSupportFlags override;
-
         auto ExecuteCommandLists( const renderer::rhi::SubmitInfo &info ) -> void override;
 
         // OpenGL specifics
         auto CollectGarbage() -> void;
 
-        MKT_NODISCARD auto GetCurrentTimeline() const -> core::u64;
         auto WaitForSubmission( core::u64 value ) -> void;
+
+        MKT_NODISCARD auto GetType() const -> rhi::QueueType override;
+        MKT_NODISCARD auto GetOpSupportFlags() const -> rhi::QueueOpSupportFlags override;
+
+        MKT_NODISCARD auto GetCurrentTimeline() const -> core::u64;
 
         ~Queue() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal types]
+
+        // Native completion queries/syncs only. Submitted command lists
+        // and their resource references remain owned by the client.
+        struct CompletionMarker {
+            GLsync mCompletion{};
+            core::u64 mValue{};
+        };
+
+    private:
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         rhi::QueueType mType{ rhi::QueueType::eInvalid };
@@ -178,12 +199,6 @@ namespace mikoto::renderer::opengl {
 
         // Context ownership and native resource state.
         eastl::shared_ptr<DeviceState> mState{};
-        // Native completion queries/syncs only. Submitted command lists
-        // and their resource references remain owned by the client.
-        struct CompletionMarker {
-            GLsync mCompletion{};
-            core::u64 mValue{};
-        };
         eastl::vector<CompletionMarker> mCompletionMarkers{};
         core::u64 mSubmissionValue{};
         std::atomic<core::u64> mCompletedValue{};
@@ -203,10 +218,10 @@ namespace mikoto::renderer::opengl {
     /** References and fine-grained uses owned by one command-buffer recording. */
     class CommandListResources {
     public:
+        auto Clear() -> void;
         auto Reserve( core::usize count ) -> void;
         auto Retain( const rhi::DeviceObject* resource ) -> void;
         auto Record( const rhi::BarrierDescription& barriers ) -> void;
-        auto Clear() -> void;
 
         /** Returns only usage recorded here; first imports need an explicit source scope. */
         MKT_NODISCARD auto GetUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage>;
@@ -221,16 +236,11 @@ namespace mikoto::renderer::opengl {
 
     class CommandList final : public renderer::rhi::ICommandList {
     public:
-        auto CollectGpuProfile() -> void override;
-        auto BeginGpuProfileZone( eastl::string_view name, std::source_location source ) -> void override;
-        auto EndGpuProfileZone() -> void override;
-
-        MKT_NODISCARD auto GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> override;
-        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> override;
-
         explicit CommandList( renderer::rhi::QueueType type, eastl::shared_ptr<DeviceState> state );
 
-        MKT_NODISCARD auto GetStatistics() const -> const rhi::CommandListStatistics& override;
+        auto CollectGpuProfile() -> void override;
+        auto EndGpuProfileZone() -> void override;
+        auto BeginGpuProfileZone( eastl::string_view name, std::source_location source ) -> void override;
 
         auto DecodeVideo( const rhi::VideoDecodeDescription& description ) -> void override;
 
@@ -240,14 +250,11 @@ namespace mikoto::renderer::opengl {
 
         auto SetBarrier( const renderer::rhi::BarrierDescription &description ) -> void override;
 
-        auto AcquireResource( const rhi::BufferBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
         auto ReleaseResource( const rhi::BufferBarrierDescription& description, rhi::IQueue* destQueue ) -> void override;
+        auto AcquireResource( const rhi::BufferBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
 
-        auto AcquireResource( const rhi::TextureBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
         auto ReleaseResource( const rhi::TextureBarrierDescription& description, rhi::IQueue* destQueue ) -> void override;
-
-        MKT_NODISCARD auto InitializeDenoiser( rhi::IDenoiser* denoiser ) -> bool override;
-        MKT_NODISCARD auto DispatchDenoiser( rhi::IDenoiser* denoiser, const rhi::DenoiserDispatch& dispatch ) -> rhi::DenoiserResult override;
+        auto AcquireResource( const rhi::TextureBarrierDescription& description, rhi::IQueue* sourceQueue ) -> void override;
 
         auto SetClearColor( renderer::rhi::ITexture *renderTarget, renderer::rhi::Color color ) -> void override;
 
@@ -261,18 +268,18 @@ namespace mikoto::renderer::opengl {
         auto Write( renderer::rhi::IBuffer *target, core::usize destOffset, const void *data, core::usize byteSize ) -> void override;
 
         auto Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest ) -> void override;
-        auto Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest, core::usize destOffset ) -> void override;
         auto Copy( renderer::rhi::IBuffer *dest, renderer::rhi::ITexture *src ) -> void override;
+        auto Copy( renderer::rhi::IBuffer *src, renderer::rhi::IBuffer *dest, core::usize destOffset ) -> void override;
         auto Copy( renderer::rhi::IBuffer *dest, renderer::rhi::ITexture *src, const renderer::rhi::TextureSlice &srcSlice ) -> void override;
 
-        auto BeginRenderPass( renderer::rhi::RenderPassDescription &state ) -> void override;
         auto EndRenderPass() -> void override;
+        auto BeginRenderPass( renderer::rhi::RenderPassDescription &state ) -> void override;
 
         auto BindPipeline( renderer::rhi::IPipeline *pipeline ) -> void override;
 
         auto SetViewportState( const renderer::rhi::ViewportState &vs ) -> void override;
-        auto SetViewport( eastl::span<const renderer::rhi::Viewport> viewports ) -> void override;
         auto SetScissors( eastl::span<const renderer::rhi::Rect> scissorRects ) -> void override;
+        auto SetViewport( eastl::span<const renderer::rhi::Viewport> viewports ) -> void override;
 
         auto SetPolygonLineWidth( core::f32 width ) -> void override;
 
@@ -284,18 +291,18 @@ namespace mikoto::renderer::opengl {
         auto BindPipelineResources( const renderer::rhi::BindResourcesDescription &desc ) -> void override;
 
         auto Draw( const renderer::rhi::DrawArguments &args ) -> void override;
-        auto DrawIndexed( const renderer::rhi::DrawArguments &args ) -> void override;
         auto DrawIndirect( core::u32 offset, core::u32 drawCount ) -> void override;
+        auto DrawIndexed( const renderer::rhi::DrawArguments &args ) -> void override;
         auto DrawIndexedIndirect( core::u32 offset, core::u32 drawCount ) -> void override;
         auto DrawIndexedIndirectCount( rhi::IBuffer* countBuffer, core::u32 offset,
             core::u32 countOffset, core::u32 maxDrawCount ) -> void override;
 
-        auto DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
         auto DispatchMeshIndirect( rhi::IBuffer *arguments, core::u32 offset ) -> void override;
+        auto DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
 
-        auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
-        auto DispatchRays( const rhi::RayTracingDispatchDescription &desc ) -> void override;
         auto BindShaderTable( rhi::IShaderTable* table ) -> void override;
+        auto DispatchRays( const rhi::RayTracingDispatchDescription &desc ) -> void override;
+        auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void override;
 
         auto SetPushConstants( renderer::rhi::IPipelineLayout *pipelineLayout,
             const void *data, core::usize byteSize, renderer::rhi::ShaderFlags stageVisibility ) -> void override;
@@ -308,8 +315,8 @@ namespace mikoto::renderer::opengl {
         // fence. Begin/End must use this same recording; Resolve precedes host reads.
         auto Reset( rhi::IQueryPool *pool ) -> void override;
 
-        auto BeginQuery( rhi::IQueryPool *pool, core::u32 index ) -> void override;
         auto EndQuery( rhi::IQueryPool *pool, core::u32 index ) -> void override;
+        auto BeginQuery( rhi::IQueryPool *pool, core::u32 index ) -> void override;
 
         auto WriteTimestamp( rhi::IQueryPool *pool, core::u32 index ) -> void override;
         auto Resolve( rhi::IQueryPool *pool, core::u32 first, core::u32 count ) -> void override;
@@ -322,38 +329,49 @@ namespace mikoto::renderer::opengl {
 
         auto Execute() -> void;
 
-        auto MarkExecuted( Queue* queue, core::u64 submission ) -> void;
         auto ReleaseCompletedResources() -> void;
         auto ValidateSubmission( const Queue* queue ) const -> void;
+        auto MarkExecuted( Queue* queue, core::u64 submission ) -> void;
+
+        MKT_NODISCARD auto GetResourceUsage( const rhi::DeviceObject* resource ) const -> eastl::optional<rhi::ResourceUsage> override;
+        MKT_NODISCARD auto GetTextureUsage( const rhi::ITexture* texture, const rhi::TextureSubresourceSet& range ) const -> eastl::optional<rhi::ResourceUsage> override;
+
+        MKT_NODISCARD auto GetStatistics() const -> const rhi::CommandListStatistics& override;
+
+        MKT_NODISCARD auto InitializeDenoiser( rhi::IDenoiser* denoiser ) -> bool override;
+        MKT_NODISCARD auto DispatchDenoiser( rhi::IDenoiser* denoiser, const rhi::DenoiserDispatch& dispatch ) -> rhi::DenoiserResult override;
 
         ~CommandList() override;
 
     private:
+        // [Internal types]
         struct RecordingContext {
             CommandListResources mResources{};
             core::u64 mSubmissionID{};
         };
 
+        friend class QueryPool;
+
+    private:
+        // [Internal usage]
         auto SelectRecordingContext() -> void;
         auto RetainResource( const rhi::DeviceObject* resource ) -> void;
+
+        auto Destroy() -> void override;
+        auto Initialize() -> void override;
+
+        auto ValidateQueryPool( rhi::IQueryPool *pool ) const -> QueryPool &;
+
         MKT_NODISCARD auto GetRecordingContext() -> RecordingContext&;
         MKT_NODISCARD auto GetRecordingContext() const -> const RecordingContext&;
 
+    private:
         // Slots stay owned by the command list until their submission completes.
         // The queue owns only timeline markers, never these resource collections.
         core::Ref<Queue> mQueue{};
         eastl::vector<eastl::shared_ptr<RecordingContext>> mRecordingContexts{};
         eastl::shared_ptr<RecordingContext> mCurrentRecordingContext{};
         mutable std::mutex mRecordingMutex{};
-
-    private:
-        auto Initialize() -> void override;
-        auto Destroy() -> void override;
-
-        auto ValidateQueryPool( rhi::IQueryPool *pool ) const -> QueryPool &;
-
-    private:
-        friend class QueryPool;
 
         // Recorded commands retain every resource until submission completes.
         eastl::shared_ptr<DeviceState> mState{};
@@ -382,12 +400,13 @@ namespace mikoto::renderer::opengl {
         bool mHasPipeline{};
         bool mIndexed{};
         bool mIndirect{};
+
         renderer::rhi::PipelineType mBoundType{ renderer::rhi::PipelineType::eInvalid };
         const Pipeline *mBoundPipeline{};
         BindingTableSnapshots mBoundTables{};
+
         core::usize mIndirectSize{};
         core::usize mIndexSize{};
-
     };
 
     class InputLayout final : public renderer::rhi::IInputLayout {
@@ -401,8 +420,9 @@ namespace mikoto::renderer::opengl {
         auto Apply( GLuint vao ) const -> void;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         renderer::rhi::InputLayoutCreateDescription mDesc{};
@@ -412,8 +432,18 @@ namespace mikoto::renderer::opengl {
     public:
         explicit Device( const renderer::rhi::GpuDeviceCreateInfo &info );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
+
+        auto UnMap( renderer::rhi::IBuffer *buffer ) -> void override;
+
+        auto UpdateBindingTable( const renderer::rhi::BindingTableDescription &desc, renderer::rhi::BindingTableHandle table ) -> void override;
+
+        auto ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle descriptorTable, core::u32 bindingIndex, rhi::DescriptorTableIndex index ) -> void override;
+
+        auto RunGarbageCollection() -> void override;
+
+        auto WaitIdle() -> void override;
 
         MKT_NODISCARD auto CreateTexture( const renderer::rhi::TextureCreateDescription &description ) -> renderer::rhi::TextureHandle override;
         MKT_NODISCARD auto CreateTextureNative( renderer::rhi::ObjectType type, renderer::rhi::Object object, const renderer::rhi::TextureCreateDescription &description ) -> renderer::rhi::TextureHandle override;
@@ -441,7 +471,6 @@ namespace mikoto::renderer::opengl {
 
         MKT_NODISCARD auto CreateFence( core::u64 fenceInitialValue ) -> renderer::rhi::FenceHandle override;
 
-        auto UnMap( renderer::rhi::IBuffer *buffer ) -> void override;
         MKT_NODISCARD auto Map( renderer::rhi::IBuffer *buffer ) -> void * override;
         MKT_NODISCARD auto ReadTextureRegion(
             const rhi::ITexture* texture, const rhi::Rect& region,
@@ -450,13 +479,11 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto CreateBindingLayout( const renderer::rhi::BindingLayoutDescription &desc ) -> renderer::rhi::BindingLayoutHandle override;
         MKT_NODISCARD auto CreatePipelineLayout( const renderer::rhi::PipelineLayoutCreateDescription &desc ) -> renderer::rhi::PipelineLayoutHandle override;
         MKT_NODISCARD auto CreateBindingTable( const renderer::rhi::BindingTableDescription &desc, renderer::rhi::BindingLayoutHandle layout ) -> renderer::rhi::BindingTableHandle override;
-        auto UpdateBindingTable( const renderer::rhi::BindingTableDescription &desc, renderer::rhi::BindingTableHandle table ) -> void override;
 
-        MKT_NODISCARD auto CreateDescriptorTableLayout( const renderer::rhi::DescriptorTableLayoutDescription &desc ) -> renderer::rhi::BindingLayoutHandle override;
         MKT_NODISCARD auto CreateDescriptorTable( renderer::rhi::BindingLayoutHandle layout ) -> renderer::rhi::DescriptorTableHandle override;
         MKT_NODISCARD auto ResizeDescriptorTable( renderer::rhi::DescriptorTableHandle descriptorTable, core::u32 newSize, bool keepContents ) -> bool override;
+        MKT_NODISCARD auto CreateDescriptorTableLayout( const renderer::rhi::DescriptorTableLayoutDescription &desc ) -> renderer::rhi::BindingLayoutHandle override;
         MKT_NODISCARD auto WriteDescriptorTable( renderer::rhi::DescriptorTableHandle descriptorTable, const renderer::rhi::BindingTableItem &item ) -> renderer::rhi::DescriptorTableIndex override;
-        auto ReleaseDescriptorTableIndex( rhi::DescriptorTableHandle descriptorTable, core::u32 bindingIndex, rhi::DescriptorTableIndex index ) -> void override;
 
         MKT_NODISCARD auto CreateSwapChain( const renderer::rhi::SwapChainDescription &description ) -> renderer::rhi::SwapChainHandle override;
 
@@ -471,21 +498,17 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto IsFeatureSupported( rhi::GpuFeatureSupportFlags supportFlags ) const -> bool override;
         MKT_NODISCARD auto IsFeatureRequested( rhi::GpuFeatureSupportFlags requestFlags ) const -> bool override;
 
-        auto RunGarbageCollection() -> void override;
-
-        auto WaitIdle() -> void override;
-
         MKT_NODISCARD auto IsInitialized() const -> bool override;
-        MKT_NODISCARD auto IsGraphicsApi( renderer::rhi::GraphicsAPI api ) const -> bool override;
-        MKT_NODISCARD auto GetGraphicsApi() const -> renderer::rhi::GraphicsAPI override;
-        MKT_NODISCARD auto GetDeviceName() const -> eastl::string_view override;
         MKT_NODISCARD auto GetVendorID() const -> eastl::string_view override;
+        MKT_NODISCARD auto GetDeviceName() const -> eastl::string_view override;
         MKT_NODISCARD auto GetDriverVersion() const -> eastl::string_view override;
+        MKT_NODISCARD auto GetGraphicsApi() const -> renderer::rhi::GraphicsAPI override;
+        MKT_NODISCARD auto IsGraphicsApi( renderer::rhi::GraphicsAPI api ) const -> bool override;
 
-        MKT_NODISCARD auto GetQueryCapabilities( renderer::rhi::QueryType type, renderer::rhi::QueueType queue ) const -> renderer::rhi::QueryCapabilities override;
-        MKT_NODISCARD auto CreateQueryPool( const renderer::rhi::QueryPoolDescription &description ) -> renderer::rhi::QueryPoolHandle override;
         MKT_NODISCARD auto GetState() const -> eastl::shared_ptr<DeviceState>;
         MKT_NODISCARD auto SupportsSceneMultisampling( renderer::rhi::Multisampling samples ) const -> bool override;
+        MKT_NODISCARD auto CreateQueryPool( const renderer::rhi::QueryPoolDescription &description ) -> renderer::rhi::QueryPoolHandle override;
+        MKT_NODISCARD auto GetQueryCapabilities( renderer::rhi::QueryType type, renderer::rhi::QueueType queue ) const -> renderer::rhi::QueryCapabilities override;
 
         MKT_NODISCARD auto GetProcessMemoryUsage() const -> rhi::ProcessGpuMemory override;
 

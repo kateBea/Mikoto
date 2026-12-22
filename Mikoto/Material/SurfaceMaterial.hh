@@ -126,11 +126,16 @@ namespace mikoto::material {
     // same height/root so their main bend remains continuous at branch joints.
     struct FoliageWindSettings {
         bool mEnabled{};
+
+        // Size of the plant, for how much its parts sway.
         core::f32 mHeight{ 10.0f };
         core::f32 mRootHeight{};
+
+        // How far each part moves.
         core::f32 mTrunkBend{ .035f };
         core::f32 mBranchMotion{ .12f };
         core::f32 mLeafFlutter{ .025f };
+
         core::f32 mFrequency{ 1.0f };
     };
 
@@ -263,34 +268,19 @@ namespace mikoto::material {
         auto Serialize( filesystem::FileHandle file ) const -> void override;
 
         auto SetCompressionEnabled( bool enabled ) -> void override;
-        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
 
-        /** The properties and graph as text, for editor undo; RestoreSnapshot applies it in place. */
-        MKT_NODISCARD auto CaptureSnapshot() const -> eastl::string;
         auto RestoreSnapshot( eastl::string_view snapshot ) -> void;
-
-        /**
-         * @brief What makes two materials interchangeable: every property but the name, the graph and each
-         * texture's file.
-         * Materials with equal keys can share one material. Empty when this one can't be compared: a
-         * texture with no file ( embedded in a model ) could differ while looking the same here.
-         */
-        MKT_NODISCARD auto GetSharingKey() const -> eastl::string;
 
         // ===============================
         // OpenPBR and the shading model
         // ===============================
         auto SetOpenPbr( const OpenPbrParameters &parameters ) -> void;
-        MKT_NODISCARD auto GetOpenPbr() const -> const OpenPbrParameters &;
 
         auto SetModel( SurfaceModel model ) -> void;
-        MKT_NODISCARD auto GetModel() const -> SurfaceModel;
 
         auto SetShading( const SurfaceShadingSettings &settings ) -> void;
-        MKT_NODISCARD auto GetShading() const -> const SurfaceShadingSettings &;
 
         auto SetConductor( const MeasuredConductor &conductor ) -> void;
-        MKT_NODISCARD auto GetConductor() const -> const MeasuredConductor &;
 
         /** Presets fill the same editable OpenPBR parameters; they are not models. */
         auto ApplyConductorPreset( core::u32 preset ) -> void;
@@ -299,48 +289,31 @@ namespace mikoto::material {
 
         /** @brief Raster's screen-space diffusion; invalidates uploaded material data. */
         auto SetSubsurface( const SubsurfaceSettings &settings ) -> void;
-        MKT_NODISCARD auto GetSubsurface() const -> const SubsurfaceSettings &;
 
         // ===============================
         // Coverage and surface detail
         // ===============================
         auto SetAlphaMode( AlphaMode mode ) -> void;
-        MKT_NODISCARD auto GetAlphaMode() const -> AlphaMode;
         auto SetAlphaCutoff( core::f32 cutoff ) -> void;
-        MKT_NODISCARD auto GetAlphaCutoff() const -> core::f32;
         auto SetDoubleSided( bool value ) -> void;
-        MKT_NODISCARD auto IsDoubleSided() const -> bool;
-        MKT_NODISCARD auto IsOpaque() const -> bool;
-        MKT_NODISCARD auto IsTransparent() const -> bool;
 
         // Raster draws a blended surface over the picture after depth of field, so it stays sharp.
         auto SetDrawnAfterDepthOfField( bool value ) -> void;
-        MKT_NODISCARD auto IsDrawnAfterDepthOfField() const -> bool;
 
         auto SetNormalScale( core::f32 value ) -> void;
-        MKT_NODISCARD auto GetNormalScale() const -> core::f32;
         auto SetCoatNormalScale( core::f32 value ) -> void;
-        MKT_NODISCARD auto GetCoatNormalScale() const -> core::f32;
         auto SetOcclusionStrength( core::f32 value ) -> void;
-        MKT_NODISCARD auto GetOcclusionStrength() const -> core::f32;
 
-        auto SetCheckerboard( const CheckerboardSettings &settings ) -> void;
-        MKT_NODISCARD auto GetCheckerboard() const -> const CheckerboardSettings &;
-        auto SetFoliageWind( const FoliageWindSettings &settings ) -> void;
-        MKT_NODISCARD auto GetFoliageWind() const -> const FoliageWindSettings &;
         auto SetHeightMapping( HeightMappingSettings settings ) -> void;
-        MKT_NODISCARD auto GetHeightMapping() const -> const HeightMappingSettings &;
-        MKT_NODISCARD auto GetHeightImage() const -> asset::ImageHandle;
+        auto SetFoliageWind( const FoliageWindSettings &settings ) -> void;
+        auto SetCheckerboard( const CheckerboardSettings &settings ) -> void;
         auto SetColorGradient( const ColorGradientSettings &settings ) -> void;
-        MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
 
         /** The decal channels this material takes ( scene::kDecalChannel* bits, Unreal's Decal Response ):
          * decals change only these on its surfaces, in every renderer. All by default; none refuses decals. */
         auto SetDecalChannels( core::u32 channels ) -> void;
-        MKT_NODISCARD auto GetDecalChannels() const -> core::u32;
 
         auto EnableBloom( bool enable ) -> void;
-        MKT_NODISCARD auto IsBloomy() const -> bool;
 
         // ===============================
         // Textures
@@ -352,40 +325,97 @@ namespace mikoto::material {
         auto UseTexture( MapType type, bool use = true ) -> void;
         auto UpdateTextureResidency( bool wanted = true ) -> void;
 
-        MKT_NODISCARD auto HasTexture( MapType type ) const -> bool;
-        MKT_NODISCARD auto IsTextureUsed( MapType type ) const -> bool;
-        MKT_NODISCARD auto GetTexture( MapType type ) const -> renderer::rhi::TextureHandle;
-        MKT_NODISCARD auto GetTexturePath( MapType type ) const -> filesystem::Path;
-
         /** The UV set ( 0 or 1 ) a role reads. */
         auto SetUvSet( MapType type, core::i32 set ) -> void;
-        MKT_NODISCARD auto GetUvSet( MapType type ) const -> core::i32;
 
         auto SetUvTransform( const core::float4 &transform ) -> void;
-        MKT_NODISCARD auto GetUvTransform() const -> const core::float4 &;
         auto SetTextureTransform( MapType type, const TextureTransform &transform ) -> void;
+
+        // IMaterial
+        auto ApplyGraph() -> void override;
+        auto SetName( eastl::string_view newName ) -> void override;
+
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+
+        /** The properties and graph as text, for editor undo; RestoreSnapshot applies it in place. */
+        MKT_NODISCARD auto CaptureSnapshot() const -> eastl::string;
+
+        /**
+         * @brief What makes two materials interchangeable: every property but the name, the graph and each
+         * texture's file.
+         * Materials with equal keys can share one material. Empty when this one can't be compared: a
+         * texture with no file ( embedded in a model ) could differ while looking the same here.
+         */
+        MKT_NODISCARD auto GetSharingKey() const -> eastl::string;
+
+        MKT_NODISCARD auto GetOpenPbr() const -> const OpenPbrParameters &;
+
+        MKT_NODISCARD auto GetModel() const -> SurfaceModel;
+
+        MKT_NODISCARD auto GetShading() const -> const SurfaceShadingSettings &;
+
+        MKT_NODISCARD auto GetConductor() const -> const MeasuredConductor &;
+
+        MKT_NODISCARD auto GetSubsurface() const -> const SubsurfaceSettings &;
+
+        MKT_NODISCARD auto IsOpaque() const -> bool;
+        MKT_NODISCARD auto IsDoubleSided() const -> bool;
+        MKT_NODISCARD auto IsTransparent() const -> bool;
+        MKT_NODISCARD auto GetAlphaMode() const -> AlphaMode;
+        MKT_NODISCARD auto GetAlphaCutoff() const -> core::f32;
+
+        MKT_NODISCARD auto IsDrawnAfterDepthOfField() const -> bool;
+
+        MKT_NODISCARD auto GetNormalScale() const -> core::f32;
+        MKT_NODISCARD auto GetCoatNormalScale() const -> core::f32;
+        MKT_NODISCARD auto GetOcclusionStrength() const -> core::f32;
+
+        MKT_NODISCARD auto GetHeightImage() const -> asset::ImageHandle;
+        MKT_NODISCARD auto GetFoliageWind() const -> const FoliageWindSettings &;
+        MKT_NODISCARD auto GetCheckerboard() const -> const CheckerboardSettings &;
+        MKT_NODISCARD auto GetHeightMapping() const -> const HeightMappingSettings &;
+        MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
+
+        MKT_NODISCARD auto GetDecalChannels() const -> core::u32;
+
+        MKT_NODISCARD auto IsBloomy() const -> bool;
+
+        MKT_NODISCARD auto HasTexture( MapType type ) const -> bool;
+        MKT_NODISCARD auto IsTextureUsed( MapType type ) const -> bool;
+        MKT_NODISCARD auto GetTexturePath( MapType type ) const -> filesystem::Path;
+        MKT_NODISCARD auto GetTexture( MapType type ) const -> renderer::rhi::TextureHandle;
+
+        MKT_NODISCARD auto GetUvSet( MapType type ) const -> core::i32;
+
+        MKT_NODISCARD auto GetUvTransform() const -> const core::float4 &;
         MKT_NODISCARD auto GetTextureTransform( MapType type ) const -> const TextureTransform &;
         MKT_NODISCARD auto GetTextureTransformRows( MapType type ) const -> eastl::array<core::float4, 2>;
 
         /** The kOpenPbrFeature* bits the material can show, textures and the graph included. */
         MKT_NODISCARD auto GetFeatures() const -> core::u32;
 
-        // IMaterial
-        auto ApplyGraph() -> void override;
+        MKT_NODISCARD auto GetName() const -> const eastl::string & override;
         MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
         MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
-        auto SetName( eastl::string_view newName ) -> void override;
-        MKT_NODISCARD auto GetName() const -> const eastl::string & override;
 
         MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path &;
 
         ~SurfaceMaterial() override = default;
 
     private:
-        // YAML is an implementation detail of the ISerializable entry points.
-        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
-        auto RestoreProperties( const YAML::Node &node ) -> void;
+        // [Internal types]
+
+        // Textures provide the image data; samplers define how it is read. Streamed textures keep
+        // their reference so residency can drop and reload them ( UpdateTextureResidency ).
+        struct StreamedTexture {
+            asset::AssetRef<asset::Texture> mReference{};
+            asset::AssetHandle<asset::Texture> mRequest{};
+        };
+
+    private:
+        // [Internal usage]
         auto AssignFrom( SurfaceMaterial &&other ) -> void;
+        auto RestoreProperties( const YAML::Node &node ) -> void;
 
         // Assigns a value and bumps the revision only when it changes.
         template<typename T>
@@ -396,6 +426,10 @@ namespace mikoto::material {
             }
         }
 
+        // YAML is an implementation detail of the ISerializable entry points.
+        MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
+
+    private:
         mutable filesystem::Path mSourcePath{};
 
         eastl::string mName{};
@@ -407,10 +441,14 @@ namespace mikoto::material {
         MeasuredConductor mConductor{};
         SubsurfaceSettings mSubsurface{};
 
+        // Coverage.
         AlphaMode mAlphaMode{ AlphaMode::eOpaque };
         core::f32 mAlphaCutoff{ 0.5f };
+
         bool mDoubleSided{};
         bool mDrawnAfterDepthOfField{};
+
+        // Texture strengths.
         core::f32 mNormalScale{ 1.0f };
         core::f32 mCoatNormalScale{ 1.0f };
         core::f32 mOcclusionStrength{ 1.0f };
@@ -430,12 +468,6 @@ namespace mikoto::material {
         eastl::array<TextureTransform, kMapTypeCount> mTextureTransforms{};
         eastl::array<core::i32, kMapTypeCount> mUvSets{};
 
-        // Textures provide the image data; samplers define how it is read. Streamed textures keep
-        // their reference so residency can drop and reload them ( UpdateTextureResidency ).
-        struct StreamedTexture {
-            asset::AssetRef<asset::Texture> mReference{};
-            asset::AssetHandle<asset::Texture> mRequest{};
-        };
         eastl::unordered_map<MapType, StreamedTexture> mStreamedTextures{};
         std::chrono::steady_clock::time_point mLastTextureUse{ std::chrono::steady_clock::now() };
         ankerl::unordered_dense::map<MapType, renderer::rhi::TextureHandle> mTextures{};

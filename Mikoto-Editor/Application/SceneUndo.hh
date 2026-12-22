@@ -94,8 +94,8 @@ namespace mikoto::editor {
         auto Undo( EditorState &state ) -> void override;
         auto Redo( EditorState &state ) -> void override;
 
-        MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return { .mKind = UndoDocumentKind::eScene }; }
         MKT_NODISCARD auto GetMemorySize() const -> core::usize override;
+        MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return { .mKind = UndoDocumentKind::eScene }; }
 
     private:
         ActorSnapshot mBefore{};
@@ -113,8 +113,8 @@ namespace mikoto::editor {
         auto Undo( EditorState &state ) -> void override;
         auto Redo( EditorState &state ) -> void override;
 
-        MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return { .mKind = UndoDocumentKind::eScene }; }
         MKT_NODISCARD auto GetMemorySize() const -> core::usize override;
+        MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return { .mKind = UndoDocumentKind::eScene }; }
 
     private:
         eastl::vector<core::u64> mIDs{};
@@ -135,8 +135,8 @@ namespace mikoto::editor {
         auto Undo( EditorState &state ) -> void override;
         auto Redo( EditorState &state ) -> void override;
 
-        MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return { .mKind = UndoDocumentKind::eScene }; }
         MKT_NODISCARD auto GetMemorySize() const -> core::usize override;
+        MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return { .mKind = UndoDocumentKind::eScene }; }
 
     private:
         eastl::vector<Record> mRecords{};
@@ -164,8 +164,8 @@ namespace mikoto::editor {
         auto Undo( EditorState &state ) -> void override;
         auto Redo( EditorState &state ) -> void override;
 
-        MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return { .mKind = UndoDocumentKind::eScene }; }
         MKT_NODISCARD auto GetMemorySize() const -> core::usize override { return sizeof( *this ); }
+        MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return { .mKind = UndoDocumentKind::eScene }; }
 
         // A slider drag sets the settings every frame; the frames of one drag are one step.
         MKT_NODISCARD auto MergeWith( IUndoCommand &next ) -> bool override;
@@ -207,10 +207,12 @@ namespace mikoto::editor {
     class ScopedActorEdit final {
     public:
         ScopedActorEdit( EditorState &state, eastl::string_view label, eastl::span<const core::u64> ids );
-        ~ScopedActorEdit();
 
         ScopedActorEdit( const ScopedActorEdit & ) = delete;
+
         auto operator=( const ScopedActorEdit & ) -> ScopedActorEdit & = delete;
+
+        ~ScopedActorEdit();
 
     private:
         EditorState &mState;

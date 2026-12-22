@@ -40,20 +40,21 @@ namespace mikoto::network {
 
         MKT_NODISCARD auto Connect( eastl::string_view host, core::u16 port ) -> bool override;
 
-        MKT_NODISCARD auto SendSync( const void *data, core::usize size ) -> bool override;
         MKT_NODISCARD auto SendSync( eastl::string_view data ) -> bool override;
+        MKT_NODISCARD auto SendSync( const void *data, core::usize size ) -> bool override;
         MKT_NODISCARD auto ReceiveSync( void *buffer, core::usize maxSize ) -> core::usize override;
 
         MKT_NODISCARD auto GetHost() const -> const eastl::string & override;
         MKT_NODISCARD auto GetLastError() const -> const eastl::string & override;
         MKT_NODISCARD auto GetConnectionStatus() const -> ConnectionStatus override;
 
-        MKT_NODISCARD auto IsConnectionStatus( ConnectionStatus status ) const -> bool override;
         MKT_NODISCARD auto IsConnected() const -> bool override;
+        MKT_NODISCARD auto IsConnectionStatus( ConnectionStatus status ) const -> bool override;
 
         ~TcpSocket() override;
 
     private:
+        // [Internal usage]
         auto SetFailure( const asio::error_code &error ) -> void;
 
     private:

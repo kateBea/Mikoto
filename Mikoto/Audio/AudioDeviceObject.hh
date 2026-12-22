@@ -39,7 +39,6 @@ namespace mikoto::audio {
          */
         explicit AudioDeviceObject() = default;
 
-
         /**
          * @brief Initializes the device object with the given GPU device.
          * This method sets the device for the object and calls `Allocate` to perform any necessary
@@ -49,18 +48,15 @@ namespace mikoto::audio {
          */
         auto Init( AudioDevice* device ) -> void;
 
-
         /**
          * @brief Destructor for the DeviceObject class.
          * Ensures proper cleanup of resources when the device object is destroyed.
          */
         ~AudioDeviceObject() override = default;
 
-
     protected:
-
-        auto Initialize() -> void override = 0;
         auto Destroy() -> void override = 0;
+        auto Initialize() -> void override = 0;
 
     protected:
         AudioDevice* mDevice{};

@@ -95,22 +95,30 @@ namespace mikoto::renderer {
         auto SetChromaticAberration( const ChromaticAberrationSettings &settings ) -> void;
 
     private:
+        // [Internal usage]
         auto RegisterLuts( FrameGraph &graph ) -> void;
 
     private:
         ToneMapper mToneMapType{ ToneMapper::eAgX };
         core::f32 mExposure{ 1.0f };
+
         LuminanceView mLuminanceView{};
+
+        // Output.
         DisplayOutputSettings mDisplay{};
         DisplayEncoding mEncoding{ DisplayEncoding::eSrgb };
+
         ChromaticAberrationSettings mChromaticAberration{};
+
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
 
         // ACES 2.0's LUTs; empty when the file is missing, and ACES then falls back to AgX.
         eastl::array<FGTextureHandle, kToneMapLutCount> mLuts{};
+
         FGBufferHandle mLutSource{};
         FGSamplerHandle mLutSampler{};
         FGPipelineHandle mLutPipeline{};
+
         core::u32 mLutSize{};
         core::f32 mLutLogMin{};
         core::f32 mLutLogMax{};

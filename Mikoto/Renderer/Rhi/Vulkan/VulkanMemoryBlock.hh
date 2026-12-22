@@ -30,15 +30,16 @@ namespace mikoto::renderer::vulkan {
     public:
         explicit MemoryBlock( const rhi::GpuMemoryBlockDescription& description );
 
+        MKT_NODISCARD auto GetAllocation() const -> VmaAllocation;
         MKT_NODISCARD auto GetSize() const -> core::usize override;
         MKT_NODISCARD auto GetMemoryClass() const -> rhi::GpuMemoryClass override;
-        MKT_NODISCARD auto GetAllocation() const -> VmaAllocation;
 
         ~MemoryBlock() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         rhi::GpuMemoryBlockDescription mDescription{};

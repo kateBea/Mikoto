@@ -42,12 +42,14 @@ namespace mikoto::editor {
         auto OnRender( float timeStep ) -> void override;
 
     private:
-        static auto BeginProperties( core::cstr id ) -> bool;
-        static auto Property( core::cstr label ) -> void;
-        auto DrawNavigation() -> void;
+        // [Internal usage]
         auto DrawLens() -> void;
         auto DrawView() -> void;
         auto DrawDisplay() -> void;
+        auto DrawNavigation() -> void;
+
+        static auto Property( core::cstr label ) -> void;
+        static auto BeginProperties( core::cstr id ) -> bool;
 
     private:
         EditorState* mEditorState{};

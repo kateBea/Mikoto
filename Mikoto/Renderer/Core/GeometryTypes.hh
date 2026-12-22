@@ -92,20 +92,30 @@ namespace mikoto::renderer {
 
     /** Addresses of the scene tables, uploaded once per frame (storage can move when it grows). */
     struct alignas( 16 ) GeometrySceneRecord {
+        // Instances and meshes.
         core::u64 mInstances{};      // GeometryInstanceRecord[slot]
         core::u64 mTransforms{};     // float3x4[slot], rows
         core::u64 mMeshes{};         // GeometryMeshRecord[mesh]
+
+        // Geometry arenas.
         core::u64 mAttributes{};     // attribute arena: offsets in mesh records are bytes into it
         core::u64 mIndices{};        // index arena: mesh-local u32 indices
         core::u64 mMeshlets{};       // meshlet arena: offsets in mesh records are bytes into it
+
+        // Materials.
         core::u64 mMaterials{};      // MeshMaterialInfo[material]
         core::u64 mMaterialDeforms{};// GeometryMaterialDeform[material]
+
+        // Deformation.
         core::u64 mPalettes{};       // float4x4: every palette packed, a range per skin
         core::u64 mDeformation{};    // float4 positions then normals per deformation job
         core::u64 mWind{};           // float4 per wind slot: sampled velocity, scene time
+
         core::u64 mShadowLods{};     // GeometryShadowLod[]
+
         core::u32 mInstanceCount{};  // slot capacity in use
         core::u32 mWindEnabled{};    // 0 freezes foliage for this view
+
         core::u32 mPadding0{};
         core::u32 mPadding1{};
     };
@@ -116,6 +126,8 @@ namespace mikoto::renderer {
         core::float3 mCenter{};      // local bounds
         core::u32 mVertexCount{};
         core::float3 mExtent{};
+
+        // Where its streams start in the arenas.
         core::u32 mFirstIndex{};     // in the index arena
         core::u32 mIndexCount{};
         core::u32 mPositionOffset{};
@@ -127,13 +139,17 @@ namespace mikoto::renderer {
         core::u32 mWeights0Offset{};
         core::u32 mJoints1Offset{};
         core::u32 mWeights1Offset{};
+
+        // Meshlets.
         core::u32 mMeshletCount{};
         core::u32 mMeshletDescriptions{};
         core::u32 mMeshletVertices{};
         core::u32 mMeshletTriangles{};
+
         core::u32 mShadowLodOffset{};// first GeometryShadowLod; LOD 0 is the full mesh
         core::u32 mShadowLodCount{};
         core::u32 mMeshletTriangleIds{};// meshlet of each original triangle ( meshlet debug view )
+
         core::u32 mPadding0{};
         core::u32 mPadding1{};
         core::u32 mPadding2{};
@@ -153,10 +169,15 @@ namespace mikoto::renderer {
         core::u32 mMaterial{};
         core::u32 mObjectID{};
         core::u32 mFlags{};
+
+        // Deformation, if any.
         core::u32 mPalette{};    // first palette matrix + 1; 0 = bind pose
         core::u32 mDeformation{};// first float4 of cached positions + 1; normals follow vertexCount later
         core::u32 mWind{};       // wind slot + 1
+
         core::u32 mCameraDraw{}; // draw of the camera set
+
+        // World bounds, and the light set's draw.
         core::float3 mCenter{};
         core::u32 mLightDraw{};  // first draw of the light set (static instances: one per shadow LOD)
         core::float3 mExtent{};
@@ -179,12 +200,15 @@ namespace mikoto::renderer {
     };
 
     struct GeometryDrawRecord {
+        // Indirect draw arguments.
         core::u32 mIndexCount{};
         core::u32 mFirstIndex{};
         core::i32 mVertexOffset{};
         core::u32 mFirstInstance{};// base of this draw's range in the view's instance list
+
         core::u32 mCapacity{};     // instances that may land here
         core::u32 mClass{};        // GeometryClass
+
         core::u32 mMesh{};
         core::u32 mPadding{};
     };
@@ -219,10 +243,13 @@ namespace mikoto::renderer {
     struct alignas( 16 ) GeometryCullView {
         eastl::array<core::float4, 7> mPlanes{};// inward planes; [6] is the optional clip plane
         core::float4x4 mViewProjection{ 1.0f };
+
         core::u32 mFlags{};
+
         core::u32 mShadowResolution{};          // texels across the view, for LOD selection
         core::f32 mShadowError{};               // allowed LOD error in texels
         core::u32 mPadding0{};
+
         core::u64 mHiZFrame{};                  // GeometryHiZFrame, 0 without occlusion
         core::u64 mPadding1{};
     };
@@ -244,12 +271,15 @@ namespace mikoto::renderer {
 
     /** Head of a class region of meshlet jobs: task dispatch arguments, then culling inputs. */
     struct GeometryJobHeader {
+        // Dispatch arguments.
         core::u32 mGroupsX{};
         core::u32 mGroupsY{};
         core::u32 mGroupsZ{};
+
         core::u32 mJobCount{};
         core::u64 mCullView{};
         core::u32 mFlags{};
+
         core::u32 mPadding{};
     };
     inline constexpr core::u32 kGeometryJobHiZBit{ 1u << 0 };

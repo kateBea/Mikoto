@@ -43,9 +43,12 @@ namespace mikoto::editor {
          * @param info Callbacks for capturing visibility, restoring it and resetting the workspace.
          */
         explicit LayoutsPanel( const LayoutsPanelCreateInfo& info );
+
         auto OnRender( core::f32 timeStep ) -> void override;
 
     private:
+        // [Internal usage]
+
         /** @brief Refreshes the saved layout files from the editor's ImGui directory. */
         auto RefreshLayouts() -> void;
         /** @brief Saves docking settings and panel visibility under the entered layout name. */
@@ -55,6 +58,7 @@ namespace mikoto::editor {
          */
         auto LoadLayout( const filesystem::Path& path ) -> void;
 
+    private:
         LayoutsPanelCreateInfo mCallbacks{};
         filesystem::Path mDirectory{};
         eastl::vector<filesystem::Path> mLayouts{};

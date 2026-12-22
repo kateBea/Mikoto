@@ -56,9 +56,12 @@ namespace mikoto::renderer {
         core::u64 mProbe{};// the probe's actor ID
         core::u32 mFace{}; // kReflectionProbeFaceCount order
         core::u32 mSize{}; // face size in pixels
+
         core::float4x4 mViewProjection{};
+
         rhi::TextureHandle mImage{};// the face target of mSlot ( AcquireFaceTarget ), sampled-ready
         core::u32 mSlot{};          // which face target of its size it was copied into
+
         bool mRefilterEachFace{};   // filter after this face, from the probe's own source cube
     };
 
@@ -73,17 +76,8 @@ namespace mikoto::renderer {
 
     class ReflectionProbeWorld final : public core::INonCopyable {
     public:
-        /** False while submitted faces wait for the world graph: capture views reuse their images. */
-        MKT_NODISCARD auto CanSubmitFace() const -> bool;
-
         /** Adds a face for the next world graph; the faces of one frame belong to one probe. */
         auto SubmitFace( const ReflectionProbeFace &face ) -> void;
-
-        /** The texture face @p slot of a @p size capture is copied into: one per face of a frame. */
-        MKT_NODISCARD auto AcquireFaceTarget( core::u32 size, core::u32 slot ) -> ReflectionProbeFaceTarget;
-
-        /** The probe's prefiltered cube once its first capture finished; empty before. */
-        MKT_NODISCARD auto FindCube( core::u64 probe ) const -> rhi::TextureHandle;
 
         /** Releases the cubes of probes not in @p probes ( removed actors ). */
         auto Retain( eastl::span<const core::u64> probes ) -> void;
@@ -91,7 +85,18 @@ namespace mikoto::renderer {
         /** Adds the processing to the world graph, once. */
         auto RegisterWork( WorldRenderGraph &graph ) -> void;
 
+        /** False while submitted faces wait for the world graph: capture views reuse their images. */
+        MKT_NODISCARD auto CanSubmitFace() const -> bool;
+
+        /** The texture face @p slot of a @p size capture is copied into: one per face of a frame. */
+        MKT_NODISCARD auto AcquireFaceTarget( core::u32 size, core::u32 slot ) -> ReflectionProbeFaceTarget;
+
+        /** The probe's prefiltered cube once its first capture finished; empty before. */
+        MKT_NODISCARD auto FindCube( core::u64 probe ) const -> rhi::TextureHandle;
+
     private:
+        // [Internal types]
+
         // A finished cube; mPublished once the world graph left it sampled-ready.
         struct ProbeCube {
             rhi::TextureHandle mCube{};
@@ -110,11 +115,15 @@ namespace mikoto::renderer {
 
         // What the world graph does this frame, decided in its preparation.
         struct FrameWork {
+            // The face that arrived.
             ReflectionProbeFaces mFaces{};
             SourceCube mSource{};
+
             core::u32 mSize{};
             core::u32 mMips{};
+
             bool mFilter{};// the sixth face arrived: build the mips and prefilter
+
             core::u64 mProbe{};
             rhi::TextureHandle mTarget{};
 
@@ -123,23 +132,30 @@ namespace mikoto::renderer {
             FGTextureHandle mTargetHandle{};
         };
 
-        auto Register( FrameGraph &graph ) -> void;
+    private:
+        // [Internal usage]
         auto Prepare() -> void;
+        auto Register( FrameGraph &graph ) -> void;
         auto GetSource( core::u32 size ) -> SourceCube &;
-        auto GetProbeSource( core::u64 probe, core::u32 size ) -> SourceCube &;
         auto ImportSource( FGNodeBuilder &builder ) -> FGTextureHandle;
+        auto GetProbeSource( core::u64 probe, core::u32 size ) -> SourceCube &;
 
         auto RecordFace( RasterContext &ctx ) -> void;
-        auto RecordMip( RasterContext &ctx, core::u32 mip ) -> void;
         auto RecordPrefilter( RasterContext &ctx ) -> void;
+        auto RecordMip( RasterContext &ctx, core::u32 mip ) -> void;
 
     private:
+        // Faces waiting for the next world graph.
         mutable std::mutex mMutex{};
         ReflectionProbeFaces mPending{};
+
+        // Cube maps.
         ankerl::unordered_dense::map<core::u64, ProbeCube> mCubes{};
         ankerl::unordered_dense::map<core::u32, SourceCube> mSources{};     // shared, by face size
         ankerl::unordered_dense::map<core::u64, SourceCube> mProbeSources{};// own, by probe ( refiltered each face )
+
         ankerl::unordered_dense::map<core::u64, ReflectionProbeFaceTarget> mFaceTargets{};// by size and slot
+
         FrameWork mFrame{};
 
         FGTextureHandle mScratch{};// one mip level, half the largest size: a source mip before its copy

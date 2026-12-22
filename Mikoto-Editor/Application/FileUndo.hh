@@ -52,8 +52,8 @@ namespace mikoto::editor {
         auto Undo( EditorState &state ) -> void override;
         auto Redo( EditorState &state ) -> void override;
 
-        MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return { .mKind = UndoDocumentKind::eFiles }; }
         MKT_NODISCARD auto GetMemorySize() const -> core::usize override;
+        MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return { .mKind = UndoDocumentKind::eFiles }; }
 
     private:
         std::filesystem::path mFrom{};

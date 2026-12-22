@@ -42,11 +42,9 @@ namespace mikoto::renderer {
         using Preparation = eastl::function<void( FGResourcePreparationContext &, core::Blackboard & )>;
 
         WorldRenderGraph();
-        ~WorldRenderGraph();
 
         /** Adds named work once; new work rebuilds the graph at the next Prepare. */
         auto AddWork( eastl::string_view name, Registration registration, Preparation preparation ) -> void;
-        MKT_NODISCARD auto HasWork( eastl::string_view name ) const -> bool;
 
         /** Builds the graph again at the next Prepare ( work whose registration changed ). */
         auto RequestRebuild() -> void { mRebuild = true; }
@@ -57,16 +55,22 @@ namespace mikoto::renderer {
         /** The first call in @p frame executes the graph; later calls do nothing. */
         auto Execute( core::u64 frame ) -> void;
 
+        MKT_NODISCARD auto HasWork( eastl::string_view name ) const -> bool;
+
         /** The graph's GPU timings ( for editor statistics ), or null before the first build. */
         MKT_NODISCARD auto GetGpuProfiler() -> GpuQueryProfiler *;
 
+        ~WorldRenderGraph();
+
     private:
+        // [Internal types]
         struct Work {
             eastl::string mName{};
             Registration mRegistration{};
             Preparation mPreparation{};
         };
 
+    private:
         eastl::vector<Work> mWork{};
         eastl::unique_ptr<FrameGraph> mGraph{};
         bool mRebuild{};

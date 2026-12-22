@@ -37,13 +37,17 @@ namespace mikoto::renderer::d3d12 {
     class VideoImageStorage final : public rhi::DeviceObject {
     public:
         VideoImageStorage( core::u32 width, core::u32 height, bool referenceOnly );
+
         MKT_NODISCARD auto GetResource() const -> ID3D12Resource*;
+
         ~VideoImageStorage() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
+    private:
         ImageAllocation mAllocation{};
         core::u32 mWidth{};
         core::u32 mHeight{};
@@ -53,21 +57,28 @@ namespace mikoto::renderer::d3d12 {
     class VideoSurface final : public rhi::IVideoSurface {
     public:
         VideoSurface( core::u32 width, core::u32 height, bool referenceOnly, bool sampled );
+
         MKT_NODISCARD auto GetImage() const -> rhi::TextureHandle override;
         MKT_NODISCARD auto GetLumaImage() const -> rhi::TextureHandle override;
         MKT_NODISCARD auto GetChromaImage() const -> rhi::TextureHandle override;
+
         ~VideoSurface() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
+    private:
+        // Images.
         core::Ref<VideoImageStorage> mStorage{};
         rhi::TextureHandle mImage{};
         rhi::TextureHandle mLumaImage{};
         rhi::TextureHandle mChromaImage{};
+
         core::u32 mWidth{};
         core::u32 mHeight{};
+
         bool mReferenceOnly{};
         bool mSampled{};
     };
@@ -75,32 +86,39 @@ namespace mikoto::renderer::d3d12 {
     class VideoDecoder final : public rhi::IVideoDecoder {
     public:
         explicit VideoDecoder( const rhi::VideoDecoderDescription& description );
-        MKT_NODISCARD auto CreateSurface( bool reference ) -> rhi::VideoSurfaceHandle override;
-        MKT_NODISCARD auto GetMaxReferences() const -> core::u32 override;
+
         MKT_NODISCARD auto GetDpbSlotCount() const -> core::u32 override;
         MKT_NODISCARD auto UsesCoincidentOutput() const -> bool override;
+        MKT_NODISCARD auto GetMaxReferences() const -> core::u32 override;
+        MKT_NODISCARD auto CreateSurface( bool reference ) -> rhi::VideoSurfaceHandle override;
 
+        MKT_NODISCARD auto NextFeedbackNumber() -> core::u32;
         MKT_NODISCARD auto GetDecoder() const -> ID3D12VideoDecoder*;
         MKT_NODISCARD auto GetHeap() const -> ID3D12VideoDecoderHeap*;
         MKT_NODISCARD auto GetColorSpace() const -> DXGI_COLOR_SPACE_TYPE;
+        MKT_NODISCARD auto GetBitstreamLayout() const -> rhi::VideoBitstreamLayout override;
         MKT_NODISCARD auto MatchesConfiguration( const mediaplayer::H264Picture& picture ) const -> bool;
         MKT_NODISCARD auto CreateBitstream( eastl::span<const core::ubyte> bytes ) -> rhi::BufferHandle override;
-        MKT_NODISCARD auto GetBitstreamLayout() const -> rhi::VideoBitstreamLayout override;
-        MKT_NODISCARD auto NextFeedbackNumber() -> core::u32;
+
         ~VideoDecoder() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
+    private:
         core::Ref<mediaplayer::H264Picture> mConfiguration{};
         Microsoft::WRL::ComPtr<ID3D12VideoDecoder> mDecoder{};
         Microsoft::WRL::ComPtr<ID3D12VideoDecoderHeap> mHeap{};
+
         DXGI_COLOR_SPACE_TYPE mColorSpace{ DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709 };
         core::u32 mWidth{};
         core::u32 mHeight{};
+
         core::u32 mMaxReferences{};
         core::u32 mDpbSlotCount{};
+
         core::u32 mFeedbackNumber{};
         bool mReferenceOnly{};
     };

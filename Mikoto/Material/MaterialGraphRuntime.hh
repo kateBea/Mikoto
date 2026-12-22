@@ -147,9 +147,12 @@ namespace mikoto::material {
 
     /** CPU/GPU binding; constant graphs use these values without a program allocation. */
     struct MaterialGraphBinding {
+        // The program, and which outputs it drives.
         core::u64 mProgram{};
         core::u32 mConstantMask{};
         core::u32 mConnectedMask{};
+
+        // Values of outputs that are constant.
         core::float4 mColorOpacity{};
         core::float4 mSurface{};// Metallic, roughness, emission strength, density.
         core::float4 mEmission{};

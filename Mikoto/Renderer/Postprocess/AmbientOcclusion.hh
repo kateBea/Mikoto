@@ -25,6 +25,7 @@ namespace mikoto::renderer {
 
     // Hemisphere-kernel SSAO ( Crytek 2007, Chapman 2013 ): SSAO_Comp.slang and SSAOBlur_Comp.slang.
     struct SsaoSettings {
+        // Limits the settings are kept within.
         static constexpr core::u32 kMinSamples{ 4 };
         static constexpr core::u32 kMaxSamples{ 64 };
         static constexpr core::f32 kMinRadius{ 0.01f };
@@ -48,6 +49,7 @@ namespace mikoto::renderer {
     // parameter block, built in PostProcessModule.cc. Defaults are the upstream recommendations
     // ( vendor/CORTAO in the shader folder ).
     struct CortaoSettings {
+        // Limits the settings are kept within.
         static constexpr core::f32 kMinScreenRadius{ 0.02f };
         static constexpr core::f32 kMaxScreenRadius{ 1.0f };
         static constexpr core::f32 kMinMipBias{ -8.0f };
@@ -64,10 +66,14 @@ namespace mikoto::renderer {
 
         core::f32 mIntensity{ 1.0f };
         core::f32 mMaxScreenRadius{ 0.2f };// Fraction of the screen a sample disc may span.
+
+        // Tracing.
         core::f32 mMipBias{ -4.0f };
         core::f32 mMaxSlopeCompensation{ 4.0f };
         core::f32 mBackfaceThreshold{ 0.5f };
         core::f32 mBackfaceBoost{ 0.0f };
+
+        // Filter.
         core::f32 mFilterDepthSensitivity{ 512.0f };
         core::f32 mFilterNormalSensitivity{ 16.0f };
 

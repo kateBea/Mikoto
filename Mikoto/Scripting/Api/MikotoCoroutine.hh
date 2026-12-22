@@ -142,6 +142,8 @@ namespace mikoto::script {
         Coroutine( Coroutine &&other ) noexcept : mHandle{ std::exchange( other.mHandle, {} ) } {
         }
 
+        Coroutine( const Coroutine & ) = delete;
+
         auto operator=( Coroutine &&other ) noexcept -> Coroutine & {
             if ( this != &other ) {
                 Reset();
@@ -151,22 +153,22 @@ namespace mikoto::script {
             return *this;
         }
 
-        Coroutine( const Coroutine & ) = delete;
         auto operator=( const Coroutine & ) -> Coroutine & = delete;
 
-        ~Coroutine() {
-            Reset();
-        }
+        /** co_await Child(): runs the child as a coroutine of the same behaviour and waits for it. */
+        auto operator co_await() && noexcept;
 
         /** Gives up the frame to the scheduler. */
         auto Release() -> Handle {
             return std::exchange( mHandle, {} );
         }
 
-        /** co_await Child(): runs the child as a coroutine of the same behaviour and waits for it. */
-        auto operator co_await() && noexcept;
+        ~Coroutine() {
+            Reset();
+        }
 
     private:
+        // [Internal usage]
         auto Reset() -> void {
             if ( mHandle ) {
                 mHandle.destroy();
@@ -174,6 +176,7 @@ namespace mikoto::script {
             }
         }
 
+    private:
         Handle mHandle{};
     };
 
@@ -278,6 +281,7 @@ namespace mikoto::script {
         }
 
     private:
+        // [Internal types]
         struct Routine {
             const Behaviour *mOwner{};
             std::uint64_t mWorld{};
@@ -285,6 +289,10 @@ namespace mikoto::script {
             std::shared_ptr<CoroutineState> mState{};
         };
 
+        friend class Coroutine;
+
+    private:
+        // [Internal usage]
         static auto GetRoutines() -> std::vector<Routine> & {
             static std::vector<Routine> routines{};
             return routines;
@@ -360,8 +368,6 @@ namespace mikoto::script {
                 }
             }
         }
-
-        friend class Coroutine;
     };
 
     inline auto Coroutine::operator co_await() && noexcept {

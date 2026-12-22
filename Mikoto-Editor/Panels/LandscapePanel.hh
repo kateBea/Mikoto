@@ -47,8 +47,11 @@ namespace mikoto::editor {
         auto OnRender( float timeStep ) -> void override;
 
     private:
+        // [Internal usage]
         auto DrawBrushControls( scene::Actor &entity ) -> void;
         auto UpdateHeightmapPreview( const eastl::shared_ptr<const asset::Heightmap> &heightmap ) -> void;
+
+    private:
         EditorState *mEditorState{};
 
         const scene::World *mEditedScene{};

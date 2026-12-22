@@ -43,16 +43,18 @@ namespace mikoto::runtime {
         auto OnRender( float deltaTime ) -> void override;
         auto OnEvent( platform::Event& event ) -> void override;
 
-        MKT_NODISCARD auto GetName() const -> eastl::string_view override;
-
         auto CancelInput() -> void;
 
+        MKT_NODISCARD auto GetName() const -> eastl::string_view override;
+
     private:
+        // [Internal usage]
         auto UpdateCamera() -> void;
 
         /** The project's renderer settings with the player's quality over them ( GameSettings ). */
         auto ApplyRendererSettings() -> void;
 
+    private:
         eastl::string mName{};
 
         platform::IWindow* mWindow{};

@@ -72,6 +72,7 @@ namespace mikoto::renderer {
      * shader's section offsets add up exactly. Field names follow OpenPBR's parameters.
      */
     struct alignas( 16 ) MeshMaterialInfo {
+    public:
         // Hot block ( MaterialParameters )
         core::float4 mBaseColorWeight{ 0.8f, 0.8f, 0.8f, 1.0f };   // base_color, base_weight
         core::float4 mSpecularColorWeight{ 1.0f };                  // specular_color, specular_weight
@@ -110,8 +111,12 @@ namespace mikoto::renderer {
         core::float4 mTransmissionColorWeight{ 1.0f, 1.0f, 1.0f, 0.0f };// transmission_color, transmission_weight
         core::float4 mTransmission{ 0.0f, 0.0f, 0.0f, 20.0f };          // transmission_depth, scatter_anisotropy, dispersion_scale, dispersion_abbe_number
         core::float4 mTransmissionScatter{};                            // transmission_scatter, geometry_thin_walled
+
+        // Subsurface.
         core::float4 mSubsurfaceColorWeight{ 0.8f, 0.8f, 0.8f, 0.0f };   // subsurface_color, subsurface_weight
         core::float4 mSubsurfaceRadius{ 1.0f, 0.5f, 0.25f, 0.0f };      // subsurface_radius × radius_scale per channel, scatter_anisotropy
+
+        // Measured metals.
         core::float4 mConductorEta{};// Measured metal ( material::MeasuredConductor ): eta, enabled in W
         core::float4 mConductorK{};
 
@@ -133,6 +138,7 @@ namespace mikoto::renderer {
         material::MaterialGraphBinding mGraph{};
 
     private:
+        // [Internal usage]
         MKT_NODISCARD static constexpr auto MakeInvalidTextures() -> eastl::array<core::i32, material::kMapTypeCount> {
             eastl::array<core::i32, material::kMapTypeCount> textures{};
 

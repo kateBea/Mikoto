@@ -60,18 +60,19 @@ namespace mikoto::renderer {
         /** Evicts unused meshes, places new ones, sizes the buffers and schedules the uploads. */
         auto Prepare( FrameGraph &graph ) -> void;
 
-        MKT_NODISCARD auto Find( const MeshRenderData *mesh ) const -> const CompatibilityMeshRange *;
-
         /** Binds the arena's index buffer ( once per pipeline ). */
         auto BindIndices( RasterContext &context ) const -> void;
 
         /** Binds the mesh's streams to the vertex slots of its MeshStream. */
         auto BindStreams( RasterContext &context, const MeshRenderData &mesh, const CompatibilityMeshRange &range ) const -> void;
 
-        MKT_NODISCARD auto GetAttributes() const -> FGBufferHandle { return mAttributes; }
+        MKT_NODISCARD auto Find( const MeshRenderData *mesh ) const -> const CompatibilityMeshRange *;
+
         MKT_NODISCARD auto GetIndices() const -> FGBufferHandle { return mIndices; }
+        MKT_NODISCARD auto GetAttributes() const -> FGBufferHandle { return mAttributes; }
 
     private:
+        // [Internal types]
         struct Entry {
             MeshRenderDataHandle mSource{};
             CompatibilityMeshRange mRange{};
@@ -81,10 +82,13 @@ namespace mikoto::renderer {
             bool mUploaded{};
         };
 
-        auto Place( Entry &entry ) -> void;
+    private:
+        // [Internal usage]
         auto Repack() -> void;
+        auto Place( Entry &entry ) -> void;
         auto Upload( TransferContext &context ) -> void;
 
+    private:
         ankerl::unordered_dense::map<const MeshRenderData *, Entry> mEntries{};
         eastl::vector<const MeshRenderData *> mPending{};// Uploads this frame.
 

@@ -51,17 +51,25 @@ namespace mikoto::renderer {
         auto RegisterRenderPass( FrameGraph &graph ) -> void;
 
     private:
+        // [Internal types]
+
         // One draw as the shaders read it; mirrored by base/GameUi_Helpers.slang.
         struct DrawRecord {
             core::float4x4 mProjection{ 1.0f };// the target's pixels to clip space
             core::float4x4 mTransform{ 1.0f }; // the element's transform, in the target's pixels
             core::float4 mTranslation{};       // xy: pixels
+
             core::float4 mClip{};              // min x, min y, max x, max y in the target's pixels
+
+            // Indices and vertices.
             core::u32 mFirstIndex{};
             core::u32 mFirstVertex{};
+
+            // Fill.
             core::u32 mTexture{};     // bindless SRV; kNoTexture: untextured
             core::u32 mTextureFlags{};// ui::kUiTexture* bits
             core::u32 mGradient{};    // into the gradients; kNoGradient: none
+
             core::u32 mIndexCount{};
             core::u32 mPadding[2]{};
         };
@@ -81,9 +89,12 @@ namespace mikoto::renderer {
         static constexpr core::usize kMaxDraws{ 16384 };
         static constexpr core::usize kMaxGradients{ 1024 };
 
+    private:
+        // [Internal usage]
         auto GatherSources() -> void;
         auto Upload( TransferContext &ctx ) -> void;
 
+    private:
         FGBufferHandle mVertices{};
         FGBufferHandle mIndices{};
         FGBufferHandle mDraws{};

@@ -95,6 +95,7 @@ namespace mikoto::engine {
         auto WaitForBackgroundTasks() -> void;
 
     private:
+        // [Internal types]
         struct ServiceNode {
             std::type_index mType{ typeid( void ) };
 
@@ -111,14 +112,18 @@ namespace mikoto::engine {
             bool mRunsOnMainThread{ false };
         };
 
+        static constexpr core::usize kNoService{ ~core::usize{} };
+
+    private:
+        // [Internal usage]
         template<ServiceType Type, typename... Args>
             requires std::constructible_from<Type, Args...>
         auto PushService( bool mainThread, Args&&... args ) -> Type*;
 
         auto BuildSchedules() -> void;
 
-        auto InitializeService( core::usize index ) -> void;
         auto ShutdownService( core::usize index ) -> void;
+        auto InitializeService( core::usize index ) -> void;
 
         /** Reports mProgress; called on the owning thread while services start. */
         auto ReportProgress() const -> void;
@@ -127,6 +132,7 @@ namespace mikoto::engine {
 
         auto ClearServices() -> void;
 
+    private:
         // Stable registration indices keep task callbacks independent of map
         // iteration/rehashing. Type lookup is only needed while building graphs.
         eastl::vector<ServiceNode> mNodes{};
@@ -146,7 +152,6 @@ namespace mikoto::engine {
         eastl::function<void( const EngineProgress& )> mProgress{};
         std::atomic<core::usize> mStartedServices{};
         std::atomic<core::usize> mStartingService{ kNoService };
-        static constexpr core::usize kNoService{ ~core::usize{} };
 
         core::f32 mTimeStep{};
 

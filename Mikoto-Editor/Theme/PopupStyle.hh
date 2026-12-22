@@ -25,6 +25,7 @@ namespace mikoto::editor {
     class PopupStyle final : public core::INonCopyable {
     public:
         PopupStyle();
+
         ~PopupStyle();
     };
 }

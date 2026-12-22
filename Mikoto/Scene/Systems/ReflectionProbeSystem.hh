@@ -60,8 +60,10 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
 
         ~ReflectionProbeSystem() override;
-    
+
     private:
+        // [Internal types]
+
         // What a capture depends on; a change while editing recaptures.
         struct CaptureKey {
             core::float3 mPosition{};
@@ -93,6 +95,8 @@ namespace mikoto::scene {
             CaptureSettings mSettings{};
         };
 
+    private:
+        // [Internal usage]
         auto Queue( core::u64 probe ) -> void;
         auto CaptureFace( World &world, const CaptureJob &job, core::u32 slot ) -> bool;
 

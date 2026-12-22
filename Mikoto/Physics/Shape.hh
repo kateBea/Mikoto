@@ -44,10 +44,10 @@ namespace mikoto::physics {
      */
     class Shape : public core::ReferenceCounted<Shape> {
     public:
-        ~Shape() override;
-
         /** Triangle meshes, planes and height fields have no volume: only static actors use them. */
         MKT_NODISCARD virtual auto MustBeStatic() const -> bool = 0;
+
+        ~Shape() override;
 
     protected:
         Shape() = default;
@@ -83,15 +83,20 @@ namespace mikoto::physics {
     struct ColliderShapeDescription {
         ColliderShapeKind mKind{ ColliderShapeKind::eBox };
 
+        // Size and placement.
         core::float3 mDimensions{ 0.5f };// box half extents; sphere radius x; capsule radius x / half height y
         core::float3 mOffset{};
         core::float3 mCenterOfMassOffset{};
         core::float3 mScale{ 1.0f };
+
         bool mIsConvex{ true };
         bool mMutable{};
+
+        // Planes and height fields.
         core::f32 mPlaneDistance{};
         core::u32 mSampleCount{};
         eastl::shared_ptr<const eastl::vector<core::f32>> mHeights{};
+
         eastl::vector<CompoundShapePart> mParts{};
 
         eastl::span<const core::float3> mVertices{};

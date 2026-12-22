@@ -100,9 +100,13 @@ namespace mikoto::renderer {
 
     struct WorldLightData {
         eastl::vector<WorldLightSourceRevision> mSources{};
+
+        // Lights, the textures they show and their actors.
         eastl::vector<LightParameters> mLights{};
         eastl::vector<rhi::TextureHandle> mEmissionTextures{};
         eastl::vector<core::u32> mActorIDs{};
+
+        // Revisions it was gathered at.
         core::u64 mPreparedWorldRevision{ ~core::u64{} };
         core::u64 mPreparedGeometryRevision{ ~core::u64{} };
         core::u64 mPreparedSettingsRevision{ ~core::u64{} };
@@ -166,13 +170,13 @@ namespace mikoto::renderer {
     public:
         explicit PrepassModule( renderer::rhi::RenderResolution resolution );
 
-        auto SetScene( const scene::World *scene ) -> void;
         auto PrepareWorld() -> void;
+        auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
 
         auto RegisterAabb( FrameGraph &graph ) -> void;
-        auto RegisterLightCulling( FrameGraph &graph ) -> void;
         auto RegisterGBuffer( FrameGraph &graph ) -> void;
+        auto RegisterLightCulling( FrameGraph &graph ) -> void;
         auto SetGBufferGeometryEnabled( bool enabled ) -> void;
 
         /** Requests the visibility-buffer path for the next registration.
@@ -198,9 +202,12 @@ namespace mikoto::renderer {
          * Throws for values outside the documented ranges.
          */
         auto SetFractalBrownianMotionParameters( const FractalBrownianMotionParameters &parameters ) -> void;
+
         MKT_NODISCARD auto GetFractalBrownianMotionParameters() const -> FractalBrownianMotionParameters;
 
     private:
+        // [Internal usage]
+
         // Replaces the rasterized G-buffer pass when the visibility buffer is enabled.
         auto RegisterVisibilityResolve( FrameGraph &graph ) -> void;
         // One depth ( or visibility ) raster of a camera stream.

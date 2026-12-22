@@ -48,9 +48,12 @@ namespace mikoto::memory {
     };
 
     struct MemoryCountersDifference {
+        // In use.
         core::i64 mLiveBytes{};
         core::i64 mBackingBytes{};
         core::i64 mLiveAllocations{};
+
+        // Traffic between the snapshots.
         core::i64 mAllocatedBytes{};
         core::i64 mFreedBytes{};
         core::i64 mAllocations{};
@@ -76,8 +79,11 @@ namespace mikoto::memory {
     struct MemoryAllocation {
         core::u64 mId{};
         core::u64 mAddress{};
+
         core::u64 mRequestedBytes{};
         core::u64 mBackingBytes{};
+
+        // When, where and what for.
         core::u64 mTimestampNs{};
         core::u64 mThread{};
         core::u32 mCategory{};
@@ -99,14 +105,21 @@ namespace mikoto::memory {
     struct MemoryScopeRecord {
         std::array<char, kMemoryNameCapacity> mName{};
         std::array<char, kMemoryPhaseCapacity> mPhase{};
+
+        // When and where it ran.
         core::u64 mStartedNs{};
         core::u64 mDurationNs{};
         core::u64 mThread{};
         core::u32 mCategory{};
+
+        // What the scope's own thread allocated.
         core::u64 mThreadAllocatedBytes{};
         core::u64 mThreadFreedBytes{};
+
+        // What the process gained meanwhile.
         core::i64 mPrivateBytes{};
         core::i64 mResidentBytes{};
+
         bool mProcessSampled{};
         bool mConcurrent{};
         bool mFailed{};
@@ -114,32 +127,47 @@ namespace mikoto::memory {
 
     struct MemorySample {
         core::u64 mTimestampNs{};
+
+        // The process, as the system reports it.
         core::u64 mPrivateBytes{};
         core::u64 mResidentBytes{};
+
+        // The engine's own allocations.
         core::u64 mTrackedBytes{};
         core::u64 mTrackedBackingBytes{};
         core::u64 mLiveAllocations{};
+
         bool mProcessAvailable{};
     };
 
     struct MemoryCaptureStatistics {
+        // The capture.
         std::array<char, kMemoryNameCapacity> mName{};
         core::u64 mGeneration{};
         core::u64 mStartedNs{};
         core::u64 mStoppedNs{};
+
+        // What was recorded, and what did not fit.
         core::u64 mAllocationEvents{};
         core::u64 mOverwrittenEvents{};
         core::u64 mScopeRecords{};
         core::u64 mOverwrittenScopes{};
+
+        // In use when it stopped.
         core::u64 mLiveAllocations{};
         core::u64 mLiveBytes{};
         core::u64 mLiveTrackingOverflow{};
+
+        // Records left out.
         core::u64 mUnmatchedFrees{};
         core::u64 mIncompleteScopes{};
+
+        // Size of the capture's own memory.
         core::u64 mStorageBytes{};
         core::u32 mEventCapacity{};
         core::u32 mLiveCapacity{};
         core::u32 mSampleCount{};
+
         bool mCapturing{};
     };
 
@@ -162,21 +190,21 @@ namespace mikoto::memory {
     // Monitors: https://docs.godotengine.org/en/stable/classes/class_performance.html
     class MemoryProfiler final {
     public:
-        MKT_NODISCARD static auto StartCapture( eastl::string_view name, const MemoryCaptureOptions &options = {} ) -> bool;
+        static auto Sample() -> void;
         static auto StopCapture() -> void;
         MKT_NODISCARD static auto ClearCapture() -> bool;
-        static auto Sample() -> void;
+        MKT_NODISCARD static auto StartCapture( eastl::string_view name, const MemoryCaptureOptions &options = {} ) -> bool;
 
         // Application preference for automatic zones, normally loaded from TOML.
         // Explicit/manual captures remain independent of this preference.
         static auto SetAutomaticCaptureEnabled( bool enabled ) noexcept -> void;
 
         MKT_NODISCARD static auto IsCapturing() noexcept -> bool;
-        MKT_NODISCARD static auto IsAutomaticCaptureEnabled() noexcept -> bool;
         static auto GetSnapshot( MemorySnapshot &snapshot ) noexcept -> void;
-        MKT_NODISCARD static auto GetCountersDifference( const AllocationCounters &before, const AllocationCounters &after ) -> MemoryCountersDifference;
-        MKT_NODISCARD static auto GetDifference( const MemorySnapshot &before, const MemorySnapshot &after ) -> MemorySnapshotDifference;
+        MKT_NODISCARD static auto IsAutomaticCaptureEnabled() noexcept -> bool;
         MKT_NODISCARD static auto GetCaptureStatistics() -> MemoryCaptureStatistics;
+        MKT_NODISCARD static auto GetDifference( const MemorySnapshot &before, const MemorySnapshot &after ) -> MemorySnapshotDifference;
+        MKT_NODISCARD static auto GetCountersDifference( const AllocationCounters &before, const AllocationCounters &after ) -> MemoryCountersDifference;
 
         // Copy into caller-owned spans; getters neither allocate nor consume.
         // Events/scopes return the newest window in chronological order.
@@ -199,6 +227,7 @@ namespace mikoto::memory {
     class MemoryCapture final : public core::INonCopyable, public core::INonMoveable {
     public:
         explicit MemoryCapture( eastl::string_view name, bool enabled = true, bool logOnStop = false, bool sampleProcessScopes = false );
+
         ~MemoryCapture();
 
     private:
@@ -211,13 +240,18 @@ namespace mikoto::memory {
     public:
         explicit MemoryScope( core::cstr phase = "scope", eastl::string_view name = {}, bool concurrent = false,
             std::source_location source = std::source_location::current() );
+
         ~MemoryScope();
 
     private:
         MemoryScopeRecord mRecord{};
+
+        // State when the scope began.
         ProcessMemoryStatistics mProcessBefore{};
         ThreadAllocationStatistics mThreadBefore{};
+
         std::optional<AllocationScope> mTagScope{};
+
         core::u64 mGeneration{};
         int mUncaughtExceptions{};
         bool mEnabled{};
@@ -229,6 +263,7 @@ namespace mikoto::memory {
     public:
         explicit MemoryCaptureZone( core::cstr phase = "scope", eastl::string_view name = {}, bool concurrent = false,
             std::source_location source = std::source_location::current() );
+
         ~MemoryCaptureZone();
 
     private:

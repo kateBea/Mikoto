@@ -62,7 +62,6 @@ namespace mikoto::network {
          */
         using ConnectCallback = eastl::function<void( bool connected, eastl::string_view error )>;
 
-
         /**
          * @brief Cancels a pending connection, closes the transport and marks it disconnected.
          *
@@ -70,7 +69,6 @@ namespace mikoto::network {
          * hostname and error text; pending connection callbacks may be suppressed.
          */
         virtual auto Disconnect() -> void = 0;
-
 
         /**
          * @brief Replaces the current connection and starts an asynchronous attempt.
@@ -85,7 +83,6 @@ namespace mikoto::network {
          */
         virtual auto ConnectAsync( eastl::string_view host, core::u16 port, ConnectCallback callback ) -> void = 0;
 
-
         /**
          * @brief Replaces the current connection and waits for resolution and connection.
          *
@@ -98,14 +95,12 @@ namespace mikoto::network {
          */
         MKT_NODISCARD virtual auto Connect( eastl::string_view host, core::u16 port ) -> bool = 0;
 
-
         /**
          * @brief Sends the view's bytes, including embedded zeros, without adding a terminator.
          * @param data Nonempty borrowed bytes, which must remain valid until this call returns.
          * @return True when all bytes were written; false under the same conditions as the buffer overload.
          */
         MKT_NODISCARD virtual auto SendSync( eastl::string_view data ) -> bool = 0;
-
 
         /**
          * @brief Writes the complete buffer to an established connection.
@@ -118,7 +113,6 @@ namespace mikoto::network {
          * @return True when all bytes were written; false for invalid arguments, a disconnected socket or a transfer error.
          */
         MKT_NODISCARD virtual auto SendSync( const void *data, core::usize size ) -> bool = 0;
-
 
         /**
          * @brief Receives up to maxSize bytes without appending a terminator.
@@ -134,14 +128,12 @@ namespace mikoto::network {
          */
         MKT_NODISCARD virtual auto ReceiveSync( void *buffer, core::usize maxSize ) -> core::usize = 0;
 
-
         /**
          * @brief Returns the hostname copied for the last started connection attempt.
          * @return Borrowed string, initially empty and retained after Disconnect.
          * Copy it before reconnecting or releasing the socket if it must remain available.
          */
         MKT_NODISCARD virtual auto GetHost() const -> const eastl::string & = 0;
-
 
         /**
          * @brief Returns the last recorded transport or handshake error.
@@ -154,13 +146,11 @@ namespace mikoto::network {
          */
         MKT_NODISCARD virtual auto GetLastError() const -> const eastl::string & = 0;
 
-
         /**
          * @brief Returns a snapshot of the locally tracked connection state.
          * @return Current state; eConnected does not guarantee the peer is still reachable.
          */
         MKT_NODISCARD virtual auto GetConnectionStatus() const -> ConnectionStatus = 0;
-
 
         /**
          * @brief Tests the current connection-state snapshot against the requested value.
@@ -168,7 +158,6 @@ namespace mikoto::network {
          * @return True when the states match.
          */
         MKT_NODISCARD virtual auto IsConnectionStatus( ConnectionStatus status ) const -> bool = 0;
-
 
         /**
          * @brief Tests whether the local state is ConnectionStatus::eConnected.

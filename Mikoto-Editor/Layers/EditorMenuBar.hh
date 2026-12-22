@@ -68,7 +68,6 @@ namespace mikoto::editor {
 
     private:
         EditorContext &mContext;
-
     };
 }// namespace mikoto::editor
 

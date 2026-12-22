@@ -63,8 +63,6 @@ namespace mikoto::scripting {
      */
     class GameFlowWorldSystem final : public scene::WorldSystem {
     public:
-        MKT_NODISCARD auto GetPhase() const -> scene::WorldPhase override;
-
         auto Attach( scene::World &world ) -> void override;
         auto Detach( scene::World &world ) -> void override;
 
@@ -82,16 +80,19 @@ namespace mikoto::scripting {
         auto LoadSceneAdditive( eastl::string_view path ) -> void;
         auto UnloadScene( eastl::string_view path ) -> void;
 
-        MKT_NODISCARD auto IsSceneLoaded( eastl::string_view path ) const -> bool;
-        MKT_NODISCARD auto GetActiveScene() const -> const eastl::string &;
+        /** Covers the screen with @p color over @p seconds, or uncovers it. */
+        auto FadeOut( core::f32 seconds, const core::float4 &color ) -> void;
+        auto FadeIn( core::f32 seconds ) -> void;
+
+        MKT_NODISCARD auto GetPhase() const -> scene::WorldPhase override;
+
         MKT_NODISCARD auto IsLoading() const -> bool;
+        MKT_NODISCARD auto GetActiveScene() const -> const eastl::string &;
+        MKT_NODISCARD auto IsSceneLoaded( eastl::string_view path ) const -> bool;
 
         /** Coarse: 0 when asked, a third once read, two thirds once parsed, 1 once loaded. */
         MKT_NODISCARD auto GetLoadingProgress() const -> core::f32;
 
-        /** Covers the screen with @p color over @p seconds, or uncovers it. */
-        auto FadeOut( core::f32 seconds, const core::float4 &color ) -> void;
-        auto FadeIn( core::f32 seconds ) -> void;
         MKT_NODISCARD auto GetFadeAmount() const -> core::f32;
 
         /** The actors holding the Game Instance objects and the level rules. */
@@ -125,6 +126,8 @@ namespace mikoto::scripting {
         static auto Unregister() -> void;
 
     private:
+        // [Internal types]
+
         /** A scene being read on a worker thread. */
         struct PendingRead {
             eastl::string mPath{};
@@ -152,8 +155,10 @@ namespace mikoto::scripting {
             eastl::vector<core::u64> mRoots{};
         };
 
-        auto BeginGame( scene::World &world ) -> void;
+    private:
+        // [Internal usage]
         auto EndGame() -> void;
+        auto BeginGame( scene::World &world ) -> void;
 
         auto UpdateLevelRequest( scene::World &world ) -> void;
         auto UpdateAdditiveReads( scene::World &world ) -> void;
@@ -170,6 +175,7 @@ namespace mikoto::scripting {
 
         MKT_NODISCARD static auto StartRead( eastl::string_view path ) -> PendingRead;
 
+    private:
         scene::World *mWorld{};
         bool mPlaying{};
         GameUiInput mUiInput{};

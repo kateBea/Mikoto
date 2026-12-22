@@ -73,12 +73,14 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto ReadRectangle( const ReadPixelViewportInfo &first, const ReadPixelViewportInfo &last ) const -> eastl::vector<core::u32>;
 
     private:
+        // [Internal types]
         struct PickingPixel {
             core::u32 mX{};
             core::u32 mY{};
         };
 
     private:
+        // [Internal usage]
         MKT_NODISCARD static auto MapPickingPixel(
             const ReadPixelViewportInfo &viewport,
             core::u32 width, core::u32 height ) -> eastl::optional<PickingPixel>;

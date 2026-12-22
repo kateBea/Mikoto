@@ -29,10 +29,8 @@ namespace mikoto::physics {
     /** Owns the PhysX foundation and SDK; scene worlds must shut down first. */
     class PhysicsPx final : public IPhysicsEngine {
     public:
-        ~PhysicsPx() override;
-
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         MKT_NODISCARD auto GetBackend() const -> PhysicsBackend override;
         MKT_NODISCARD auto GetName() const -> eastl::string_view override;
@@ -44,6 +42,8 @@ namespace mikoto::physics {
 
         /** Borrows the PhysX SDK until Shutdown; nullptr before initialization. */
         MKT_NODISCARD auto GetPhysics() const -> physx::PxPhysics*;
+
+        ~PhysicsPx() override;
 
     private:
         physx::PxDefaultAllocator mAllocator{};

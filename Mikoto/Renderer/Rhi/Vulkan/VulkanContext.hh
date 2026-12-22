@@ -66,28 +66,12 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetApiVersion() const -> core::u32;
 
     private:
-        auto InitPresentation() -> void;
-
-        auto InitRenderingObjects() -> void;
-        auto InitSynchronization() -> void;
-
-    private:
+        // [Internal types]
         static constexpr core::u32 kVersionMajor{ 1 };
         static constexpr core::u32 kVersionMinor{ 3 };
         static constexpr core::u32 kVersionPatch{ 0 };
 
         static constexpr core::u32 kMaxFramesInFlight{ 2 };
-
-        rhi::TextureHandle mPresentTarget{};
-
-        VulkanSwapChainHandle mSwapchain{};
-
-        // Current frame
-        core::u32 mCurrentFrameIndex{};
-        core::u32 mCurrentImageIndex{};
-        core::u32 mMaxFramesInFlight{};
-
-        eastl::unique_ptr<Instance> mInstance{};
 
         struct FrameContext {
             core::u64 mFenceValue{};
@@ -99,6 +83,25 @@ namespace mikoto::renderer::vulkan {
             rhi::TextureHandle mBlitTarget{};
             rhi::DescriptorTableIndex mTextureDescriptorIndex{ rhi::kInvalidBindingItemIndex };
         };
+
+    private:
+        // [Internal usage]
+        auto InitPresentation() -> void;
+
+        auto InitSynchronization() -> void;
+        auto InitRenderingObjects() -> void;
+
+    private:
+        rhi::TextureHandle mPresentTarget{};
+
+        VulkanSwapChainHandle mSwapchain{};
+
+        // Current frame
+        core::u32 mCurrentFrameIndex{};
+        core::u32 mCurrentImageIndex{};
+        core::u32 mMaxFramesInFlight{};
+
+        eastl::unique_ptr<Instance> mInstance{};
 
         Queue* mGraphicsQueue{};
         Queue* mVideoDecodeQueue{};
@@ -115,9 +118,11 @@ namespace mikoto::renderer::vulkan {
         // SwapChain blit objects
         rhi::SamplerHandle mSamplerState{};
 
+        // Blit pipeline.
         rhi::ShaderModuleHandle mVertexShader{};
         rhi::ShaderModuleHandle mPixelShader{};
         rhi::PipelineHandle mPipeline{};
+
         rhi::BindingTableHandle mBindingSetHandle{};
         rhi::BindingLayoutHandle mBindlessLayout{};
         rhi::DescriptorTableHandle mDescriptorTable{};

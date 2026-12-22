@@ -40,13 +40,19 @@ namespace mikoto::renderer {
 
     // Kept separate from NRD's packed surface/lobe contract.
     struct DlssRayData {
+        // This view and the last.
         core::float4x4 mViewProjection{ 1.0f };
         core::float4x4 mPreviousViewProjection{ 1.0f };
+
+        // Bindless images.
         core::uint4 mImages0{};
         core::uint4 mImages1{};
+
         core::u64 mPreviousPositions{};
+
         core::u32 mWidth{};
         core::u32 mHeight{};
+
         core::float4 mJitter{};// Film offset xy, previous-frame validity z, reserved w.
         core::uint4 mGuideOptions{};// Clear-glass replacement enabled in x; reserved yzw.
     };

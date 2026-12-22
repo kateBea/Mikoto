@@ -71,8 +71,9 @@ namespace mikoto::asset {
     class DependencyTrackingIO final : public Assimp::IOSystem {
     public:
         DependencyTrackingIO( const filesystem::Path &source, std::set<std::filesystem::path> &files );
-        auto Exists( const char *path ) const -> bool override;
+
         auto getOsSeparator() const -> char override;
+        auto Exists( const char *path ) const -> bool override;
         auto Close( Assimp::IOStream *stream ) -> void override;
         auto Open( const char *path, const char *mode ) -> Assimp::IOStream * override;
 

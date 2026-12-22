@@ -57,32 +57,40 @@ namespace mikoto::editor {
     class PreferencesPanel final : public Panel {
     public:
         explicit PreferencesPanel( const PreferencesPanelCreateInfo& info );
-        auto OnRender( float timeStep ) -> void override;
+
         auto ApplyPending() -> void;
         auto OpenPlatformSettings() -> void;
+        auto OnRender( float timeStep ) -> void override;
 
     private:
-        auto Load() -> void;
-        auto Save() -> void;
-
-        // The preferences as TOML text: what Save writes, Load reads and undo restores.
-        MKT_NODISCARD auto CaptureText() const -> eastl::string;
-        auto ApplyText( eastl::string_view text ) -> bool;
-        auto DrawShortcuts() const -> void;
-        auto DrawPlatformSettings() -> void;
-        MKT_NODISCARD auto DrawAssistantSettings() -> bool;
-        auto DrawFontSelector( core::usize &index, const char *labelKey ) -> bool;
-        auto LoadSystemFonts() -> void;
-        MKT_NODISCARD auto GetDefaultConsoleFontIndex() const -> core::usize;
-
+        // [Internal constants]
         static constexpr core::i32 kPlatformCategory{ 5 };
         static constexpr core::i32 kAssistantCategory{ 6 };
+
+        // Defaults of the text settings.
         static constexpr core::f32 kDefaultTextScale{ 1.20f };
         static constexpr core::cstr kDefaultConsoleFontFamily{ "JetBrains Mono" };
         static constexpr core::f32 kDefaultConsoleTextScale{ 0.95f };
         static constexpr bool kDefaultConsoleUseEditorFont{ false };
         static constexpr bool kDefaultCompactSpacing{ true };
 
+    private:
+        // [Internal usage]
+        auto Load() -> void;
+        auto Save() -> void;
+
+        auto LoadSystemFonts() -> void;
+        auto DrawShortcuts() const -> void;
+        auto DrawPlatformSettings() -> void;
+        auto ApplyText( eastl::string_view text ) -> bool;
+        auto DrawFontSelector( core::usize &index, const char *labelKey ) -> bool;
+
+        // The preferences as TOML text: what Save writes, Load reads and undo restores.
+        MKT_NODISCARD auto CaptureText() const -> eastl::string;
+        MKT_NODISCARD auto DrawAssistantSettings() -> bool;
+        MKT_NODISCARD auto GetDefaultConsoleFontIndex() const -> core::usize;
+
+    private:
         EditorState* mState{};
         EditorMcp* mMcp{};
         ViewportPanel* mViewportPanel{};
@@ -92,15 +100,19 @@ namespace mikoto::editor {
         ImGuiStyle mOriginalStyle{};
         filesystem::Path mPath{};
 
+        // Fonts to choose from: the bundled ones first.
         eastl::vector<platform::InstalledFontFamily> mFontChoices{};
         core::usize mBundledFontCount{};
         bool mSystemFontsLoaded{};
+
+        // Chosen fonts, and the ones in use.
         core::usize mFontIndex{};
         core::usize mConsoleFontIndex{};
         eastl::optional<core::usize> mAppliedConsoleFontIndex{};
         core::f32 mConsoleTextScale{ kDefaultConsoleTextScale };
         bool mConsoleUseEditorFont{ kDefaultConsoleUseEditorFont };
         eastl::optional<core::usize> mAppliedFontIndex{};
+
         ImGuiTextFilter mFontFilter{};
 
         core::i32 mTheme{};

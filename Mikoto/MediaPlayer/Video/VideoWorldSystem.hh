@@ -26,10 +26,10 @@ namespace mikoto::mediaplayer {
      */
     class VideoWorldSystem final : public scene::WorldSystem {
     public:
-        MKT_NODISCARD auto GetPhase() const -> scene::WorldPhase override;
-
         auto Update( scene::WorldFrame &frame ) -> void override;
         auto OnStateChanged( scene::World &world, scene::WorldState previous, scene::WorldState next ) -> void override;
+
+        MKT_NODISCARD auto GetPhase() const -> scene::WorldPhase override;
 
         /** Registers the system for every world created from now on ( with the scene systems ). */
         static auto Register() -> void;

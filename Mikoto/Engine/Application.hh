@@ -46,19 +46,11 @@ namespace mikoto::engine {
          * */
         virtual auto Run() -> void = 0;
 
-
-        /**
-         * @brief Destructs this application after exiting its scope.
-         * */
-        ~Application() override = default;
-
-
         /**
          * @brief Initializes this application. Must call once when
          * the application is created. Initializes the app.
          * */
         virtual auto Init() -> void = 0;
-
 
         /**
          * @brief Shuts down this application. Call once
@@ -67,12 +59,10 @@ namespace mikoto::engine {
          * */
         virtual auto Shutdown() -> void = 0;
 
-
         /**
          * @brief Updates the application state.
          * */
         virtual auto Update() -> void = 0;
-
 
         template<typename LayerType, typename... Args>
         auto PushLayer(Args&&... args) -> void {
@@ -80,19 +70,22 @@ namespace mikoto::engine {
             mLayers.PushLayer<LayerType>( eastl::forward<Args>( args )... );
         }
 
-
         template<typename LayerType>
         auto PopLayer() -> void {
             MKT_BEGIN_PROFILER();
             mLayers.PopLayer<LayerType>();
         }
 
-
         /**
          * @brief Checks if the application is running.
          * @returns True if the application is running, false otherwise.
          * */
         MKT_NODISCARD auto IsRunning() const -> bool;
+
+        /**
+         * @brief Destructs this application after exiting its scope.
+         * */
+        ~Application() override = default;
 
     protected:
         LayerStack mLayers{};

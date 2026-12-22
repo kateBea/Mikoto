@@ -38,8 +38,6 @@ namespace mikoto::renderer {
     public:
         static constexpr eastl::string_view kPass{ "Compatibility.Shadows" };
 
-        MKT_NODISCARD static auto GetResolution( ShadowMapQuality quality ) -> core::u32;
-
         /** Creates the shadow targets and registers the shadow pass. */
         auto Register( FrameGraph &graph, CompatibilityTargets &targets, const CompatibilityGeometryModule &geometry,
             const CompatibilityEnvironmentModule &environment ) -> void;
@@ -49,9 +47,11 @@ namespace mikoto::renderer {
             const SceneRenderSettings &settings, core::u32 resolution ) -> bool;
         auto Clear() -> void;
 
-        MKT_NODISCARD auto GetMatrix() const -> const core::float4x4 & { return mView.mViewProjection; }
         MKT_NODISCARD auto GetLightIndex() const -> core::u32 { return mLightIndex; }
         MKT_NODISCARD auto GetDiagnostics() const -> const ShadowDiagnostics & { return mDiagnostics; }
+        MKT_NODISCARD auto GetMatrix() const -> const core::float4x4 & { return mView.mViewProjection; }
+
+        MKT_NODISCARD static auto GetResolution( ShadowMapQuality quality ) -> core::u32;
 
     private:
         CompatibilityFrameConstants mView{};// The light's view, read by the shadow shaders.

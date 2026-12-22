@@ -102,6 +102,8 @@ namespace mikoto::renderer {
         struct Groom {
             entt::entity mEntity{ entt::null };
             asset::GroomHandle mSource{};
+
+            // Its ranges in the shared buffers.
             core::u32 mFirstStrand{};
             core::u32 mStrandCount{};
             core::u32 mPointsPerStrand{};
@@ -111,16 +113,23 @@ namespace mikoto::renderer {
             core::u32 mFrameCount{};
             core::u32 mFirstCapsule{};     // its body capsules, if skinned
             core::u32 mCapsuleCount{};
+
             core::f32 mRootRadius{};       // groom space, the widest root
             core::f32 mWorldRootRadius{};  // the same in world units
             core::f32 mReach{};            // groom space, the farthest point from its root
+
             core::float3 mMinimum{};       // world box of every reachable point
             core::float3 mMaximum{};
+
+            // Level of detail.
             core::f32 mStrandPixels{};     // LOD: projected width below which strands are dropped, 0 for no LOD
             core::f32 mMinimumFraction{ 1.0f };
+
+            // For ray tracing.
             core::float4 mTraceMaterial{}; // eta, beta_m, beta_n, alpha for the traced material
             core::float3 mAbsorption{};    // sigma_a
             core::float3 mColor{};         // the raster colour, exp( -4 sigma_a )
+
             bool mMoving{ true };          // its strands may have moved this frame ( traced strips are rewritten )
         };
 
@@ -132,14 +141,16 @@ namespace mikoto::renderer {
         /** Restarts every groom from its pose: after a world reset or an origin shift. */
         auto Invalidate() -> void;
 
+        MKT_NODISCARD auto GetPointCount() const -> core::u32;
+        MKT_NODISCARD auto GetGuideCount() const -> core::u32;
+        MKT_NODISCARD auto GetStrandCount() const -> core::u32;
         MKT_NODISCARD auto GetGrooms() const -> const eastl::vector<Groom> &;
         MKT_NODISCARD auto FindGroom( core::u32 entity ) const -> const Groom *;
         MKT_NODISCARD auto GetStorage( HairStorage storage ) const -> const eastl::shared_ptr<FGSharedBufferStorage> &;
-        MKT_NODISCARD auto GetPointCount() const -> core::u32;
-        MKT_NODISCARD auto GetStrandCount() const -> core::u32;
-        MKT_NODISCARD auto GetGuideCount() const -> core::u32;
 
     private:
+        // [Internal types]
+
         // A skinned guide root: the four strongest joints of the nearest skinned vertex.
         struct RootBinding {
             core::uint4 mJoints{};
@@ -152,11 +163,6 @@ namespace mikoto::renderer {
             bool mSkinned{};
         };
 
-        auto BuildLayout( const eastl::vector<Layout> &layout, eastl::span<const asset::MeshNode *const> meshes ) -> void;
-
-        /** Binds the roots of frames [ firstFrame, end ) to the mesh's nearest skinned vertices. */
-        auto BindRoots( core::u32 firstFrame, const asset::MeshNode &mesh ) -> void;
-
         // A body capsule in the mesh's rest space, carried by one skinning joint.
         struct Capsule {
             core::u32 mJoint{};// palette index
@@ -165,21 +171,35 @@ namespace mikoto::renderer {
             core::f32 mRadius{};
         };
 
+    private:
+        // [Internal usage]
+        auto BuildLayout( const eastl::vector<Layout> &layout, eastl::span<const asset::MeshNode *const> meshes ) -> void;
+
+        /** Binds the roots of frames [ firstFrame, end ) to the mesh's nearest skinned vertices. */
+        auto BindRoots( core::u32 firstFrame, const asset::MeshNode &mesh ) -> void;
+
         /** Fits a capsule to the skin each joint carries and keeps those the groom can reach. */
         auto BuildCapsules( Groom &groom, const asset::MeshNode &mesh ) -> void;
 
+    private:
         const scene::World *mWorld{};
         eastl::array<eastl::shared_ptr<FGSharedBufferStorage>, kHairStorageCount> mStorages{};
 
         // Layout, rebuilt when the set of grooms changes.
         eastl::vector<Layout> mLayout{};
         eastl::vector<Groom> mGrooms{};
+
+        // Rest pose of the strands.
         eastl::vector<core::float4> mRest{};
         eastl::vector<HairStrandRecord> mStrands{};
         eastl::vector<core::u32> mGuides{};
+
+        // Skinned grooms.
         eastl::vector<RootBinding> mBindings{};      // per skinned frame
         eastl::vector<core::float3> mBindingRoots{}; // per skinned frame: its guide's root, groom space
         eastl::vector<Capsule> mCapsules{};          // per skinned groom: its body capsules
+
+        // Where the grooms were a step ago.
         eastl::vector<core::float3> mPreviousTranslations{};
         eastl::vector<core::float4x4> mPreviousTransforms{};
         eastl::vector<core::u32> mSettleFrames{};// per groom: frames left until its strands come to rest
@@ -188,8 +208,10 @@ namespace mikoto::renderer {
         // This frame.
         eastl::vector<HairGroomRecord> mRecords{};
         eastl::vector<core::float4x4> mFrames{};
+
         core::u32 mDensityGrooms{};
         core::f32 mPreviousStep{};
+
         core::double3 mOrigin{};
         bool mUploadLayout{};
         bool mReset{ true };

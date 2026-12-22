@@ -49,6 +49,7 @@ namespace mikoto::renderer {
         auto Execute() -> void;
 
     private:
+        // [Internal types]
         struct Submission {
             rhi::QueueType mQueueType{ rhi::QueueType::eInvalid };
             rhi::IQueue *mQueue{};
@@ -56,6 +57,7 @@ namespace mikoto::renderer {
         };
 
     private:
+        // [Internal usage]
         auto Validate( const Submission &submission ) const -> void;
 
         // Topological order of mSubmissions by their fence values. Adds a GPU wait where

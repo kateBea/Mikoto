@@ -47,13 +47,8 @@ namespace mikoto::platform {
         EventHandler( EventCategory category, HandlerFunc&& func );
 
         EventHandler( EventHandler&& other ) noexcept = default;
+
         auto operator=( EventHandler&& other ) noexcept -> EventHandler& = default;
-
-        MKT_NODISCARD auto Exec( Event& event ) const -> bool;
-
-        MKT_NODISCARD auto GetType() const -> EventType;
-        MKT_NODISCARD auto GetCategory() const -> EventCategory;
-        MKT_NODISCARD auto GetHandler() const -> HandlerFunc;
 
         /**
          * Returns true if this EventHandlerWrapper and other are the same, meaning
@@ -62,6 +57,12 @@ namespace mikoto::platform {
          * @returns true if this EventHandlerWrapper and other are the same, false otherwise
          * */
         auto operator==( const EventHandler& other ) const -> bool;
+
+        MKT_NODISCARD auto Exec( Event& event ) const -> bool;
+
+        MKT_NODISCARD auto GetType() const -> EventType;
+        MKT_NODISCARD auto GetHandler() const -> HandlerFunc;
+        MKT_NODISCARD auto GetCategory() const -> EventCategory;
 
     private:
         EventType mType{ EventType::UNKNOWN_EVENT };
@@ -95,10 +96,10 @@ namespace mikoto::platform {
     public:
         Subscriber() = default;
 
-        MKT_NODISCARD auto GetID() const -> const math::random::Guid&;
-
         auto GetHandler( EventType type ) -> HandlerFunc;
         auto GetHandler( EventCategory type ) -> HandlerFunc;
+
+        MKT_NODISCARD auto GetID() const -> const math::random::Guid&;
 
         virtual ~Subscriber();
 
@@ -127,15 +128,13 @@ namespace mikoto::platform {
     public:
         explicit EventSystem( const EventServiceCreateInfo& options );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         auto PollEvents() -> void;
 
         auto Subscribe( Subscriber* subscriber ) -> void;
         auto UnSubscribe( const Subscriber* subscriber ) -> void;
-
-        MKT_NODISCARD auto IsSubscribed( Subscriber* subscriber ) -> bool;
 
         /**
          * Queues an event to be processed later by the event service.
@@ -159,13 +158,10 @@ namespace mikoto::platform {
             Dispatch( *event );
         }
 
+        MKT_NODISCARD auto IsSubscribed( Subscriber* subscriber ) -> bool;
+
     private:
-        template<typename EventType, typename... Args>
-            requires IsEventDerived<EventType>
-        MKT_NODISCARD static auto MakeEvent( Args&&... args ) -> eastl::unique_ptr<Event> {
-            MKT_BEGIN_PROFILER();
-            return eastl::make_unique<EventType>( eastl::forward<Args>( args )... );
-        }
+        // [Internal usage]
 
         /**
          * Adds the given event to the queue of unhandled events
@@ -179,8 +175,14 @@ namespace mikoto::platform {
             mEventQueue.emplace_back( eastl::forward<Args>( params )... );
         }
 
-    private:
         auto Dispatch( Event& event ) -> void;
+
+        template<typename EventType, typename... Args>
+            requires IsEventDerived<EventType>
+        MKT_NODISCARD static auto MakeEvent( Args&&... args ) -> eastl::unique_ptr<Event> {
+            MKT_BEGIN_PROFILER();
+            return eastl::make_unique<EventType>( eastl::forward<Args>( args )... );
+        }
 
     private:
         std::mutex mPushEventMutex{};

@@ -50,8 +50,6 @@ namespace mikoto::renderer {
      */
     class IViewFeature {
     public:
-        virtual ~IViewFeature() = default;
-
         // Before the view prepares: the feature's work in the world's own graph.
         virtual auto PrepareWorldGraph() -> void {}
 
@@ -67,6 +65,8 @@ namespace mikoto::renderer {
 
         // The passes that draw surfaces, which the armature-only view hides.
         MKT_NODISCARD virtual auto GetSurfacePasses() const -> eastl::span<const core::cstr> { return {}; }
+
+        virtual ~IViewFeature() = default;
     };
 
     using ViewFeatureFactory = eastl::function<eastl::unique_ptr<IViewFeature>( rhi::RenderResolution resolution )>;

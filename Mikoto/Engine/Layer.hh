@@ -25,10 +25,10 @@ namespace mikoto::engine {
 
     class ILayer {
     public:
-        virtual auto OnUpdate( float deltaTime ) -> void = 0;
-        virtual auto OnRender( float deltaTime ) -> void = 0;
         virtual auto OnCreate() -> void = 0;
         virtual auto OnDestroy() -> void = 0;
+        virtual auto OnUpdate( float deltaTime ) -> void = 0;
+        virtual auto OnRender( float deltaTime ) -> void = 0;
 
         // Layers are not subscribers, instead subscribers can propagate
         // events to them through the layer stack. An event could be

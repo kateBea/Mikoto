@@ -75,9 +75,6 @@ namespace mikoto::editor {
             eCancelled
         };
 
-        /** The transform the G, R or S key pressed this frame starts, if any. */
-        MKT_NODISCARD static auto GetPressedKind() -> eastl::optional<ModalTransformKind>;
-
         /** Starts transforming @p frame ( pivot at its origin ) from the mouse at @p mouse. The
          * actor's box about the pivot, in the frame's space, is what rests on surfaces. */
         auto Begin( ModalTransformKind kind, const core::float4x4 &frame, const core::float2 &mouse, const core::float3 &boundsMinimum,
@@ -93,16 +90,22 @@ namespace mikoto::editor {
 
         MKT_NODISCARD auto IsActive() const -> bool { return mActive; }
         MKT_NODISCARD auto GetKind() const -> ModalTransformKind { return mKind; }
-        MKT_NODISCARD auto GetStartFrame() const -> const core::float4x4 & { return mStart; }
         MKT_NODISCARD auto GetFrame() const -> const core::float4x4 & { return mFrame; }
+        MKT_NODISCARD auto GetStartFrame() const -> const core::float4x4 & { return mStart; }
+
+        /** The transform the G, R or S key pressed this frame starts, if any. */
+        MKT_NODISCARD static auto GetPressedKind() -> eastl::optional<ModalTransformKind>;
 
     private:
+        // [Internal types]
         enum class Constraint : core::u8 {
             eNone,
             eAxis,
             ePlane// across mAxis
         };
 
+    private:
+        // [Internal usage]
         auto ReadKeys() -> void;
         auto Restart( ModalTransformKind kind, const core::float2 &mouse ) -> void;
         auto Evaluate( const ModalTransformView &view, const core::float2 &mouse, bool snapping, const TransformSnap &snap ) -> void;
@@ -117,18 +120,26 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetTypedValue() const -> eastl::optional<core::f32>;
         MKT_NODISCARD auto GetStatusText() const -> eastl::string;
 
+    private:
+        // Where the selection and the mouse were when it began.
         core::float4x4 mStart{ 1.0f };
         core::float4x4 mFrame{ 1.0f };
         core::float2 mStartMouse{};
         core::float3 mBoundsMinimum{};
         core::float3 mBoundsMaximum{};
+
+        // The last move, and the reading it came from.
         core::float3 mMoved{};      // the last move, for the status line
         core::f32 mValue{};         // the last angle in degrees or scale factor
         core::f32 mScreenAngle{};   // accumulated turn of the mouse about the pivot, radians
         core::f32 mPreviousAngle{};
+
+        // Digits typed so far, and the constraint.
         eastl::string mTyped{};
         Constraint mConstraint{ Constraint::eNone };
         core::u32 mAxis{};
+
+        // State of the running transform.
         ModalTransformKind mKind{ ModalTransformKind::eMove };
         bool mLocal{};
         bool mActive{};

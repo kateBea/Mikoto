@@ -45,7 +45,6 @@ namespace mikoto::ui {
     class RmlRenderInterface final : public Rml::RenderInterface {
     public:
         explicit RmlRenderInterface( renderer::rhi::IGpuDevice *device );
-        ~RmlRenderInterface() override;
 
         /** Calls until EndTarget record into this list ( cleared first ). */
         auto BeginTarget( UiDrawList &list, core::uint2 size ) -> void;
@@ -57,13 +56,13 @@ namespace mikoto::ui {
         /** Drops every texture and geometry ( shutdown ). */
         auto Clear() -> void;
 
+        auto ReleaseGeometry( Rml::CompiledGeometryHandle geometry ) -> void override;
         auto CompileGeometry( Rml::Span<const Rml::Vertex> vertices, Rml::Span<const int> indices ) -> Rml::CompiledGeometryHandle override;
         auto RenderGeometry( Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation, Rml::TextureHandle texture ) -> void override;
-        auto ReleaseGeometry( Rml::CompiledGeometryHandle geometry ) -> void override;
 
+        auto ReleaseTexture( Rml::TextureHandle texture ) -> void override;
         auto LoadTexture( Rml::Vector2i &dimensions, const Rml::String &source ) -> Rml::TextureHandle override;
         auto GenerateTexture( Rml::Span<const Rml::byte> source, Rml::Vector2i dimensions ) -> Rml::TextureHandle override;
-        auto ReleaseTexture( Rml::TextureHandle texture ) -> void override;
 
         auto EnableScissorRegion( bool enable ) -> void override;
         auto SetScissorRegion( Rml::Rectanglei region ) -> void override;
@@ -73,11 +72,14 @@ namespace mikoto::ui {
 
         auto SetTransform( const Rml::Matrix4f *transform ) -> void override;
 
+        auto ReleaseShader( Rml::CompiledShaderHandle shader ) -> void override;
         auto CompileShader( const Rml::String &name, const Rml::Dictionary &parameters ) -> Rml::CompiledShaderHandle override;
         auto RenderShader( Rml::CompiledShaderHandle shader, Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation, Rml::TextureHandle texture ) -> void override;
-        auto ReleaseShader( Rml::CompiledShaderHandle shader ) -> void override;
+
+        ~RmlRenderInterface() override;
 
     private:
+        // [Internal types]
         struct Geometry {
             eastl::vector<UiVertex> mVertices{};
             eastl::vector<core::u32> mIndices{};
@@ -102,14 +104,18 @@ namespace mikoto::ui {
             core::u64 mFrame{};
         };
 
-        MKT_NODISCARD auto RecordGeometry( Rml::CompiledGeometryHandle geometry ) -> Geometry *;
-        MKT_NODISCARD auto RecordTexture( Rml::TextureHandle texture ) -> core::u32;
-        MKT_NODISCARD auto CurrentScissor() const -> UiDrawCommand;
+    private:
+        // [Internal usage]
         auto PushCommand( Geometry &geometry, Rml::Vector2f translation, core::u32 texture, core::u32 gradient ) -> void;
+
+        MKT_NODISCARD auto CurrentScissor() const -> UiDrawCommand;
+        MKT_NODISCARD auto RecordTexture( Rml::TextureHandle texture ) -> core::u32;
+        MKT_NODISCARD auto RecordGeometry( Rml::CompiledGeometryHandle geometry ) -> Geometry *;
 
         template<typename T>
         MKT_NODISCARD static auto Allocate( eastl::vector<T> &slots, eastl::vector<core::u32> &free ) -> core::u32;
 
+    private:
         renderer::rhi::IGpuDevice *mDevice{};
 
         // Handles are slot + 1, so 0 stays RmlUi's "none".
@@ -119,6 +125,7 @@ namespace mikoto::ui {
         eastl::vector<core::u32> mFreeTextures{};
         eastl::vector<UiGradient> mGradients{};
         eastl::vector<core::u32> mFreeGradients{};
+
         eastl::vector<ReleasedTexture> mReleased{};
 
         // The target being recorded.
@@ -145,8 +152,8 @@ namespace mikoto::ui {
 
         auto LogMessage( Rml::Log::Type type, const Rml::String &message ) -> bool override;
 
-        auto SetClipboardText( const Rml::String &text ) -> void override;
         auto GetClipboardText( Rml::String &text ) -> void override;
+        auto SetClipboardText( const Rml::String &text ) -> void override;
 
     private:
         std::chrono::steady_clock::time_point mStart{ std::chrono::steady_clock::now() };
@@ -156,12 +163,12 @@ namespace mikoto::ui {
      * from the project's folder. */
     class RmlFileInterface final : public Rml::FileInterface {
     public:
-        auto Open( const Rml::String &path ) -> Rml::FileHandle override;
         auto Close( Rml::FileHandle file ) -> void override;
-        auto Read( void *buffer, size_t size, Rml::FileHandle file ) -> size_t override;
-        auto Seek( Rml::FileHandle file, long offset, int origin ) -> bool override;
         auto Tell( Rml::FileHandle file ) -> size_t override;
         auto Length( Rml::FileHandle file ) -> size_t override;
+        auto Open( const Rml::String &path ) -> Rml::FileHandle override;
+        auto Seek( Rml::FileHandle file, long offset, int origin ) -> bool override;
+        auto Read( void *buffer, size_t size, Rml::FileHandle file ) -> size_t override;
 
         /** Where a document's path is read from ( see the class ). */
         MKT_NODISCARD static auto Resolve( const Rml::String &path ) -> Rml::String;

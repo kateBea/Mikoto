@@ -95,11 +95,15 @@ namespace mikoto::scripting {
         core::i32 mFrameCap{};
 
         GameQualityPreset mPreset{ GameQualityPreset::eHigh };
+
+        // Shadows and occlusion.
         GameShadowQuality mShadowQuality{ GameShadowQuality::eMedium };
         bool mShadows{ true };
         bool mAmbientOcclusion{ true };
+
         GameAntiAliasing mAntiAliasing{ GameAntiAliasing::eOff };
         GameRenderResolution mRenderResolution{ GameRenderResolution::e1080p };
+
         bool mBloom{ true };
         bool mRayTracedShadows{};
 
@@ -170,6 +174,7 @@ namespace mikoto::scripting {
         MKT_NODISCARD static auto GetResolutions() -> eastl::span<const GameResolution>;
 
     private:
+        // [Internal usage]
         static auto Apply() -> void;
     };
 

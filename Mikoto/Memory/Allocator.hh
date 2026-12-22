@@ -66,12 +66,13 @@ namespace mikoto::memory {
 
     class IAllocator {
     public:
-        virtual ~IAllocator() = default;
-
         virtual auto Free(const Allocation& allocation) -> void = 0;
-        MKT_NODISCARD virtual auto Allocate(core::usize size, core::usize alignment) -> eastl::optional<Allocation> = 0;
 
         virtual auto Reset() -> void; // optional override
+
+        MKT_NODISCARD virtual auto Allocate(core::usize size, core::usize alignment) -> eastl::optional<Allocation> = 0;
+
+        virtual ~IAllocator() = default;
     };
 }
 

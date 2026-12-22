@@ -41,12 +41,47 @@ namespace mikoto::renderer::d3d12 {
 
     class Buffer final : public rhi::IBuffer {
     public:
+        explicit Buffer( const rhi::BufferCreateDescription& createInfo, DeviceResources& resources );
+
+        MKT_NODISCARD operator ID3D12Resource*() const;
+
+        auto GetCount() const -> core::usize override;
+        auto GetFormat() const -> rhi::Format override;
+        auto GetSizeBytes() const -> core::usize override;
         auto GetUsage() const -> rhi::BufferUsageFlags override;
         auto GetDataType() const -> rhi::BufferDataType override;
         auto GetData() const -> memory::BufferSpanHandle override;
-        auto GetSizeBytes() const -> core::usize override;
-        auto GetFormat() const -> rhi::Format override;
-        auto GetCount() const -> core::usize override;
+
+        auto PersistentMap() -> void*;
+        auto PersistentUnmap() -> void;
+
+        auto SetDebugName( eastl::string_view name) -> void override;
+
+        auto CreateCBV(core::usize descriptor, rhi::BufferRange range, rhi::Format format = rhi::Format::eUnknown) const -> void;
+        auto CreateSRV(core::usize descriptor, rhi::BufferRange range, rhi::ResourceType resourceType = rhi::ResourceType::eInvalid, rhi::Format format = rhi::Format::eUnknown) const -> void;
+        auto CreateUAV(core::usize descriptor, rhi::BufferRange range, rhi::ResourceType resourceType = rhi::ResourceType::eInvalid, rhi::Format format = rhi::Format::eUnknown) const -> void;
+
+        MKT_NODISCARD auto GetGpuDeviceAddress() -> rhi::DeviceAddress override;
+        MKT_NODISCARD auto GetShaderDeviceAddress() -> rhi::DeviceAddress override;
+
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
+
+        MKT_NODISCARD auto IsMapped() const -> bool;
+        MKT_NODISCARD auto GetMappedAddress() -> void*;
+        MKT_NODISCARD auto GetMappedAddress() const -> const void*;
+
+        MKT_NODISCARD auto GetResourceIndex() const -> DescriptorIndex;
+
+        static auto CreateNullSRV(core::usize descriptor, rhi::Format format, ID3D12Device2* device) -> void;
+        static auto CreateNullUAV(core::usize descriptor, rhi::Format format, ID3D12Device2* device) -> void;
+
+        ~Buffer() override;
+
+    private:
+        // [Internal usage]
+        auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         memory::BufferSpanHandle mUploadContents{};
@@ -67,42 +102,6 @@ namespace mikoto::renderer::d3d12 {
 
         rhi::Format mFormat{ rhi::Format::eUnknown };
 
-    public:
-        explicit Buffer( const rhi::BufferCreateDescription& createInfo, DeviceResources& resources );
-
-        auto PersistentMap() -> void*;
-        auto PersistentUnmap() -> void;
-
-        auto SetDebugName( eastl::string_view name) -> void override;
-
-        MKT_NODISCARD auto GetGpuDeviceAddress() -> rhi::DeviceAddress override;
-        MKT_NODISCARD auto GetShaderDeviceAddress() -> rhi::DeviceAddress override;
-
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
-
-        MKT_NODISCARD auto IsMapped() const -> bool;
-        MKT_NODISCARD auto GetMappedAddress() -> void*;
-        MKT_NODISCARD auto GetMappedAddress() const -> const void*;
-
-        MKT_NODISCARD auto GetResourceIndex() const -> DescriptorIndex;
-
-        auto CreateCBV(core::usize descriptor, rhi::BufferRange range, rhi::Format format = rhi::Format::eUnknown) const -> void;
-        auto CreateSRV(core::usize descriptor, rhi::BufferRange range, rhi::ResourceType resourceType = rhi::ResourceType::eInvalid, rhi::Format format = rhi::Format::eUnknown) const -> void;
-        auto CreateUAV(core::usize descriptor, rhi::BufferRange range, rhi::ResourceType resourceType = rhi::ResourceType::eInvalid, rhi::Format format = rhi::Format::eUnknown) const -> void;
-
-        static auto CreateNullSRV(core::usize descriptor, rhi::Format format, ID3D12Device2* device) -> void;
-        static auto CreateNullUAV(core::usize descriptor, rhi::Format format, ID3D12Device2* device) -> void;
-
-        MKT_NODISCARD operator ID3D12Resource*() const;
-
-        ~Buffer() override;
-
-    private:
-        auto Destroy() -> void override;
-        auto Initialize() -> void override;
-
-    private:
         void* mMappedAddress{};
         BufferAllocation mAllocation{};
         bool mKeepInitializerResources{ false };

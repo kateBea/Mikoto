@@ -83,9 +83,9 @@ namespace mikoto::physics {
     class PhysicsSceneBridge final {
     public:
         PhysicsSceneBridge( scene::World &scene, IPhysicsEngine &engine, eastl::unique_ptr<IPhysicsWorld> world );
-        ~PhysicsSceneBridge();
 
         PhysicsSceneBridge( const PhysicsSceneBridge & ) = delete;
+
         auto operator=( const PhysicsSceneBridge & ) -> PhysicsSceneBridge & = delete;
 
         /** Builds and updates actors from the scene. World thread, between steps. */
@@ -97,29 +97,39 @@ namespace mikoto::physics {
         auto StartStep( core::f32 step ) -> void;
         auto FinishStep() -> void;
         auto Step( core::f32 step ) -> void;
-        MKT_NODISCARD auto IsStepping() const -> bool;
 
         /** Writes poses to the scene, blended between the last two steps.
          * @param alpha Fraction of a step the world is past the latest step, in [0, 1].
          */
         auto Present( core::f32 alpha ) -> void;
 
-        auto AddRigidBody( scene::Actor *entity ) -> void;
-        auto AddCollider( scene::Actor *entity ) -> void;
-        auto RemoveEntityBody( entt::entity entity ) -> void;
         auto ClearBodies() -> void;
+        auto AddCollider( scene::Actor *entity ) -> void;
+        auto AddRigidBody( scene::Actor *entity ) -> void;
+        auto RemoveEntityBody( entt::entity entity ) -> void;
 
         auto SetGravityBody( GravityBody body ) -> void;
-        MKT_NODISCARD auto GetGravityBody() const -> GravityBody;
         auto SetGravity( const core::float3 &gravity ) -> void;
-        MKT_NODISCARD auto GetGravity() const -> core::float3;
 
         auto RestartContactNotifications() -> void;
+
+        auto EndSoftBodyGrab() -> void;
+        auto SetSoftBodyGrabTarget( const core::float3 &target ) -> void;
+        auto ReadSoftBodyParticles( entt::entity entity, eastl::vector<SoftBodyParticle> &particles ) const -> void;
+
+        /** @param camera Relative to the world's origin, like the scene's cameras. */
+        auto DrawPhysics( IPhysicsDebugRenderer &renderer, const PhysicsDebugDrawSettings &settings, const core::float3 &camera ) -> void;
+
+        MKT_NODISCARD auto IsStepping() const -> bool;
+
+        MKT_NODISCARD auto GetGravity() const -> core::float3;
+        MKT_NODISCARD auto GetGravityBody() const -> GravityBody;
+
         MKT_NODISCARD auto GetContactEvents() -> eastl::vector<ContactEvent>;
         MKT_NODISCARD auto GetDroppedContactEventCount() const -> core::usize;
 
-        MKT_NODISCARD auto GetColliderError( entt::entity entity ) const -> const char *;
         MKT_NODISCARD auto GetBodyCount() const -> core::usize;
+        MKT_NODISCARD auto GetColliderError( entt::entity entity ) const -> const char *;
 
         MKT_NODISCARD auto CastRay( const RayCast &ray, bool staticOnly = false ) const -> RayCastHit;
         /** The same, with @p filter choosing the bodies it may hit. */
@@ -134,15 +144,9 @@ namespace mikoto::physics {
          */
         MKT_NODISCARD auto ReadJoint( core::u64 guid, core::f32 &position ) const -> bool;
 
-        MKT_NODISCARD auto PickSoftBody( const RayCast &ray ) const -> SoftBodyHit;
-        MKT_NODISCARD auto BeginSoftBodyGrab( const SoftBodyHit &hit ) -> bool;
-        auto SetSoftBodyGrabTarget( const core::float3 &target ) -> void;
-        auto EndSoftBodyGrab() -> void;
         MKT_NODISCARD auto IsSoftBodyGrabActive() const -> bool;
-        auto ReadSoftBodyParticles( entt::entity entity, eastl::vector<SoftBodyParticle> &particles ) const -> void;
-
-        /** @param camera Relative to the world's origin, like the scene's cameras. */
-        auto DrawPhysics( IPhysicsDebugRenderer &renderer, const PhysicsDebugDrawSettings &settings, const core::float3 &camera ) -> void;
+        MKT_NODISCARD auto BeginSoftBodyGrab( const SoftBodyHit &hit ) -> bool;
+        MKT_NODISCARD auto PickSoftBody( const RayCast &ray ) const -> SoftBodyHit;
 
         /** The capabilities of the scene's world; components needing others are skipped. */
         MKT_NODISCARD auto GetCapabilities() const -> PhysicsCapabilityFlags;
@@ -161,7 +165,11 @@ namespace mikoto::physics {
             return IsComponentSupported<T>( GetCapabilities() );
         }
 
+        ~PhysicsSceneBridge();
+
     private:
+        // [Internal types]
+
         // Revisions of everything a primitive body is built from. Bodies whose inputs did not
         // change since the last synchronization are skipped.
         struct BodyInputs {
@@ -174,22 +182,30 @@ namespace mikoto::physics {
 
         struct BodyState {
             PhysicsActorID mActor{};
+
+            // The shape, and what it was cooked from.
             ColliderShapeDescription mDescription{};
             ShapeHandle mShape{};
             asset::ModelHandle mModel{};// keeps the CPU geometry alive while mDescription points into it
+
             bool mShapeValid{};
             bool mCookingFailed{};
+
             bool mTrigger{};
 
             // Waiting for a background batch; the token names the batch.
             core::u64 mPendingBatch{};
 
+            // Pose.
             core::double3 mPosition{};// pose last seen in or written to the scene
             core::quat mRotation{ 1, 0, 0, 0 };
             PhysicsPose mPreviousPose{}, mSimulatedPose{};// the last two steps, for presentation
+
             eastl::optional<BodyInputs> mInputs{};
+
             core::float3 mLinearVelocity{};
             core::float3 mAngularVelocity{};
+
             eastl::string mError{};
 
             // A kinematic body the scene moved: the pose it reaches over the next step.
@@ -217,9 +233,12 @@ namespace mikoto::physics {
         struct JointState {
             PhysicsJointID mJoint{};
             JointAttachment mAttachment{};
+
+            // The bodies and joints it connects.
             PhysicsActorID mActorA{};
             PhysicsActorID mActorB{};
             PhysicsJointID mDependencyA{}, mDependencyB{};
+
             core::u64 mRevision{};
             entt::id_type mType{};
             eastl::string mError{};
@@ -268,12 +287,17 @@ namespace mikoto::physics {
             PhysicsActorID mBody{};
             core::u64 mRevision{};
             bool mCloth{};
+
+            // The simulated mesh.
             asset::ModelHandle mModel{};
             renderer::MeshRenderDataHandle mSource{};
             eastl::vector<core::u32> mVertexMap{};// render vertex -> simulated particle
+
+            // Where the scene last placed it.
             core::float3 mScale{ 1 };
             core::double3 mPosition{};
             core::quat mRotation{ 1, 0, 0, 0 };
+
             eastl::string mError{};
         };
 
@@ -291,10 +315,14 @@ namespace mikoto::physics {
          */
         struct BackgroundBatch {
             core::u64 mToken{};
+
+            // What to add: one entry per entity.
             eastl::vector<entt::entity> mEntities{};
             eastl::vector<ColliderShapeDescription> mShapes{};
             eastl::vector<asset::ModelHandle> mModels{};
             eastl::vector<PhysicsActorDescription> mActors{};
+
+            // What came out of it.
             eastl::vector<eastl::string> mErrors{};
             eastl::vector<PhysicsActorID> mIDs{};
             PhysicsActorBatch mBatch{};
@@ -302,15 +330,13 @@ namespace mikoto::physics {
         };
 
     private:
+        // [Internal usage]
         auto ConnectObservers() -> void;
         auto DisconnectObservers() -> void;
         auto OnStructureChanged( entt::registry &registry, entt::entity entity ) -> void;
 
-        // Bodies ( PhysicsSceneBridgeBodies.cc ).
-        MKT_NODISCARD auto ReadBodyInputs( entt::entity entity ) const -> eastl::optional<BodyInputs>;
-        MKT_NODISCARD auto IsBodyCurrent( entt::entity entity ) const -> bool;
-        auto ReadColliderDescription( entt::entity entity, bool &trigger, eastl::vector<entt::entity> *ancestors = nullptr ) -> ColliderShapeDescription;
         auto ReadHeightField( entt::entity entity, ColliderShapeDescription &description ) -> void;
+        auto ReadColliderDescription( entt::entity entity, bool &trigger, eastl::vector<entt::entity> *ancestors = nullptr ) -> ColliderShapeDescription;
 
         /** The entity's 2D collider, if it has one; throws when the world is 3D. */
         auto ReadCollider2DDescription( entt::entity entity, ColliderShapeDescription &description, bool &trigger ) -> bool;
@@ -360,12 +386,10 @@ namespace mikoto::physics {
         auto SynchronizeRagdolls() -> void;
         auto UpdateRagdollPoses( core::f32 blend ) -> void;
 
-        // Terrain tiles ( PhysicsSceneBridgeTerrain.cc ).
-        MKT_NODISCARD auto IsTerrainStreaming() const -> bool;
+        auto StreamTerrainTiles() -> void;
+        auto FlagTerrainModeChanges() -> void;
         auto SynchronizeTerrainTiles( entt::entity entity, const ColliderShapeDescription &description,
             const core::double3 &position, const core::quat &rotation, bool trigger ) -> void;
-        auto FlagTerrainModeChanges() -> void;
-        auto StreamTerrainTiles() -> void;
 
         /** Logs, once per component type, a component the world cannot simulate. */
         auto ReportUnsupported( const char *component, PhysicsCapabilityFlags needed ) -> void;
@@ -382,8 +406,16 @@ namespace mikoto::physics {
         }
 
         auto SetEntityWorldPose( entt::entity entity, const core::double3 &position, const core::quat &rotation, const core::float3 &scale = core::float3{ 1 } ) -> void;
-        MKT_NODISCARD auto FindEntityActor( core::u64 guid ) const -> PhysicsActorID;
+
+        // Bodies ( PhysicsSceneBridgeBodies.cc ).
+        MKT_NODISCARD auto ReadBodyInputs( entt::entity entity ) const -> eastl::optional<BodyInputs>;
+        MKT_NODISCARD auto IsBodyCurrent( entt::entity entity ) const -> bool;
+
+        // Terrain tiles ( PhysicsSceneBridgeTerrain.cc ).
+        MKT_NODISCARD auto IsTerrainStreaming() const -> bool;
+
         MKT_NODISCARD auto FindEntity( core::u64 guid ) const -> entt::entity;
+        MKT_NODISCARD auto FindEntityActor( core::u64 guid ) const -> PhysicsActorID;
 
         // Positions relative to the world's origin <-> absolute.
         MKT_NODISCARD auto ToRelative( const core::double3 &position ) const -> core::float3;
@@ -405,8 +437,11 @@ namespace mikoto::physics {
         GravityBody mGravityBody{ GravityBody::eEarth };
         core::f32 mStepDelta{};// the step between StartStep and FinishStep
 
+        // Bodies.
         ankerl::unordered_dense::map<entt::entity, BodyState> mEntityBodies{};
         eastl::vector<entt::entity> mKinematicMoves{};
+
+        // Everything else the bridge keeps in the simulation, by entity.
         ankerl::unordered_dense::map<entt::entity, JointState> mJoints{};
         ankerl::unordered_dense::map<entt::entity, BridgeState> mBridges{};
         ankerl::unordered_dense::map<entt::entity, CharacterState> mCharacters{};
@@ -414,6 +449,7 @@ namespace mikoto::physics {
         ankerl::unordered_dense::map<entt::entity, VehicleState> mVehicles{};
         ankerl::unordered_dense::map<entt::entity, SoftBodyState> mSoftBodies{};
         ankerl::unordered_dense::map<entt::entity, TerrainTiles> mTerrainTiles{};
+
         std::set<entt::entity> mCompoundMembers{};
 
         // Entities that gained or lost a component bodies are built from since the last

@@ -36,8 +36,10 @@ namespace mikoto::renderer {
     struct WaterRefractionLayer {
         FGTextureHandle mColor{};
         FGTextureHandle mDepth{};
+
         FGBufferHandle mPlane{};
         FGBufferHandle mFrame{};
+
         core::u32 mView{};// view of WaterRefractionInfo::mViews
         core::u32 mWidth{};
         core::u32 mHeight{};
@@ -54,6 +56,7 @@ namespace mikoto::renderer {
     class WaterRefractionModule final {
     public:
         explicit WaterRefractionModule( rhi::RenderResolution resolution );
+
         auto SetWorld( const scene::World *world ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
         /** Configures capture resolution before graph registration.
@@ -63,6 +66,12 @@ namespace mikoto::renderer {
 
         auto RegisterPasses( FrameGraph &graph, GeometryShadingModule &geometry,
             TerrainModule &terrain, core::u32 capacity ) -> void;
+
+        /** Finds the shared capture for a water actor.
+         * @param world Water-local to world transform.
+         * @return Capture index, or the invalid index when refraction is disabled.
+         */
+        MKT_NODISCARD auto GetLayerIndex( const core::float4x4 &world ) const -> core::u32;
 
         /** Collects enabled water planes without allocating GPU resources.
          * @param world Borrowed world; null produces an empty collection.
@@ -75,12 +84,6 @@ namespace mikoto::renderer {
          * @return Normalized world plane, with positive distance above water.
          */
         MKT_NODISCARD static auto GetPlane( const core::float4x4 &world ) -> core::float4;
-
-        /** Finds the shared capture for a water actor.
-         * @param world Water-local to world transform.
-         * @return Capture index, or the invalid index when refraction is disabled.
-         */
-        MKT_NODISCARD auto GetLayerIndex( const core::float4x4 &world ) const -> core::u32;
 
     private:
         WaterRefractionPlanes mPlanes{};

@@ -32,9 +32,9 @@ namespace mikoto::renderer::vulkan {
     public:
         explicit Shader( const renderer::rhi::ShaderModuleCreateDescription& desc );
 
-        MKT_NODISCARD auto GetType() const -> rhi::ShaderType override;
-
         auto DumpShaderCode() -> void override;
+
+        MKT_NODISCARD auto GetType() const -> rhi::ShaderType override;
 
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType object ) -> renderer::rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType object ) const -> renderer::rhi::Object override;
@@ -47,12 +47,12 @@ namespace mikoto::renderer::vulkan {
         ~Shader() override;
 
     private:
+        // [Internal usage]
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
-        // [Internal usage]
-        auto CompileGlsl() -> void;
         auto CheckStage() -> void;
+        auto CompileGlsl() -> void;
         auto CreateModule() -> void;
 
     private:

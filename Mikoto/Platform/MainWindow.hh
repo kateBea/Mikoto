@@ -30,7 +30,7 @@ namespace mikoto::platform {
     class MainWindow final : public IWindow, private IOpenGLWindowContext {
     public:
         explicit MainWindow( const WindowProperties& properties );
-        
+
         auto Init() -> void override;
         auto Shutdown() -> void override;
         auto ProcessEvents() -> void override;
@@ -45,10 +45,10 @@ namespace mikoto::platform {
         auto SetTitle( eastl::string_view title ) -> void override;
         auto SetIcon( const core::ubyte* data, core::u32 width, core::u32 height ) -> bool override;
 
+        auto Show() -> void override;
         auto Minimize() -> void override;
         auto RequestClose() -> void override;
         auto ToggleMaximized() -> void override;
-        auto Show() -> void override;
 
         auto SetCustomTitleBar( bool enabled ) -> bool override;
         auto SetTitleBarDragArea( core::f32 x, core::f32 y, core::f32 width, core::f32 height ) -> void override;
@@ -58,22 +58,22 @@ namespace mikoto::platform {
 
         MKT_NODISCARD auto GetWidth() const -> core::i32 override;
         MKT_NODISCARD auto GetHeight() const -> core::i32 override;
-        MKT_NODISCARD auto GetTitle() const -> const eastl::string& override;
         MKT_NODISCARD auto GetScreenMode() const -> ScreenMode override;
-        
+        MKT_NODISCARD auto GetTitle() const -> const eastl::string& override;
+
         MKT_NODISCARD auto GetApi() const -> renderer::rhi::GraphicsAPI override;
-        
+
         MKT_NODISCARD auto IsMinimized() const -> bool override;
         MKT_NODISCARD auto IsMaximized() const -> bool override;
         MKT_NODISCARD auto IsResizable() const -> bool override;
-        MKT_NODISCARD auto IsScreenMode( ScreenMode mode ) const -> bool override;
         MKT_NODISCARD auto HasCustomTitleBar() const -> bool override;
+        MKT_NODISCARD auto IsScreenMode( ScreenMode mode ) const -> bool override;
 
         MKT_NODISCARD auto IsApi( renderer::rhi::GraphicsAPI api ) const -> bool override;
-        
+
         MKT_NODISCARD auto IsCursorMode( CursorMode mode ) const -> bool override;
         MKT_NODISCARD auto IsCursorType( CursorType type ) const -> bool override;
-        
+
         MKT_NODISCARD auto GetCursorMode() const -> CursorMode override;
         MKT_NODISCARD auto GetCursorType() const -> CursorType override;
 
@@ -98,16 +98,17 @@ namespace mikoto::platform {
         ~MainWindow() override;
 
     private:
-        // [Internal usage]
         friend auto PollWindowEvents() -> void;
 
-        MKT_NODISCARD auto MakeCurrent() -> bool override;
-        MKT_NODISCARD auto GetProcAddress( core::cstr name ) const -> Proc override;
-        MKT_NODISCARD auto SwapBuffers() -> bool override;
-        MKT_NODISCARD auto SetSwapInterval( core::i32 interval ) -> bool override;
-
+    private:
+        // [Internal usage]
         auto RefreshWindowChrome() -> void;
         auto PushEvent( const SDL_Event& event ) -> void;
+
+        MKT_NODISCARD auto MakeCurrent() -> bool override;
+        MKT_NODISCARD auto SwapBuffers() -> bool override;
+        MKT_NODISCARD auto SetSwapInterval( core::i32 interval ) -> bool override;
+        MKT_NODISCARD auto GetProcAddress( core::cstr name ) const -> Proc override;
 
     private:
         eastl::string mTitle{};

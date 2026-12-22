@@ -77,9 +77,13 @@ namespace mikoto::physics {
     struct PhysicsActorDescription {
         ShapeHandle mShape{};
         PhysicsPose mPose{};
+
         core::float3 mLinearVelocity{};
         core::float3 mAngularVelocity{};
+
         PhysicsMotionType mMotion{ PhysicsMotionType::eStatic };
+
+        // Mass and surface.
         core::f32 mMass{ 1.0f };
         core::f32 mFriction{ 1.0f };
         core::f32 mRestitution{ 0.0f };
@@ -96,11 +100,15 @@ namespace mikoto::physics {
         PhysicsPose mPose{};
         core::float3 mLinearVelocity{};
         core::float3 mAngularVelocity{};
+
         PhysicsMotionType mMotion{ PhysicsMotionType::eStatic };
         core::f32 mGravityFactor{ 1.0f };
+
         core::f32 mInverseMass{};
         core::f32 mFriction{};
         core::f32 mRestitution{};
+
+        // Flags.
         bool mActive{};
         bool mTrigger{};
         bool mFreezeRotation{};

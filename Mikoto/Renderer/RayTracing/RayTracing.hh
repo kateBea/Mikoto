@@ -271,12 +271,16 @@ namespace mikoto::renderer {
     struct MeshInstance {
         Material mMaterial{};
         core::u64 mShapeRevision{};
+
         MeshRenderDataHandle mMesh{};
         core::float4x4 mTransform{ 1.0f };
         eastl::vector<core::float4x4> mPalette{};
+
+        // Wind.
         core::float4 mFoliageMotion{};
         core::float4 mFoliageShape{};
         core::float4 mFoliageWind{};
+
         const material::SurfaceMaterial *mMaterialSource{};
 
         core::u32 mSlot{ ~0u };// raster instance slot, for GPU deformation
@@ -308,22 +312,29 @@ namespace mikoto::renderer {
     struct SurfaceInstance {
         Material mMaterial{};
         core::float4x4 mTransform{ 1.0f };
+
         core::float3 mMinimum{};// local bounds
         core::float3 mMaximum{};
+
         core::u32 mEntity{};    // entt id of the owning entity
         core::u32 mRecord{};    // index of its record in the kind's buffer
+
         core::u32 mColumns{};
         core::u32 mRows{};
         RaySurfaceKind mKind{};
     };
 
     struct SceneInputs {
+        // Material graphs.
         eastl::vector<const material::MaterialGraphProgram*> mGraphPrograms{};
         ankerl::unordered_dense::map<const material::SurfaceMaterial*, core::u32> mGraphIndices{};
+
         eastl::vector<Light> mLights{};
         eastl::vector<const IesProfile *> mLightProfiles{};// referenced by Light::mProfileTangent.w
+
         eastl::vector<MeshInstance> mMeshes{};
         eastl::vector<SurfaceInstance> mSurfaces{};
+
         eastl::vector<rhi::TextureHandle> mTextures{};
         eastl::vector<RectangleEmitter> mRectangleEmitters{};
 

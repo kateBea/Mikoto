@@ -27,17 +27,22 @@ namespace mikoto::editor {
     /** Loads preview lighting off the UI thread; jobs never capture a panel. */
     class PreviewEnvironment final {
     public:
-        static auto StreetPath() -> filesystem::Path;
-        MKT_NODISCARD static auto DaylightPath() -> filesystem::Path;
         auto Request( const filesystem::Path &path ) -> void;
         /** Returns a completed texture once. A new request replaces only the mailbox. */
         auto Poll( renderer::rhi::TextureHandle &texture ) -> bool;
         auto Poll( asset::AssetHandle<asset::Texture> &texture ) -> bool;
+
         MKT_NODISCARD auto IsRequested() const -> bool;
         MKT_NODISCARD auto GetError() const -> const eastl::string &;
 
+        static auto StreetPath() -> filesystem::Path;
+        MKT_NODISCARD static auto DaylightPath() -> filesystem::Path;
+
     private:
+        // [Internal types]
         struct Load;
+
+    private:
         eastl::shared_ptr<Load> mLoad{};
         eastl::string mError{};
         bool mConsumed{};

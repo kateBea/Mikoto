@@ -476,9 +476,13 @@ namespace mikoto::renderer::rhi {
     struct TextureBarrierDescription {
         ITexture* mTexture{};
         TextureSubresourceSet mSubresourceSet{ kAllSubResources };
+
+        // From.
         TextureLayoutFlags mLayoutBefore{ TextureLayoutBits::Unknown };
         PipelineStageFlags mStageBefore{ PipelineStageFlagsBits::None };
         BarrierAccessFlags mAccessBefore{ BarrierAccessFlagsBits::None };
+
+        // To.
         TextureLayoutFlags mLayoutAfter{ TextureLayoutBits::Unknown };
         PipelineStageFlags mStageAfter{ PipelineStageFlagsBits::None };
         BarrierAccessFlags mAccessAfter{ BarrierAccessFlagsBits::None };
@@ -642,12 +646,7 @@ namespace mikoto::renderer::rhi {
      */
     class ICommandList : public DeviceObject {
     public:
-        /**
-         * @brief Retrieves the counters for the current command-list recording.
-         * @returns Borrowed counters owned by this command list, initially zero.
-         */
-        MKT_NODISCARD virtual auto GetStatistics() const -> const CommandListStatistics& = 0;
-
+        using DeviceObject::Initialize;
 
         /**
          * @brief Records the decoding of one H.264 picture.
@@ -660,7 +659,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto DecodeVideo( const VideoDecodeDescription& description ) -> void = 0;
 
-
         /**
          * Opens a new recording scope using @p desc.
          *
@@ -668,12 +666,10 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Open( const CommandListBeginDescription& desc ) -> void = 0;
 
-
         /**
          * Closes the current recording scope.
          */
         virtual auto Close() -> void = 0;
-
 
         /**
          * @brief Records explicit synchronization barriers immediately.
@@ -681,98 +677,6 @@ namespace mikoto::renderer::rhi {
          * @pre This command list is recording.
          */
         virtual auto SetBarrier( const BarrierDescription& description ) -> void = 0;
-
-
-        /**
-         * @brief Returns the synchronization usage tracked by this command-buffer recording.
-         *
-         * @param resource Resource owned by the same device as this command list.
-         * @returns A copy of the recorded stage/access scopes, including the layout
-         *          for a texture. Returns no value when usage is unknown, the resource
-         *          is only retained, or a texture has no single covering whole-texture use.
-         * @note Usage comes from barriers recorded here, including combined scopes
-         *       for outstanding readers. Texture queries use GetTextureUsage() with
-         *       kAllSubResources; buffer usage is a resource-wide scope summary.
-         * @note This is local recording metadata, not global state or proof of GPU
-         *       completion. It neither examines other command lists nor queries the GPU,
-         *       records a barrier or transfers ownership. No value does not mean unused:
-         *       the caller must supply the source usage from graph/import history.
-         * @see SetBarrier(), GetTextureUsage()
-         */
-        MKT_NODISCARD virtual auto GetResourceUsage( const DeviceObject* resource ) const -> eastl::optional<ResourceUsage> = 0;
-
-
-        /**
-         * @brief Returns a recorded texture usage covering the requested subresources.
-         *
-         * @param texture Texture owned by the same device as this command list.
-         * @param range Mip levels and array slices to query; defaults to all subresources.
-         * @returns The newest overlapping recorded usage if it covers the entire range.
-         *          Returns no value when no usage is known or that overlap covers only
-         *          part of the range, even if an older whole-texture record exists.
-         * @note Separate partial records are not combined into a whole-range answer.
-         *       Query narrower ranges when subresources have independent usages.
-         * @note Reads only this command-buffer recording's barrier metadata. It does
-         *       not change layouts, emit synchronization or wait for GPU completion.
-         *       An unknown result requires an explicit source scope from the caller.
-         * @see GetResourceUsage(), SetBarrier()
-         */
-        MKT_NODISCARD virtual auto GetTextureUsage( const ITexture* texture, const TextureSubresourceSet& range = kAllSubResources ) const -> eastl::optional<ResourceUsage> = 0;
-
-
-        /**
-         * @brief Records a denoiser's prepared one-time uploads and SDK feature creation.
-         *
-         * Expensive CPU preparation belongs to device-side denoiser creation. This
-         * call appends its pending GPU initialization commands to the current recording;
-         * subsequent calls for the same initialized feature record no further setup.
-         *
-         * @param denoiser Non-null denoiser created by this command list's device.
-         * @returns True when the feature is ready and initialization has been recorded,
-         *          including an earlier call. False when unavailable or not ready.
-         *          Success describes recording, not completion of the GPU initialization.
-         * @pre This graphics command list is recording outside a render pass.
-         * @note Submit the recording containing the one-time setup before evaluations
-         *       execute. Setup is consumed at recording time; abandoning that recording
-         *       requires recreating the denoiser rather than retrying this call.
-         * @note Retains the feature in this recording until its work retires. The caller
-         *       owns command-list lifetime, submission and synchronization from setup
-         *       writes to evaluation reads/writes. This call does not submit or wait.
-         * @note Currently implemented on Vulkan; D3D11, D3D12 and OpenGL return false.
-         *       IDenoiser::GetError() provides preparation diagnostics when available.
-         * @see IGpuDevice::CreateDenoiser(), DispatchDenoiser()
-         */
-        MKT_NODISCARD virtual auto InitializeDenoiser( IDenoiser *denoiser ) -> bool = 0;
-
-
-        /**
-         * @brief Records one denoiser evaluation using the supplied images and view data.
-         *
-         * @param denoiser Non-null, initialized feature belonging to this device/view.
-         * @param dispatch Input/output textures and frame parameters matching the
-         *        feature's configured dimensions and required formats. OIDN requires
-         *        color and output; DLSS Ray Reconstruction requires all guide textures.
-         * @returns eSuccess when evaluation commands were recorded; eBusy when the SDK
-         *          is temporarily occupied and evaluation was skipped; eUnavailable when
-         *          unsupported, unready or still awaiting initialization recording;
-         *          eFailed on SDK failure, with diagnostics in IDenoiser::GetError().
-         * @pre This graphics command list is recording outside a render pass.
-         *      Initialization commands are ordered before evaluation. All required
-         *      images are valid storage images in unordered-access layout, with producer
-         *      writes made visible to compute reads and output writes ordered correctly.
-         * @note The caller supplies barriers for the feature's persistent state/history,
-         *       its images and subsequent consumers. Temporal reset decisions are passed
-         *       through dispatch.mFrame; recording does not choose renderer reset policy.
-         * @note Retains the feature and supplied non-null textures through this recording's
-         *       GPU lifetime. Keep the command list alive until completion. This call does
-         *       not submit or wait; success does not make the output immediately readable.
-         * @note SDK recording may replace pipeline/descriptor bindings. Rebind the
-         *       resources and pipeline needed by subsequent ordinary RHI commands.
-         * @note Currently implemented on Vulkan; D3D11, D3D12 and OpenGL return eUnavailable.
-         * @see InitializeDenoiser(), DenoiserDispatch, DenoiserFrameParameters
-         */
-        MKT_NODISCARD virtual auto DispatchDenoiser( IDenoiser *denoiser, const DenoiserDispatch &dispatch ) -> DenoiserResult = 0;
-
 
         /**
          * Sets the clear color used for a render target.
@@ -782,7 +686,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto SetClearColor( ITexture* renderTarget, Color color ) -> void = 0;
 
-
         /**
          * Uploads a buffer's contents to a texture.
          *
@@ -790,7 +693,6 @@ namespace mikoto::renderer::rhi {
          * @param dest Destination texture.
          */
         virtual auto Write( IBuffer* src, ITexture* dest ) -> void = 0;
-
 
         /**
          * Uploads raw data to a texture.
@@ -800,7 +702,6 @@ namespace mikoto::renderer::rhi {
          * @param byteSize Number of source bytes.
          */
         virtual auto Write( ITexture* target, const void* data, core::usize byteSize ) -> void = 0;
-
 
         /**
          * Copies a texture region.
@@ -812,7 +713,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Copy( ITexture* src, const TextureSlice& srcSlice, ITexture* dest, const TextureSlice& destSlice ) -> void = 0;
 
-
         /**
          * Resolves multisampled texture data into a destination texture.
          *
@@ -822,7 +722,6 @@ namespace mikoto::renderer::rhi {
          * @param destSlice Destination texture region.
          */
         virtual auto Resolve( ITexture* src, const TextureSlice& srcSlice, ITexture* dest, const TextureSlice& destSlice ) -> void = 0;
-
 
         /**
          * Uploads raw data to the beginning of a buffer.
@@ -836,7 +735,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Write( IBuffer* target, const void* data, core::usize byteSize ) -> void = 0;
 
-
         /**
          * Uploads raw data to a buffer at an offset.
          * Has the same upload-heap and recording requirements as the zero-offset overload.
@@ -848,7 +746,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Write( IBuffer* target, core::usize destOffset, const void* data, core::usize byteSize ) -> void = 0;
 
-
         /**
          * Copies an entire buffer.
          *
@@ -856,7 +753,6 @@ namespace mikoto::renderer::rhi {
          * @param dest Destination buffer.
          */
         virtual auto Copy( IBuffer* src, IBuffer* dest ) -> void = 0;
-
 
         /**
          * Copies a buffer to a destination offset.
@@ -867,7 +763,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Copy( IBuffer* src, IBuffer* dest, core::usize destOffset ) -> void = 0;
 
-
         /**
          * Copies a texture into a buffer.
          *
@@ -875,7 +770,6 @@ namespace mikoto::renderer::rhi {
          * @param src Source texture.
          */
         virtual auto Copy( IBuffer* dest, ITexture* src ) -> void = 0;
-
 
         /**
          * Copies a texture region into a buffer.
@@ -886,7 +780,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Copy( IBuffer* dest, ITexture* src, const TextureSlice& srcSlice ) -> void = 0;
 
-
         /**
          * Begins a rendering scope.
          *
@@ -894,12 +787,10 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto BeginRenderPass( RenderPassDescription& state ) -> void = 0;
 
-
         /**
          * Ends the current rendering scope.
          */
         virtual auto EndRenderPass() -> void = 0;
-
 
         /**
          * Binds a graphics, compute, or ray-tracing pipeline.
@@ -908,14 +799,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto BindPipeline( IPipeline* pipeline ) -> void = 0;
 
-
         /**
          * Applies viewport and scissor state.
          *
          * @param vs Viewport and scissor state.
          */
         virtual auto SetViewportState( const ViewportState& vs ) -> void = 0;
-
 
         /**
          * Sets active viewports.
@@ -924,14 +813,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto SetViewport( eastl::span<const Viewport> viewports ) -> void = 0;
 
-
         /**
          * Sets active scissor rectangles.
          *
          * @param scissorRects Scissor rectangles to set.
          */
         virtual auto SetScissors( eastl::span<const Rect> scissorRects ) -> void = 0;
-
 
         /**
          * Sets rasterized line width.
@@ -940,14 +827,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto SetPolygonLineWidth( core::f32 width ) -> void = 0;
 
-
         /**
          * Binds an index buffer.
          *
          * @param buffer Index buffer to bind.
          */
         virtual auto BindIndexBuffer( IBuffer* buffer ) -> void = 0;
-
 
         /**
          * Binds an indirect-argument buffer.
@@ -956,14 +841,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto BindIndirectBuffer( IBuffer* buffer ) -> void = 0;
 
-
         /**
          * Binds one vertex buffer.
          *
          * @param binding Vertex-buffer binding.
          */
         virtual auto BindVertexBuffer( const VertexBufferBinding& binding ) -> void = 0;
-
 
         /**
          * Binds multiple vertex buffers.
@@ -972,14 +855,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto BindVertexBuffers( eastl::span<const VertexBufferBinding> binding ) -> void = 0;
 
-
         /**
          * Binds descriptor tables and push constants for the active pipeline.
          *
          * @param desc Pipeline-resource binding description.
          */
         virtual auto BindPipelineResources( const BindResourcesDescription& desc ) -> void = 0;
-
 
         /**
          * Records a non-indexed draw.
@@ -988,14 +869,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Draw( const DrawArguments& args ) -> void = 0;
 
-
         /**
          * Records an indexed draw.
          *
          * @param args Draw arguments.
          */
         virtual auto DrawIndexed( const DrawArguments& args ) -> void = 0;
-
 
         /**
          * Records draws from the bound indirect buffer.
@@ -1005,7 +884,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto DrawIndirect( core::u32 offset, core::u32 drawCount ) -> void = 0;
 
-
         /**
          * Records indexed draws from the bound indirect buffer.
          *
@@ -1013,7 +891,6 @@ namespace mikoto::renderer::rhi {
          * @param drawCount Number of draw arguments to execute.
          */
         virtual auto DrawIndexedIndirect( core::u32 offset, core::u32 drawCount ) -> void = 0;
-
 
         /**
          * @brief Records indexed indirect draws with a GPU-provided draw count.
@@ -1043,7 +920,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto DrawIndexedIndirectCount( IBuffer *countBuffer, core::u32 offset, core::u32 countOffset, core::u32 maxDrawCount ) -> void = 0;
 
-
         /**
          * @brief Records graphics work through the bound mesh-shader pipeline.
          *
@@ -1068,7 +944,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto DispatchMesh( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void = 0;
 
-
         /**
          * Records one indirect mesh/task dispatch using GPU-written group counts.
          *
@@ -1082,7 +957,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto DispatchMeshIndirect( IBuffer *arguments, core::u32 offset ) -> void = 0;
 
-
         /**
          * Records a compute dispatch.
          *
@@ -1091,7 +965,6 @@ namespace mikoto::renderer::rhi {
          * @param groupsZ Work-group count along Z.
          */
         virtual auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void = 0;
-
 
         /**
          * @brief Dispatches rays using the currently bound pipeline and resources.
@@ -1105,14 +978,12 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto DispatchRays( const RayTracingDispatchDescription& desc ) -> void = 0;
 
-
         /** @brief Binds a built shader table for subsequent ray dispatches.
          *
          * @param table Table from this device, associated with the ray pipeline.
          * @throws core::RuntimeException If the table is unbuilt or incompatible.
          */
         virtual auto BindShaderTable( IShaderTable* table ) -> void = 0;
-
 
         /**
          * Sets pipeline push constants.
@@ -1124,15 +995,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto SetPushConstants( IPipelineLayout* pipelineLayout, const void* data, core::usize byteSize, ShaderFlags stageVisibility ) -> void = 0;
 
-
-        /**
-         * Returns the queue type that executes this command list.
-         *
-         * @returns The queue type.
-         */
-        MKT_NODISCARD virtual auto GetQueueType() const -> QueueType = 0;
-
-
         /**
          * Starts a labeled region in GPU debugging tools.
          *
@@ -1140,7 +1002,6 @@ namespace mikoto::renderer::rhi {
          * @param color Label color.
          */
         virtual auto BeginDebugLabel( eastl::string_view name, Color color ) -> void = 0;
-
 
         /**
          * @brief Closes the innermost region opened with BeginDebugLabel().
@@ -1152,7 +1013,6 @@ namespace mikoto::renderer::rhi {
          * @see BeginDebugLabel(), BeginGpuProfileZone(), EndGpuProfileZone()
          */
         virtual auto EndDebugLabel() -> void = 0;
-
 
         /**
          * @brief Collects completed Tracy GPU timings and prepares this recording's profiler context.
@@ -1172,7 +1032,6 @@ namespace mikoto::renderer::rhi {
          * @see BeginGpuProfileZone(), EndGpuProfileZone()
          */
         virtual auto CollectGpuProfile() -> void = 0;
-
 
         /**
          * @brief Begins a named Tracy timing zone in the current GPU recording.
@@ -1194,7 +1053,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto BeginGpuProfileZone( eastl::string_view name, std::source_location source ) -> void = 0;
 
-
         /**
          * @brief Ends the active Tracy GPU timing zone on this command list.
          *
@@ -1212,7 +1070,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto EndGpuProfileZone() -> void = 0;
 
-
         /**
          * @brief Prepares all slots in a query pool for a new submission batch.
          *
@@ -1227,7 +1084,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Reset( IQueryPool* pool ) -> void = 0;
 
-
         /**
          * @brief Begins a range query at the specified pool slot.
          *
@@ -1241,7 +1097,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto BeginQuery( IQueryPool* pool, core::u32 index ) -> void = 0;
 
-
         /**
          * @brief Ends the active range query at the specified pool slot.
          *
@@ -1252,7 +1107,6 @@ namespace mikoto::renderer::rhi {
          *       Resolve the slot and wait for the submission's completion fence.
          */
         virtual auto EndQuery( IQueryPool* pool, core::u32 index ) -> void = 0;
-
 
         /**
          * @brief Records a GPU timestamp into a reset slot.
@@ -1265,7 +1119,6 @@ namespace mikoto::renderer::rhi {
          *       to convert a pair of results into a duration.
          */
         virtual auto WriteTimestamp( IQueryPool* pool, core::u32 index ) -> void = 0;
-
 
         /**
          * @brief Prepares a completed query range for host readback.
@@ -1284,7 +1137,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Resolve( IQueryPool* pool, core::u32 first, core::u32 count ) -> void = 0;
 
-
         /**
          * @brief Records an initial immutable acceleration-structure build.
          *
@@ -1301,7 +1153,6 @@ namespace mikoto::renderer::rhi {
          * @see DispatchRays()
          */
         virtual auto Build( IAccelerationStructure* structure ) -> void = 0;
-
 
         /**
          * @brief Acquires a buffer range from another queue on the receiving command list.
@@ -1326,7 +1177,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto AcquireResource( const BufferBarrierDescription& description, IQueue* sourceQueue ) -> void = 0;
 
-
         /**
          * @brief Releases a buffer range to another queue on the producing command list.
          *
@@ -1350,7 +1200,6 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto ReleaseResource( const BufferBarrierDescription& description, IQueue* destQueue ) -> void = 0;
 
-
         /**
          * @brief Acquires texture subresources from another queue on the receiving command list.
          *
@@ -1370,7 +1219,6 @@ namespace mikoto::renderer::rhi {
          *       scopes must cover the release/acquire barriers (ALL_COMMANDS is safe).
          */
         virtual auto AcquireResource( const TextureBarrierDescription& description, IQueue* sourceQueue ) -> void = 0;
-
 
         /**
          * @brief Releases texture subresources to another queue on the producing command list.
@@ -1393,13 +1241,110 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto ReleaseResource( const TextureBarrierDescription& description, IQueue* destQueue ) -> void = 0;
 
+        /**
+         * @brief Retrieves the counters for the current command-list recording.
+         * @returns Borrowed counters owned by this command list, initially zero.
+         */
+        MKT_NODISCARD virtual auto GetStatistics() const -> const CommandListStatistics& = 0;
+
+        /**
+         * @brief Returns the synchronization usage tracked by this command-buffer recording.
+         *
+         * @param resource Resource owned by the same device as this command list.
+         * @returns A copy of the recorded stage/access scopes, including the layout
+         *          for a texture. Returns no value when usage is unknown, the resource
+         *          is only retained, or a texture has no single covering whole-texture use.
+         * @note Usage comes from barriers recorded here, including combined scopes
+         *       for outstanding readers. Texture queries use GetTextureUsage() with
+         *       kAllSubResources; buffer usage is a resource-wide scope summary.
+         * @note This is local recording metadata, not global state or proof of GPU
+         *       completion. It neither examines other command lists nor queries the GPU,
+         *       records a barrier or transfers ownership. No value does not mean unused:
+         *       the caller must supply the source usage from graph/import history.
+         * @see SetBarrier(), GetTextureUsage()
+         */
+        MKT_NODISCARD virtual auto GetResourceUsage( const DeviceObject* resource ) const -> eastl::optional<ResourceUsage> = 0;
+
+        /**
+         * @brief Returns a recorded texture usage covering the requested subresources.
+         *
+         * @param texture Texture owned by the same device as this command list.
+         * @param range Mip levels and array slices to query; defaults to all subresources.
+         * @returns The newest overlapping recorded usage if it covers the entire range.
+         *          Returns no value when no usage is known or that overlap covers only
+         *          part of the range, even if an older whole-texture record exists.
+         * @note Separate partial records are not combined into a whole-range answer.
+         *       Query narrower ranges when subresources have independent usages.
+         * @note Reads only this command-buffer recording's barrier metadata. It does
+         *       not change layouts, emit synchronization or wait for GPU completion.
+         *       An unknown result requires an explicit source scope from the caller.
+         * @see GetResourceUsage(), SetBarrier()
+         */
+        MKT_NODISCARD virtual auto GetTextureUsage( const ITexture* texture, const TextureSubresourceSet& range = kAllSubResources ) const -> eastl::optional<ResourceUsage> = 0;
+
+        /**
+         * @brief Records a denoiser's prepared one-time uploads and SDK feature creation.
+         *
+         * Expensive CPU preparation belongs to device-side denoiser creation. This
+         * call appends its pending GPU initialization commands to the current recording;
+         * subsequent calls for the same initialized feature record no further setup.
+         *
+         * @param denoiser Non-null denoiser created by this command list's device.
+         * @returns True when the feature is ready and initialization has been recorded,
+         *          including an earlier call. False when unavailable or not ready.
+         *          Success describes recording, not completion of the GPU initialization.
+         * @pre This graphics command list is recording outside a render pass.
+         * @note Submit the recording containing the one-time setup before evaluations
+         *       execute. Setup is consumed at recording time; abandoning that recording
+         *       requires recreating the denoiser rather than retrying this call.
+         * @note Retains the feature in this recording until its work retires. The caller
+         *       owns command-list lifetime, submission and synchronization from setup
+         *       writes to evaluation reads/writes. This call does not submit or wait.
+         * @note Currently implemented on Vulkan; D3D11, D3D12 and OpenGL return false.
+         *       IDenoiser::GetError() provides preparation diagnostics when available.
+         * @see IGpuDevice::CreateDenoiser(), DispatchDenoiser()
+         */
+        MKT_NODISCARD virtual auto InitializeDenoiser( IDenoiser *denoiser ) -> bool = 0;
+
+        /**
+         * @brief Records one denoiser evaluation using the supplied images and view data.
+         *
+         * @param denoiser Non-null, initialized feature belonging to this device/view.
+         * @param dispatch Input/output textures and frame parameters matching the
+         *        feature's configured dimensions and required formats. OIDN requires
+         *        color and output; DLSS Ray Reconstruction requires all guide textures.
+         * @returns eSuccess when evaluation commands were recorded; eBusy when the SDK
+         *          is temporarily occupied and evaluation was skipped; eUnavailable when
+         *          unsupported, unready or still awaiting initialization recording;
+         *          eFailed on SDK failure, with diagnostics in IDenoiser::GetError().
+         * @pre This graphics command list is recording outside a render pass.
+         *      Initialization commands are ordered before evaluation. All required
+         *      images are valid storage images in unordered-access layout, with producer
+         *      writes made visible to compute reads and output writes ordered correctly.
+         * @note The caller supplies barriers for the feature's persistent state/history,
+         *       its images and subsequent consumers. Temporal reset decisions are passed
+         *       through dispatch.mFrame; recording does not choose renderer reset policy.
+         * @note Retains the feature and supplied non-null textures through this recording's
+         *       GPU lifetime. Keep the command list alive until completion. This call does
+         *       not submit or wait; success does not make the output immediately readable.
+         * @note SDK recording may replace pipeline/descriptor bindings. Rebind the
+         *       resources and pipeline needed by subsequent ordinary RHI commands.
+         * @note Currently implemented on Vulkan; D3D11, D3D12 and OpenGL return eUnavailable.
+         * @see InitializeDenoiser(), DenoiserDispatch, DenoiserFrameParameters
+         */
+        MKT_NODISCARD virtual auto DispatchDenoiser( IDenoiser *denoiser, const DenoiserDispatch &dispatch ) -> DenoiserResult = 0;
+
+        /**
+         * Returns the queue type that executes this command list.
+         *
+         * @returns The queue type.
+         */
+        MKT_NODISCARD virtual auto GetQueueType() const -> QueueType = 0;
 
         /**
          * Destroys the command list.
          */
         ~ICommandList() override = default;
-
-        using DeviceObject::Initialize;
     };
 
     MKT_NODISCARD auto operator+=( CommandListStatistics &total, const CommandListStatistics &statistics )->CommandListStatistics &;

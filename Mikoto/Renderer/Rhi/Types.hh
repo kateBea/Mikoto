@@ -744,15 +744,20 @@ namespace mikoto::renderer::rhi {
     struct FormatInfo {
         Format mFormat{ Format::eUnknown };
         const char* mName{};
+
         core::u8 mBytesPerBlock{};
         core::u8 mBlockSize{};
+
         FormatKind mKind{};
+
+        // Channels.
         bool mHasRed{};
         bool mHasGreen{};
         bool mHasBlue{};
         bool mHasAlpha{};
         bool mHasDepth{};
         bool mHasStencil{};
+
         bool mIsSigned{};
         bool mIsSRGB{};
     };

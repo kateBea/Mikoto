@@ -50,6 +50,13 @@ namespace mikoto::renderer::vulkan {
     public:
         explicit SwapChain( const SwapChainCreateInfo& createInfo );
 
+        using renderer::rhi::DeviceObject::Initialize;
+
+        // If changed a call to OnResize is required to apply changes
+        auto SetRefreshType( rhi::RefreshRate type ) -> void;
+
+        auto OnResize( core::u32 width, core::u32 height ) -> bool;
+
         MKT_NODISCARD auto GetWidth() const -> core::u32;
         MKT_NODISCARD auto GetHeight() const -> core::u32;
 
@@ -62,21 +69,24 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto Present( core::u32 imageIndex ) -> VkResult;
         MKT_NODISCARD auto GetNextImageIndex( core::u32& imageIndex, const BinarySemaphore* waitSemaphore ) -> VkResult;
 
-        // If changed a call to OnResize is required to apply changes
-        auto SetRefreshType( rhi::RefreshRate type ) -> void;
-
-        auto OnResize( core::u32 width, core::u32 height ) -> bool;
-
         ~SwapChain() override;
 
-        using renderer::rhi::DeviceObject::Initialize;
+    private:
+        // [Internal types]
+        struct RetiredSwapchain {
+            VkSwapchainKHR mSwapchain{ VK_NULL_HANDLE };
+            eastl::vector<rhi::TextureHandle> mImages;
+            eastl::vector<core::Ref<BinarySemaphore>> mSemaphores;
+            core::u64 mAfterPresent{};
+        };
 
     private:
+        // [Internal usage]
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
-        auto AcquireSwapChainImages() -> void;
         auto Recreate() -> bool;
+        auto AcquireSwapChainImages() -> void;
         auto ReleaseRetiredSwapchains( core::u64 completedPresent ) -> void;
 
     private:
@@ -96,12 +106,6 @@ namespace mikoto::renderer::vulkan {
         VkPresentModeKHR mPresentMode{};
 
         VkSwapchainKHR mSwapChain{ VK_NULL_HANDLE };
-        struct RetiredSwapchain {
-            VkSwapchainKHR mSwapchain{ VK_NULL_HANDLE };
-            eastl::vector<rhi::TextureHandle> mImages;
-            eastl::vector<core::Ref<BinarySemaphore>> mSemaphores;
-            core::u64 mAfterPresent{};
-        };
         eastl::vector<RetiredSwapchain> mRetiredSwapChains{};
         eastl::vector<core::u64> mImagePresentSerials;
         core::u64 mPresentSerial{};

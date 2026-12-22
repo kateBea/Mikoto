@@ -24,8 +24,8 @@ namespace mikoto::editor {
 
     class ThemeSerializer final : public core::ISerializer {
     public:
-        auto Serialize(const core::ISerializable* object, const filesystem::Path& savePath) -> void override;
         auto Deserialize(const filesystem::Path& loadPath) -> core::Ref<core::ISerializable> override;
+        auto Serialize(const core::ISerializable* object, const filesystem::Path& savePath) -> void override;
     };
 }
 

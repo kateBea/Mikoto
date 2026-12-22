@@ -45,10 +45,11 @@ namespace mikoto::platform {
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
 
         MKT_NODISCARD static auto GetStaticType() -> EventType;
-    
+
     protected:
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
 
+    protected:
         core::i32 mWidth{};
         core::i32 mHeight{};
     };
@@ -59,7 +60,7 @@ namespace mikoto::platform {
 
         MKT_NODISCARD auto GetType() const -> EventType override;
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
-        
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
 
     protected:
@@ -72,7 +73,7 @@ namespace mikoto::platform {
 
         MKT_NODISCARD auto GetType() const -> EventType override;
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
-        
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
 
     protected:
@@ -85,7 +86,7 @@ namespace mikoto::platform {
 
         MKT_NODISCARD auto GetType() const -> EventType override;
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
-        
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
 
     protected:
@@ -111,7 +112,7 @@ namespace mikoto::platform {
 
         MKT_NODISCARD auto GetType() const -> EventType override;
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
-        
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
 
     protected:
@@ -126,7 +127,7 @@ namespace mikoto::platform {
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
 
         MKT_NODISCARD static auto GetStaticType() -> EventType;
-    
+
     protected:
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
     };
@@ -139,6 +140,7 @@ namespace mikoto::platform {
     protected:
         KeyEvent(EventType type, KeyCode keyCode);
 
+    protected:
         KeyCode mKeyCode{ Key_Unknown };
     };
 
@@ -148,16 +150,19 @@ namespace mikoto::platform {
 
         MKT_NODISCARD auto GetModifiers() const -> ModKey;
         MKT_NODISCARD auto GetType() const -> EventType override;
-        
+
         MKT_NODISCARD auto IsRepeated() const -> bool;
         MKT_NODISCARD auto IsModActive( ModKey mod ) const -> bool;
 
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
 
         MKT_NODISCARD static auto GetStaticType() -> EventType;
+
     private:
+        // [Internal usage]
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
 
+    private:
         bool mRepeated{};
         ModKey mModifiers{ ModKey::eNone };
     };
@@ -168,9 +173,11 @@ namespace mikoto::platform {
 
         MKT_NODISCARD auto GetType() const -> EventType override;
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
-        
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
+
     private:
+        // [Internal usage]
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
     };
 
@@ -178,15 +185,18 @@ namespace mikoto::platform {
     public:
         explicit KeyCharEvent(core::u32 charCode);
 
-        MKT_NODISCARD auto GetType() const -> EventType override;
         MKT_NODISCARD auto GetChar() const -> core::u32;
+        MKT_NODISCARD auto GetType() const -> EventType override;
 
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
-        
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
+
     private:
+        // [Internal usage]
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
 
+    private:
         core::u32 mKeyChar{};
     };
 
@@ -196,16 +206,17 @@ namespace mikoto::platform {
 
         MKT_NODISCARD auto GetType() const -> EventType override;
         MKT_NODISCARD auto GetContents() const -> const eastl::fixed_vector<eastl::string, 15>&;
-        
+
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
-        
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
 
     protected:
+        static constexpr core::u32 kMaxContents{ 15 };
+
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
 
     protected:
-        static constexpr core::u32 kMaxContents{ 15 };
         eastl::fixed_vector<eastl::string, kMaxContents> mContents{};
     };
 
@@ -215,15 +226,17 @@ namespace mikoto::platform {
 
         MKT_NODISCARD auto GetType() const -> EventType override;
 
-        MKT_NODISCARD auto GetContents() const -> const eastl::fixed_vector<eastl::string, 15>&;
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
-        
+        MKT_NODISCARD auto GetContents() const -> const eastl::fixed_vector<eastl::string, 15>&;
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
-    protected:
-        MKT_NODISCARD auto ToString() const -> eastl::string_view override;
 
     protected:
         static constexpr core::u32 kMaxContents{ 15 };
+
+        MKT_NODISCARD auto ToString() const -> eastl::string_view override;
+
+    protected:
         eastl::fixed_vector<eastl::string, kMaxContents> mContents{};
     };
 
@@ -234,14 +247,15 @@ namespace mikoto::platform {
         MKT_NODISCARD auto GetPositionX() const -> double;
         MKT_NODISCARD auto GetPositionY() const -> double;
         MKT_NODISCARD auto GetType() const -> EventType override;
-        
+
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
-        
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
 
     protected:
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
 
+    protected:
         core::f64 mPositionX{};
         core::f64 mPositionY{};
     };
@@ -258,15 +272,16 @@ namespace mikoto::platform {
         MKT_NODISCARD auto GetMouseButton() const -> MouseButton;
 
         MKT_NODISCARD auto GetModifiers() const -> ModKey;
-        MKT_NODISCARD auto IsModActive( ModKey mod ) const -> bool;
         MKT_NODISCARD auto GetType() const -> EventType override;
+        MKT_NODISCARD auto IsModActive( ModKey mod ) const -> bool;
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
-        
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
-    
+
     protected:
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
 
+    protected:
         MouseButton mButton{ Mouse_Button_Unknown };
         ModKey mModifiers{ ModKey::eNone };
     };
@@ -277,14 +292,15 @@ namespace mikoto::platform {
 
         MKT_NODISCARD auto GetMouseButton() const -> MouseButton;
         MKT_NODISCARD auto GetType() const -> EventType override;
-        
+
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
-        
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
 
     protected:
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
 
+    protected:
         MouseButton mButton{ Mouse_Button_Unknown };
     };
 
@@ -297,12 +313,13 @@ namespace mikoto::platform {
         MKT_NODISCARD auto GetType() const -> EventType override;
 
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
-        
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
 
     protected:
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
 
+    protected:
         core::f64 mOffsetX{};
         core::f64 mOffsetY{};
     };
@@ -317,17 +334,20 @@ namespace mikoto::platform {
     public:
         InputDeviceConnectionEvent( core::u32 deviceID, InputDeviceType deviceType, bool connected );
 
+        MKT_NODISCARD auto IsConnected() const -> bool { return mConnected; }
         MKT_NODISCARD auto GetDeviceID() const -> core::u32 { return mDeviceID; }
         MKT_NODISCARD auto GetDeviceType() const -> InputDeviceType { return mDeviceType; }
-        MKT_NODISCARD auto IsConnected() const -> bool { return mConnected; }
+
+        MKT_NODISCARD auto DisplayData() const -> eastl::string override;
+        MKT_NODISCARD auto GetType() const -> EventType override { return GetStaticType(); }
 
         MKT_NODISCARD static constexpr auto GetStaticType() -> EventType { return EventType::INPUT_DEVICE_CONNECTION_EVENT; }
-        MKT_NODISCARD auto GetType() const -> EventType override { return GetStaticType(); }
-        MKT_NODISCARD auto DisplayData() const -> eastl::string override;
 
     private:
+        // [Internal usage]
         MKT_NODISCARD auto ToString() const -> eastl::string_view override { return GetEventFormattedStr( GetStaticType() ); }
 
+    private:
         core::u32 mDeviceID{};
         InputDeviceType mDeviceType{};
         bool mConnected{};
@@ -343,8 +363,10 @@ namespace mikoto::platform {
         GamepadButtonEvent( EventType type, core::u32 deviceID, GamepadButton button );
 
     private:
+        // [Internal usage]
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
 
+    private:
         core::u32 mDeviceID{};
         GamepadButton mButton{ GamepadButton::eUnknown };
     };
@@ -354,6 +376,7 @@ namespace mikoto::platform {
         GamepadButtonPressedEvent( core::u32 deviceID, GamepadButton button );
 
         MKT_NODISCARD auto GetType() const -> EventType override;
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
     };
 
@@ -362,21 +385,24 @@ namespace mikoto::platform {
         GamepadButtonReleasedEvent( core::u32 deviceID, GamepadButton button );
 
         MKT_NODISCARD auto GetType() const -> EventType override;
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
     };
 
     class SteeringWheelButtonEvent : public Event {
     public:
         MKT_NODISCARD auto GetDeviceID() const -> core::u32;
-        MKT_NODISCARD auto GetSteeringWheelButton() const -> SteeringWheelButton;
         MKT_NODISCARD auto DisplayData() const -> eastl::string override;
+        MKT_NODISCARD auto GetSteeringWheelButton() const -> SteeringWheelButton;
 
     protected:
         SteeringWheelButtonEvent( EventType type, core::u32 deviceID, SteeringWheelButton button );
 
     private:
+        // [Internal usage]
         MKT_NODISCARD auto ToString() const -> eastl::string_view override;
 
+    private:
         core::u32 mDeviceID{};
         SteeringWheelButton mButton{ SteeringWheelButton::eUnknown };
     };
@@ -386,6 +412,7 @@ namespace mikoto::platform {
         SteeringWheelButtonPressedEvent( core::u32 deviceID, SteeringWheelButton button );
 
         MKT_NODISCARD auto GetType() const -> EventType override;
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
     };
 
@@ -394,6 +421,7 @@ namespace mikoto::platform {
         SteeringWheelButtonReleasedEvent( core::u32 deviceID, SteeringWheelButton button );
 
         MKT_NODISCARD auto GetType() const -> EventType override;
+
         MKT_NODISCARD static auto GetStaticType() -> EventType;
     };
 
@@ -404,19 +432,22 @@ namespace mikoto::platform {
         InputControlEvent( core::u32 deviceID, Control control, Value value )
             : Event{ Type, GetCategoryFromType( Type ) }, mDeviceID{ deviceID }, mControl{ control }, mValue{ value } {}
 
-        MKT_NODISCARD auto GetDeviceID() const -> core::u32 { return mDeviceID; }
-        MKT_NODISCARD auto GetControl() const -> Control { return mControl; }
         MKT_NODISCARD auto GetValue() const -> Value { return mValue; }
+        MKT_NODISCARD auto GetControl() const -> Control { return mControl; }
+        MKT_NODISCARD auto GetDeviceID() const -> core::u32 { return mDeviceID; }
 
-        MKT_NODISCARD static constexpr auto GetStaticType() -> EventType { return Type; }
-        MKT_NODISCARD auto GetType() const -> EventType override { return Type; }
         MKT_NODISCARD auto DisplayData() const -> eastl::string override {
             return string::Format( "{}! Device {} control {} value {}", ToString().data(), mDeviceID, core::as<core::i32>( mControl ), mValue );
         }
+        MKT_NODISCARD auto GetType() const -> EventType override { return Type; }
+
+        MKT_NODISCARD static constexpr auto GetStaticType() -> EventType { return Type; }
 
     private:
+        // [Internal usage]
         MKT_NODISCARD auto ToString() const -> eastl::string_view override { return GetEventFormattedStr( Type ); }
 
+    private:
         core::u32 mDeviceID{};
         Control mControl{};
         Value mValue{};

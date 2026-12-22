@@ -44,7 +44,10 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetChangesSince( Revision cursor, bool &reset ) const -> eastl::span<const GeometryChange>;
 
     private:
+        // [Internal constants]
         static constexpr core::usize kMaxRetainedChanges{ 65'536 };
+
+    private:
         eastl::vector<GeometryChange> mChanges{};
     };
 
@@ -55,6 +58,7 @@ namespace mikoto::scene {
         GeometryChangeSource() = default;
         GeometryChangeSource( const GeometryChangeSource &other );
         GeometryChangeSource( GeometryChangeSource &&other ) noexcept;
+
         auto operator=( const GeometryChangeSource &other ) -> GeometryChangeSource &;
         auto operator=( GeometryChangeSource &&other ) noexcept -> GeometryChangeSource &;
 

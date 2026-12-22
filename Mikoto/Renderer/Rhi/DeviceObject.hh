@@ -80,7 +80,6 @@ namespace mikoto::renderer::rhi {
      */
     class DeviceObject : public core::INonCopyable, public core::INonMoveable, public core::Resource {
     public:
-
         /**
          * Creates an uninitialized device object.
          */
@@ -103,12 +102,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of GetDebugName.
          */
         MKT_NODISCARD auto GetDebugName() const -> eastl::string_view;
-
-        /**
-         * Returns the fallback debug label for this resource type.
-         * @returns The result of GetDefaultDebugName.
-         */
-        MKT_NODISCARD static auto GetDefaultDebugName() -> eastl::string_view;
 
         /**
          * Returns a mutable native backend handle of the requested type.
@@ -135,10 +128,15 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD auto GetOwningDevice() const -> IGpuDevice*;
 
+        /**
+         * Returns the fallback debug label for this resource type.
+         * @returns The result of GetDefaultDebugName.
+         */
+        MKT_NODISCARD static auto GetDefaultDebugName() -> eastl::string_view;
+
         ~DeviceObject() override = default;
 
     protected:
-
         /**
          * Constructs a device object with its allocation and resource classes.
          * @param heapType Heap class used by the object.

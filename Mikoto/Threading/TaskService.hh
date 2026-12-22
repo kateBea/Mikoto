@@ -44,8 +44,8 @@ namespace mikoto::threading {
     public:
         explicit TaskService( const TaskServiceCreateInfo& options );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         auto ExecuteTaskGraph( tf::Taskflow& flow, bool wait ) -> void;
 

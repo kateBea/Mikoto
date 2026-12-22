@@ -32,12 +32,16 @@ namespace mikoto::renderer {
      * rejected below the cutoff ( mask ) or stochastically ( blend ).
      */
     struct OpacityMicromapInputs {
+        // The triangles.
         eastl::span<const core::float2> mUvs{};   // Per vertex: the base colour's UV set, untransformed.
         eastl::span<const core::float4> mColors{};// Per vertex: alpha scales coverage. Empty: one.
         eastl::span<const core::u32> mIndices{};  // Triangles, in the bottom level's order.
+
+        // The alpha to test.
         const asset::Image *mImage{};             // The base colour's image ( mip zero ); null: untextured.
         core::float4 mUvTransform{ 1.0f, 1.0f, 0.0f, 0.0f };// The material's: uv * xy + zw.
         eastl::array<core::float4, 2> mTextureTransform{ core::float4{ 1.0f, 0.0f, 0.0f, 0.0f }, core::float4{ 0.0f, 1.0f, 0.0f, 0.0f } };
+
         core::f32 mOpacity{ 1.0f };
         core::f32 mCutoff{};
         bool mBlend{};// Blend rejects only where coverage is zero; mask below the cutoff.

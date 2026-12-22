@@ -54,7 +54,7 @@ namespace mikoto::editor {
     public:
         auto Open() -> void;
         auto Close() -> void;
-        
+
         MKT_NODISCARD auto IsOpen() const -> bool;
         MKT_NODISCARD auto GetRecentProjects() -> RecentProjects &;
         MKT_NODISCARD auto GetChosenProject() const -> const filesystem::Path &;
@@ -66,6 +66,7 @@ namespace mikoto::editor {
         MKT_NODISCARD auto Draw( renderer::rhi::IGpuDevice *device, ImVec2 workspacePosition, ImVec2 workspaceSize, bool hasWorkspace ) -> StartScreenAction;
 
     private:
+        // [Internal usage]
         auto Reload() -> void;
         auto DrawWelcome( renderer::rhi::IGpuDevice *device ) -> void;
         auto DrawButtons( bool hasWorkspace, StartScreenAction &action ) -> void;

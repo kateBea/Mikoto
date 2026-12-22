@@ -32,12 +32,14 @@ namespace mikoto::core {
         explicit Timer(bool printOnExit);
         Timer(eastl::string_view scopeName, eastl::string_view startMessage, bool showStartMessage = false);
 
-        MKT_NODISCARD auto GetCurrentProgress(TimeUnit defaultUnit = TimeUnit::eSeconds) const -> double;
         auto Restart() -> void;
+
+        MKT_NODISCARD auto GetCurrentProgress(TimeUnit defaultUnit = TimeUnit::eSeconds) const -> double;
 
         ~Timer();
 
     private:
+        // [Internal types]
         using Nano = eastl::chrono::duration<double, eastl::ratio<1, 1000000000>>;
         using Micro = eastl::chrono::duration<double, eastl::ratio<1, 1000000>>;
         using Milli = eastl::chrono::duration<double, eastl::ratio<1, 1000>>;

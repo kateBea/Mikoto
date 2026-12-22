@@ -189,8 +189,11 @@ namespace mikoto::material::graph {
     struct IRInstruction {
         IROp mOp{ IROp::eConstant };
         ValueType mType{ ValueType::eNone };
+
+        // Operands.
         eastl::fixed_vector<IRValue, kMaxIRArguments, false> mArguments{};
         eastl::fixed_vector<IRValue, kMaxIRExtra, false> mExtra{};// OpenPBR: the pins after the fixed arguments
+
         core::u32 mImmediate{};
         Value mConstant{};
         NodeID mSource{ kInvalidNodeID };// For diagnostics.
@@ -241,10 +244,16 @@ namespace mikoto::material::graph {
     public:
         auto SetSource( NodeID node ) -> void { mSource = node; }
 
-        MKT_NODISCARD auto Constant( const Value &value ) -> IRValue;
+        /** Extra closure inputs ( OpenPBR ). */
+        auto AttachExtra( IRValue closure, eastl::span<const IRValue> extra ) -> void;
+
+        auto Error( eastl::string_view message ) -> void;
+        auto AddOutput( eastl::string_view name, IRValue value ) -> void;
+
         MKT_NODISCARD auto Input( MaterialInput input ) -> IRValue;
-        MKT_NODISCARD auto Parameter( const IRParameter &parameter ) -> IRValue;
+        MKT_NODISCARD auto Constant( const Value &value ) -> IRValue;
         MKT_NODISCARD auto Texture( const Value &texture ) -> IRValue;
+        MKT_NODISCARD auto Parameter( const IRParameter &parameter ) -> IRValue;
 
         /** A texture parameter: an own texture slot that instance values replace. */
         MKT_NODISCARD auto TextureParameter( const IRParameter &parameter ) -> IRValue;
@@ -261,12 +270,6 @@ namespace mikoto::material::graph {
          */
         MKT_NODISCARD auto Copy( const MaterialIR &source, const IRInstruction &instruction, eastl::span<const IRValue> arguments ) -> IRValue;
 
-        /** Extra closure inputs ( OpenPBR ). */
-        auto AttachExtra( IRValue closure, eastl::span<const IRValue> extra ) -> void;
-
-        auto AddOutput( eastl::string_view name, IRValue value ) -> void;
-        auto Error( eastl::string_view message ) -> void;
-
         MKT_NODISCARD auto GetType( IRValue value ) const -> ValueType;
         MKT_NODISCARD auto GetDiagnostics() const -> const eastl::vector<IRDiagnostic> & { return mDiagnostics; }
 
@@ -274,6 +277,8 @@ namespace mikoto::material::graph {
         MKT_NODISCARD auto Finish() -> MaterialIR;
 
     private:
+        // [Internal usage]
+
         /** Index of the parameter named like @p parameter, added when new; nullopt on a type clash. */
         MKT_NODISCARD auto AddParameter( const IRParameter &parameter ) -> eastl::optional<core::u32>;
         MKT_NODISCARD auto IsParameterTexture( core::u32 slot ) const -> bool;
@@ -282,6 +287,7 @@ namespace mikoto::material::graph {
         MKT_NODISCARD auto Fold( const IRInstruction &instruction ) const -> eastl::optional<Value>;
         MKT_NODISCARD auto InferType( IROp op, eastl::span<IRValue> arguments, core::u32 immediate ) -> ValueType;
 
+    private:
         MaterialIR mIR{};
         ankerl::unordered_dense::map<std::string, IRValue> mKnown{};// Common subexpressions.
         eastl::vector<IRDiagnostic> mDiagnostics{};

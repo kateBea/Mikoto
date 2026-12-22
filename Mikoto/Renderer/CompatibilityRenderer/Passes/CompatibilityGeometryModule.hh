@@ -63,19 +63,25 @@ namespace mikoto::renderer {
         auto DrawShadows( RasterContext &context, const CompatibilityTargets &targets, const CompatibilityEnvironmentModule &environment,
             const CompatibilityFrameConstants &frame ) const -> void;
 
-        MKT_NODISCARD auto GetDrawCount() const -> core::usize { return mOpaque.size() + mTransparent.size(); }
         MKT_NODISCARD auto HasHighlights() const -> bool { return mHasHighlights; }
+        MKT_NODISCARD auto GetDrawCount() const -> core::usize { return mOpaque.size() + mTransparent.size(); }
 
     private:
+        // [Internal types]
         struct Draw {
             MeshRenderDataHandle mMesh{};
             const material::SurfaceMaterial *mSurface{};
+
             core::float4x4 mWorld{ 1.0f };
             core::float4x4 mNormalMatrix{ 1.0f };
+
             core::u32 mID{};
             core::f32 mDepth{};// View-space depth of the mesh's sort center.
             bool mHighlighted{};
         };
+
+    private:
+        // [Internal usage]
 
         // Binds a pipeline with the slots every draw of the pass shares.
         auto BeginPipeline( RasterContext &context, FGPipelineHandle pipeline, const CompatibilityTargets &targets,
@@ -84,6 +90,7 @@ namespace mikoto::renderer {
         auto DrawEverything( RasterContext &context, FGPipelineHandle pipeline, const CompatibilityTargets &targets,
             const CompatibilityEnvironmentModule &environment, const CompatibilityFrameConstants &frame ) const -> void;
 
+    private:
         const CompatibilityMeshArena *mMeshes{};
         FGPipelineHandle mOpaquePipeline{};
         FGPipelineHandle mBlendPipeline{};

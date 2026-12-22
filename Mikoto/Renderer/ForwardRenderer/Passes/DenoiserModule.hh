@@ -33,18 +33,22 @@ namespace mikoto::renderer {
         explicit DenoiserModule( rhi::RenderResolution resolution );
         DenoiserModule( rhi::RenderResolution inputResolution, rhi::RenderResolution viewportResolution );
         DenoiserModule( core::uint2 inputSize, core::uint2 outputSize );
-        ~DenoiserModule();
 
         auto SetSettings( DenoiserSettings settings ) -> void;
         auto RegisterPasses( FrameGraph &graph, rhi::IGpuDevice *device, bool pathTracing ) -> void;
         auto Prepare( const scene::World *scene, const scene::Camera *camera, const RayTracingModule &rays ) -> void;
 
-        MKT_NODISCARD auto GetOutput() const -> FGTextureHandle;
         MKT_NODISCARD auto IsActive() const -> bool;
+        MKT_NODISCARD auto GetOutput() const -> FGTextureHandle;
         MKT_NODISCARD auto GetError() const -> const eastl::string &;
 
+        ~DenoiserModule();
+
     private:
+        // [Internal types]
         struct State;
+
+    private:
         eastl::unique_ptr<State> mState{};
         eastl::unique_ptr<OidnModule> mOidn{};
         eastl::unique_ptr<DlssModule> mDlss{};

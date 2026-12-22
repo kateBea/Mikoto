@@ -63,44 +63,61 @@ namespace mikoto::renderer {
         bool mEnabled{};
         core::u32 mLayer{ 1 };
         core::u32 mSeed{ 721 };
+
+        // Blades from a mesh.
         bool mUseCustomMesh{};
         asset::AssetRef<asset::Model> mMesh{};
         core::u32 mMeshIndex{};
         core::f32 mMeshWeight{ 1.0f };
         eastl::vector<GrassMeshVariant> mMeshVariants{};
+
         bool mOcclusionEnabled{ true };
         bool mCastShadows{ true };
         bool mContactShadows{ true };
+
         core::f32 mShadowDensity{ 1.0f };
+
+        // Shape of a blade.
         core::f32 mDensity{ 64.0f };
         core::f32 mHeight{ .7f };
         core::f32 mWidth{ .045f };
         core::f32 mBend{ .3f };
+
         core::f32 mClumpSize{ 2.5f };
         core::f32 mClumpStrength{ .8f };
         core::f32 mHeightVariation{ .5f };
+
         core::f32 mViewDistance{ 250.0f };
         // Blade geometry morphs from the high strip to the low strip over this
         // interval. Imported meshes retain their authored topology at both LODs.
         core::f32 mLodDistance{ 40.0f };
         core::f32 mFarLodDistance{ 100.0f };
         core::f32 mMinDensity{ .15f };
+
         core::f32 mWidthCompensation{ .8f };
+
+        // Where it grows.
         core::f32 mMaxSlope{ 40.0f };
         core::f32 mMinElevation{ .5f };
         core::f32 mMaxElevation{ 10000.0f };
+
+        // Wind.
         core::float2 mWindDirection{ 1.0f, .2f };
         core::f32 mWindSpeed{ 2.5f };
         core::f32 mWindStrength{ .35f };
         core::f32 mWindFrequency{ .05f };
         core::f32 mWindFlutter{ .1f };
         core::f32 mWindDistance{ 120.0f };
+
+        // Shading.
         core::f32 mAmbientOcclusion{ .85f };
         core::f32 mSelfShadow{ .6f };
         core::f32 mRoughness{ .65f };
         core::f32 mTranslucency{ .6f };
         core::f32 mTranslucencyPower{ 3.0f };
         core::f32 mNormalRounding{ .3f };
+
+        // Colours.
         core::f32 mDryAmount{ .15f };
         core::f32 mColorVariation{ .2f };
         core::float3 mRootColor{ .04f, .08f, .02f };

@@ -85,10 +85,14 @@ namespace mikoto::scene {
      */
     struct DecalFrames {
         DecalFrameSource mSource{ DecalFrameSource::eNone };
+
+        // The atlas.
         core::u32 mColumns{ 1 };
         core::u32 mRows{ 1 };
         filesystem::Path mSheet{};
         eastl::string mFrameName{};// a sheet's first frame by name; empty uses mFirstFrame
+
+        // Playback.
         core::u32 mFirstFrame{};
         core::u32 mFrameCount{ 1 };// 1 is a still frame
         core::f32 mFramesPerSecond{ kDefaultDecalFramesPerSecond };
@@ -168,14 +172,14 @@ namespace mikoto::scene {
     public:
         static constexpr const char *kExtension{ ".mktdecal" };
 
+        MKT_NODISCARD auto GetPath() const -> const filesystem::Path &;
+        MKT_NODISCARD auto GetSettings() const -> const DecalSettings &;
+
         /** The asset at @p path; null when it cannot be read. */
         MKT_NODISCARD static auto Load( const filesystem::Path &path ) -> eastl::shared_ptr<const DecalAsset>;
 
         /** Writes @p settings to @p path, texture paths relative to it; false on failure. */
         static auto Save( const filesystem::Path &path, const DecalSettings &settings ) -> bool;
-
-        MKT_NODISCARD auto GetSettings() const -> const DecalSettings &;
-        MKT_NODISCARD auto GetPath() const -> const filesystem::Path &;
 
         /** Counts saves, so decals holding an asset know to read it again. */
         MKT_NODISCARD static auto GetRevision() -> core::u64;
@@ -191,6 +195,15 @@ namespace mikoto::scene {
      * depth, Z along. The actor's scale scales the box.
      */
     class DecalComponent {
+    public:
+        auto operator==( const DecalComponent &other ) const -> bool;
+
+        /** The settings in use: the asset's when it reads, else the component's own. */
+        MKT_NODISCARD auto GetLook() const -> const DecalSettings &;
+
+        /** The asset, read on first use and again when mAsset changes; null without one. */
+        MKT_NODISCARD auto GetAsset() const -> eastl::shared_ptr<const DecalAsset>;
+
     public:
         /** A decal asset; empty uses mSettings. */
         filesystem::Path mAsset{};
@@ -216,14 +229,6 @@ namespace mikoto::scene {
         /** Seconds its flipbook has played in Play ( SceneSystems ); not saved. */
         core::f32 mAnimationTime{};
 
-        /** The settings in use: the asset's when it reads, else the component's own. */
-        MKT_NODISCARD auto GetLook() const -> const DecalSettings &;
-
-        /** The asset, read on first use and again when mAsset changes; null without one. */
-        MKT_NODISCARD auto GetAsset() const -> eastl::shared_ptr<const DecalAsset>;
-
-        auto operator==( const DecalComponent &other ) const -> bool;
-
     private:
         mutable filesystem::Path mLoadedAsset{};
         mutable core::u64 mLoadedRevision{};
@@ -242,15 +247,20 @@ namespace mikoto::scene {
 
     struct DecalSpawn {
         filesystem::Path mAsset{};
+
+        // Placement.
         core::float3 mPosition{};
         core::float3 mNormal{ 0.0f, 1.0f, 0.0f };// the surface's normal: the decal projects against it
         core::float3 mSize{ 0.5f, 0.5f, 0.5f };
         core::f32 mRotation{};                    // degrees about the normal
+
         core::f32 mLifetime{};
         core::f32 mFadeOut{ 1.0f };
+
         core::float4 mTint{ 1.0f };
         core::i32 mSortOrder{};
         core::u32 mLayers{ kDecalLayersAll };
+
         core::i32 mFrame{ -1 };// the atlas frame to start from; -1 keeps the asset's
     };
 
@@ -272,6 +282,7 @@ namespace mikoto::scene {
         auto Advance( core::f32 seconds ) -> void;
 
         auto SetCapacity( core::u32 capacity ) -> void;
+
         MKT_NODISCARD auto GetCapacity() const -> core::u32;
 
         MKT_NODISCARD auto GetDecals() const -> eastl::span<const PooledDecal>;

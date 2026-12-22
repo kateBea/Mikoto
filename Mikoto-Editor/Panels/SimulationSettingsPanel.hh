@@ -38,10 +38,13 @@ namespace mikoto::editor {
     class SimulationSettingsPanel final : public Panel {
     public:
         explicit SimulationSettingsPanel( const SimulationSettingsPanelCreateInfo& info );
+
         auto OnRender( core::f32 timeStep ) -> void override;
 
     private:
+        // [Internal usage]
         auto DrawPhysicsEngine( scene::World &scene, const physics::PhysicsSceneBridge *physics ) -> void;
+
     private:
         EditorState* mState{};
     };

@@ -47,6 +47,9 @@ namespace mikoto::renderer {
     public:
         explicit FrameGraphDescriptorAllocator( rhi::IGpuDevice* device, rhi::BindingLayoutHandle layout );
 
+        /** Releases all entries for a physical resource under the same completion contract. */
+        auto ReleaseResource( const core::Resource* resource ) -> void;
+
         // Requests reuse one allocator-owned entry per physical resource and binding.
         MKT_NODISCARD auto AllocateSamplerIndex( rhi::ISampler* sampler ) -> core::u32;
         MKT_NODISCARD auto AllocateTextureIndex_SRV( rhi::ITexture* texture ) -> core::u32;
@@ -64,9 +67,6 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD auto Release( FGDescriptorBinding binding, const core::Resource* resource ) -> bool;
 
-        /** Releases all entries for a physical resource under the same completion contract. */
-        auto ReleaseResource( const core::Resource* resource ) -> void;
-
         MKT_NODISCARD auto GetBindlessLayout() const -> rhi::BindingLayoutHandle;
         MKT_NODISCARD auto GetDescriptorTable() const -> rhi::DescriptorTableHandle;
 
@@ -74,10 +74,14 @@ namespace mikoto::renderer {
         ~FrameGraphDescriptorAllocator() = default;
 
     private:
-        auto AllocateDescriptorIndex( const rhi::BindingTableItem& item ) -> core::u32;
-
+        // [Internal types]
         using DescriptorIndices = eastl::hash_map<const core::Resource*, core::u32>;
 
+    private:
+        // [Internal usage]
+        auto AllocateDescriptorIndex( const rhi::BindingTableItem& item ) -> core::u32;
+
+    private:
         rhi::IGpuDevice* mDevice{};
         rhi::BindingLayoutHandle mBindlessLayout{};
         rhi::DescriptorTableHandle mDescriptorTable{};

@@ -57,10 +57,10 @@ namespace mikoto::editor {
 
     class ProjectCreationDialog final {
     public:
-        auto Open( const filesystem::Path &location ) -> void;
         auto Close() -> void;
         auto Reset() -> void;
         auto SetError( eastl::string_view message ) -> void;
+        auto Open( const filesystem::Path &location ) -> void;
 
         MKT_NODISCARD auto IsOpen() const -> bool;
         MKT_NODISCARD auto GetSettings() const -> const ProjectCreationSettings &;
@@ -71,16 +71,23 @@ namespace mikoto::editor {
         MKT_NODISCARD auto Draw( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube ) -> ProjectCreationAction;
 
     private:
-        auto DrawPreview( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube ) -> void;
+        // [Internal usage]
         auto ReleasePreviews() -> void;
-        auto DrawProperties( renderer::rhi::IGpuDevice *device, bool focusName ) -> void;
         auto RefreshValidation() -> void;
+        auto DrawProperties( renderer::rhi::IGpuDevice *device, bool focusName ) -> void;
+        auto DrawPreview( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube ) -> void;
 
+    private:
         ProjectCreationSettings mSettings{};
+
         eastl::array<eastl::unique_ptr<StarterWorldPreview>, kStarterTemplateCount> mPreviews{};// one per template, kept while browsing
+
+        // Messages shown under the options.
         eastl::string mPreviewError{};
         eastl::string mValidation{};
         eastl::string mError{};
+
+        // Popup state.
         bool mVisible{};
         bool mPopupOpened{};
         bool mCloseRequested{};

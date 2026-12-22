@@ -27,6 +27,7 @@ namespace mikoto::editor {
     class EditorRayTraceLayer final : public engine::ILayer {
     public:
         explicit EditorRayTraceLayer( platform::IWindow* window );
+
         auto OnCreate() -> void override;
         auto OnDestroy() -> void override;
         auto OnUpdate( float timeStep ) -> void override;
@@ -36,17 +37,23 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetName() const -> eastl::string_view override;
 
     private:
+        // [Internal usage]
         auto CreateScene() -> void;
         auto Resize( core::u32 width, core::u32 height ) -> void;
 
+    private:
         eastl::string mName{};
 
         platform::IWindow* mWindow{};
         renderer::rhi::IGpuDevice* mDevice{};
+
+        // Geometry and its acceleration structures.
         renderer::rhi::BufferHandle mVertices{};
         renderer::rhi::BufferHandle mIndices{};
         renderer::rhi::AccelStructureHandle mBottomLevel{};
         renderer::rhi::AccelStructureHandle mTopLevel{};
+
+        // Pipeline and bindings.
         renderer::rhi::RayTracingPipelineHandle mPipeline{};
         renderer::rhi::ShaderTableHandle mShaderTable{};
         renderer::rhi::BindingLayoutHandle mGeometryLayout{};
@@ -57,10 +64,14 @@ namespace mikoto::editor {
         renderer::rhi::CommandListHandle mCommands{};
         renderer::rhi::TextureHandle mOutput{};
         eastl::string mError{};
+
+        // What to rebuild, and what the picture shows.
         bool mBuildPending{ true };
         bool mOrbit{ true };
         bool mShadows{ true };
         bool mReflections{ true };
+
+        // Camera and exposure.
         float mAngle{ 0.6f };
         float mDistance{ 8.0f };
         float mExposure{ 1.0f };

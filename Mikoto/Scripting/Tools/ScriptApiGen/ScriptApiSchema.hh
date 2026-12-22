@@ -89,11 +89,14 @@ namespace mikoto::scriptgen {
         std::string mName{};
         TypeKind mKind{};
         Primitive mPrimitive{};
+
         std::string mDoc{};
+
         std::vector<Field> mFields{};
         std::vector<std::string> mValues{};
         std::vector<Member> mMembers{};
         std::vector<Message> mMessages{};
+
         bool mComponent{};
 
         // An actor can hold several: the reference carries which one, and the engine
@@ -127,12 +130,9 @@ namespace mikoto::scriptgen {
 
     class Schema {
     public:
-        /** Loads and checks ScriptApi.yaml; throws std::runtime_error with the problem. */
-        static auto Load( const std::filesystem::path &path ) -> Schema;
-
+        [[nodiscard]] auto GetHash() const -> std::uint64_t { return mHash; }
         [[nodiscard]] auto GetTypes() const -> const std::vector<Type> & { return mTypes; }
         [[nodiscard]] auto GetFunctions() const -> const std::vector<Function> & { return mFunctions; }
-        [[nodiscard]] auto GetHash() const -> std::uint64_t { return mHash; }
 
         /** The types scripts derive from, which carry messages. */
         [[nodiscard]] auto GetInheritableTypes() const -> std::vector<const Type *>;
@@ -148,11 +148,16 @@ namespace mikoto::scriptgen {
         /** The named type, built-in primitives included; throws when unknown. */
         [[nodiscard]] auto Find( const std::string &name ) const -> const Type &;
 
-    private:
-        auto Check() -> void;
-        auto CheckReference( const std::string &owner, const std::string &typeName ) const -> void;
-        auto BuildFunctions() -> void;
+        /** Loads and checks ScriptApi.yaml; throws std::runtime_error with the problem. */
+        static auto Load( const std::filesystem::path &path ) -> Schema;
 
+    private:
+        // [Internal usage]
+        auto Check() -> void;
+        auto BuildFunctions() -> void;
+        auto CheckReference( const std::string &owner, const std::string &typeName ) const -> void;
+
+    private:
         std::vector<Type> mTypes{};
         std::vector<Type> mPrimitives{};
         std::vector<Function> mFunctions{};

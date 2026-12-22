@@ -41,6 +41,8 @@ namespace mikoto::renderer::d3d12 {
     public:
         explicit Shader(const rhi::ShaderModuleCreateDescription& desc);
 
+        auto DumpShaderCode() -> void override;
+
         MKT_NODISCARD auto GetType() const -> rhi::ShaderType override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType object ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType object ) const -> rhi::Object override;
@@ -50,15 +52,13 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto GetSourceName() const -> eastl::string_view;
 
-        auto DumpShaderCode() -> void override;
-
         ~Shader() override;
 
     private:
+        // [Internal usage]
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
-        // [Internal usage]
         /** @brief Accepts native DXIL without entering the compiler. */
         auto PrepareForDxIL() -> void;
         /** @brief Compiles HLSL with the backend's shared DXC settings. */

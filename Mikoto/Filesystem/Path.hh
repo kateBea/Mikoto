@@ -57,13 +57,16 @@ namespace mikoto::filesystem {
         auto operator==( const Path& other ) const -> bool;
         auto operator<( const Path& other ) const -> bool;
 
+        MKT_NODISCARD operator eastl::string_view() const;
+        MKT_NODISCARD operator const eastl::string&() const;
+
         MKT_NODISCARD auto Exists() const noexcept -> bool;
-        MKT_NODISCARD auto GetPath() const noexcept -> eastl::string_view;
+        MKT_NODISCARD auto GetAbsolute() const -> eastl::string;
         MKT_NODISCARD auto GetC_Str() const noexcept -> core::cstr;
+        MKT_NODISCARD auto GetPath() const noexcept -> eastl::string_view;
         MKT_NODISCARD auto GetStem() const noexcept -> eastl::string_view;
         MKT_NODISCARD auto GetExtension() const noexcept -> const eastl::string&;
         MKT_NODISCARD auto GetNormalizedExtension() const noexcept -> const eastl::string&;
-        MKT_NODISCARD auto GetAbsolute() const -> eastl::string;
 
         MKT_NODISCARD auto IsDirectoryEmpty() const -> bool;
         MKT_NODISCARD auto IsExtension( eastl::string_view extension ) const -> bool;
@@ -72,30 +75,27 @@ namespace mikoto::filesystem {
         template<typename StringType>
         MKT_NODISCARD auto GetPathTyped() const -> StringType;// view, eastl::string, std::filesystem and const c_str, std::wstring
 
-        MKT_NODISCARD auto GetFilename() const noexcept -> eastl::string_view;
         MKT_NODISCARD auto GetDirectory() const -> Path;
+        MKT_NODISCARD auto GetFilename() const noexcept -> eastl::string_view;
 
         // Directory's full name, or the containing directory's name for a file.
         MKT_NODISCARD auto GetDirectoryName() const noexcept -> eastl::string_view;
 
         MKT_NODISCARD auto GetFileType() const noexcept -> PathFileType;
 
-        MKT_NODISCARD auto IsEmpty() const noexcept -> bool;
         MKT_NODISCARD auto IsFile() const noexcept -> bool;
+        MKT_NODISCARD auto IsEmpty() const noexcept -> bool;
         MKT_NODISCARD auto IsDirectory() const noexcept -> bool;
         MKT_NODISCARD auto IsType( PathFileType type ) const noexcept -> bool;
 
-        MKT_NODISCARD auto StartsWith( eastl::string_view str ) const -> bool;
         MKT_NODISCARD auto Contains( eastl::string_view str ) const -> bool;
         MKT_NODISCARD auto EndsWith( eastl::string_view str ) const -> bool;
+        MKT_NODISCARD auto StartsWith( eastl::string_view str ) const -> bool;
 
         MKT_NODISCARD auto IsAbsolutePath() const noexcept -> bool;
 
         MKT_NODISCARD auto ToRelative() const -> Path;
         MKT_NODISCARD auto ToAbsolute() const -> Path;
-
-        MKT_NODISCARD operator eastl::string_view() const;
-        MKT_NODISCARD operator const eastl::string&() const;
 
     private:
         eastl::string mStem{};

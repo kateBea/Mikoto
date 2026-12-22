@@ -109,15 +109,15 @@ namespace mikoto::renderer {
         auto operator=( const MediumInterface& other ) -> MediumInterface& = default;
         auto operator=( MediumInterface&& other ) -> MediumInterface& = default;
 
+        auto SetInside( MediumHandle medium ) -> void;
+        auto SetOutside( MediumHandle medium ) -> void;
+
+        MKT_NODISCARD auto IsTransition() const -> bool;
         MKT_NODISCARD auto GetInside() const -> MediumHandle;
         MKT_NODISCARD auto GetOutside() const -> MediumHandle;
-        MKT_NODISCARD auto IsTransition() const -> bool;
 
         // Null handles denote vacuum. The normal points out of the boundary.
         MKT_NODISCARD auto GetMedium( const core::float3& direction, const core::float3& outwardNormal ) const -> MediumHandle;
-
-        auto SetInside( MediumHandle medium ) -> void;
-        auto SetOutside( MediumHandle medium ) -> void;
 
         ~MediumInterface() = default;
 

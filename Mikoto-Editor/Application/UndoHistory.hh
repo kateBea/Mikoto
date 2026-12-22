@@ -56,8 +56,6 @@ namespace mikoto::editor {
      */
     class IUndoCommand {
     public:
-        virtual ~IUndoCommand() = default;
-
         virtual auto Undo( EditorState &state ) -> void = 0;
         virtual auto Redo( EditorState &state ) -> void = 0;
 
@@ -71,6 +69,8 @@ namespace mikoto::editor {
          * @return true when @p next is now part of this command and can be discarded.
          */
         MKT_NODISCARD virtual auto MergeWith( IUndoCommand & ) -> bool { return false; }
+
+        virtual ~IUndoCommand() = default;
     };
 
     /**
@@ -89,8 +89,8 @@ namespace mikoto::editor {
               mApply{ eastl::move( apply ) }, mMemorySize{ memorySize } {
         }
 
-        auto Undo( EditorState &state ) -> void override { mApply( state, mBefore ); }
         auto Redo( EditorState &state ) -> void override { mApply( state, mAfter ); }
+        auto Undo( EditorState &state ) -> void override { mApply( state, mBefore ); }
 
         MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return mDocument; }
         MKT_NODISCARD auto GetMemorySize() const -> core::usize override { return sizeof( *this ) + mMemorySize; }
@@ -193,15 +193,20 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetNotice() const -> eastl::string_view;
 
     private:
+        // [Internal constants]
+
         // A document's saved point that undo can no longer reach ( dropped or overwritten ).
         static constexpr core::usize kLostSavedPoint{ ~core::usize{} };
 
-        auto Commit( const EditorState &state, UndoTransaction step ) -> void;
+    private:
+        // [Internal usage]
         auto DropRedoSteps() -> void;
         auto EnforceLimits() -> void;
         auto ApplyStep( EditorState &state, bool undo ) -> void;
         auto SetNotice( bool undo, eastl::string_view label ) -> void;
+        auto Commit( const EditorState &state, UndoTransaction step ) -> void;
 
+    private:
         eastl::vector<UndoTransaction> mSteps{};
         core::usize mIndex{};
         core::usize mMemorySize{};
@@ -229,10 +234,12 @@ namespace mikoto::editor {
     class ScopedUndoTransaction final {
     public:
         ScopedUndoTransaction( UndoHistory &history, const EditorState &state, eastl::string_view label );
-        ~ScopedUndoTransaction();
 
         ScopedUndoTransaction( const ScopedUndoTransaction & ) = delete;
+
         auto operator=( const ScopedUndoTransaction & ) -> ScopedUndoTransaction & = delete;
+
+        ~ScopedUndoTransaction();
 
     private:
         UndoHistory &mHistory;

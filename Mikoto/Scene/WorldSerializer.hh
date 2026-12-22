@@ -26,8 +26,8 @@ namespace mikoto::scene {
      */
     class WorldSerializer final : public core::ISerializer {
     public:
-        auto Serialize( const core::ISerializable *serializable, const filesystem::Path &saveFilePath ) -> void override;
         auto Deserialize( const filesystem::Path &saveFilePath ) -> core::Ref<core::ISerializable> override;
+        auto Serialize( const core::ISerializable *serializable, const filesystem::Path &saveFilePath ) -> void override;
     };
 }// namespace mikoto::scene
 

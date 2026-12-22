@@ -48,12 +48,19 @@ namespace mikoto::renderer {
         rhi::Extent2D mSize{};
         core::u32 mShadowResolution{};
 
+        // Scene.
         FGTextureHandle mSceneColor{};
         FGTextureHandle mSceneDepth{};
+
+        // Sun shadow.
         FGTextureHandle mShadowMap{};
         FGTextureHandle mShadowDepth{};
+
+        // Selection.
         FGTextureHandle mSelection{};// Entity IDs and the highlight mask ( editor overlays only ).
         FGTextureHandle mSelectionDepth{};
+
+        // Final image.
         FGTextureHandle mToneMapped{};
         FGTextureHandle mAberration{};// Chromatic aberration ( when enabled ).
         FGTextureHandle mOutline{};// Selection outline ( editor overlays only ).

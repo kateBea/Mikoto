@@ -30,7 +30,9 @@ namespace mikoto::editor {
     class AudioProfilerPanel final : public Panel {
     public:
         explicit AudioProfilerPanel( const AudioProfilerPanelCreateInfo& info );
+
         auto OnRender( core::f32 timeStep ) -> void override;
+
     private:
         EditorState* mState{};
     };

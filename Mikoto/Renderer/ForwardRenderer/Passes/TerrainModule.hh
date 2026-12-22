@@ -35,25 +35,34 @@ namespace mikoto::renderer {
     struct TerrainModuleInfo {
         FGBufferHandle mVertices{};// Heightfield grids: one float4 per grid point.
         FGPipelineHandle mPipeline{};
+
+        // Level of detail: node records, the nodes each pass keeps, and the patches to draw.
         FGBufferHandle mLodRecords{};
         FGBufferHandle mNodeBounds{};
         FGBufferHandle mLodNodes[2]{};
         FGBufferHandle mLodCounters{};
         FGBufferHandle mPatches{};
         FGBufferHandle mPatchArguments{};
+
         FGPipelineHandle mNodeBoundsPipeline{};
         FGPipelineHandle mLodSelectPipeline{};
         FGPipelineHandle mLodArgumentsPipeline{};
+
+        // Building the height field.
         FGBufferHandle mBuildParameters{};
         FGBufferHandle mSamplingRecords{};
         FGBufferHandle mHeightBounds{};
         FGBufferHandle mBoundsScratch{};
         FGBufferHandle mHeightmapPixels{};
         FGPipelineHandle mGeometryPipeline{};
+
+        // Noise.
         FGTextureHandle mNoiseTarget{};
         FGBufferHandle mNoiseReadback{};
         FGPipelineHandle mNoisePipeline{};
         FGBufferHandle mNoiseParameters{};
+
+        // Surface colours and layers.
         FGBufferHandle mElevationColors{};
         FGBufferHandle mSurfaces{};
         FGBufferHandle mPaintWeights{};
@@ -64,49 +73,8 @@ namespace mikoto::renderer {
 
     class TerrainModule {
     public:
-        explicit TerrainModule( rhi::RenderResolution resolution );
-
-        auto SetScene( const scene::World *scene ) -> void;
-        auto SetCamera( const scene::Camera *camera ) -> void;
-
-        auto RegisterTerrainGeneration( FrameGraph &graph ) -> void;
-
-        /** Per-view quadtree LOD walk (FC5). Register after the camera and before any terrain draw. */
-        auto RegisterTerrainLod( FrameGraph &graph ) -> void;
-
-        /** Opaque terrain depth (and visibility IDs) before Hi-Z, grass and contact rays. */
-        auto RegisterTerrainDepth( FrameGraph &graph ) -> void;
-        /** @param virtualTexture Some landscape bakes its layers ( TerrainVirtualTexture ). */
-        auto RegisterTerrainRendering( FrameGraph &graph, bool hdr = true, bool virtualTexture = false ) -> void;
-        auto RegisterWaterRefraction( FrameGraph &graph, const WaterRefractionLayer &layer, core::u32 index ) -> void;
-
         struct Terrain;
 
-        /** Landscapes this view draws, filtered once per frame by the terrain upload task. */
-        MKT_NODISCARD auto GetTerrains() const -> const eastl::vector<Terrain> &;
-        /** @brief Counts grid generations: it changes whenever TerrainModuleInfo::mVertices is rewritten. */
-        MKT_NODISCARD auto GetGeometryRevision() const -> core::u64;
-
-        /** Bytes per landscape in Terrain_Surfaces (TerrainSurfaceData). */
-        MKT_NODISCARD static auto GetSurfaceRecordSize() -> core::usize;
-
-    private:
-        auto FilterTerrains() -> void;
-        auto RegisterTerrainDrawPass( FrameGraph &graph, FGTextureHandle color, bool hdr,
-            const WaterRefractionLayer &layer = {}, core::u32 index = 0 ) -> void;
-
-        auto RegisterHeightBounds( FrameGraph &graph ) -> void;
-        auto RegisterNodeBounds( FrameGraph &graph ) -> void;
-        auto PrepareLod( TransferContext &context, core::Blackboard &blackboard ) -> void;
-        auto RegisterNoiseGeneration( FrameGraph &graph ) -> void;
-
-
-        auto PrepareGeometryInputs( TransferContext &context, core::Blackboard &blackboard ) -> void;
-
-        auto GenerateGeometry( ComputeContext &context, core::Blackboard &blackboard ) -> void;
-        auto UploadSurfaces( TransferContext &context, core::Blackboard &blackboard, bool hdr ) -> void;
-
-    public:
         struct Terrain {
             entt::entity mEntity{ entt::null };
             core::RevisionTracked::Revision mRevision{};
@@ -124,12 +92,52 @@ namespace mikoto::renderer {
             core::u32 mPatchCapacity{};
         };
 
+        explicit TerrainModule( rhi::RenderResolution resolution );
+
+        auto SetScene( const scene::World *scene ) -> void;
+        auto SetCamera( const scene::Camera *camera ) -> void;
+
+        auto RegisterTerrainGeneration( FrameGraph &graph ) -> void;
+
+        /** Per-view quadtree LOD walk (FC5). Register after the camera and before any terrain draw. */
+        auto RegisterTerrainLod( FrameGraph &graph ) -> void;
+
+        /** Opaque terrain depth (and visibility IDs) before Hi-Z, grass and contact rays. */
+        auto RegisterTerrainDepth( FrameGraph &graph ) -> void;
+        /** @param virtualTexture Some landscape bakes its layers ( TerrainVirtualTexture ). */
+        auto RegisterTerrainRendering( FrameGraph &graph, bool hdr = true, bool virtualTexture = false ) -> void;
+        auto RegisterWaterRefraction( FrameGraph &graph, const WaterRefractionLayer &layer, core::u32 index ) -> void;
+
+        /** Landscapes this view draws, filtered once per frame by the terrain upload task. */
+        MKT_NODISCARD auto GetTerrains() const -> const eastl::vector<Terrain> &;
+        /** @brief Counts grid generations: it changes whenever TerrainModuleInfo::mVertices is rewritten. */
+        MKT_NODISCARD auto GetGeometryRevision() const -> core::u64;
+
+        /** Bytes per landscape in Terrain_Surfaces (TerrainSurfaceData). */
+        MKT_NODISCARD static auto GetSurfaceRecordSize() -> core::usize;
+
     private:
+        // [Internal types]
         struct LayerRequest {
             asset::AssetID mID{};
             asset::AssetHandle<asset::Texture> mHandle{};
         };
 
+    private:
+        // [Internal usage]
+        auto FilterTerrains() -> void;
+        auto RegisterTerrainDrawPass( FrameGraph &graph, FGTextureHandle color, bool hdr,
+            const WaterRefractionLayer &layer = {}, core::u32 index = 0 ) -> void;
+
+        auto RegisterNodeBounds( FrameGraph &graph ) -> void;
+        auto RegisterHeightBounds( FrameGraph &graph ) -> void;
+        auto RegisterNoiseGeneration( FrameGraph &graph ) -> void;
+        auto PrepareLod( TransferContext &context, core::Blackboard &blackboard ) -> void;
+
+        auto PrepareGeometryInputs( TransferContext &context, core::Blackboard &blackboard ) -> void;
+
+        auto GenerateGeometry( ComputeContext &context, core::Blackboard &blackboard ) -> void;
+        auto UploadSurfaces( TransferContext &context, core::Blackboard &blackboard, bool hdr ) -> void;
 
     private:
         const scene::World *mScene{};
@@ -143,7 +151,6 @@ namespace mikoto::renderer {
         // Present while the view's graph has a terrain virtual texture.
         eastl::unique_ptr<TerrainVirtualTexture> mVirtualTexture{};
 
-
         eastl::vector<LayerRequest> mLayerRequests{};
         eastl::vector<eastl::shared_ptr<const TerrainPaintMap>> mPaintSources{};
 
@@ -153,13 +160,19 @@ namespace mikoto::renderer {
         eastl::weak_ptr<TerrainNoiseGeneration> mLastGpuNoise{};
 
         bool mBudgetWarning{};
+
+        // Noise.
         bool mNoiseSubmitted{};
         bool mNoiseReadbackComplete{};
+
+        // What has to be rebuilt.
         bool mColorsDirty{ true };
         bool mGeometryDirty{ true };
         core::u64 mGeometryRevision{};
         bool mBoundsDirty{ true };
         bool mNodeBoundsDirty{ true };
+
+        // Level of detail.
         core::u32 mNodeBoundsCount{};
         core::u32 mPatchCount{};
         core::u32 mLodLevels{};

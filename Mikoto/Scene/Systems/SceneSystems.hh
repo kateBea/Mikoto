@@ -34,10 +34,11 @@ namespace mikoto::scene {
      */
     class WorldPartitionSystem final : public WorldSystem {
     public:
-        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
-        auto Update( WorldFrame &frame ) -> void override;
         auto OnClear( World &world ) -> void override;
+        auto Update( WorldFrame &frame ) -> void override;
         auto OnStateChanged( World &world, WorldState previous, WorldState next ) -> void override;
+
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
     };
 
     /** The animation phase: keyframed properties first, then the world's skeletal animators.
@@ -47,12 +48,14 @@ namespace mikoto::scene {
      */
     class AnimationWorldSystem final : public WorldSystem {
     public:
-        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
-        auto Update( WorldFrame &frame ) -> void override;
         auto OnClear( World &world ) -> void override;
+        auto Update( WorldFrame &frame ) -> void override;
         auto OnStateChanged( World &world, WorldState previous, WorldState next ) -> void override;
 
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
+
     private:
+        // [Internal usage]
         static auto UpdateKeyframes( WorldFrame &frame ) -> void;
     };
 
@@ -61,30 +64,34 @@ namespace mikoto::scene {
      */
     class WindSystem final : public WorldSystem {
     public:
-        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
-        auto Update( WorldFrame &frame ) -> void override;
         auto OnClear( World &world ) -> void override;
+        auto Update( WorldFrame &frame ) -> void override;
+
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
     };
 
     /** Mixer volumes and routing, then listener and source positions. */
     class AudioSystem final : public WorldSystem {
     public:
-        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
         auto Update( WorldFrame &frame ) -> void override;
+
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
     };
 
     /** Advances water simulations in every state, previews included. */
     class WaterSystem final : public WorldSystem {
     public:
-        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
         auto Update( WorldFrame &frame ) -> void override;
+
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
     };
 
     /** Captures additional camera views once the world is synchronized. */
     class CaptureSystem final : public WorldSystem {
     public:
-        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
         auto Update( WorldFrame &frame ) -> void override;
+
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
     };
 
     auto RegisterSceneSystems() -> void;

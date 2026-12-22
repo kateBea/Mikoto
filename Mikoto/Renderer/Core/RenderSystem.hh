@@ -55,8 +55,8 @@ namespace mikoto::renderer {
     public:
         explicit RenderSystem(const RenderSystemCreateInfo& options);
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
         auto Update(float ts) -> void override;
 
         // The render system allows for command batching, clients can batch commands alongside a fence
@@ -65,12 +65,18 @@ namespace mikoto::renderer {
         // Commands are all submitted after a call to SubmitFrame()
         auto BatchSubmission( rhi::SubmitInfo&& submitInfo, rhi::QueueType queue ) -> void;
 
-        auto PrepareFrame() -> void;
         auto SubmitFrame() -> void;
+        auto PrepareFrame() -> void;
         auto PresentFrame() -> void;
 
         // Must be called once per frame for now
         auto SetPresentTarget( renderer::rhi::TextureHandle texture ) -> void;
+
+        /** Lays out and records game UI documents ( RmlUi ) for this frame. Call after the world
+         * updated and before views render; later calls in the same frame return at once, and a
+         * view's UI pass calls it too, for frames nobody did.
+         */
+        auto UpdateInterfaces() -> void;
 
         /** CPU preparation/update/recording time between PrepareFrame and PresentFrame.
          *  Excludes the context's frame-slot/acquire wait and presentation pacing.
@@ -84,8 +90,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetGpuDevice() -> renderer::rhi::IGpuDevice*;
         MKT_NODISCARD auto GetGpuDevice() const -> const renderer::rhi::IGpuDevice*;
 
-        MKT_NODISCARD auto IsApiActive( renderer::rhi::GraphicsAPI api ) const -> bool;
         MKT_NODISCARD auto GetActiveGraphicsApi() const -> renderer::rhi::GraphicsAPI;
+        MKT_NODISCARD auto IsApiActive( renderer::rhi::GraphicsAPI api ) const -> bool;
 
         /** Shader modules for this device; frame graphs and contexts load through it. */
         MKT_NODISCARD auto GetShaderLibrary() -> ShaderLibrary*;
@@ -98,28 +104,22 @@ namespace mikoto::renderer {
         /** Counts PrepareFrame calls: per-world work runs once per value ( WorldRenderGraph ). */
         MKT_NODISCARD auto GetFrameIndex() const -> core::u64 { return mFrameIndex; }
 
-        /** Lays out and records game UI documents ( RmlUi ) for this frame. Call after the world
-         * updated and before views render; later calls in the same frame return at once, and a
-         * view's UI pass calls it too, for frames nobody did.
-         */
-        auto UpdateInterfaces() -> void;
-
         /** Game UI documents ( RmlUi ); null before Initialize. */
         MKT_NODISCARD auto GetUiService() -> ui::RmlUiService*;
 
         /** Line and triangle sink for physics debug drawing; null without Jolt's debug renderer. */
         MKT_NODISCARD auto GetPhysicsDebugRenderer() -> PhysicsDebugRendererSimple*;
 
-
         /** Shares one compressed video stream per clip between the scene's video players. */
         MKT_NODISCARD auto GetVideoBitstreams() -> mediaplayer::VideoBitstreamCache &;
 
         ~RenderSystem() override;
+
     private:
         // [Internal usage]
         auto InitContext() -> void;
-        auto UpdateCompiledMaterials() -> void;
         auto InitGuiService() -> void;
+        auto UpdateCompiledMaterials() -> void;
 
     private:
         platform::IWindow* mWindow{ nullptr };
@@ -142,7 +142,6 @@ namespace mikoto::renderer {
         std::chrono::steady_clock::time_point mCompiledShapesChanged{};
 
         eastl::unique_ptr<PhysicsDebugRendererSimple> mPhysicsDebugRenderer{};
-
 
         core::f64 mCpuFrameMilliseconds{};
         core::f64 mCpuPrepareMilliseconds{};

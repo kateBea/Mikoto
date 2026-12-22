@@ -121,6 +121,7 @@ namespace mikoto::renderer {
     };
 
     struct SceneRenderSettings {
+        // Features.
         RayTracingConfiguration mRayTracing{};
         DisplayOutputSettings mDisplay{};// SDR, or HDR10 with its paper white and peak
         DenoiserSettings mDenoiser{};
@@ -128,6 +129,8 @@ namespace mikoto::renderer {
         TransparencySettings mTransparency{};
         CloudsSettings mClouds{};
         InfiniteGridSettings mInfiniteGrid{};
+
+        // Quality.
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
         rhi::Multisampling mMultisampling{ rhi::Multisampling::eMsaaX1 };
         ShadowMapQuality mShadowQuality{ ShadowMapQuality::eMedium };
@@ -231,6 +234,9 @@ namespace mikoto::renderer {
     /** Entity picking against the view's selection image. */
     class IScenePicking {
     public:
+        /** Drops the pending pick; a readback still in flight is not published. */
+        virtual auto CancelPick() -> void = 0;
+
         /**
          * Queues an asynchronous entity-ID query.
          *
@@ -245,9 +251,6 @@ namespace mikoto::renderer {
          * @return Entity ID, zero for a background hit, or no value while none is complete.
          */
         MKT_NODISCARD virtual auto GetPickResult() -> eastl::optional<core::u32> = 0;
-
-        /** Drops the pending pick; a readback still in flight is not published. */
-        virtual auto CancelPick() -> void = 0;
 
         /**
          * Reads the visible entity IDs in a rectangle of the last completed ID image.
@@ -367,21 +370,11 @@ namespace mikoto::renderer {
 
     class ISceneRenderer : public IRenderer {
     public:
-        /**
-         * Starts a renderer description; set the device and call Build().
-         *
-         * @return Builder defaulting to ForwardPlus, 1080p and single-sample rendering.
-         */
-        MKT_NODISCARD static auto Create() -> SceneRendererCreateInfo;
-
         /** Creates the passes and resources for the current settings; call before Render(). */
         virtual auto Initialize() -> void override = 0;
 
         /** Releases this renderer's state; the device stays owned by the caller. */
         virtual auto Shutdown() -> void override = 0;
-
-        /** @return Which implementation this is; the compatibility renderer has fewer features. */
-        MKT_NODISCARD virtual auto GetType() const -> SceneRendererType = 0;
 
         /**
          * Binds this frame's world and camera and prepares the shared world data.
@@ -397,6 +390,15 @@ namespace mikoto::renderer {
          * changes are built in the background and take effect when ready ( IsPreparing ).
          */
         virtual auto ApplySettings( SceneRenderSettings settings ) -> void = 0;
+
+        /** Restarts progressive path-tracing accumulation. */
+        virtual auto ResetPathAccumulation() -> void = 0;
+
+        /** Hides the current image until a frame of the next world is rendered. */
+        virtual auto InvalidateSceneOutput() -> void = 0;
+
+        /** @return Which implementation this is; the compatibility renderer has fewer features. */
+        MKT_NODISCARD virtual auto GetType() const -> SceneRendererType = 0;
 
         /** @return The settings, including changes not yet built. */
         MKT_NODISCARD virtual auto GetSettings() const -> SceneRenderSettings = 0;
@@ -417,16 +419,17 @@ namespace mikoto::renderer {
         /** @return True once initialized and able to produce an image. */
         MKT_NODISCARD virtual auto IsRenderAvailable() const -> bool = 0;
 
-        /** Restarts progressive path-tracing accumulation. */
-        virtual auto ResetPathAccumulation() -> void = 0;
-
-        /** Hides the current image until a frame of the next world is rendered. */
-        virtual auto InvalidateSceneOutput() -> void = 0;
-
         MKT_NODISCARD virtual auto GetPicking() -> IScenePicking * { return nullptr; }
+        MKT_NODISCARD virtual auto GetCapture() -> ISceneCapture * { return nullptr; }
         MKT_NODISCARD virtual auto GetDiagnostics() const -> const ISceneDiagnostics * { return nullptr; }
         MKT_NODISCARD virtual auto GetGraphInspection() const -> const IGraphInspection * { return nullptr; }
-        MKT_NODISCARD virtual auto GetCapture() -> ISceneCapture * { return nullptr; }
+
+        /**
+         * Starts a renderer description; set the device and call Build().
+         *
+         * @return Builder defaulting to ForwardPlus, 1080p and single-sample rendering.
+         */
+        MKT_NODISCARD static auto Create() -> SceneRendererCreateInfo;
     };
 }// namespace mikoto::renderer
 

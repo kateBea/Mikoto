@@ -58,9 +58,6 @@ namespace mikoto::renderer::d3d12 {
 
     class GpuMemoryAllocator final : public rhi::IGpuAllocator {
     public:
-    private:
-
-    public:
         explicit GpuMemoryAllocator( rhi::IGpuDevice* device );
 
         auto Init() -> void override;
@@ -81,6 +78,7 @@ namespace mikoto::renderer::d3d12 {
 
         auto MapBuffer( BufferAllocation& allocation ) -> void*;
         auto UnmapBuffer( BufferAllocation& allocation ) -> void;
+
         MKT_NODISCARD auto GetVideoBitstreamPool() -> D3D12MA::Pool*;
 
         /** Uses D3D12MA's process budget accounting, including allocations outside the allocator.

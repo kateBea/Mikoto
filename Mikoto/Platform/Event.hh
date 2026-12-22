@@ -239,9 +239,11 @@ namespace mikoto::platform {
         Event(const Event& other) = default;
         Event( const EventType type, const EventCategory categories);
 
+        auto SetHandled( const bool value ) -> void;
+
         MKT_NODISCARD virtual auto GetType() const -> EventType = 0;
+        MKT_NODISCARD virtual auto GetCategoryFlags() const -> EventCategory;
         MKT_NODISCARD virtual auto IsType( const EventType type ) const -> bool;
-        MKT_NODISCARD virtual auto GetCategoryFlags() const -> EventCategory;;
 
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
 
@@ -250,12 +252,7 @@ namespace mikoto::platform {
 
         MKT_NODISCARD virtual auto DisplayData() const -> eastl::string = 0;
 
-        auto SetHandled( const bool value ) -> void;
-
         virtual ~Event() = default;
-    private:
-        EventType mType;
-        EventCategory mCategories;
 
     protected:
         /**
@@ -263,10 +260,15 @@ namespace mikoto::platform {
          * */
         MKT_NODISCARD virtual auto ToString() const -> eastl::string_view = 0;
 
+    protected:
         /**
          * Tracks whether the event has been handled and should stop propagating.
          * */
-         bool mHandled{};
+        bool mHandled{};
+
+    private:
+        EventType mType;
+        EventCategory mCategories;
     };
 
     /**

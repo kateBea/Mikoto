@@ -44,23 +44,15 @@ namespace mikoto::editor {
     class AnimationGraphPanel final : public Panel {
     public:
         explicit AnimationGraphPanel( const AnimationGraphPanelCreateInfo& info );
+
         auto OnRender( core::f32 timeStep ) -> void override;
 
     private:
+        // [Internal types]
         struct DocumentView {
             std::filesystem::path mPath{};
             bool mDirty{};
         };
-
-    private:
-        auto GetSelectedAnimator( core::u64& id ) const -> animation::Animator*;
-        auto DrawParameters( animation::AnimationController& controller, DocumentView& document ) -> void;
-        auto DrawGraph( animation::AnimationController& controller, DocumentView& document, animation::Animator* animator ) -> void;
-        auto DrawInspector( animation::AnimationController& controller, DocumentView& document, animation::Animator* animator ) -> void;
-        auto DrawToolbar( animation::AnimationController& controller, DocumentView& document, animation::Animator* animator ) -> void;
-        auto Save( animation::AnimationController& controller, DocumentView& document, bool saveAs ) -> void;
-        auto Open( animation::AnimationController& controller, DocumentView& document, animation::Animator* animator ) -> void;
-        auto Changed( DocumentView& document, animation::Animator* animator ) -> void;
 
         // The selected actor's controller as JSON. It lives in the scene, so a step is a scene
         // step and finds its animator again through the actor.
@@ -71,12 +63,24 @@ namespace mikoto::editor {
             MKT_NODISCARD friend auto operator==( const UndoState&, const UndoState& ) -> bool = default;
         };
 
-        MKT_NODISCARD auto CaptureUndoState() const -> eastl::optional<UndoState>;
+    private:
+        // [Internal usage]
+        auto GetSelectedAnimator( core::u64& id ) const -> animation::Animator*;
+        auto Changed( DocumentView& document, animation::Animator* animator ) -> void;
+        auto DrawParameters( animation::AnimationController& controller, DocumentView& document ) -> void;
+        auto Save( animation::AnimationController& controller, DocumentView& document, bool saveAs ) -> void;
+        auto Open( animation::AnimationController& controller, DocumentView& document, animation::Animator* animator ) -> void;
+        auto DrawGraph( animation::AnimationController& controller, DocumentView& document, animation::Animator* animator ) -> void;
+        auto DrawToolbar( animation::AnimationController& controller, DocumentView& document, animation::Animator* animator ) -> void;
+        auto DrawInspector( animation::AnimationController& controller, DocumentView& document, animation::Animator* animator ) -> void;
+
         auto ApplyUndoState( const UndoState& state ) -> void;
 
-        UndoGestureTracker<UndoState> mUndoGesture{};
+        MKT_NODISCARD auto CaptureUndoState() const -> eastl::optional<UndoState>;
 
     private:
+        UndoGestureTracker<UndoState> mUndoGesture{};
+
         EditorState* mEditorState{};
         imgui::NodeEditorContext mContext{};
 

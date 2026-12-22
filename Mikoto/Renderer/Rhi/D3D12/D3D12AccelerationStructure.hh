@@ -33,9 +33,9 @@ namespace mikoto::renderer::d3d12 {
     class OpacityMicromap final : public rhi::IOpacityMicromap {
     public:
         explicit OpacityMicromap( const rhi::OpacityMicromapCreateDescription& description );
-        ~OpacityMicromap() override;
 
         auto SetBuildRecorded( bool isBuildRecorded ) -> void;
+
         MKT_NODISCARD auto IsBuildRecorded() const -> bool;
 
         // Zero when every triangle takes a special index: nothing to build.
@@ -44,12 +44,16 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetStorageBuffer() const -> rhi::BufferHandle;
         MKT_NODISCARD auto GetBuildDescription() const -> const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC&;
 
+        ~OpacityMicromap() override;
+
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
         auto Upload( eastl::string_view name, const void* data, core::usize size, rhi::BufferUsageFlags usage ) -> rhi::BufferHandle;
 
+    private:
         rhi::OpacityMicromapCreateDescription mCreationDescription{};
 
         rhi::BufferHandle mStateBuffer{};
@@ -90,8 +94,9 @@ namespace mikoto::renderer::d3d12 {
         ~AccelerationStructure() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         rhi::BufferHandle mBuildScratchBuffer{};

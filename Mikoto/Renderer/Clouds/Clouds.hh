@@ -116,19 +116,26 @@ namespace mikoto::renderer {
         bool mDistanceFieldEnabled{ true };
         CloudTraceResolution mTraceResolution{ CloudTraceResolution::eHalf };
 
+        // Ray marching.
         core::u32 mFieldResolution{ 128 };
         core::u32 mMaxSteps{ 192 };
         core::u32 mSunSteps{ 16 };
         core::f32 mStepLength{ 8.0f };
         core::f32 mMaxDistance{ 60000.0f };
+
+        // Look.
         core::f32 mDetailStrength{ 1.0f };
         core::f32 mMultipleScattering{ 0.5f };
         core::f32 mAmbientIntensity{ 0.25f };
+
         core::f32 mHistoryWeight{ 0.9f };
+
         core::f32 mEdgeDarkening{ 0.4f };
         core::f32 mInnerGlow{ 0.5f };
+
         core::f32 mDetailMipBias{};
         core::f32 mAnimatedJitterDistance{ 250.0f };
+
         CloudsDebugView mDebugView{ CloudsDebugView::eLighting };
 
         CloudPhaseModel mPhaseModel{ CloudPhaseModel::eDroplet };
@@ -155,14 +162,20 @@ namespace mikoto::renderer {
     struct CloudLightningSettings {
         bool mEnabled{};
         bool mAutomatic{ true };
+
+        // Bolts.
         bool mBoltsEnabled{ true };
         core::f32 mBoltLength{ 300.0f };
         core::f32 mBoltWidth{ 0.4f };
         core::u32 mBoltBranches{ 4 };
+
+        // The flash.
         core::float3 mPosition{};// Fractions of the cloud box, centred at zero.
         core::float3 mColor{ 0.65f, 0.78f, 1.0f };
         core::f32 mIntensity{ 120.0f };
         core::f32 mRadius{ 1000.0f };// World metres.
+
+        // Timing.
         core::f32 mInterval{ 6.0f };
         core::f32 mDuration{ 0.35f };
         core::u32 mSeed{ 17 };
@@ -191,9 +204,12 @@ namespace mikoto::renderer {
 
     /** A mesh shadow map for the clouds, laid out like ShadowRecord in ShadowMap_Helpers.slang. */
     struct CloudMeshShadow {
+        // Cascades or cube faces.
         core::float4x4 mViewProjection[6]{};
         core::float4 mCascadeSplits{};
+
         core::float4 mPositionRange{};
+
         core::u32 mTextureIDs[6]{};
         core::u32 mFaceCount{};
         core::i32 mLightType{};
@@ -282,12 +298,17 @@ namespace mikoto::renderer {
     /** The cloud shadow map record, first in the frame buffer so receivers load only it. */
     struct CloudShadowRecord {
         core::float4 mCascades[kCloudShadowCascades]{};// xyz centre, w half extent in metres.
+
+        // Orientation of the light's view.
         core::float4 mRight{};
         core::float4 mUp{};
         core::float4 mToSun{};
+
+        // Bindless descriptors.
         core::u32 mOpticalDepth{};
         core::u32 mDepth{};
         core::u32 mSampler{};
+
         core::u32 mEnabled{};
     };
 
@@ -295,11 +316,14 @@ namespace mikoto::renderer {
     struct CloudsFrameData {
         CloudShadowRecord mShadow{};
 
+        // The previous view, to reproject history.
         core::float4x4 mPreviousViewProjection{ 1.0f };
         core::float4 mCamera{};
         core::float4 mPreviousCamera{};
+
         core::float4 mBoundsMin{};
         core::float4 mBoundsMax{};
+
         core::float4 mSunDirection{};
         core::float4 mSunColor{};
         core::float4 mAmbientColor{};
@@ -365,6 +389,7 @@ namespace mikoto::renderer {
         core::f32 mNearDetailFootprint{};
         core::f32 mSplitDistance{};
 
+        // Buffer addresses.
         core::u64 mModels{};
         core::u64 mInteractions{};
         core::u64 mLocalLights{};

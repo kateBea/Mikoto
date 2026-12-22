@@ -60,10 +60,10 @@ namespace mikoto::imgui {
     public:
         TextEditor();
 
-        auto SetText( const eastl::string& text ) -> void;
         auto SetReadOnly( bool isReadOnly ) -> void;
-        auto SetLanguage( TextLanguage language ) -> void;
         auto SetShowWhitespaces( bool enable ) -> void;
+        auto SetText( const eastl::string& text ) -> void;
+        auto SetLanguage( TextLanguage language ) -> void;
         auto SetPalette( TextEditorPalette palette ) -> void;
 
         auto SetSelection( const TextCoordinates& start,
@@ -71,33 +71,34 @@ namespace mikoto::imgui {
 
         auto SelectAll() -> void;
 
+        auto Cut() -> void;
         auto Undo() -> void;
         auto Redo() -> void;
         auto Copy() -> void;
-        auto Cut() -> void;
-        auto Delete() -> void;
         auto Paste() -> void;
+        auto Delete() -> void;
+
+        auto Draw( core::cstr title, const ImVec2& size = {}, bool showBorder = false ) -> void;
 
         MKT_NODISCARD auto GetCursorPosition() const -> TextCoordinates;
 
-        MKT_NODISCARD auto GetText() const -> eastl::string;
         MKT_NODISCARD auto IsReadOnly() const -> bool;
+        MKT_NODISCARD auto GetText() const -> eastl::string;
         MKT_NODISCARD auto GetLanguage() const -> TextLanguage;
         MKT_NODISCARD auto GetPalette() const -> TextEditorPalette;
 
         MKT_NODISCARD auto CanUndo() const -> bool;
         MKT_NODISCARD auto CanRedo() const -> bool;
-        MKT_NODISCARD auto HasSelection() const -> bool;
         MKT_NODISCARD auto IsOverwrite() const -> bool;
+        MKT_NODISCARD auto HasSelection() const -> bool;
         MKT_NODISCARD auto GetTotalLines() const -> core::i32;
         MKT_NODISCARD auto GetCursorLine() const -> core::i32;
         MKT_NODISCARD auto GetCursorColumn() const -> core::i32;
 
-        auto Draw( core::cstr title, const ImVec2& size = {}, bool showBorder = false ) -> void;
-
         MKT_NODISCARD static auto GetLanguageName( TextLanguage language ) -> core::cstr;
 
     private:
+        // [Internal usage]
         MKT_NODISCARD auto ToDocumentPosition( const TextCoordinates& position ) const -> ::TextEditor::DocPos;
 
     private:

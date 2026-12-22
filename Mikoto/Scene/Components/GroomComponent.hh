@@ -50,10 +50,15 @@ namespace mikoto::scene {
      * concentrations ( d'Eon et al. 2011 ) or, with mUseColor, from a target colour.
      */
     struct GroomAppearance {
+        // Pigment.
         core::f32 mEumelanin{ 1.3f };   // 0.3 blond, 1.3 brown, 8 black
         core::f32 mPheomelanin{ 0.0f }; // red hair
+
+        // Colour instead of pigment.
         bool mUseColor{};
         core::float3 mColor{ 0.35f, 0.2f, 0.1f };
+
+        // Fibre surface.
         core::f32 mLongitudinalRoughness{ 0.3f };// beta_m
         core::f32 mAzimuthalRoughness{ 0.3f };   // beta_n
         core::f32 mCuticleTilt{ 2.0f };          // alpha, degrees
@@ -65,11 +70,15 @@ namespace mikoto::scene {
     /** Guide simulation: Verlet integration with length, local-shape and global-shape constraints. */
     struct GroomSimulation {
         bool mEnabled{ true };
+
         core::f32 mDamping{ 0.03f };        // velocity lost per step
         core::f32 mLocalStiffness{ 0.5f };  // keeps each segment's rest bend relative to its parent
         core::f32 mGlobalStiffness{ 0.2f }; // pulls points near the root toward their rest pose; tips stay free
+
+        // Forces.
         core::f32 mGravity{ 1.0f };         // scales world gravity
         core::f32 mWind{ 1.0f };            // scales the world wind field
+
         core::u32 mIterations{ 4 };
         core::f32 mCollisionRadius{};       // a sphere around the entity's origin, in groom space; 0 for none
 
@@ -91,19 +100,6 @@ namespace mikoto::scene {
     public:
         GroomComponent() = default;
 
-        MKT_NODISCARD auto GetSource() const -> GroomSource { return mSource; }
-        MKT_NODISCARD auto GetShape() const -> const asset::GroomShape & { return mShape; }
-        MKT_NODISCARD auto GetCapRadius() const -> core::f32 { return mCapRadius; }
-        MKT_NODISCARD auto GetFile() const -> const filesystem::Path & { return mFile; }
-
-        /** A groom file is drawn where it was authored ( on its character ), or fitted onto a
-         * head of the cap radius at the entity's origin, like a generated hair cap.
-         */
-        MKT_NODISCARD auto IsFittedToHead() const -> bool { return mFitToHead; }
-        MKT_NODISCARD auto GetAppearance() const -> const GroomAppearance & { return mAppearance; }
-        MKT_NODISCARD auto GetSimulation() const -> const GroomSimulation & { return mSimulation; }
-        MKT_NODISCARD auto GetLod() const -> const GroomLod & { return mLod; }
-
         // Shape changes regenerate the groom; appearance, simulation and LOD do not.
         auto SetSource( GroomSource source ) -> void;
         auto SetShape( const asset::GroomShape &shape ) -> void;
@@ -114,6 +110,22 @@ namespace mikoto::scene {
         auto SetSimulation( const GroomSimulation &simulation ) -> void;
         auto SetLod( const GroomLod &lod ) -> void;
 
+        auto Serialize( YAML::Emitter &out ) const -> void;
+        auto Deserialize( const YAML::Node &node ) -> void;
+
+        MKT_NODISCARD auto GetSource() const -> GroomSource { return mSource; }
+        MKT_NODISCARD auto GetCapRadius() const -> core::f32 { return mCapRadius; }
+        MKT_NODISCARD auto GetFile() const -> const filesystem::Path & { return mFile; }
+        MKT_NODISCARD auto GetShape() const -> const asset::GroomShape & { return mShape; }
+
+        /** A groom file is drawn where it was authored ( on its character ), or fitted onto a
+         * head of the cap radius at the entity's origin, like a generated hair cap.
+         */
+        MKT_NODISCARD auto IsFittedToHead() const -> bool { return mFitToHead; }
+        MKT_NODISCARD auto GetAppearance() const -> const GroomAppearance & { return mAppearance; }
+        MKT_NODISCARD auto GetSimulation() const -> const GroomSimulation & { return mSimulation; }
+        MKT_NODISCARD auto GetLod() const -> const GroomLod & { return mLod; }
+
         /** Changes with the strands themselves ( source, shape, file ), not with appearance. */
         MKT_NODISCARD auto GetShapeRevision() const -> core::u64 { return mShapeRevision; }
 
@@ -122,20 +134,23 @@ namespace mikoto::scene {
          */
         MKT_NODISCARD auto GetGroom( const MeshComponent *mesh ) const -> asset::GroomHandle;
 
-        auto Serialize( YAML::Emitter &out ) const -> void;
-        auto Deserialize( const YAML::Node &node ) -> void;
-
     private:
+        // [Internal usage]
         auto ChangeShape() -> void;
 
+    private:
+        // Where the strands come from.
         GroomSource mSource{ GroomSource::eHairCap };
         asset::GroomShape mShape{};
         core::f32 mCapRadius{ 0.11f };
         filesystem::Path mFile{};
+
         bool mFitToHead{};
+
         GroomAppearance mAppearance{};
         GroomSimulation mSimulation{};
         GroomLod mLod{};
+
         core::u64 mShapeRevision{ 1 };
 
         mutable asset::GroomHandle mGroom{};

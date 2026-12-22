@@ -42,19 +42,15 @@ namespace mikoto::core {
         auto operator=( const DateOnly& other ) -> DateOnly& = default;
         auto operator=( DateOnly&& other ) -> DateOnly& = default;
 
+        MKT_NODISCARD auto operator==( const DateOnly& other ) const -> bool = default;
+        MKT_NODISCARD auto operator<=>( const DateOnly& other ) const -> std::strong_ordering = default;
+
+        MKT_NODISCARD auto GetDay() const -> i32;
         MKT_NODISCARD auto GetYear() const -> i32;
         MKT_NODISCARD auto GetMonth() const -> i32;
-        MKT_NODISCARD auto GetDay() const -> i32;
         MKT_NODISCARD auto GetDayOfYear() const -> i32;
-        MKT_NODISCARD auto GetDayOfWeek() const -> DayOfWeek;
         MKT_NODISCARD auto GetDayNumber() const -> i32;
-
-        MKT_NODISCARD static auto MinValue() -> DateOnly;
-        MKT_NODISCARD static auto MaxValue() -> DateOnly;
-        /** @brief Creates a date from a zero-based day number in 0..3652058. */
-        MKT_NODISCARD static auto FromDayNumber( i32 dayNumber ) -> DateOnly;
-        /** @brief Takes the calendar fields without performing a timezone conversion. */
-        MKT_NODISCARD static auto FromDateTime( const DateTime& value ) -> DateOnly;
+        MKT_NODISCARD auto GetDayOfWeek() const -> DayOfWeek;
 
         /** @brief Adds whole days; out-of-range results throw std::out_of_range. */
         MKT_NODISCARD auto AddDays( i32 days ) const -> DateOnly;
@@ -67,17 +63,24 @@ namespace mikoto::core {
 
         /** @brief Supports d/D, o/O, r/R, m/M, y/Y and date-only custom patterns. Empty means d. */
         MKT_NODISCARD auto ToString( eastl::string_view format = {} ) const -> eastl::string;
+
+        MKT_NODISCARD auto Equals( const DateOnly& other ) const -> bool;
+        MKT_NODISCARD auto CompareTo( const DateOnly& other ) const -> i32;
+
+        MKT_NODISCARD static auto MinValue() -> DateOnly;
+        MKT_NODISCARD static auto MaxValue() -> DateOnly;
+        /** @brief Creates a date from a zero-based day number in 0..3652058. */
+        MKT_NODISCARD static auto FromDayNumber( i32 dayNumber ) -> DateOnly;
+        /** @brief Takes the calendar fields without performing a timezone conversion. */
+        MKT_NODISCARD static auto FromDateTime( const DateTime& value ) -> DateOnly;
+
         MKT_NODISCARD static auto Parse( eastl::string_view text ) -> DateOnly;
         MKT_NODISCARD static auto ParseExact( eastl::string_view text, eastl::string_view format ) -> DateOnly;
         /** @brief On failure returns false and resets result to MinValue. */
         MKT_NODISCARD static auto TryParse( eastl::string_view text, DateOnly& result ) noexcept -> bool;
         MKT_NODISCARD static auto TryParseExact( eastl::string_view text, eastl::string_view format, DateOnly& result ) noexcept -> bool;
 
-        MKT_NODISCARD auto CompareTo( const DateOnly& other ) const -> i32;
-        MKT_NODISCARD auto Equals( const DateOnly& other ) const -> bool;
         MKT_NODISCARD static auto Compare( const DateOnly& left, const DateOnly& right ) -> i32;
-        MKT_NODISCARD auto operator==( const DateOnly& other ) const -> bool = default;
-        MKT_NODISCARD auto operator<=>( const DateOnly& other ) const -> std::strong_ordering = default;
 
         ~DateOnly() = default;
 

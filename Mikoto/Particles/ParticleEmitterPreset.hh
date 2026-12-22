@@ -28,12 +28,17 @@ namespace mikoto::particles {
      * ToDescription builds the module stacks that reproduce it.
      */
     struct ParticleEmitterPreset {
+        // How many.
         core::u32 mMaxParticles{ 2048 };
         core::u32 mBurstCount{};
         core::u32 mSeed{ 1 };
+
+        // Emission and life.
         core::f32 mEmissionRate{ 100.0f };
         core::f32 mLifetime{ 2.0f };
         core::f32 mLifetimeVariation{ 0.25f };
+
+        // Where particles start and how they move.
         core::f32 mSpeed{ 2.0f };
         core::f32 mSpeedVariation{ 0.5f };
         core::f32 mRadius{ 0.15f };
@@ -41,13 +46,18 @@ namespace mikoto::particles {
         core::float3 mDirection{ 0.0f, 1.0f, 0.0f };
         core::float3 mAcceleration{ 0.0f, -0.5f, 0.0f };
         core::f32 mDrag{ 0.1f };
+
         core::f32 mDuration{ 5.0f };
+
+        // Look over the particle's life.
         core::f32 mStartSize{ 0.15f };
         core::f32 mEndSize{ 0.45f };
         core::float4 mStartColor{ 1.0f, 0.45f, 0.08f, 0.8f };
         core::float4 mEndColor{ 0.25f, 0.08f, 0.02f, 0.0f };
         core::f32 mAngularSpeed{ 0.5f };
+
         core::f32 mSoftness{ 0.8f };
+
         bool mLooping{ true };
 
         bool mFadeEnabled{ true };

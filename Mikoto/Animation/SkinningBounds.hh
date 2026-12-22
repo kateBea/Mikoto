@@ -38,6 +38,7 @@ namespace mikoto::animation {
             const core::float4x4& transform ) const -> math::Bounds;
 
     private:
+        // [Internal types]
         struct JointBounds {
             core::u32 mJoint{};
             core::float3 mCenter{};

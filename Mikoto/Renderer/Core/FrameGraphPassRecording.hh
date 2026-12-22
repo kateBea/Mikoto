@@ -55,27 +55,6 @@ namespace mikoto::renderer {
         FGPassRecording( FrameGraphPass &pass, const FGNodeControl &control, FGResourceManager &resources, rhi::IGpuDevice *device,
             FrameGraphDescriptorAllocator *descriptors, rhi::IPipelineLayout *layout, rhi::ICommandList &commands );
 
-        MKT_NODISCARD auto GetPass() -> FrameGraphPass &;
-        MKT_NODISCARD auto GetResources() -> FGResourceManager &;
-        MKT_NODISCARD auto GetDescriptors() -> FrameGraphDescriptorAllocator &;
-        MKT_NODISCARD auto GetLayout() -> rhi::IPipelineLayout &;
-        MKT_NODISCARD auto GetCommands() -> rhi::ICommandList &;
-        MKT_NODISCARD auto GetDevice() -> rhi::IGpuDevice &;
-        MKT_NODISCARD auto IsBindless() const -> bool;
-
-        /** Native objects behind graph handles, resolved at each use: storage can be
-         * replaced, aliased or swapped between frames. Each lookup notes the use.
-         */
-        MKT_NODISCARD auto GetBuffer( FGBufferHandle handle ) -> rhi::IBuffer *;
-        MKT_NODISCARD auto GetTexture( FGTextureHandle handle ) -> rhi::ITexture *;
-
-        /** Native objects for a descriptor index or device address the pass writes into its
-         * work. A transfer pass runs no shader, so what it looks up goes into a table and is
-         * used by the passes reading that table, which declare it. Every other pass uses it
-         * in its own shaders, so the lookup is checked as a use.
-         */
-        MKT_NODISCARD auto LookUpBuffer( FGBufferHandle handle ) -> rhi::IBuffer *;
-        MKT_NODISCARD auto LookUpTexture( FGTextureHandle handle ) -> rhi::ITexture *;
         auto NoteLookUp( FGResourceHandle handle ) -> void;
 
         /** Checks a use against the pass's declarations; a texture view counts as its storage.
@@ -116,12 +95,37 @@ namespace mikoto::renderer {
         /** Everything a draw or dispatch needs bound: parameters, then fixed slots. */
         auto PrepareWork() -> void;
 
+        MKT_NODISCARD auto IsBindless() const -> bool;
+        MKT_NODISCARD auto GetPass() -> FrameGraphPass &;
+        MKT_NODISCARD auto GetDevice() -> rhi::IGpuDevice &;
+        MKT_NODISCARD auto GetCommands() -> rhi::ICommandList &;
+        MKT_NODISCARD auto GetResources() -> FGResourceManager &;
+        MKT_NODISCARD auto GetLayout() -> rhi::IPipelineLayout &;
+        MKT_NODISCARD auto GetDescriptors() -> FrameGraphDescriptorAllocator &;
+
+        /** Native objects behind graph handles, resolved at each use: storage can be
+         * replaced, aliased or swapped between frames. Each lookup notes the use.
+         */
+        MKT_NODISCARD auto GetBuffer( FGBufferHandle handle ) -> rhi::IBuffer *;
+        MKT_NODISCARD auto GetTexture( FGTextureHandle handle ) -> rhi::ITexture *;
+
+        /** Native objects for a descriptor index or device address the pass writes into its
+         * work. A transfer pass runs no shader, so what it looks up goes into a table and is
+         * used by the passes reading that table, which declare it. Every other pass uses it
+         * in its own shaders, so the lookup is checked as a use.
+         */
+        MKT_NODISCARD auto LookUpBuffer( FGBufferHandle handle ) -> rhi::IBuffer *;
+        MKT_NODISCARD auto LookUpTexture( FGTextureHandle handle ) -> rhi::ITexture *;
+
     private:
+        // The pass being recorded.
         FrameGraphPass &mPass;
         const FGNodeControl &mControl;
+
         FGResourceManager &mResources;
         rhi::IGpuDevice *mDevice{};
         FrameGraphDescriptorAllocator *mDescriptors{};
+
         rhi::IPipelineLayout *mLayout{};
         rhi::ICommandList &mCommands;
 

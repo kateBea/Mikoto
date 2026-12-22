@@ -128,27 +128,31 @@ namespace mikoto::scene {
         auto Stop( core::u64 source, bool immediately ) -> void;
         auto StopAll( bool immediately ) -> void;
 
-        MKT_NODISCARD auto IsPlaying( core::u64 source ) const -> bool;
-        MKT_NODISCARD auto GetCount() const -> core::usize;
-
         /** Advances to @p now ( gameplay seconds ), drops finished shakes and sums the rest. */
         auto Update( core::f64 now, const Attenuation &attenuation ) -> void;
 
-        MKT_NODISCARD auto GetOffset() const -> const CameraShakeOffset &;
-
         auto Clear() -> void;
 
+        MKT_NODISCARD auto GetCount() const -> core::usize;
+        MKT_NODISCARD auto IsPlaying( core::u64 source ) const -> bool;
+
+        MKT_NODISCARD auto GetOffset() const -> const CameraShakeOffset &;
+
     private:
+        // [Internal types]
         struct Instance {
             CameraShake mShake{};
             core::f32 mScale{ 1.0f };
+
             core::u64 mSource{};
             core::u32 mSeed{};
+
             core::f64 mStart{ -1.0 };      // set at the first update after Play
             core::f64 mStopAt{ -1.0 };     // when a fading stop ends it; negative while not stopping
             bool mStopRequested{};
         };
 
+    private:
         eastl::vector<Instance> mInstances{};
         CameraShakeOffset mOffset{};
         core::u32 mNextSeed{ 1 };

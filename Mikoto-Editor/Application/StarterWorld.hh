@@ -68,14 +68,14 @@ namespace mikoto::editor {
     /** Lazy editor-only image of the same world created by New Project. */
     class StarterWorldPreview final {
     public:
-        ~StarterWorldPreview();
-
         /** Renders the template without creating a project or writing assets.
          * @param device Borrowed device that outlives this preview.
          * @param cube Resident built-in cube prefab.
          * @return Retained GPU image owned by this preview's renderer.
          */
         MKT_NODISCARD auto GetImage( renderer::rhi::IGpuDevice *device, asset::ModelHandle cube, StarterTemplate type ) -> renderer::rhi::TextureHandle;
+
+        ~StarterWorldPreview();
 
     private:
         scene::WorldHandle mWorld{};

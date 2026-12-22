@@ -43,14 +43,17 @@ namespace mikoto::renderer {
 
     /** Matches ShadowDrawParams ( base/ShadowMap_Helpers.slang ): every shadow-caster shader's push constants. */
     struct ShadowDrawParameters {
+        // Buffer addresses.
         core::u64 mScene{};
         core::u64 mInstances{};
         core::u64 mPositions{};// position-only paths: arena ( float3 ) or deformation cache ( float4 ) base
         core::u64 mRecords{};  // ShadowRecord-layout records
         core::u64 mMaterials{};
+
         core::u32 mSampler{};
         core::u32 mRecord{};
         core::u32 mFace{};
+
         core::u32 mPadding{};
     };
 
@@ -121,18 +124,14 @@ namespace mikoto::renderer {
          * @param texels Error budget; zero keeps full-resolution geometry.
          */
         auto SetShadowLodMaxError( core::f32 texels ) -> void;
-        /** Gets the shadow-space simplification budget.
-         * @return Maximum projected position error in texels.
-         */
-        MKT_NODISCARD auto GetShadowLodMaxError() const -> core::f32;
 
         // Configure before graph registration, just like the renderer's resolution.
         auto RegisterUploadPass( FrameGraph& graph ) -> void;
         auto RegisterShadowMaps( FrameGraph& graph ) -> void;
         auto RegisterDirectionalVisibility( FrameGraph& graph, rhi::RenderResolution resolution ) -> void;
 
-        auto SetShadowMapsQuality( ShadowMapQuality quality ) -> void;
         auto SetCascadedShadowsEnabled( bool enabled ) -> void;
+        auto SetShadowMapsQuality( ShadowMapQuality quality ) -> void;
         auto SetSoftShadowsEnabled( bool enabled ) -> void { mSoftShadowsEnabled = enabled; }
 
         /** Alternates the far directional cascades between frames.
@@ -140,21 +139,15 @@ namespace mikoto::renderer {
          */
         auto SetCascadeRotationEnabled( bool enabled ) -> void;
 
+        /** Gets the shadow-space simplification budget.
+         * @return Maximum projected position error in texels.
+         */
+        MKT_NODISCARD auto GetShadowLodMaxError() const -> core::f32;
+
         MKT_NODISCARD auto GetDiagnostics() const -> const ShadowDiagnostics&;
 
     private:
-        struct alignas( 16 ) ShadowMapParameters {
-            core::float4x4 mViewProjection[6]{};
-            core::float4 mCascadeSplits{};
-            core::float4 mPositionRange{};
-            core::u32 mTextureIDs[6]{};
-            core::u32 mFaceCount{};
-            core::i32 mLightType{};
-
-            // Constant/slope offsets: meters for directional lights, normalized
-            // radial distance for local lights. The shader converts per cascade.
-            core::float4 mBias{};
-        };
+        // [Internal types]
 
         // One map; its index is its view in the caster batch.
         struct View {
@@ -180,6 +173,7 @@ namespace mikoto::renderer {
         };
 
     private:
+        // [Internal usage]
         auto SafeLightDirection( core::float3 direction ) -> core::float3;
         auto LightView( core::float3 position, core::float3 direction ) -> core::float4x4;
         auto PointShadowMatrices( core::float3 position, core::f32 radius ) -> eastl::array<core::float4x4, 6>;
@@ -197,11 +191,24 @@ namespace mikoto::renderer {
             core::float3 direction, core::u32 resolution,
             core::f32 distance = 200.0f ) -> DirectionalCascadeData;
 
-        auto UploadShadowMaps( TransferContext& ctx, core::Blackboard& b ) -> void;
         auto RenderShadowMaps( RasterContext& ctx, core::Blackboard& b ) -> void;
+        auto UploadShadowMaps( TransferContext& ctx, core::Blackboard& b ) -> void;
         auto BuildCasterViews( eastl::vector<GeometryCullView> &views ) const -> void;
 
     private:
+        struct alignas( 16 ) ShadowMapParameters {
+            core::float4x4 mViewProjection[6]{};
+            core::float4 mCascadeSplits{};
+            core::float4 mPositionRange{};
+            core::u32 mTextureIDs[6]{};
+            core::u32 mFaceCount{};
+            core::i32 mLightType{};
+
+            // Constant/slope offsets: meters for directional lights, normalized
+            // radial distance for local lights. The shader converts per cascade.
+            core::float4 mBias{};
+        };
+
         const scene::World* mScene{};
         const scene::Camera* mCamera{};
 

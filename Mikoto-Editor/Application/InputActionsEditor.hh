@@ -33,15 +33,20 @@ namespace mikoto::editor {
         MKT_NODISCARD auto Draw( const platform::InputActionMap &actions, bool editable ) -> eastl::optional<platform::InputActionMap>;
 
     private:
+        // [Internal types]
+
         /** The next control pressed becomes this binding. */
         struct Capture {
             core::usize mAction{};
             core::usize mBinding{};
         };
 
+    private:
+        // [Internal usage]
         MKT_NODISCARD static auto CaptureControl() -> eastl::optional<platform::InputBinding>;
         MKT_NODISCARD static auto DescribeControl( const platform::InputBinding &binding ) -> eastl::string;
 
+    private:
         eastl::optional<Capture> mCapture{};
     };
 

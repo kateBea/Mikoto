@@ -43,21 +43,29 @@ namespace mikoto::renderer {
      * table and the scene record belong to the view (descriptors are graph-local). */
     struct GeometrySceneInfo {
         FGBufferHandle mSceneBuffer{};// GeometrySceneRecord
+
+        // Geometry arenas.
         FGBufferHandle mAttributeBuffer{};
         FGBufferHandle mIndexBuffer{};
         FGBufferHandle mSimulationBuffer{};// simulated surfaces: positions and vertex-triangle adjacency
         FGBufferHandle mMeshletBuffer{};// only with mesh shaders
+
         FGBufferHandle mMeshBuffer{};
         FGBufferHandle mShadowLodBuffer{};
+
+        // Instances and materials.
         FGBufferHandle mInstanceBuffer{};
         FGBufferHandle mTransformBuffer{};
         FGBufferHandle mMaterialBuffer{};
         FGBufferHandle mMaterialDeformBuffer{};
         FGBufferHandle mSubsurfaceBuffer{};
+
+        // Deformation and wind.
         FGBufferHandle mPaletteBuffer{};
         FGBufferHandle mDeformationBuffer{};
         FGBufferHandle mWindBuffer{};
         FGBufferHandle mWindListBuffer{};
+
         FGBufferHandle mCameraDrawBuffer{};
         FGBufferHandle mLightDrawBuffer{};
 
@@ -70,8 +78,10 @@ namespace mikoto::renderer {
         GeometryDrawTable const *mCameraDraws{};
         GeometryDrawTable const *mLightDraws{};
         eastl::vector<GeometryDecalMeshDraw> const *mDecalMeshDraws{};// DBuffer mesh decals ( DecalModule )
+
         core::u32 mInstanceSlotCount{};
         core::u32 mCoverageInstanceCount{};// mask + blend instances; zero skips coverage pipelines
+
         bool mHasStylizedContours{};
         bool mHasAfterDepthOfField{};// some material draws after depth of field
         bool mMeshesVisible{ true };
@@ -107,15 +117,21 @@ namespace mikoto::renderer {
 
     struct GeometryViewInfo {
         eastl::array<GeometryDrawList, kGeometryStreamCount> mStreams{};
+
+        // Statistics.
         FGBufferHandle mStatistics{};        // kGeometryCullStatisticCount u32, reset every frame
         FGBufferHandle mStatisticsReadback{};// a copy of them the CPU reads
         GeometryCullCounts mCullCounts{};    // written by the readback
+
         FGBufferHandle mCullView{};  // GeometryCullView
         FGBufferHandle mBlendOrder{};// camera draw index per blend rank
+
+        // Occlusion.
         FGBufferHandle mHistory{};   // u32 visibility bit per instance slot ( occlusion )
         FGBufferHandle mHiZFrame{};  // GeometryHiZFrame
         eastl::array<FGTextureHandle, kGeometryHiZMaxLevels> mHiZLevels{};
         core::u32 mHiZLevelCount{};
+
         core::u32 mJobCapacity{};    // meshlet jobs per class region
         bool mOcclusion{};
         bool mIndirectCount{};
@@ -218,12 +234,13 @@ namespace mikoto::renderer {
      */
     class GeometryViewBatch {
     public:
+        /** Fills this frame's views at upload time, after CPU frame preparation. */
+        using ViewSource = eastl::function<void( eastl::vector<GeometryCullView> & )>;
+
         /** Registers the batch's lists and its reset, cull and finalize passes.
          * @param after Written by the pass that prepares the views; the upload follows it. */
         auto Register( FrameGraph &graph, eastl::string_view name, core::u32 maxViews,
             GeometryDrawSet set = GeometryDrawSet::eLight, FGBufferHandle after = {} ) -> void;
-        /** Fills this frame's views at upload time, after CPU frame preparation. */
-        using ViewSource = eastl::function<void( eastl::vector<GeometryCullView> & )>;
 
         /** Sets this frame's views ( at most the registered maximum ). */
         auto SetViews( eastl::span<const GeometryCullView> views ) -> void;
@@ -231,28 +248,37 @@ namespace mikoto::renderer {
         auto SetViewSource( ViewSource source ) -> void;
 
         auto Use( FGTask &task, FGPipelineStage stage ) const -> void;
-        MKT_NODISCARD auto GetInstanceList( RasterContext &context, core::u32 view ) const -> core::u64;
         /** Records one light path of one view ( light batches ). Push constants must already be set. */
         auto Draw( RasterContext &context, const GeometrySceneInfo &scene, core::u32 view, GeometryLightPath path ) const -> void;
         /** Records one class of one view ( camera batches ). Push constants must already be set. */
         auto Draw( RasterContext &context, const GeometrySceneInfo &scene, core::u32 view, GeometryClass geometryClass ) const -> void;
 
+        MKT_NODISCARD auto GetInstanceList( RasterContext &context, core::u32 view ) const -> core::u64;
+
         MKT_NODISCARD auto GetViewCount() const -> core::u32;
         MKT_NODISCARD auto GetCommands() const -> FGBufferHandle;
 
     private:
-        MKT_NODISCARD auto GetDrawBuffer( const GeometrySceneInfo &scene ) const -> FGBufferHandle;
+        // [Internal usage]
         auto DrawSegment( RasterContext &context, const GeometrySceneInfo &scene, core::u32 view, core::usize segment ) const -> void;
 
+        MKT_NODISCARD auto GetDrawBuffer( const GeometrySceneInfo &scene ) const -> FGBufferHandle;
+
+    private:
         eastl::string mName{};
         GeometryDrawSet mSet{};
+
+        // Views to cull for.
         ViewSource mSource{};
         eastl::vector<GeometryCullView> mViews{};
         core::u32 mMaxViews{};
         FGBufferHandle mViewBuffer{};
+
+        // Results.
         FGBufferHandle mCommands{};
         FGBufferHandle mInstances{};
         FGBufferHandle mCounts{};
+
         core::u32 mDrawCount{};       // light draws per view this frame
         core::u32 mInstanceCapacity{};// instances per view this frame
         eastl::array<core::u32, 4> mFirstDraw{};
@@ -263,8 +289,10 @@ namespace mikoto::renderer {
         core::u32 mInstances{};
         core::u32 mMeshes{};
         core::u32 mMaterials{};
+
         core::u32 mCameraDraws{};
         core::u32 mLightDraws{};
+
         core::u32 mDeformationJobs{};
         core::u32 mWindInstances{};
     };
@@ -279,7 +307,6 @@ namespace mikoto::renderer {
     class GeometryModule final {
     public:
         GeometryModule();
-        ~GeometryModule();
 
         auto RegisterScene( FrameGraph &graph ) -> void;
 
@@ -294,8 +321,8 @@ namespace mikoto::renderer {
 
         auto SetScene( const scene::World *scene ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
-        auto SetCullingDebugCamera( const scene::Camera *camera ) -> void;
         auto SetFrustumCullingEnabled( bool enabled ) -> void;
+        auto SetCullingDebugCamera( const scene::Camera *camera ) -> void;
 
         /** Draw only actors marked Static in the camera passes ( baked reflection probe captures ). */
         auto SetStaticActorsOnly( bool enabled ) -> void;
@@ -307,6 +334,9 @@ namespace mikoto::renderer {
 
         /** World extraction and table sizing, once per frame before execution. */
         auto PrepareWorld( FGResourcePreparationContext &context, core::Blackboard &blackboard ) -> void;
+
+        /** Highlighted instances as single-instance draws ( outline ); slots go to @p instances. */
+        auto AppendHighlightedDraws( eastl::vector<DrawIndexedIndirectCommand> &commands, eastl::vector<core::u32> &instances ) const -> void;
 
         MKT_NODISCARD auto IsOcclusionCullingEnabled() const -> bool;
         MKT_NODISCARD auto HasStylizedContours() const -> bool;
@@ -326,10 +356,10 @@ namespace mikoto::renderer {
         /** Changes whenever the slot's deformation cache output ( skinning, displacement ) changes; zero if it has none. */
         MKT_NODISCARD auto GetDeformationRevision( core::u32 slot ) const -> core::u64;
 
-        /** Highlighted instances as single-instance draws ( outline ); slots go to @p instances. */
-        auto AppendHighlightedDraws( eastl::vector<DrawIndexedIndirectCommand> &commands, eastl::vector<core::u32> &instances ) const -> void;
+        ~GeometryModule();
 
     private:
+        // [Internal usage]
         auto RegisterSceneImports( FrameGraph &graph ) -> void;
         auto RegisterSceneUpload( FrameGraph &graph ) -> void;
         auto RegisterDeformation( FrameGraph &graph ) -> void;
@@ -340,29 +370,34 @@ namespace mikoto::renderer {
         /** Copies the camera's culling counters out after its last cull and reads them back. */
         auto RegisterCullStatistics( FrameGraph &graph ) -> void;
 
-        auto ResolveMaterials( TransferContext &context, const GeometrySceneInfo &info ) -> void;
+        auto SortBlendDraws() -> void;
         auto PrepareView( TransferContext &context, core::Blackboard &blackboard ) -> void;
         auto PrepareStreams( TransferContext &context, core::Blackboard &blackboard ) -> void;
-        auto SortBlendDraws() -> void;
+        auto ResolveMaterials( TransferContext &context, const GeometrySceneInfo &info ) -> void;
+
         MKT_NODISCARD auto BuildCullView( bool occlusion ) const -> GeometryCullView;
         MKT_NODISCARD auto PushTexture( TransferContext &context, const rhi::TextureHandle &texture ) -> core::i32;
 
+    private:
         core::Ref<WorldRenderState> mWorldState{};
         GeometryWorld *mWorld{};
         const scene::World *mScene{};
         const scene::Camera *mCamera{};
         const scene::Camera *mCullingDebugCamera{};
 
-
         // View material table: world parameters plus this graph's descriptors.
         eastl::vector<MeshMaterialInfo> mMaterials{};
         eastl::vector<core::u32> mDirtyMaterials{};
+
         eastl::vector<material::MaterialGraphBinding> mGraphBindings{};
         MaterialGraphPayload mGraphPayload{};
+
+        // Textures and buffers as last seen.
         ankerl::unordered_dense::map<const rhi::ITexture *, core::i32> mFrameTextures{};
         core::u64 mResidencyRevision{ ~core::u64{} };
         core::u64 mMaterialContentRevision{};
         core::u64 mMaterialAddress{};
+
         bool mHasStylizedContours{};
         bool mHasAfterDepthOfField{};// some material draws after depth of field
 
@@ -376,12 +411,17 @@ namespace mikoto::renderer {
         core::u64 mSeenMembershipRevision{ ~core::u64{} };
         core::u64 mHistoryRevision{ ~core::u64{} };
 
+        // Culling.
         bool mFrustumCullingEnabled{ true };
         bool mStaticActorsOnly{};
         bool mOcclusionCullingEnabled{};
         bool mOcclusionHistoryValid{};
+
+        // What to draw.
         bool mMeshesVisible{ true };
         bool mFoliageWindEnabled{ true };
+
+        // Paths the device allows.
         bool mMeshShadersAllowed{ true };
         bool mAccelerationBuildInput{};
         bool mIndirectCount{};

@@ -247,12 +247,16 @@ namespace mikoto::renderer {
     };
 
     struct FGDenoiserDispatch {
+        // Noisy colour.
         FGTextureHandle mColor{};
+
+        // Guides.
         FGTextureHandle mDiffuseAlbedo{};
         FGTextureHandle mSpecularAlbedo{};
         FGTextureHandle mNormalRoughness{};
         FGTextureHandle mDepth{};
         FGTextureHandle mMotion{};
+
         FGTextureHandle mOutput{};
         rhi::DenoiserFrameParameters mFrame{};
     };
@@ -387,14 +391,19 @@ namespace mikoto::renderer {
     // relative to the range's first vertex, found at mVertexOffset bytes into the source.
     struct FGAccelerationGeometry {
         core::u32 mSource{};// Index into the sources passed to the build.
+
+        // Range of indices and vertices.
         core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
         core::u32 mVertexOffset{};
         core::u32 mVertexCount{};
         core::u32 mVertexStride{ 12 };
+
+        // Instance.
         eastl::array<float, 12> mTransform{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 };
         core::u32 mInstanceID{};
         core::u8 mMask{ 0xFF };
+
         core::u64 mRevision{};// Nonzero local-shape identity permits reuse of an unchanged BLAS.
         // Optional per-triangle opacity, part of the shape's identity: the revision covers it.
         rhi::OpacityMicromapHandle mOpacityMicromap{};
@@ -484,8 +493,11 @@ namespace mikoto::renderer {
         core::Ref<core::Resource> mResource{};
         FGResourceHandle mResourceID{};
         FGResourceType mType{ FGResourceType::eInvalid };
+
         FGBarrierHistory mBarrierHistory{};
         bool mIsDeferredImport{};
+
+        // Storage shared between graphs.
         eastl::shared_ptr<FGSharedBufferStorage> mSharedBuffer{};
         eastl::shared_ptr<FGSharedAccelerationStorage> mSharedAcceleration{};
 

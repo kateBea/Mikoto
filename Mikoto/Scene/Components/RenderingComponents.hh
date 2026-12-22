@@ -67,6 +67,8 @@ namespace mikoto::scene {
                                         material::MaterialHandle::CreateEmpty(),
             bool isInternal = true );
 
+        MKT_PUSH_DEFAULT_MOVE_AND_COPY( MaterialComponent );
+
         auto SetIsInternal( bool value ) -> void;
         auto SetMaterial( material::MaterialHandle mat ) -> void;
 
@@ -79,12 +81,11 @@ namespace mikoto::scene {
 
         ~MaterialComponent() = default;
 
-        MKT_PUSH_DEFAULT_MOVE_AND_COPY( MaterialComponent );
-
     private:
         bool mIsInternalMaterial{ true };
-        material::MaterialHandle mMaterial{};
+
         // Authoring graph ownership belongs to the concrete material asset.
+        material::MaterialHandle mMaterial{};
     };
 
     /**
@@ -94,18 +95,39 @@ namespace mikoto::scene {
      * */
     class MeshComponent : public GeometryChangeSource {
     public:
+        /** The decal layers left to the renderer: the default layer for still meshes, none for
+         * skinned ones ( decals swim on deforming surfaces ). */
+        static constexpr core::u32 kDecalLayersAutomatic{ 0xFFFFFFFFu };
+
+        /** How a mesh decal ( trims, edge wear, road lines ) lies over the surface beneath it. Either way
+         * it sits slightly in front in depth, casts no shadow and receives no projected decals. */
+        enum class DecalMeshMode : core::u32 {
+            eNone,
+            eBlended,// its whole lit surface, drawn with the transparent ones, whatever its material's alpha mode
+            eBuffer, // through the DBuffer: only mDecalMeshChannels of its material change the surface ( raster only )
+        };
+
         explicit MeshComponent( asset::ModelHandle model = asset::ModelHandle::CreateEmpty(), core::i32 meshIndex = {} );
+
         MKT_PUSH_DEFAULT_MOVE_AND_COPY( MeshComponent );
+
         /** Release only render residency; mesh identity, transforms and scene edits survive. */
         auto UpdateResidency( bool wanted ) -> void;
-        MKT_NODISCARD auto GetStreamingCenter() const -> const core::float3 &;
-        MKT_NODISCARD auto GetStreamingExtent() const -> const core::float3 &;
-
-        ~MeshComponent() = default;
 
         auto SetMesh( asset::ModelHandle model, core::i32 meshIndex ) -> void;
 
         auto SetAnimator( core::u64 id ) -> void;
+
+        /** The decal layers this mesh receives ( scene::kDecalLayer* bits ), or kDecalLayersAutomatic. */
+        auto SetDecalLayers( core::u32 layers ) -> void;
+
+        auto SetDecalMeshMode( DecalMeshMode mode ) -> void;
+
+        /** The decal channels a DBuffer mesh decal writes ( scene::kDecalChannel* bits ). */
+        auto SetDecalMeshChannels( core::u32 channels ) -> void;
+
+        MKT_NODISCARD auto GetStreamingCenter() const -> const core::float3 &;
+        MKT_NODISCARD auto GetStreamingExtent() const -> const core::float3 &;
 
         MKT_NODISCARD auto GetMeshIndex() const -> core::i32;
         MKT_NODISCARD auto GetModelPath() const -> const filesystem::Path &;
@@ -125,29 +147,14 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto HasAnimations() const -> bool;
 
-        /** The decal layers left to the renderer: the default layer for still meshes, none for
-         * skinned ones ( decals swim on deforming surfaces ). */
-        static constexpr core::u32 kDecalLayersAutomatic{ 0xFFFFFFFFu };
-
-        /** The decal layers this mesh receives ( scene::kDecalLayer* bits ), or kDecalLayersAutomatic. */
-        auto SetDecalLayers( core::u32 layers ) -> void;
         MKT_NODISCARD auto GetDecalLayers() const -> core::u32;
 
-        /** How a mesh decal ( trims, edge wear, road lines ) lies over the surface beneath it. Either way
-         * it sits slightly in front in depth, casts no shadow and receives no projected decals. */
-        enum class DecalMeshMode : core::u32 {
-            eNone,
-            eBlended,// its whole lit surface, drawn with the transparent ones, whatever its material's alpha mode
-            eBuffer, // through the DBuffer: only mDecalMeshChannels of its material change the surface ( raster only )
-        };
-
-        auto SetDecalMeshMode( DecalMeshMode mode ) -> void;
-        MKT_NODISCARD auto GetDecalMeshMode() const -> DecalMeshMode;
         MKT_NODISCARD auto IsDecalMesh() const -> bool;
+        MKT_NODISCARD auto GetDecalMeshMode() const -> DecalMeshMode;
 
-        /** The decal channels a DBuffer mesh decal writes ( scene::kDecalChannel* bits ). */
-        auto SetDecalMeshChannels( core::u32 channels ) -> void;
         MKT_NODISCARD auto GetDecalMeshChannels() const -> core::u32;
+
+        ~MeshComponent() = default;
 
     private:
         core::i32 mMeshIndex{ -1 };
@@ -182,7 +189,6 @@ namespace mikoto::scene {
         auto operator=( const LightComponent &other ) -> LightComponent & = default;
         auto operator=( LightComponent &&other ) -> LightComponent & = default;
 
-        ~LightComponent() = default;
         auto SetActiveType( const renderer::LightType type ) -> void;
 
         MKT_NODISCARD auto IsTypeActive( const renderer::LightType type ) const -> bool;
@@ -229,6 +235,8 @@ namespace mikoto::scene {
             }
         }
 
+        ~LightComponent() = default;
+
     private:
         renderer::SpotLight mSpotLight{};
         renderer::PointLight mPointLight{};
@@ -248,20 +256,21 @@ namespace mikoto::scene {
         VideoComponent() = default;
         VideoComponent( const VideoComponent &other );
         VideoComponent( VideoComponent && ) noexcept = default;
+
         auto operator=( const VideoComponent &other ) -> VideoComponent &;
         auto operator=( VideoComponent &&other ) noexcept -> VideoComponent &;
-        ~VideoComponent();
 
         auto SetClip( const asset::AssetRef<asset::VideoClip> &clip ) -> void;
         auto SetPlaybackSettings( const mediaplayer::PlaybackSettings &settings ) -> void;
         /** A video material file ( .mktmtl, Type VideoMaterial ); empty uses the built-in default. */
         auto SetMaterialAsset( const filesystem::Path &path ) -> void;
-        /** This screen's own copy of the video material, made on first use ( scripts change it at runtime ).
-         * @details Not saved; setting the asset again or ClearMaterialOverride returns to the asset. */
-        MKT_NODISCARD auto EditMaterial() -> material::VideoMaterialDescription &;
         auto ClearMaterialOverride() -> void;
         auto UpdatePlayback( core::f64 timeStep, bool preview, bool active, core::float3 position ) -> void;
         auto ReleasePlayback() -> void;
+
+        /** This screen's own copy of the video material, made on first use ( scripts change it at runtime ).
+         * @details Not saved; setting the asset again or ClearMaterialOverride returns to the asset. */
+        MKT_NODISCARD auto EditMaterial() -> material::VideoMaterialDescription &;
 
         MKT_NODISCARD auto GetClip() const -> const asset::AssetRef<asset::VideoClip> &;
         MKT_NODISCARD auto GetPlaybackSettings() const -> const mediaplayer::PlaybackSettings &;
@@ -278,14 +287,21 @@ namespace mikoto::scene {
         /** 0 shows the off state, 1 the picture; eases over the material's fade time. */
         MKT_NODISCARD auto GetFade() const -> core::f32;
 
+        ~VideoComponent();
+
     private:
+        // [Internal usage]
         auto RefreshMaterial() const -> void;
 
+    private:
         mediaplayer::PlaybackSettings mPlaybackSettings{};
         asset::AssetRef<asset::VideoClip> mClip{};
         filesystem::Path mMaterialAsset{};
+
+        // Playback, made while the component is in use.
         mediaplayer::VideoPlaybackHandle mPlayback{};
         mediaplayer::VideoPlayerHandle mPlayer{};
+
         core::f32 mFade{};
         eastl::optional<material::VideoMaterialDescription> mMaterialOverride{};
 
@@ -323,14 +339,12 @@ namespace mikoto::scene {
         auto operator=( TextureRenderComponent &&other ) noexcept -> TextureRenderComponent &;
         auto operator=( const TextureRenderComponent &other ) -> TextureRenderComponent &;
 
-        ~TextureRenderComponent();
-
         auto SetRenderRate( TextureRenderRate rate ) -> void;
         auto SetRenderPath( TextureRenderPath path ) -> void;
         auto SetRenderOutput( TextureRenderOutput output ) -> void;
 
-        auto SetCamera( const scene::Camera *camera, core::u64 entityID = 0 ) -> void;
         auto SetResolution( renderer::rhi::RenderResolution resolution ) -> void;
+        auto SetCamera( const scene::Camera *camera, core::u64 entityID = 0 ) -> void;
 
         /** Prepares the stable rendering material before any capture extracts the world.
          *
@@ -361,9 +375,13 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetTextureRevision() const -> core::u64;
         MKT_NODISCARD auto GetResolution() const -> renderer::rhi::RenderResolution;
 
+        ~TextureRenderComponent();
+
     private:
+        // [Internal types]
         struct Runtime;
 
+    private:
         const scene::Camera *mCamera{};
         core::u64 mCameraEntityID{};
         eastl::unique_ptr<Runtime> mRuntime{};
@@ -430,6 +448,8 @@ namespace mikoto::scene {
 
     class TextComponent {
     public:
+        static constexpr core::f32 kMaxBackgroundPadding{ 64.0f };
+
         explicit TextComponent() = default;
 
         TextComponent( eastl::string_view textContent, float size, float spacing, bool isWorld );
@@ -454,13 +474,13 @@ namespace mikoto::scene {
         auto SetBackgroundPadding( core::f32 pixels ) -> void;
         auto SetMaterial( core::Ref<material::TextMaterial> material ) -> void;
 
+        auto SetLineSpacing( float value ) -> void;
         auto SetBackend( TextBackend value ) -> void;
         auto SetAlignment( TextAlignment value ) -> void;
-        auto SetLineSpacing( float value ) -> void;
 
         auto SetSize( float value ) -> void;
-        auto SetSize( const float value, bool world ) -> void;
         auto SetSpacing( float value ) -> void;
+        auto SetSize( const float value, bool world ) -> void;
         auto SetSpacing( const float value, bool world ) -> void;
 
         auto SetContents( const eastl::string_view content ) -> void;
@@ -475,9 +495,9 @@ namespace mikoto::scene {
         MKT_NODISCARD auto IsWorldText() const -> bool;
         MKT_NODISCARD auto GetCamera() const -> const Camera *;
 
+        MKT_NODISCARD auto GetColor() const -> const core::float4 &;
         MKT_NODISCARD auto GetFont() const -> const renderer::Font *;
         MKT_NODISCARD auto GetFontHandle() const -> renderer::FontHandle;
-        MKT_NODISCARD auto GetColor() const -> const core::float4 &;
 
         MKT_NODISCARD auto GetMaterial() const -> core::Ref<material::TextMaterial>;
 
@@ -485,19 +505,17 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetSize() const -> float;
         MKT_NODISCARD auto GetSpacing() const -> float;
-        MKT_NODISCARD auto GetSize( bool world ) const -> float;
-        MKT_NODISCARD auto GetSpacing( bool world ) const -> float;
-        MKT_NODISCARD auto GetScreenPlacement() -> text::ScreenPlacement &;
-        MKT_NODISCARD auto GetScreenPlacement() const -> const text::ScreenPlacement &;
         MKT_NODISCARD auto GetLineSpacing() const -> float;
-        MKT_NODISCARD auto GetAlignment() const -> TextAlignment;
         MKT_NODISCARD auto GetBackend() const -> TextBackend;
+        MKT_NODISCARD auto GetSize( bool world ) const -> float;
         MKT_NODISCARD auto GetOutlineWidth() const -> core::f32;
-        MKT_NODISCARD auto GetOutlineColor() const -> const core::float4 &;
-        MKT_NODISCARD auto GetBackground() const -> const core::float4 &;
+        MKT_NODISCARD auto GetAlignment() const -> TextAlignment;
+        MKT_NODISCARD auto GetSpacing( bool world ) const -> float;
         MKT_NODISCARD auto GetBackgroundPadding() const -> core::f32;
-
-        static constexpr core::f32 kMaxBackgroundPadding{ 64.0f };
+        MKT_NODISCARD auto GetBackground() const -> const core::float4 &;
+        MKT_NODISCARD auto GetScreenPlacement() -> text::ScreenPlacement &;
+        MKT_NODISCARD auto GetOutlineColor() const -> const core::float4 &;
+        MKT_NODISCARD auto GetScreenPlacement() const -> const text::ScreenPlacement &;
 
         MKT_NODISCARD auto GetContents() const -> const eastl::string &;
         MKT_NODISCARD auto GetUnicodeContents() const -> const text::UnicodeString &;
@@ -546,12 +564,14 @@ namespace mikoto::scene {
     class PostProcessVolumeComponent {
     public:
         explicit PostProcessVolumeComponent( material::MaterialHandle material = {} );
-        auto SetSettings( const PostProcessVolumeSettings &settings ) -> void;
-        auto SetMaterial( material::MaterialHandle material ) -> void;
+
         auto SetSceneMaterialEntityID( core::u64 entityID ) -> void;
-        MKT_NODISCARD auto GetSettings() const -> const PostProcessVolumeSettings &;
-        MKT_NODISCARD auto GetMaterial() const -> material::MaterialHandle;
+        auto SetMaterial( material::MaterialHandle material ) -> void;
+        auto SetSettings( const PostProcessVolumeSettings &settings ) -> void;
+
         MKT_NODISCARD auto GetSceneMaterialEntityID() const -> core::u64;
+        MKT_NODISCARD auto GetMaterial() const -> material::MaterialHandle;
+        MKT_NODISCARD auto GetSettings() const -> const PostProcessVolumeSettings &;
 
     private:
         PostProcessVolumeSettings mSettings{};
@@ -572,8 +592,8 @@ namespace mikoto::scene {
         auto SetCameraEntityID( core::u64 id ) -> void;
         auto SetMaterial( material::MaterialHandle material ) -> void;
 
-        MKT_NODISCARD auto GetMaterial() const -> material::MaterialHandle;
         MKT_NODISCARD auto GetCameraEntityID() const -> core::u64;
+        MKT_NODISCARD auto GetMaterial() const -> material::MaterialHandle;
 
         ~PostProcessMaterialComponent() = default;
 
@@ -599,9 +619,9 @@ namespace mikoto::scene {
         auto SetEnvironmentMaterial( material::MaterialHandle material ) -> void;
 
         MKT_NODISCARD auto IsEnabled() const -> bool;
-        MKT_NODISCARD auto GetSource() const -> SkyLightSource;
         MKT_NODISCARD auto GetIntensity() const -> core::f32;
         MKT_NODISCARD auto IsOcclusionEnabled() const -> bool;
+        MKT_NODISCARD auto GetSource() const -> SkyLightSource;
         MKT_NODISCARD auto GetOcclusionDistance() const -> core::f32;
         MKT_NODISCARD auto GetOcclusionSamplesPerFrame() const -> core::u32;
         MKT_NODISCARD auto GetEnvironmentMaterial() const -> material::MaterialHandle;
@@ -610,9 +630,12 @@ namespace mikoto::scene {
         bool mEnabled{ true };
         SkyLightSource mSource{ SkyLightSource::eAtmosphere };
         core::f32 mIntensity{ 1.0f };
+
+        // Occlusion.
         bool mOcclusionEnabled{ true };
         core::f32 mOcclusionDistance{ 50.0f };
         core::u32 mOcclusionSamplesPerFrame{ 2 };
+
         material::MaterialHandle mEnvironmentMaterial{};
     };
 
@@ -646,10 +669,10 @@ namespace mikoto::scene {
         auto operator=( const CanvasComponent &other ) -> CanvasComponent & = default;
         auto operator=( CanvasComponent &&other ) -> CanvasComponent & = default;
 
-        ~CanvasComponent() = default;
-
         MKT_NODISCARD auto GetCanvas() -> renderer::Canvas &;
         MKT_NODISCARD auto GetCanvas() const -> const renderer::Canvas &;
+
+        ~CanvasComponent() = default;
 
     private:
         renderer::Canvas mCanvas{};

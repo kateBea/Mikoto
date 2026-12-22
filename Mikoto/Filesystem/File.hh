@@ -60,7 +60,6 @@ namespace mikoto::filesystem {
          */
         explicit File( const Path& path, bool create = false );
 
-
         /**
          * @brief Opens a file from a null-terminated path string.
          * @param path Null-terminated file path.
@@ -68,7 +67,6 @@ namespace mikoto::filesystem {
          * @see File(const Path&, bool) for loading behavior and errors.
          */
         explicit File( core::cstr path, bool create = false );
-
 
         /**
          * @brief Opens a file from an owning path string.
@@ -78,7 +76,6 @@ namespace mikoto::filesystem {
          */
         explicit File( const eastl::string& path, bool create = false );
 
-
         /**
          * @brief Opens a file from a path view.
          * @param path File path, copied during construction.
@@ -87,127 +84,12 @@ namespace mikoto::filesystem {
          */
         explicit File( eastl::string_view path, bool create = false );
 
-
-        /**
-         * @brief Gets the filename portion of the stored path.
-         * @return Borrowed filename including its extension, valid for this object's lifetime.
-         */
-        MKT_NODISCARD auto GetName() const -> eastl::string_view;
-
-
-        /**
-         * @brief Gets the stored absolute file path.
-         * @return Reference to the path, valid for this object's lifetime.
-         */
-        MKT_NODISCARD auto GetPath() const -> const Path&;
-
-
-        /**
-         * @brief Gets the file's parent directory.
-         * @return Parent directory as an independent Path value.
-         */
-        MKT_NODISCARD auto GetDirectory() const -> Path;
-
-
-        /**
-         * @brief Checks whether the cached snapshot is nonempty.
-         * @return True if at least one byte is cached; false otherwise.
-         */
-        MKT_NODISCARD auto HasContents() const -> bool;
-
-
-        /**
-         * @brief Borrows writable storage for the cached bytes.
-         * @return Buffer containing GetSize() bytes; do not free or resize it.
-         * @note Direct edits do not update the inferred type or save to disk.
-         * Use SetContents() to replace contents and recompute their type.
-         */
-        MKT_NODISCARD auto GetContentsBytes() -> void*;
-
-
-        /**
-         * @brief Borrows read-only storage for the cached bytes.
-         * @return Buffer containing GetSize() bytes; do not free it.
-         */
-        MKT_NODISCARD auto GetContentsBytes() const -> const void*;
-
-
-        /**
-         * @brief Returns the cached binary-safe string, which may contain null bytes.
-         * @return Read-only reference to the cached contents, owned by this object.
-         * @note The reference borrows this object's storage; it is not a snapshot
-         * copy and its contents can change on subsequent updates.
-         */
-        MKT_NODISCARD auto GetContentsString() const -> const eastl::string&;
-
-
-        /**
-         * @brief Detects compression from the cached signature, independently of the filename.
-         * @return FileCompression::eZstd for a standard Zstd frame signature;
-         * FileCompression::eNone otherwise.
-         */
-        MKT_NODISCARD auto GetCompression() const -> FileCompression;
-
-
-        /**
-         * @brief Borrows the payload, lazily decoding Zstd or reusing the raw snapshot.
-         * @param maximumBytes Maximum decoded byte count, including unknown-size and
-         * concatenated frames. The limit also applies to raw files and cached results.
-         * @return Reference to binary-safe bytes owned by this File; do not free them.
-         * Replacement, reload or writable-byte access invalidates the borrowed storage.
-         * Callers must synchronize borrowed access against content updates.
-         * @throws core::RuntimeException If a recognized Zstd stream is invalid or
-         * truncated, decoder allocation fails, or the payload exceeds maximumBytes.
-         */
-        MKT_NODISCARD auto GetDecodedContents( core::usize maximumBytes = std::numeric_limits<core::usize>::max() ) const -> const eastl::string&;
-
-
-        /**
-         * @brief Compares the path extension without regard to case.
-         * @param extension Extension with or without a leading dot.
-         * @return Whether the extension matches; an empty argument returns false.
-         */
-        MKT_NODISCARD auto IsExtension( eastl::string_view extension ) const -> bool;
-
-        
-        /**
-         * @brief Compares the path extension against a list of extensions without regard to case.
-         * @param extensions A span of extensions to check against, with or without leading dots.
-         * @return Whether the path extension matches any in the list; an empty argument returns false.
-         */
-        MKT_NODISCARD auto IsExtension( std::initializer_list<const eastl::string_view> extensions ) const -> bool;
-
-
-        /**
-         * @brief Gets the size of the cached snapshot.
-         * @return Number of cached bytes, excluding the string terminator.
-         */
-        MKT_NODISCARD auto GetSize() const -> core::usize;
-
-
-        /**
-         * @brief Returns the type inferred during the last content replacement.
-         * @details Recognized signatures take precedence over the extension fallback.
-         * @return File type inferred from the last content replacement.
-         */
-        MKT_NODISCARD auto GetType() const -> FileType;
-
-
-        /**
-         * @brief Gets the extension from the stored path.
-         * @return Borrowed extension as provided by Path::GetExtension(), valid
-         * for this object's lifetime.
-         */
-        MKT_NODISCARD auto GetExtension() const -> eastl::string_view;
-
-
         /**
          * @brief Writes the cached contents directly to disk, replacing the file.
          * @details Keeps the in-memory snapshot unchanged.
          * @throws std::ios_base::failure If opening, writing, or closing fails.
          */
         auto FlushContents() -> void;
-
 
         /**
          * @brief Replaces the cached contents without writing to disk.
@@ -216,7 +98,6 @@ namespace mikoto::filesystem {
          * Call FlushContents() to persist this replacement.
          */
         auto SetContents( eastl::string&& contents ) -> void;
-
 
         /**
          * @brief Writes new bytes to disk, then replaces the cached contents.
@@ -231,7 +112,6 @@ namespace mikoto::filesystem {
          */
         auto Write( const void* ptr, core::usize sizeBytes, FileCompression compression = FileCompression::eNone ) -> void;
 
-
         /**
          * @brief Writes a string's exact bytes to this file, then updates its cached contents.
          * @param data Bytes to copy and save, including embedded nulls; no string terminator is added.
@@ -243,7 +123,6 @@ namespace mikoto::filesystem {
          */
         auto Write( eastl::string_view data, FileCompression compression = FileCompression::eNone ) -> void;
 
-
         /**
          * @brief Reloads disk contents and recomputes the type, discarding cached edits.
          * @details Replaces the snapshot only after a complete successful read.
@@ -253,9 +132,110 @@ namespace mikoto::filesystem {
          */
         auto UpdateContentsFromDisk() -> void;
 
+        /**
+         * @brief Gets the filename portion of the stored path.
+         * @return Borrowed filename including its extension, valid for this object's lifetime.
+         */
+        MKT_NODISCARD auto GetName() const -> eastl::string_view;
+
+        /**
+         * @brief Gets the stored absolute file path.
+         * @return Reference to the path, valid for this object's lifetime.
+         */
+        MKT_NODISCARD auto GetPath() const -> const Path&;
+
+        /**
+         * @brief Gets the file's parent directory.
+         * @return Parent directory as an independent Path value.
+         */
+        MKT_NODISCARD auto GetDirectory() const -> Path;
+
+        /**
+         * @brief Checks whether the cached snapshot is nonempty.
+         * @return True if at least one byte is cached; false otherwise.
+         */
+        MKT_NODISCARD auto HasContents() const -> bool;
+
+        /**
+         * @brief Borrows writable storage for the cached bytes.
+         * @return Buffer containing GetSize() bytes; do not free or resize it.
+         * @note Direct edits do not update the inferred type or save to disk.
+         * Use SetContents() to replace contents and recompute their type.
+         */
+        MKT_NODISCARD auto GetContentsBytes() -> void*;
+
+        /**
+         * @brief Borrows read-only storage for the cached bytes.
+         * @return Buffer containing GetSize() bytes; do not free it.
+         */
+        MKT_NODISCARD auto GetContentsBytes() const -> const void*;
+
+        /**
+         * @brief Returns the cached binary-safe string, which may contain null bytes.
+         * @return Read-only reference to the cached contents, owned by this object.
+         * @note The reference borrows this object's storage; it is not a snapshot
+         * copy and its contents can change on subsequent updates.
+         */
+        MKT_NODISCARD auto GetContentsString() const -> const eastl::string&;
+
+        /**
+         * @brief Detects compression from the cached signature, independently of the filename.
+         * @return FileCompression::eZstd for a standard Zstd frame signature;
+         * FileCompression::eNone otherwise.
+         */
+        MKT_NODISCARD auto GetCompression() const -> FileCompression;
+
+        /**
+         * @brief Borrows the payload, lazily decoding Zstd or reusing the raw snapshot.
+         * @param maximumBytes Maximum decoded byte count, including unknown-size and
+         * concatenated frames. The limit also applies to raw files and cached results.
+         * @return Reference to binary-safe bytes owned by this File; do not free them.
+         * Replacement, reload or writable-byte access invalidates the borrowed storage.
+         * Callers must synchronize borrowed access against content updates.
+         * @throws core::RuntimeException If a recognized Zstd stream is invalid or
+         * truncated, decoder allocation fails, or the payload exceeds maximumBytes.
+         */
+        MKT_NODISCARD auto GetDecodedContents( core::usize maximumBytes = std::numeric_limits<core::usize>::max() ) const -> const eastl::string&;
+
+        /**
+         * @brief Compares the path extension without regard to case.
+         * @param extension Extension with or without a leading dot.
+         * @return Whether the extension matches; an empty argument returns false.
+         */
+        MKT_NODISCARD auto IsExtension( eastl::string_view extension ) const -> bool;
+
+        /**
+         * @brief Compares the path extension against a list of extensions without regard to case.
+         * @param extensions A span of extensions to check against, with or without leading dots.
+         * @return Whether the path extension matches any in the list; an empty argument returns false.
+         */
+        MKT_NODISCARD auto IsExtension( std::initializer_list<const eastl::string_view> extensions ) const -> bool;
+
+        /**
+         * @brief Gets the size of the cached snapshot.
+         * @return Number of cached bytes, excluding the string terminator.
+         */
+        MKT_NODISCARD auto GetSize() const -> core::usize;
+
+        /**
+         * @brief Returns the type inferred during the last content replacement.
+         * @details Recognized signatures take precedence over the extension fallback.
+         * @return File type inferred from the last content replacement.
+         */
+        MKT_NODISCARD auto GetType() const -> FileType;
+
+        /**
+         * @brief Gets the extension from the stored path.
+         * @return Borrowed extension as provided by Path::GetExtension(), valid
+         * for this object's lifetime.
+         */
+        MKT_NODISCARD auto GetExtension() const -> eastl::string_view;
 
     private:
         friend class FileService;
+
+    private:
+        // [Internal usage]
 
         /**
          * @brief Reads a candidate snapshot and installs it after a successful close.
@@ -267,7 +247,6 @@ namespace mikoto::filesystem {
          */
         auto LoadContents() -> void;
 
-
         /**
          * @brief Reloads only when a watcher has marked the disk contents dirty.
          * @details Used by FileService; propagates reload errors and preserves
@@ -275,7 +254,6 @@ namespace mikoto::filesystem {
          * @see UpdateContentsFromDisk()
          */
         auto RefreshIfDirty() -> void;
-
 
         /**
          * @brief Infers mType from known content signatures, falling back to the extension.

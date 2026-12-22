@@ -23,11 +23,16 @@
 
 namespace mikoto::renderer {
     struct DenoiserInputs {
+        // Radiance to filter.
         FGTextureHandle mDiffuse{};
         FGTextureHandle mSpecular{};
+
+        // Guides.
         FGTextureHandle mNormalRoughness{};
         FGTextureHandle mViewZ{};
         FGTextureHandle mMotion{};
+
+        // What the filtered radiance is multiplied by, and what is added to it.
         FGTextureHandle mDiffuseFactor{};
         FGTextureHandle mSpecularFactor{};
         FGTextureHandle mBase{};
@@ -45,9 +50,13 @@ namespace mikoto::renderer {
 
     struct DenoiserRayData {
         core::float4x4 mWorldToView{ 1.0f };
+
+        // Bindless images.
         core::uint4 mImages0{};
         core::uint4 mImages1{};
+
         core::u64 mPreviousPositions{};
+
         core::u32 mEnabled{};
         core::u32 mMethod{};
         core::float4 mJitter{};
@@ -81,9 +90,13 @@ namespace mikoto::renderer {
         // Off by default: the denoiser runs every frame at full resolution and is a large share
         // of a path-traced frame. Projects that save it on keep it.
         bool mEnabled{ false };
+
+        // Backends.
         DenoiserBackend mBackend{ DenoiserBackend::eOidn };
         OidnQuality mOidnQuality{ OidnQuality::eHigh };
         DenoiserType mType{ DenoiserType::eReblur };
+
+        // DLSS ray reconstruction.
         DlssInputResolution mDlssInputResolution{ DlssInputResolution::eNative };
         rhi::RayReconstructionPreset mDlssPreset{ rhi::RayReconstructionPreset::eDefault };
         bool mDlssClearGlass{ true };
@@ -91,6 +104,8 @@ namespace mikoto::renderer {
         // ( vk_gltf_renderer's default is 64 ); zero keeps DLSS RR. Path tracing only.
         core::u32 mHandOffSamples{};
         static constexpr core::u32 kMaxHandOffSamples{ 65536 };
+
+        // NRD.
         core::u32 mHistoryFrames{ 30 };
         core::u32 mFastHistoryFrames{ 6 };
         core::u32 mAtrousIterations{ 5 };
@@ -99,6 +114,8 @@ namespace mikoto::renderer {
         bool mAdaptiveSampling{ true };
         bool mResponsiveHistory{ true };
         bool mAntiFirefly{ true };
+
+        // Set while running, never saved.
         bool mReconstructionGuides{};// Runtime-only RR input preview; not serialized.
         bool mValidation{};// Runtime-only viewport selection; not serialized.
         core::u32 mResetRevision{};// Runtime-only reset command; not serialized.

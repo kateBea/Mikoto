@@ -42,18 +42,18 @@ namespace mikoto::editor {
     // Broken need to review vertex description layout
     class EditorDebugLayer final : public engine::ILayer {
     public:
-
         explicit EditorDebugLayer( platform::IWindow* window );
 
-        auto OnUpdate( float deltaTime ) -> void override;
-        auto OnRender( float deltaTime ) -> void override;
         auto OnCreate() -> void override;
         auto OnDestroy() -> void override;
+        auto OnUpdate( float deltaTime ) -> void override;
+        auto OnRender( float deltaTime ) -> void override;
         auto OnEvent( platform::Event &event ) -> void override;
 
         MKT_NODISCARD auto GetName() const -> eastl::string_view override;
 
     private:
+        // [Internal types]
         struct ConstantBuffer {
             core::float4x4 mModel{ math::constants::Identity<core::float4x4>() };
             core::float4x4 mView{};
@@ -63,6 +63,8 @@ namespace mikoto::editor {
             core::i32 mSamplerIndex{ 0 };
         };
 
+    private:
+        // [Internal usage]
         auto UpdateCameraState( float ts ) -> void;
 
     private:

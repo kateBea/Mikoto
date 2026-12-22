@@ -24,6 +24,8 @@ namespace mikoto::renderer::opengl {
     public:
         Sampler( const renderer::rhi::SamplerCreateDescription &desc, eastl::shared_ptr<DeviceState> state );
 
+        auto Name() const -> GLuint;
+
         MKT_NODISCARD auto GetMinFilter() const -> rhi::SamplerFilter override;
         MKT_NODISCARD auto GetMagFilter() const -> rhi::SamplerFilter override;
 
@@ -35,13 +37,12 @@ namespace mikoto::renderer::opengl {
 
         MKT_NODISCARD auto GetNativeHandle( renderer::rhi::ObjectType type ) -> renderer::rhi::Object override;
 
-        auto Name() const -> GLuint;
-
         ~Sampler() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         core::f32 mMipLevels{ 1.0f };
@@ -64,25 +65,6 @@ namespace mikoto::renderer::opengl {
     public:
         Texture( const renderer::rhi::TextureCreateDescription &desc, eastl::shared_ptr<DeviceState> state, GLuint native = 0 );
 
-        MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
-        MKT_NODISCARD auto GetStorageSizeBytes() const -> core::usize override;
-
-        MKT_NODISCARD auto GetInitialLayout() const -> rhi::TextureLayoutFlags override;
-        MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
-
-        MKT_NODISCARD auto GetWidth() const -> core::u32 override;
-        MKT_NODISCARD auto GetHeight() const -> core::u32 override;
-        MKT_NODISCARD auto GetDepth() const -> core::u32 override;
-        MKT_NODISCARD auto GetTextureUsage() const -> rhi::TextureUsageFlags override;
-
-        MKT_NODISCARD auto GetImage() const -> asset::ImageHandle override;
-
-        MKT_NODISCARD auto GetDimension() const -> rhi::TextureDimension override;
-        MKT_NODISCARD auto GetSampleCount() const -> rhi::Multisampling override;
-        MKT_NODISCARD auto GetMipLevelCount() const -> core::u32 override;
-
-        MKT_NODISCARD auto GetNativeHandle( renderer::rhi::ObjectType type ) -> renderer::rhi::Object override;
-
         auto Name() const -> GLuint;
 
         auto Target() const -> GLenum;
@@ -94,9 +76,30 @@ namespace mikoto::renderer::opengl {
 
         auto Attach( GLuint framebuffer, GLenum attachment, const renderer::rhi::TextureSubresourceSet &subresources ) const -> void;
 
+        MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
+        MKT_NODISCARD auto GetStorageSizeBytes() const -> core::usize override;
+
+        MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
+        MKT_NODISCARD auto GetInitialLayout() const -> rhi::TextureLayoutFlags override;
+
+        MKT_NODISCARD auto GetWidth() const -> core::u32 override;
+        MKT_NODISCARD auto GetDepth() const -> core::u32 override;
+        MKT_NODISCARD auto GetHeight() const -> core::u32 override;
+        MKT_NODISCARD auto GetTextureUsage() const -> rhi::TextureUsageFlags override;
+
+        MKT_NODISCARD auto GetImage() const -> asset::ImageHandle override;
+
+        MKT_NODISCARD auto GetMipLevelCount() const -> core::u32 override;
+        MKT_NODISCARD auto GetSampleCount() const -> rhi::Multisampling override;
+        MKT_NODISCARD auto GetDimension() const -> rhi::TextureDimension override;
+
+        MKT_NODISCARD auto GetNativeHandle( renderer::rhi::ObjectType type ) -> renderer::rhi::Object override;
+
         ~Texture() override;
 
     private:
+        // [Internal types]
+
         // Cached views of the texture's subresources.
         struct View {
             renderer::rhi::TextureSubresourceSet mRange{};
@@ -106,8 +109,9 @@ namespace mikoto::renderer::opengl {
         };
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         core::u32 mWidth{};

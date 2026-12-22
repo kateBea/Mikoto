@@ -46,6 +46,21 @@ namespace mikoto::renderer {
     public:
         explicit FontGlyph( const core::u32 characterCode ) noexcept;
 
+        auto SetCodepoint( const core::u32 cp ) noexcept -> void;
+
+        auto SetWidth( const core::f64 width ) noexcept -> void;
+        auto SetHeight( const core::f64 height ) noexcept -> void;
+
+        auto SetBearingX( const core::f64 bx ) noexcept -> void;
+        auto SetBearingY( const core::f64 by ) noexcept -> void;
+
+        auto SetAdvanceX( const core::f64 adv ) noexcept -> void;
+
+        auto SetBearingUnderline( const core::f64 bu ) noexcept -> void;
+
+        auto SetAtlasBounds( const core::float4& bounds ) noexcept -> void;
+        auto SetPlaneBounds( const core::float4& bounds ) noexcept -> void;
+
         MKT_NODISCARD constexpr auto IsSpace() const noexcept -> bool { return mCodepoint == core::as<core::u32>( L' ' ); }
         MKT_NODISCARD constexpr auto IsLineFeed() const noexcept -> bool { return mCodepoint == core::as<core::u32>( L'\n' ); }
 
@@ -64,26 +79,14 @@ namespace mikoto::renderer {
         MKT_NODISCARD constexpr auto GetAtlasBounds() const noexcept -> const core::float4& { return mAtlasBounds; }
         MKT_NODISCARD constexpr auto GetPlaneBounds() const noexcept -> const core::float4& { return mPlaneBounds; }
 
-        auto SetCodepoint( const core::u32 cp ) noexcept -> void;
-
-        auto SetWidth( const core::f64 width ) noexcept -> void;
-        auto SetHeight( const core::f64 height ) noexcept -> void;
-
-        auto SetBearingX( const core::f64 bx ) noexcept -> void;
-        auto SetBearingY( const core::f64 by ) noexcept -> void;
-
-        auto SetAdvanceX( const core::f64 adv ) noexcept -> void;
-
-        auto SetBearingUnderline( const core::f64 bu ) noexcept -> void;
-
-        auto SetAtlasBounds( const core::float4& bounds ) noexcept -> void;
-        auto SetPlaneBounds( const core::float4& bounds ) noexcept -> void;
-
     public:
         // adjust
         core::u32 mCodepoint{};
         core::u32 mAtlasPage{};
+
         GlyphImageType mImageType{ GlyphImageType::eOutline };
+
+        // Outline, for Slug.
         core::float4 mSlugBandTransform{};
         core::u32 mSlugGlyph[4]{};
         core::u32 mSlugStrokeStart{};
@@ -111,6 +114,11 @@ namespace mikoto::renderer {
     public:
         explicit Font( rhi::TextureHandle fontAtlas, core::f32 pixelSize, filesystem::Path path );
 
+        auto RegisterGlyph( core::u32 characterCode, const FontGlyph& glyph ) -> void;
+
+        auto SetMaxWidth( core::f64 maxWidth ) -> void;
+        auto SetMaxHeight( core::f64 maxHeight ) -> void;
+
         MKT_NODISCARD auto GetAtlas() const -> rhi::TextureHandle;
         MKT_NODISCARD auto GetAtlas( core::usize page ) const -> rhi::TextureHandle;
         MKT_NODISCARD auto GetAtlasPageCount() const -> core::usize;
@@ -124,32 +132,23 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetAscender() const -> double;
         MKT_NODISCARD auto GetDistanceRange() const -> float;
 
-        MKT_NODISCARD auto GetPath() const -> const filesystem::Path&;
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
+        MKT_NODISCARD auto GetPath() const -> const filesystem::Path&;
 
         MKT_NODISCARD auto GetGlyph( core::u32 characterCode ) const -> const FontGlyph&;
 
-        MKT_NODISCARD auto GetMaxHeight() const -> core::f64;
         MKT_NODISCARD auto GetMaxWidth() const -> core::f64;
-
-        auto RegisterGlyph( core::u32 characterCode, const FontGlyph& glyph ) -> void;
-
-        auto SetMaxHeight( core::f64 maxHeight ) -> void;
-        auto SetMaxWidth( core::f64 maxWidth ) -> void;
+        MKT_NODISCARD auto GetMaxHeight() const -> core::f64;
 
         MKT_NODISCARD auto HasGlyph( core::u32 unicodePoint ) const -> bool;
 
-        MKT_NODISCARD auto GetGlyphCount() const -> core::usize;
         MKT_NODISCARD auto GetSize() const -> core::f64;
+        MKT_NODISCARD auto GetGlyphCount() const -> core::usize;
 
         /**
         * @brief Default destructor.
         */
         ~Font() override = default;
-
-    private:
-        // Parameters filled from FontFactory class
-        friend class asset::FontFactory;
 
     protected:
         filesystem::Path mPath{};
@@ -174,6 +173,10 @@ namespace mikoto::renderer {
         ankerl::unordered_dense::set<core::u32> mRequestedGlyphs{};
         ankerl::unordered_dense::map<core::u64, double> mKerning{};
         ankerl::unordered_dense::map<core::u32, FontGlyph> mGlyphs{};
+
+    private:
+        // Parameters filled from FontFactory class
+        friend class asset::FontFactory;
     };
 
     using FontHandle = core::Ref<Font>;

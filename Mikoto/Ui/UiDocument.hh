@@ -43,9 +43,12 @@ namespace mikoto::ui {
     struct UiDocumentDescription {
         eastl::string mPath{};  // .rml, relative to the project ( or Resources/... )
         eastl::string mSource{};// RML text to open instead of the file ( built by scripts )
+
+        // Where it shows.
         UiTargetId mTarget{ kScreenTarget };
         const scene::World *mWorld{};// shows only while its target shows this world; null: always
         core::u64 mOwner{};          // the actor whose UiDocumentComponent opened it; 0: scripts
+
         core::i32 mOrder{};          // higher draws over lower
         bool mVisible{ true };
     };
@@ -56,40 +59,46 @@ namespace mikoto::ui {
     class UiDocument final : public Rml::EventListener {
     public:
         explicit UiDocument( UiDocumentId id, UiDocumentDescription description );
-        ~UiDocument() override;
 
         UiDocument( const UiDocument & ) = delete;
+
         auto operator=( const UiDocument & ) -> UiDocument & = delete;
 
-        MKT_NODISCARD auto GetId() const -> UiDocumentId { return mId; }
-        MKT_NODISCARD auto GetDescription() const -> const UiDocumentDescription & { return mDescription; }
-        MKT_NODISCARD auto GetModel() -> UiDataModel & { return mModel; }
-        MKT_NODISCARD auto IsLoaded() const -> bool { return mDocument != nullptr; }
-
-        MKT_NODISCARD auto IsVisible() const -> bool { return mDescription.mVisible; }
         auto SetVisible( bool visible ) -> void;
         auto SetOrder( core::i32 order ) -> void;
 
+        auto Remove( eastl::string_view id ) -> void;
+        auto SetRml( eastl::string_view id, eastl::string_view rml ) -> void;
+        auto SetText( eastl::string_view id, eastl::string_view text ) -> void;
+        auto AppendRml( eastl::string_view id, eastl::string_view rml ) -> void;
+
+        auto ClearStyle( eastl::string_view id, eastl::string_view property ) -> void;
+        auto SetClass( eastl::string_view id, eastl::string_view name, bool enabled ) -> void;
+        auto SetStyle( eastl::string_view id, eastl::string_view property, eastl::string_view value ) -> void;
+        auto SetAttribute( eastl::string_view id, eastl::string_view name, eastl::string_view value ) -> void;
+
+        auto SetFormValue( eastl::string_view id, eastl::string_view value ) -> void;
+
+        auto Focus( eastl::string_view id ) -> void;
+
+        auto ProcessEvent( Rml::Event &event ) -> void override;
+
+        MKT_NODISCARD auto GetId() const -> UiDocumentId { return mId; }
+        MKT_NODISCARD auto GetModel() -> UiDataModel & { return mModel; }
+        MKT_NODISCARD auto IsLoaded() const -> bool { return mDocument != nullptr; }
+        MKT_NODISCARD auto GetDescription() const -> const UiDocumentDescription & { return mDescription; }
+
+        MKT_NODISCARD auto IsVisible() const -> bool { return mDescription.mVisible; }
+
         MKT_NODISCARD auto Exists( eastl::string_view id ) const -> bool;
 
-        auto SetText( eastl::string_view id, eastl::string_view text ) -> void;
-        auto SetRml( eastl::string_view id, eastl::string_view rml ) -> void;
-        auto AppendRml( eastl::string_view id, eastl::string_view rml ) -> void;
         MKT_NODISCARD auto GetRml( eastl::string_view id ) const -> eastl::string;
-        auto Remove( eastl::string_view id ) -> void;
 
-        auto SetClass( eastl::string_view id, eastl::string_view name, bool enabled ) -> void;
         MKT_NODISCARD auto HasClass( eastl::string_view id, eastl::string_view name ) const -> bool;
-        auto SetStyle( eastl::string_view id, eastl::string_view property, eastl::string_view value ) -> void;
-        auto ClearStyle( eastl::string_view id, eastl::string_view property ) -> void;
-        auto SetAttribute( eastl::string_view id, eastl::string_view name, eastl::string_view value ) -> void;
         MKT_NODISCARD auto GetAttribute( eastl::string_view id, eastl::string_view name ) const -> eastl::string;
 
         /** Inputs, selects and text areas: what the player entered. */
         MKT_NODISCARD auto GetFormValue( eastl::string_view id ) const -> eastl::string;
-        auto SetFormValue( eastl::string_view id, eastl::string_view value ) -> void;
-
-        auto Focus( eastl::string_view id ) -> void;
 
         MKT_NODISCARD auto WasClicked( eastl::string_view id ) const -> bool;
         MKT_NODISCARD auto WasChanged( eastl::string_view id ) const -> bool;
@@ -98,9 +107,10 @@ namespace mikoto::ui {
         /** The document's current RML, its body only ( a script-built UI baked to a file ). */
         MKT_NODISCARD auto GetDocumentRml() const -> eastl::string;
 
-        auto ProcessEvent( Rml::Event &event ) -> void override;
+        ~UiDocument() override;
 
     private:
+        // [Internal types]
         friend class RmlUiService;
 
         enum class EventKind : core::u8 {
@@ -114,8 +124,8 @@ namespace mikoto::ui {
             EventKind mKind{};
         };
 
-        MKT_NODISCARD auto Find( eastl::string_view id ) const -> Rml::Element *;
-        MKT_NODISCARD auto HasEvent( eastl::string_view id, EventKind kind ) const -> bool;
+    private:
+        // [Internal usage]
 
         // The service attaches and detaches the RmlUi document.
         auto Attach( Rml::ElementDocument *document ) -> void;
@@ -123,12 +133,20 @@ namespace mikoto::ui {
         auto ClearEvents() -> void { mEvents.clear(); }
         auto ApplyVisibility( bool worldShown ) -> void;
 
+        MKT_NODISCARD auto Find( eastl::string_view id ) const -> Rml::Element *;
+        MKT_NODISCARD auto HasEvent( eastl::string_view id, EventKind kind ) const -> bool;
+
+    private:
         UiDocumentId mId{};
         UiDocumentDescription mDescription{};
+
+        // Its document and data in RmlUi.
         Rml::ElementDocument *mDocument{};
         UiDataModel mModel{};
         Rml::String mModelName{};// the model's name in its RmlUi context
+
         std::filesystem::file_time_type mWriteTime{};// the file's when it was read ( hot reload )
+
         eastl::vector<RecordedEvent> mEvents{};
         bool mWorldShown{ true };
     };

@@ -70,6 +70,7 @@ namespace mikoto::headertool {
         }
 
     private:
+        // [Internal usage]
         auto Current() const -> const Token & {
             return mTokens[mPosition];
         }
@@ -400,6 +401,7 @@ namespace mikoto::headertool {
             return name;
         }
 
+    private:
         std::filesystem::path mHeader{};
         std::vector<Token> mTokens{};
         std::size_t mPosition{};

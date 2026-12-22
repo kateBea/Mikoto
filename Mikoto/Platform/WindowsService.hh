@@ -34,12 +34,13 @@ namespace mikoto::platform {
     public:
         explicit WindowsService( WindowsServiceCreateInfo const& serviceCreateInfo );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         MKT_NODISCARD auto Create( const WindowProperties& properties ) -> IWindow*;
 
     private:
+        // [Internal usage]
         auto InitWindowHandling() -> void;
         auto ShutdownWindowHandling() -> void;
 

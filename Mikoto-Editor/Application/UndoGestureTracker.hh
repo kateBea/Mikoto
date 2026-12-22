@@ -97,6 +97,7 @@ namespace mikoto::editor {
         }
 
     private:
+        // [Internal usage]
         MKT_NODISCARD static auto IsStartingInput() -> bool {
             constexpr ImGuiHoveredFlags kHovered{ ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem };
 
@@ -135,6 +136,7 @@ namespace mikoto::editor {
                    context.ActiveIdWindow->RootWindow == window->RootWindow;
         }
 
+    private:
         eastl::optional<Snapshot> mBefore{};
         core::u64 mVersion{};
     };

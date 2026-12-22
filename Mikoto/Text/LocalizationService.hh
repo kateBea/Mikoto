@@ -124,8 +124,8 @@ namespace mikoto::text {
     public:
         explicit LocalizationService( const LocalizationServiceCreateInfo& createInfo );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         auto SetLanguage( ISOLanguage language ) -> void;
         auto SetLanguage( const eastl::string &language ) -> void;
@@ -138,8 +138,14 @@ namespace mikoto::text {
         MKT_NODISCARD auto IsCurrentLanguage(ISOLanguage language) const -> bool;
         MKT_NODISCARD auto IsDefaultLanguage(ISOLanguage language) const -> bool;
 
-        MKT_NODISCARD auto HasKey( const eastl::string &key, ISOLanguage language ) const -> bool;
         MKT_NODISCARD auto Translate( const eastl::string &key ) const -> const eastl::string &;
+        MKT_NODISCARD auto HasKey( const eastl::string &key, ISOLanguage language ) const -> bool;
+
+    private:
+        // [Internal types]
+
+        // Entry -> Translation
+        using TranslationMap = ankerl::unordered_dense::map<eastl::string, eastl::string>;
 
     private:
         // [Internal usage]
@@ -151,9 +157,6 @@ namespace mikoto::text {
         ISOLanguage mCurrentLanguage{ ISOLanguage::EN_US };
 
         filesystem::Path mLocDefaultPath{};
-
-        // Entry -> Translation
-        using TranslationMap = ankerl::unordered_dense::map<eastl::string, eastl::string>;
 
         ankerl::unordered_dense::map<ISOLanguage, TranslationMap> mTranslations{};
     };

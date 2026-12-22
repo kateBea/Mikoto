@@ -69,6 +69,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetState() const -> PathShaderState;
 
     private:
+        // [Internal types]
         struct Variant {
             core::u32 mFeatures{};
             eastl::fixed_vector<std::shared_future<rhi::PipelineHandle>, kMaxPipelines> mBuilds{};
@@ -76,9 +77,11 @@ namespace mikoto::renderer {
         };
 
     private:
-        MKT_NODISCARD auto FindOrBuild( core::u32 features ) -> Variant &;
-        MKT_NODISCARD auto IsReady( Variant &variant ) -> bool;
+        // [Internal usage]
         auto Bind( core::u32 features, const Variant *variant ) -> void;
+
+        MKT_NODISCARD auto IsReady( Variant &variant ) -> bool;
+        MKT_NODISCARD auto FindOrBuild( core::u32 features ) -> Variant &;
 
     private:
         FrameGraph *mGraph{};

@@ -51,18 +51,18 @@ namespace mikoto::scene {
      */
     class SpriteSheet final {
     public:
+        MKT_NODISCARD auto GetImagePath() const -> const filesystem::Path &;
+        MKT_NODISCARD auto GetFrames() const -> eastl::span<const SpriteFrame>;
+        MKT_NODISCARD auto Find( eastl::string_view name ) const -> const SpriteFrame *;
+
+        /** The image as a texture, loaded on first use. */
+        MKT_NODISCARD auto GetTexture() const -> const asset::AssetHandle<asset::Texture> &;
+
         /** The sheet at @p path, read on first use; null when it cannot be read. */
         MKT_NODISCARD static auto Load( const filesystem::Path &path ) -> eastl::shared_ptr<const SpriteSheet>;
 
         /** A sheet of one sprite: the whole image at @p path. */
         MKT_NODISCARD static auto FromImage( const filesystem::Path &path ) -> eastl::shared_ptr<const SpriteSheet>;
-
-        MKT_NODISCARD auto Find( eastl::string_view name ) const -> const SpriteFrame *;
-        MKT_NODISCARD auto GetFrames() const -> eastl::span<const SpriteFrame>;
-        MKT_NODISCARD auto GetImagePath() const -> const filesystem::Path &;
-
-        /** The image as a texture, loaded on first use. */
-        MKT_NODISCARD auto GetTexture() const -> const asset::AssetHandle<asset::Texture> &;
 
     private:
         filesystem::Path mImagePath{};
@@ -88,6 +88,26 @@ namespace mikoto::scene {
      */
     class SpriteRendererComponent {
     public:
+        /** Starts an animation from its first frame; false when the sprite has none of that name. */
+        auto Play( eastl::string_view animation ) -> bool;
+        auto Stop() -> void;
+
+        /** Steps the animation by @p seconds ( the animation system, during Play ). */
+        auto Advance( core::f32 seconds ) -> void;
+
+        /** Puts the default animation back to its start ( Play start ). */
+        auto ResetAnimation() -> void;
+
+        MKT_NODISCARD auto IsPlaying() const -> bool;
+        MKT_NODISCARD auto GetAnimation() const -> const eastl::string &;
+
+        /** The sheet, read on first use and again when the source changes. */
+        MKT_NODISCARD auto GetSheet() const -> eastl::shared_ptr<const SpriteSheet>;
+
+        /** The frame shown now: the animation's, else mFrame, else the sheet's first. */
+        MKT_NODISCARD auto GetCurrentFrame() const -> const SpriteFrame *;
+
+    public:
         /** The sprite sheet ( .xml ) or image file; project paths are absolute once loaded. */
         filesystem::Path mSource{};
 
@@ -105,25 +125,6 @@ namespace mikoto::scene {
 
         /** The animation that plays from the start of Play; empty plays none. */
         eastl::string mDefaultAnimation{};
-
-        /** Starts an animation from its first frame; false when the sprite has none of that name. */
-        auto Play( eastl::string_view animation ) -> bool;
-        auto Stop() -> void;
-
-        MKT_NODISCARD auto IsPlaying() const -> bool;
-        MKT_NODISCARD auto GetAnimation() const -> const eastl::string &;
-
-        /** Steps the animation by @p seconds ( the animation system, during Play ). */
-        auto Advance( core::f32 seconds ) -> void;
-
-        /** Puts the default animation back to its start ( Play start ). */
-        auto ResetAnimation() -> void;
-
-        /** The sheet, read on first use and again when the source changes. */
-        MKT_NODISCARD auto GetSheet() const -> eastl::shared_ptr<const SpriteSheet>;
-
-        /** The frame shown now: the animation's, else mFrame, else the sheet's first. */
-        MKT_NODISCARD auto GetCurrentFrame() const -> const SpriteFrame *;
 
     private:
         eastl::string mAnimation{};
@@ -150,12 +151,10 @@ namespace mikoto::scene {
      */
     class TilemapComponent {
     public:
-        filesystem::Path mSource{};
-        core::f32 mCellSize{ 1.0f };
-        eastl::vector<eastl::string> mRows{};
-        eastl::vector<TileLegendEntry> mLegend{};
-        core::float4 mColor{ 1.0f };
-        core::i32 mSortingOrder{};
+        /** Sets a cell, growing the grid as needed; counts a revision. */
+        auto SetTile( core::i32 x, core::i32 y, char symbol ) -> void;
+
+        auto MarkChanged() -> void;
 
         MKT_NODISCARD auto GetWidth() const -> core::i32;
         MKT_NODISCARD auto GetHeight() const -> core::i32;
@@ -163,15 +162,19 @@ namespace mikoto::scene {
         /** The symbol at column @p x, row @p y counted from the bottom; ' ' outside the grid. */
         MKT_NODISCARD auto GetTile( core::i32 x, core::i32 y ) const -> char;
 
-        /** Sets a cell, growing the grid as needed; counts a revision. */
-        auto SetTile( core::i32 x, core::i32 y, char symbol ) -> void;
-
-        MKT_NODISCARD auto FindLegend( char symbol ) const -> const TileLegendEntry *;
         MKT_NODISCARD auto GetSheet() const -> eastl::shared_ptr<const SpriteSheet>;
+        MKT_NODISCARD auto FindLegend( char symbol ) const -> const TileLegendEntry *;
 
         /** Counts changes to the cells, so colliders follow ( 2D physics ). */
         MKT_NODISCARD auto GetRevision() const -> core::u64;
-        auto MarkChanged() -> void;
+
+    public:
+        filesystem::Path mSource{};
+        core::f32 mCellSize{ 1.0f };
+        eastl::vector<eastl::string> mRows{};
+        eastl::vector<TileLegendEntry> mLegend{};
+        core::float4 mColor{ 1.0f };
+        core::i32 mSortingOrder{};
 
     private:
         core::u64 mRevision{};

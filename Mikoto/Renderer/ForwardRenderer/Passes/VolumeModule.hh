@@ -61,20 +61,27 @@ namespace mikoto::renderer {
     // A tiled 2D atlas stores the camera-aligned volume, like the atmosphere LUTs.
     struct FogModuleInfo {
         FGBufferHandle mFrame{};
+
+        // The froxel grid, and the last frame's.
         FGTextureHandle mLighting{};
         FGTextureHandle mExtinction{};
         FGTextureHandle mHistory{};
         FGTextureHandle mExtinctionHistory{};
+
+        // Integrated along the view.
         FGTextureHandle mRadiance{};
         FGTextureHandle mTransmittance{};
+
         FGTextureHandle mSceneCopy{};
         FGSamplerHandle mSampler{};
     };
 
     struct FogFrameData {
+        // The previous view, to reproject history.
         core::float4x4 mPreviousViewProjection{ 1.0f };
         core::float4x4 mPreviousInverseViewProjection{ 1.0f };
         core::float4 mPreviousCamera{};
+
         core::uint4 mGrid{};    // XY cells, depth slices, tiles per row
         core::float4 mRange{};  // near distance, far distance, previous far, history weight
         core::uint4 mFrame{};   // jitter frame, previous projection is orthographic
@@ -85,8 +92,8 @@ namespace mikoto::renderer {
     public:
         explicit VolumeModule( rhi::RenderResolution resolution );
 
-        auto RegisterUpload( FrameGraph &graph ) -> void;
         auto RegisterFog( FrameGraph &graph ) -> void;
+        auto RegisterUpload( FrameGraph &graph ) -> void;
         auto RegisterFogMultisample( FrameGraph &graph, rhi::Multisampling samples ) -> void;
 
         // Returns true if density/shape/wind changed, invalidating path accumulation.
@@ -95,15 +102,16 @@ namespace mikoto::renderer {
         /** Drops the fog history: the next frame starts over ( an origin shift ). */
         auto ResetHistory() -> void;
 
-        MKT_NODISCARD auto GetData() const -> const eastl::vector<core::ubyte> &;
         MKT_NODISCARD auto GetCount() const -> core::u32 {
             return mCount;
         }
+        MKT_NODISCARD auto GetData() const -> const eastl::vector<core::ubyte> &;
 
     private:
+        // [Internal usage]
         auto RegisterFogLighting( FrameGraph &graph ) -> void;
-        auto RegisterFogIntegration( FrameGraph &graph ) -> void;
         auto RegisterFogComposite( FrameGraph &graph ) -> void;
+        auto RegisterFogIntegration( FrameGraph &graph ) -> void;
 
     private:
         rhi::RenderResolution mResolution{};
@@ -112,11 +120,14 @@ namespace mikoto::renderer {
         FogFrameData mFogFrame{};
 
         eastl::vector<core::ubyte> mData{};
+
         eastl::vector<material::VolumeMaterialHandle> mMaterials{};
         MaterialGraphPayload mGraphPayload{};
         eastl::vector<material::MaterialGraphBinding> mResolvedGraphBindings{};
+
         eastl::vector<core::u32> mGridOffsets{};
         eastl::vector<core::uint4> mMajorantLayouts{};
+
         core::u64 mPayloadHash{};
         core::u64 mHash{};
         core::u32 mCount{};

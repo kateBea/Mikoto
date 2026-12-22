@@ -32,7 +32,6 @@ namespace mikoto::editor {
     class EditorTextureCompressionLayer final : public engine::ILayer {
     public:
         EditorTextureCompressionLayer();
-        ~EditorTextureCompressionLayer() override;
 
         auto OnCreate() -> void override;
         auto OnDestroy() -> void override;
@@ -42,12 +41,19 @@ namespace mikoto::editor {
 
         MKT_NODISCARD auto GetName() const -> eastl::string_view override;
 
-    private:
-        auto ScanResources() -> void;
-        auto StartBenchmark() -> void;
-        auto DisplayWindow() -> void;
+        ~EditorTextureCompressionLayer() override;
 
+    private:
+        // [Internal types]
         struct State;
+
+    private:
+        // [Internal usage]
+        auto ScanResources() -> void;
+        auto DisplayWindow() -> void;
+        auto StartBenchmark() -> void;
+
+    private:
         eastl::string mName{};
 
         eastl::unique_ptr<State> mState{};

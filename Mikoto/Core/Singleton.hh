@@ -35,6 +35,9 @@ namespace mikoto::core {
             sInstance = static_cast<ValuePtr>( this );
         }
 
+        ValuePtr operator->() {
+            return sInstance;
+        }
 
         /**
          * Returns a reference to the single instance
@@ -43,7 +46,6 @@ namespace mikoto::core {
         MKT_NODISCARD static auto Get() -> ValueRef {
             return *sInstance;
         }
-
 
         /**
          * Returns a pointer to the single instance
@@ -60,12 +62,6 @@ namespace mikoto::core {
         MKT_NODISCARD static auto HasInstance() -> bool {
             return sInstance != nullptr;
         }
-
-
-        ValuePtr operator->() {
-            return sInstance;
-        }
-
 
         /**
          * Called when this instance is destroyed.

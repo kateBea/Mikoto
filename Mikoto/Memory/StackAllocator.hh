@@ -35,16 +35,19 @@ namespace mikoto::memory {
     public:
         explicit StackAllocator(core::usize sizeBytes);
 
-        MKT_NODISCARD auto Allocate(core::usize size, core::usize alignment) -> eastl::optional<Allocation> override;
         auto Free(const Allocation& allocation) -> void override;
 
         auto Reset() -> void override;
 
+        MKT_NODISCARD auto Allocate(core::usize size, core::usize alignment) -> eastl::optional<Allocation> override;
+
     private:
+        // [Internal types]
         struct Marker {
             core::usize Offset{};
         };
 
+    private:
         core::usize mSize{};
         core::usize mOffset{};
     };

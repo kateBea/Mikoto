@@ -65,22 +65,23 @@ namespace mikoto::platform {
     /** A project's actions ( Project Settings ), shared by every script and the game UI. */
     class InputActionMap {
     public:
-        /** Unity's usual set: Horizontal, Vertical, Look X/Y, Jump, Fire, Submit, Cancel, Pause. */
-        MKT_NODISCARD static auto CreateDefault() -> InputActionMap;
-
-        MKT_NODISCARD auto GetActions() const -> eastl::span<const InputAction>;
-        MKT_NODISCARD auto GetActions() -> eastl::span<InputAction>;
-
-        /** The action's index, or -1. */
-        MKT_NODISCARD auto Find( eastl::string_view name ) const -> core::i32;
+        MKT_NODISCARD auto operator==( const InputActionMap & ) const -> bool = default;
 
         auto Add( InputAction action ) -> void;
         auto Remove( core::usize index ) -> void;
 
         auto Serialize( YAML::Emitter &out ) const -> void;
-        MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> InputActionMap;
 
-        MKT_NODISCARD auto operator==( const InputActionMap & ) const -> bool = default;
+        MKT_NODISCARD auto GetActions() -> eastl::span<InputAction>;
+        MKT_NODISCARD auto GetActions() const -> eastl::span<const InputAction>;
+
+        /** The action's index, or -1. */
+        MKT_NODISCARD auto Find( eastl::string_view name ) const -> core::i32;
+
+        /** Unity's usual set: Horizontal, Vertical, Look X/Y, Jump, Fire, Submit, Cancel, Pause. */
+        MKT_NODISCARD static auto CreateDefault() -> InputActionMap;
+
+        MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> InputActionMap;
 
     private:
         eastl::vector<InputAction> mActions{};

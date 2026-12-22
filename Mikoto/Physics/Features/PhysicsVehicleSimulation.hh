@@ -33,13 +33,13 @@ namespace mikoto::physics {
     public:
         static constexpr PhysicsCapabilityFlags kCapability{ PhysicsCapabilityFlagsBits::Vehicles };
 
-        MKT_NODISCARD virtual auto CreateVehicle( PhysicsActorID chassis, const scene::VehicleComponent &settings, eastl::string &error ) -> PhysicsVehicleID = 0;
-
         /** Detaches the vehicle from its chassis; before the chassis is recooked or destroyed. */
         virtual auto DestroyVehicle( PhysicsVehicleID vehicle ) -> void = 0;
 
         /** Throttle, steering and brakes from @p settings; any input wakes the chassis. */
         virtual auto SetVehicleInput( PhysicsVehicleID vehicle, const scene::VehicleComponent &settings ) -> void = 0;
+
+        MKT_NODISCARD virtual auto CreateVehicle( PhysicsActorID chassis, const scene::VehicleComponent &settings, eastl::string &error ) -> PhysicsVehicleID = 0;
 
         /** A wheel's transform relative to the chassis actor ( its origin, not its centre of mass )
          * at the same step, axle along local X; without spin when @p followSpin is false. Relative,

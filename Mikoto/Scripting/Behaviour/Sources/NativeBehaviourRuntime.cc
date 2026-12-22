@@ -51,18 +51,8 @@ namespace mikoto::scripting {
 #endif
         }
 
-        ~NativeLibrary() {
-            if ( !mHandle ) {
-                return;
-            }
-#if defined( _WIN32 )
-            FreeLibrary( static_cast<HMODULE>( mHandle ) );
-#else
-            dlclose( mHandle );
-#endif
-        }
-
         NativeLibrary( const NativeLibrary & ) = delete;
+
         auto operator=( const NativeLibrary & ) -> NativeLibrary & = delete;
 
         MKT_NODISCARD auto IsLoaded() const -> bool {
@@ -74,6 +64,17 @@ namespace mikoto::scripting {
             return reinterpret_cast<void *>( GetProcAddress( static_cast<HMODULE>( mHandle ), name ) );
 #else
             return dlsym( mHandle, name );
+#endif
+        }
+
+        ~NativeLibrary() {
+            if ( !mHandle ) {
+                return;
+            }
+#if defined( _WIN32 )
+            FreeLibrary( static_cast<HMODULE>( mHandle ) );
+#else
+            dlclose( mHandle );
 #endif
         }
 
@@ -131,11 +132,8 @@ namespace mikoto::scripting {
             : mModule{ eastl::move( module ) }, mEntry{ entry }, mInstance{ instance } {
         }
 
-        ~NativeBehaviourInstance() override {
-            mEntry.mDestroy( mInstance );
-        }
-
         NativeBehaviourInstance( const NativeBehaviourInstance & ) = delete;
+
         auto operator=( const NativeBehaviourInstance & ) -> NativeBehaviourInstance & = delete;
 
         // The module catches its exceptions ( BehaviourRegistry ).
@@ -151,6 +149,10 @@ namespace mikoto::scripting {
         auto CaptureFields() -> eastl::optional<eastl::string> override {
             const auto *fields{ mEntry.mCaptureFields( mInstance ) };
             return fields ? eastl::optional<eastl::string>{ fields } : eastl::nullopt;
+        }
+
+        ~NativeBehaviourInstance() override {
+            mEntry.mDestroy( mInstance );
         }
 
     private:

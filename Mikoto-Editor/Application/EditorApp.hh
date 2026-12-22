@@ -41,13 +41,17 @@ namespace mikoto::editor {
     public:
         explicit EditorApp( platform::IWindow* window, core::u32 textureCompressionWorkerCount = 0 );
 
-        auto Init() -> void override;
         auto Run() -> void override;
-        auto Shutdown() -> void override;
+        auto Init() -> void override;
         auto Update() -> void override;
+        auto Shutdown() -> void override;
 
         /** Receives Init's progress; set before Init. */
         auto SetStartupProgress( StartupProgressTask progress ) -> void;
+
+    private:
+        // [Internal constants]
+        static constexpr core::u32 kUpdateInterval{ 1000 }; // 1s
 
     private:
         // [Internal usage]
@@ -68,7 +72,6 @@ namespace mikoto::editor {
         // Time in ms since last time
         // frame-time was updated
         core::f64 mLastUpdateTime{ 0 };
-        static constexpr core::u32 kUpdateInterval{ 1000 }; // 1s
     };
 }// namespace mikoto::editor
 

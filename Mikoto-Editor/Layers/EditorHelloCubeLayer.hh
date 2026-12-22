@@ -45,13 +45,17 @@ namespace mikoto::editor {
         auto OnEvent( platform::Event &event ) -> void override;
 
         MKT_NODISCARD auto GetName() const -> eastl::string_view override;
+
     private:
+        // [Internal types]
         struct MyData {
             core::float4x4 mModel{};
             core::float4x4 mView{};
             core::float4x4 mProjection{};
         };
 
+    private:
+        // [Internal usage]
         auto DisplayImGuiWindow() -> void;
 
         auto DrawNormalMesh() -> void;

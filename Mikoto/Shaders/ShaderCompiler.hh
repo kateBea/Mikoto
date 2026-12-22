@@ -124,8 +124,11 @@ namespace mikoto::shaders {
     public:
         explicit ShaderCompiler( const ShaderCompilerDescription &description );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
+
+        /** Destroys idle compiler contexts; they are recreated on demand. */
+        auto ReleaseIdleContexts() -> void;
 
         /** Compiles one entry point. Throws with the compiler's diagnostics on failure. */
         MKT_NODISCARD auto Compile( const ShaderCompileRequest &request ) -> CompiledShader;
@@ -135,20 +138,20 @@ namespace mikoto::shaders {
          */
         MKT_NODISCARD auto GetTargetKey( const ShaderTargetDescription &target ) -> eastl::string;
 
-        /** Destroys idle compiler contexts; they are recreated on demand. */
-        auto ReleaseIdleContexts() -> void;
-
         ~ShaderCompiler() override;
 
     private:
+        // [Internal types]
         struct Context;
 
         // Returns the context to the pool when the borrowing call finishes.
         class Lease;
 
     private:
-        MKT_NODISCARD auto Acquire() -> Lease;
+        // [Internal usage]
         auto Release( Context &context ) -> void;
+
+        MKT_NODISCARD auto Acquire() -> Lease;
 
     private:
         ShaderCompilerDescription mDescription{};

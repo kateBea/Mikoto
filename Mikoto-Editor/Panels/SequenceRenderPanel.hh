@@ -53,28 +53,33 @@ namespace mikoto::editor {
     class SequenceRenderPanel final : public Panel {
     public:
         explicit SequenceRenderPanel( const SequenceRenderPanelCreateInfo &description );
-        ~SequenceRenderPanel() override;
 
         auto OnRender( float timeStep ) -> void override;
 
+        ~SequenceRenderPanel() override;
+
     private:
+        // [Internal types]
         enum class Phase : core::u32 { eIdle, eStepping, eRendering, eDone };
         enum class CameraSource : core::i32 { eEditor, eGame };
 
+    private:
+        // [Internal usage]
         auto DrawSettings() -> void;
         auto DrawProgress() -> void;
 
-        auto StartSequence() -> void;
-        auto StopSequence() -> void;
-        auto BeginFrame() -> void;
         auto Trace() -> void;
+        auto BeginFrame() -> void;
+        auto StopSequence() -> void;
+        auto StartSequence() -> void;
         auto WriteFrame( const renderer::ReferenceImage &image ) -> void;
 
-        MKT_NODISCARD auto GetSourceCamera() const -> const scene::SceneCamera *;
         MKT_NODISCARD auto GetOutputFolder() const -> filesystem::Path;
-        MKT_NODISCARD auto GetFramePath( core::u32 frame ) const -> filesystem::Path;
+        MKT_NODISCARD auto GetSourceCamera() const -> const scene::SceneCamera *;
         MKT_NODISCARD auto GetResolution() const -> renderer::rhi::RenderResolution;
+        MKT_NODISCARD auto GetFramePath( core::u32 frame ) const -> filesystem::Path;
 
+    private:
         EditorState *mState{};
         renderer::rhi::IGpuDevice *mDevice{};
 
@@ -90,12 +95,16 @@ namespace mikoto::editor {
 
         // Settings
         eastl::string mName{};
+
         core::i32 mResolutionIndex{};
         core::i32 mCameraSource{};
+
+        // Length, and samples of each frame.
         core::i32 mFrameCount{};
         core::i32 mFrameRate{};
         core::i32 mTargetSamples{};
         core::i32 mSamplesPerFrame{};
+
         bool mMotionBlur{};
         core::f32 mShutterAngle{};
 

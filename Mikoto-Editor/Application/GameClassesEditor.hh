@@ -45,6 +45,8 @@ namespace mikoto::editor {
                 -> eastl::optional<scene::SceneGameRules>;
 
     private:
+        // [Internal usage]
+
         /** A combo of the classes of @p kind, with None first; the pick in the frame it changes. */
         MKT_NODISCARD static auto DrawPicker( const char *label, const scene::GameClassReference &current, scripting::BehaviourClassKind kind,
             eastl::span<const ScriptClassEntry> catalog, bool editable ) -> eastl::optional<scene::GameClassReference>;

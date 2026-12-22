@@ -40,21 +40,31 @@ namespace mikoto::renderer {
     class WorldRenderState;
 
     struct WaterSimulationModuleInfo {
+        // The surface.
         FGBufferHandle mVertices{};
         FGBufferHandle mIndices{};
         FGBufferHandle mWaves{};
         FGBufferHandle mSurfaces{};
+
+        // Shore waves.
         FGBufferHandle mCoast{};
         FGBufferHandle mCoastHistory{};
         FGBufferHandle mCoastScratch{};
+
         FGBufferHandle mInteractors{};
         FGBufferHandle mPatches{};// Quadtree nodes of every plane drawn this frame.
+
+        // Wakes.
         FGBufferHandle mWake{};       // Wake height per coast cell ( WaterWake_Comp ).
         FGBufferHandle mWakeSources{};// Wake point sources of every plane, in water-local space.
+
         FGBufferHandle mFftDisplacement{};// Imported from WaterWorld.
         FGBufferHandle mFftGradients{};
+
+        // The scene behind the water.
         FGTextureHandle mSceneColor{};
         FGTextureHandle mSceneDepth{};
+
         FGSamplerHandle mSampler{};
         FGSamplerHandle mArtSampler{};
         FGPipelineHandle mPipeline{};
@@ -62,9 +72,39 @@ namespace mikoto::renderer {
 
     class WaterSimulationModule final {
     public:
-        explicit WaterSimulationModule( rhi::RenderResolution resolution );
+        // One simulated water plane; its index is its record in WaterSimulationModuleInfo::mSurfaces.
+        struct Plane {
+            entt::entity mEntity{ entt::null };
+            core::RevisionTracked::Revision mRevision{};
 
-        ~WaterSimulationModule();
+            // Its range in the shared buffers.
+            core::u32 mFirstVertex{};
+            core::u32 mFirstIndex{};
+            core::u32 mIndexCount{};
+
+            core::u32 mPatchCount{};// Quadtree nodes this frame; zero draws the authored grid.
+            core::u32 mWakeCount{}; // Wake sources over this plane this frame.
+
+            core::float2 mDimensions{};
+            core::float2 mResolution{};
+
+            // Shore waves, as last simulated.
+            core::float2 mCoastOrigin{};
+            core::float4x4 mCoastWorld{ 1.0f };
+            core::f64 mCoastTime{};
+            bool mCoastInitialized{};
+            core::u32 mCoastSteps{ 1 };
+
+            // Shore waves, as they will be after this frame.
+            core::float2 mPendingCoastOrigin{};
+            core::float4x4 mPendingCoastWorld{ 1.0f };
+            core::f64 mPendingCoastTime{};
+
+            core::f64 mOceanTime{};
+            core::f64 mPendingOceanTime{};
+        };
+
+        explicit WaterSimulationModule( rhi::RenderResolution resolution );
 
         /** Registers the simulation, then the raster surface ( RegisterSimulation + RegisterRender ). */
         auto RegisterWaterSimulation( FrameGraph &graph, bool hdr = false ) -> void;
@@ -79,74 +119,57 @@ namespace mikoto::renderer {
         /** Publishes results only after the view graph was successfully submitted. */
         auto CommitSimulation() -> void;
 
-        auto SetCamera( const scene::Camera *camera ) -> void;
         auto SetScene( const scene::World *scene ) -> void;
+        auto SetCamera( const scene::Camera *camera ) -> void;
 
         /** Gets the per-view background capture used by surface refraction.
          * @return Borrowed module owned by this water simulation view.
          */
         MKT_NODISCARD auto GetRefraction() -> WaterRefractionModule &;
 
-    private:
-        auto FilterWaterSimulators( TransferContext &ctx, core::Blackboard &blackboard ) -> void;
-        auto RegisterUnderwaterPass( FrameGraph &graph ) -> void;
-        auto RegisterCoastPass( FrameGraph &graph ) -> void;
-        MKT_NODISCARD auto IsCameraUnderwater() const -> bool;
-        auto RegisterWakePass( FrameGraph &graph ) -> void;
-        /** Drops wake sources along moving interactors' paths and retires old ones. */
-        auto EmitWakeSources( core::f64 time ) -> void;
-
-    public:
-        // One simulated water plane; its index is its record in WaterSimulationModuleInfo::mSurfaces.
-        struct Plane {
-            entt::entity mEntity{ entt::null };
-            core::RevisionTracked::Revision mRevision{};
-            core::u32 mFirstVertex{};
-            core::u32 mFirstIndex{};
-            core::u32 mIndexCount{};
-            core::u32 mPatchCount{};// Quadtree nodes this frame; zero draws the authored grid.
-            core::u32 mWakeCount{}; // Wake sources over this plane this frame.
-            core::float2 mDimensions{};
-            core::float2 mResolution{};
-            core::float2 mCoastOrigin{};
-            core::float4x4 mCoastWorld{ 1.0f };
-            core::f64 mCoastTime{};
-            bool mCoastInitialized{};
-            core::u32 mCoastSteps{ 1 };
-            core::float2 mPendingCoastOrigin{};
-            core::float4x4 mPendingCoastWorld{ 1.0f };
-            core::f64 mPendingCoastTime{};
-            core::f64 mOceanTime{};
-            core::f64 mPendingOceanTime{};
-        };
-
         /** Planes this view simulated last, filtered once per frame by WaterSimulation_Prepare. */
         MKT_NODISCARD auto GetPlanes() const -> const eastl::vector<Plane> &;
 
+        ~WaterSimulationModule();
+
     private:
-        BufferUploadBatch mUploads{};
-        eastl::vector<Plane> mPlanes{};
-        core::Ref<WorldRenderState> mWorldState{};
-        WaterWorld *mWater{};
+        // [Internal types]
         struct InteractorHistory {
             core::float3 mPosition{};
             core::float3 mVelocity{};
             core::f64 mTime{};
         };
-        eastl::unordered_map<entt::entity, InteractorHistory> mInteractorHistory{};
         struct WakeSource {
             core::float3 mPosition{};// World position where the interactor passed.
             core::f64 mBirth{};      // Preview time of the drop.
             core::f32 mRadius{};     // Interactor radius, metres.
             core::f32 mStrength{};   // Displaced volume, cubic metres.
         };
-        eastl::vector<WakeSource> mWakeSources{};
-        // Where each moving interactor last dropped a source.
-        eastl::unordered_map<entt::entity, core::float3> mWakeEmitters{};
         struct TextureBindings {
             FGTextureHandle mFoam{};
             FGTextureHandle mNormal{};
         };
+
+    private:
+        // [Internal usage]
+        auto FilterWaterSimulators( TransferContext &ctx, core::Blackboard &blackboard ) -> void;
+        auto RegisterUnderwaterPass( FrameGraph &graph ) -> void;
+        auto RegisterCoastPass( FrameGraph &graph ) -> void;
+        auto RegisterWakePass( FrameGraph &graph ) -> void;
+        /** Drops wake sources along moving interactors' paths and retires old ones. */
+        auto EmitWakeSources( core::f64 time ) -> void;
+
+        MKT_NODISCARD auto IsCameraUnderwater() const -> bool;
+
+    private:
+        BufferUploadBatch mUploads{};
+        eastl::vector<Plane> mPlanes{};
+        core::Ref<WorldRenderState> mWorldState{};
+        WaterWorld *mWater{};
+        eastl::unordered_map<entt::entity, InteractorHistory> mInteractorHistory{};
+        eastl::vector<WakeSource> mWakeSources{};
+        // Where each moving interactor last dropped a source.
+        eastl::unordered_map<entt::entity, core::float3> mWakeEmitters{};
         eastl::unordered_map<entt::entity, TextureBindings> mArtBindings{};
 
         const scene::World *mScene{ nullptr };

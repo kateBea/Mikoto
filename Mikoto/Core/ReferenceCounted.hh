@@ -43,18 +43,6 @@ namespace mikoto::core {
     public:
         ReferenceCounted() noexcept = default;
 
-        virtual ~ReferenceCounted() {
-            MKT_BEGIN_PROFILER();
-            MKT_ASSERT( mRefCount == 0u, "Object destroyed while references still exist!" );
-
-
-#if MIKOTO_DEBUG
-            std::lock_guard lock{ mMutex };
-            MKT_ASSERT( mOwners.empty(), "Reference-counted object destroyed with tracked owners!" );
-            mOwners.clear();
-#endif
-        }
-
         auto AddRef() const noexcept -> void {
             mRefCount.fetch_add(1, eastl::memory_order_relaxed);
 
@@ -105,6 +93,18 @@ namespace mikoto::core {
 
         MKT_NODISCARD auto GetRefCount() const noexcept -> core::u32 {
             return mRefCount;
+        }
+
+        virtual ~ReferenceCounted() {
+            MKT_BEGIN_PROFILER();
+            MKT_ASSERT( mRefCount == 0u, "Object destroyed while references still exist!" );
+
+
+#if MIKOTO_DEBUG
+            std::lock_guard lock{ mMutex };
+            MKT_ASSERT( mOwners.empty(), "Reference-counted object destroyed with tracked owners!" );
+            mOwners.clear();
+#endif
         }
 
     private:
@@ -180,13 +180,6 @@ namespace mikoto::core {
             return *this;
         }
 
-        auto Reset() -> void {
-            if ( mPtr ) {
-                mPtr->Release();
-                mPtr = nullptr;
-            }
-        }
-
         // This function was done for testing purposes is probably easy to use bad and does not solve anything for the time being
         // The idea came for cases when a class holds a standalone handle but we want to manually set to null the handle so that the inner ptr gets destroyed
         // problems is, think about calling new and then taking a reference from that pointer in two different Ref, that pointer will get freed by last handle
@@ -214,27 +207,8 @@ namespace mikoto::core {
         }
 
         template<typename OtherRefCountedType>
-        MKT_NODISCARD auto As() const -> Ref<OtherRefCountedType> {
-            return Ref<OtherRefCountedType>( checked_cast<OtherRefCountedType*>( mPtr ) );
-        }
-
-        template<typename OtherRefCountedType>
         MKT_NODISCARD operator Ref<OtherRefCountedType>() const {
             return As<OtherRefCountedType>();
-        }
-
-        ~Ref() {
-            if ( mPtr ) {
-                mPtr->Release();
-            }
-
-            mPtr = nullptr;
-        }
-
-        /// Comparison
-
-        MKT_NODISCARD auto IsEmpty() const -> bool {
-            return mPtr == nullptr;
         }
 
         MKT_NODISCARD operator bool() const {
@@ -260,6 +234,24 @@ namespace mikoto::core {
             return *mPtr;
         }
 
+        auto Reset() -> void {
+            if ( mPtr ) {
+                mPtr->Release();
+                mPtr = nullptr;
+            }
+        }
+
+        template<typename OtherRefCountedType>
+        MKT_NODISCARD auto As() const -> Ref<OtherRefCountedType> {
+            return Ref<OtherRefCountedType>( checked_cast<OtherRefCountedType*>( mPtr ) );
+        }
+
+        /// Comparison
+
+        MKT_NODISCARD auto IsEmpty() const -> bool {
+            return mPtr == nullptr;
+        }
+
         MKT_NODISCARD auto GetPtr() -> RefCountedType* {
             return mPtr;
         }
@@ -281,8 +273,15 @@ namespace mikoto::core {
             return Ref{ new (std::nothrow) RefCountedType{ eastl::forward<Args>( args )... } };
         }
 
-    private:
+        ~Ref() {
+            if ( mPtr ) {
+                mPtr->Release();
+            }
 
+            mPtr = nullptr;
+        }
+
+    private:
         RefCountedType* mPtr{ nullptr };
     };
 
@@ -300,17 +299,6 @@ namespace mikoto::core {
             if ( mPtr ) {
                 mPtr->AddRef();
             }
-        }
-
-        /**
-         * @brief Retains a read-only view of an existing mutable reference.
-         * @tparam Other Object type convertible to this reference's const object type.
-         * @param other Owner whose object is shared without changing its access rights.
-         */
-        template<typename Other>
-            requires std::is_convertible_v<const Other*, const RefCountedType*>
-        RefConst( const Ref<Other>& other ) noexcept
-            : RefConst{ other.GetPtr() } {
         }
 
         RefConst( RefConst&& other ) noexcept
@@ -361,13 +349,6 @@ namespace mikoto::core {
             return *this;
         }
 
-        auto Reset() -> void {
-            if ( mPtr ) {
-                mPtr->Release();
-                mPtr = nullptr;
-            }
-        }
-
         auto operator=( const RefCountedType* ptr ) -> RefConst& {
             if ( mPtr != ptr ) {
                 if ( ptr ) {
@@ -391,27 +372,8 @@ namespace mikoto::core {
         }
 
         template<typename OtherRefCountedType>
-        MKT_NODISCARD auto As() const -> RefConst<OtherRefCountedType> {
-            return RefConst<OtherRefCountedType>( checked_cast<const OtherRefCountedType*>( mPtr ) );
-        }
-
-        template<typename OtherRefCountedType>
         MKT_NODISCARD operator RefConst<OtherRefCountedType>() const {
             return As<OtherRefCountedType>();
-        }
-
-        ~RefConst() {
-            if ( mPtr ) {
-                mPtr->Release();
-            }
-
-            mPtr = nullptr;
-        }
-
-        /// Comparison
-
-        MKT_NODISCARD auto IsEmpty() const -> bool {
-            return mPtr == nullptr;
         }
 
         MKT_NODISCARD operator bool() const {
@@ -429,6 +391,35 @@ namespace mikoto::core {
 
         MKT_NODISCARD auto operator*() const -> const RefCountedType& {
             return *mPtr;
+        }
+
+        /**
+         * @brief Retains a read-only view of an existing mutable reference.
+         * @tparam Other Object type convertible to this reference's const object type.
+         * @param other Owner whose object is shared without changing its access rights.
+         */
+        template<typename Other>
+            requires std::is_convertible_v<const Other*, const RefCountedType*>
+        RefConst( const Ref<Other>& other ) noexcept
+            : RefConst{ other.GetPtr() } {
+        }
+
+        auto Reset() -> void {
+            if ( mPtr ) {
+                mPtr->Release();
+                mPtr = nullptr;
+            }
+        }
+
+        template<typename OtherRefCountedType>
+        MKT_NODISCARD auto As() const -> RefConst<OtherRefCountedType> {
+            return RefConst<OtherRefCountedType>( checked_cast<const OtherRefCountedType*>( mPtr ) );
+        }
+
+        /// Comparison
+
+        MKT_NODISCARD auto IsEmpty() const -> bool {
+            return mPtr == nullptr;
         }
 
         MKT_NODISCARD auto GetPtr() const -> const RefCountedType* {
@@ -450,8 +441,15 @@ namespace mikoto::core {
             return RefConst{ new RefCountedType{ eastl::forward<Args>( args )... } };
         }
 
-    private:
+        ~RefConst() {
+            if ( mPtr ) {
+                mPtr->Release();
+            }
 
+            mPtr = nullptr;
+        }
+
+    private:
         const RefCountedType* mPtr{ nullptr };
     };
 

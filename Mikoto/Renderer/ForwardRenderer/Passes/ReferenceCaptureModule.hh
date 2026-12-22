@@ -65,6 +65,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto Take() -> eastl::optional<ReferenceImage>;
 
     private:
+        // [Internal types]
+
         // One image read back: the radiance, or an AOV.
         struct Copy {
             FGTextureHandle mSource{};
@@ -81,15 +83,17 @@ namespace mikoto::renderer {
             eCopyCount,
         };
 
-        auto Read( const FGResourceManager &resources ) -> void;
-        auto ReadAovs( const FGResourceManager &resources, ReferenceImage &image ) const -> void;
-
-    private:
         // RGBA, alpha unused.
         static constexpr core::u32 kChannels{ 4 };
 
+    private:
+        // [Internal usage]
+        auto Read( const FGResourceManager &resources ) -> void;
+        auto ReadAovs( const FGResourceManager &resources, ReferenceImage &image ) const -> void;
+
         MKT_NODISCARD auto GetBytesPerPixel() const -> core::u32;
 
+    private:
         core::uint2 mDimensions{};
         ReferenceCaptureFormat mFormat{};
 

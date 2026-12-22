@@ -30,24 +30,26 @@ namespace mikoto::audio {
     public:
         explicit AudioMixer( AudioDevice* device );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
+        auto RemoveGroup( core::u64 id ) -> void;
         auto SetVolume( core::f32 volume, bool muted ) -> void;
         auto RouteGroup( core::u64 id, core::u64 output ) -> bool;
-        auto RemoveGroup( core::u64 id ) -> void;
 
-        auto BeginUpdate() -> void;
         auto EndUpdate() -> void;
+        auto BeginUpdate() -> void;
 
         MKT_NODISCARD auto UpdateGroup( core::u64 id, core::f32 volume, bool muted ) -> bool;
 
         ~AudioMixer() override;
 
     private:
+        // [Internal types]
         friend class AudioSource;
         struct Impl;
 
+    private:
         eastl::unique_ptr<Impl> mImpl{};
         AudioDevice* mDevice{};
     };

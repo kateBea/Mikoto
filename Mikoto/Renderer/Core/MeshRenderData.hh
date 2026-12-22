@@ -83,12 +83,17 @@ namespace mikoto::renderer {
     // reading device-local mesh buffers back to the CPU.
     /** Everything MeshRenderData builds from its vertices, as stored by a cooked model. */
     struct MeshRenderDataParts {
+        // Meshlets.
         MeshletStreams mMeshlets{};
         MeshletStreams mOrderedMeshlets{};
         eastl::vector<core::ubyte> mMeshletData{};
+
+        // Indices, and lower detail for shadows.
         eastl::vector<core::u32> mIndices{};
         eastl::vector<core::u32> mShadowIndices{};
         eastl::vector<ShadowLod> mShadowLods{};
+
+        // Vertex streams, and where each starts.
         eastl::vector<core::ubyte> mAttributes{};
         eastl::array<core::u64, kMeshStreamCount> mOffsets{};
 
@@ -108,9 +113,9 @@ namespace mikoto::renderer {
         explicit MeshRenderData( const MeshRenderData& source );
         /** Restores data built earlier, without building meshlets or shadow levels again. */
         explicit MeshRenderData( MeshRenderDataParts&& parts );
+
         /** Publish local-space soft-body positions and rebuild area-weighted normals/bounds. */
         auto UpdatePositions( eastl::span<const core::float3> positions ) -> void;
-        ~MeshRenderData() override = default;
 
         MKT_NODISCARD auto GetMeshletStreams() const -> const MeshletStreams &;
         /** Consecutive original triangles with shared vertices. Triangle records
@@ -144,18 +149,26 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetBoundsExtent() const -> core::float3;
         MKT_NODISCARD auto IsSkinned() const -> bool;
 
-    private:
-        auto BuildMeshlets( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void;
-        auto BuildShadowLods( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void;
-        auto UpdateMeshletBounds( eastl::span<const core::float3> positions ) -> void;
+        ~MeshRenderData() override = default;
 
     private:
+        // [Internal usage]
+        auto UpdateMeshletBounds( eastl::span<const core::float3> positions ) -> void;
+        auto BuildMeshlets( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void;
+        auto BuildShadowLods( eastl::span<const asset::VertexDescription_Std430Alignment> vertices ) -> void;
+
+    private:
+        // Meshlets.
         MeshletStreams mMeshlets{};
         MeshletStreams mOrderedMeshlets{};
         eastl::vector<core::ubyte> mMeshletData{};
+
+        // Indices, and lower detail for shadows.
         eastl::vector<core::u32> mIndices{};
         eastl::vector<core::u32> mShadowIndices{};
         eastl::vector<ShadowLod> mShadowLods{};
+
+        // Vertex streams, and where each starts.
         eastl::vector<core::ubyte> mAttributes{};
         eastl::array<core::u64, kMeshStreamCount> mOffsets{};
 

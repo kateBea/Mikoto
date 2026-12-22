@@ -92,7 +92,7 @@ namespace mikoto::renderer {
         auto SetFinalImageTarget( FinalImageType type ) -> void;
 
     private:
-
+        // [Internal usage]
         auto GetTargetImage( const core::Blackboard& ctx ) -> FGTextureHandle;
 
     private:

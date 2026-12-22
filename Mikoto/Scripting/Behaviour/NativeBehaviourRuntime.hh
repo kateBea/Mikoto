@@ -35,25 +35,30 @@ namespace mikoto::scripting {
     class NativeBehaviourRuntime final : public IBehaviourRuntime {
     public:
         NativeBehaviourRuntime();
-        ~NativeBehaviourRuntime() override;
+
+        auto EndSession( scene::World &world ) -> void override;
+        auto BeginSession( scene::World &world ) -> void override;
+
+        auto Reload() -> void override;
+        auto Tick( scene::World &world, BehaviourTick tick ) -> bool override;
 
         MKT_NODISCARD auto GetLanguage() const -> ScriptLanguage override;
 
-        auto BeginSession( scene::World &world ) -> void override;
-        auto EndSession( scene::World &world ) -> void override;
-
-        auto Tick( scene::World &world, BehaviourTick tick ) -> bool override;
-        auto Reload() -> void override;
         MKT_NODISCARD auto GetGeneration() const -> core::u64 override;
 
-        MKT_NODISCARD auto Describe( scene::World &world, const scene::BehaviourSlot &slot ) -> eastl::optional<BehaviourClassInfo> override;
-        MKT_NODISCARD auto Create( const BehaviourCreateInfo &info ) -> eastl::unique_ptr<IBehaviourInstance> override;
         MKT_NODISCARD auto ListClasses( const filesystem::Path &source ) -> eastl::vector<BehaviourSchema> override;
+        MKT_NODISCARD auto Create( const BehaviourCreateInfo &info ) -> eastl::unique_ptr<IBehaviourInstance> override;
+        MKT_NODISCARD auto Describe( scene::World &world, const scene::BehaviourSlot &slot ) -> eastl::optional<BehaviourClassInfo> override;
+
+        ~NativeBehaviourRuntime() override;
 
     private:
+        // [Internal usage]
+
         /** The newest load of @p source, loading it the first time; null when it failed. */
         MKT_NODISCARD auto GetModule( const filesystem::Path &source ) -> eastl::shared_ptr<NativeModule>;
 
+    private:
         eastl::unique_ptr<NativeModules> mModules;
     };
 

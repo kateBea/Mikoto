@@ -57,6 +57,10 @@ namespace mikoto::renderer::rhi {
      */
     class IShaderModule : public DeviceObject {
     public:
+        /**
+         * Emits a human-readable representation of the shader, when supported.
+         */
+        virtual auto DumpShaderCode() -> void = 0;
 
         /**
          * Returns the shader stage represented by this module.
@@ -75,11 +79,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of GetContentsByteSize.
          */
         MKT_NODISCARD virtual auto GetContentsByteSize() const -> core::usize = 0;
-
-        /**
-         * Emits a human-readable representation of the shader, when supported.
-         */
-        virtual auto DumpShaderCode() -> void = 0;
 
         /**
          * Destroys the shader module.

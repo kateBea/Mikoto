@@ -76,16 +76,16 @@ namespace mikoto::editor {
         auto SetGroup( eastl::string_view group ) -> void;
 
         /**
-         * @brief Retrieves the group assigned to this panel.
-         * @returns A const reference to the panel's group name.
-         * */
-        MKT_NODISCARD auto GetGroup() const -> const eastl::string&;
-
-        /**
          * @brief Sets whether this panel appears in the Window > Panels menu.
          * @param toggleable True to offer a visibility toggle, false to hide the menu entry.
          * */
         auto SetToggleable( bool toggleable ) -> void;
+
+        /**
+         * @brief Retrieves the group assigned to this panel.
+         * @returns A const reference to the panel's group name.
+         * */
+        MKT_NODISCARD auto GetGroup() const -> const eastl::string&;
 
         /**
          * @brief Tells whether this panel can be toggled from the Window > Panels menu.

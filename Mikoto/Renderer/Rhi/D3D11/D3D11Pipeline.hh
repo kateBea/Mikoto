@@ -36,7 +36,6 @@ namespace mikoto::renderer::d3d11 {
 
     class GraphicsPipeline final : public rhi::GraphicsPipeline {
     public:
-
         explicit GraphicsPipeline( const rhi::GraphicsPipelineDescription& desc );
 
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType ) -> rhi::Object override;
@@ -45,8 +44,9 @@ namespace mikoto::renderer::d3d11 {
         ~GraphicsPipeline() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         Microsoft::WRL::ComPtr<ID3D11BlendState> mBlendState{};
@@ -56,14 +56,14 @@ namespace mikoto::renderer::d3d11 {
 
     class ComputePipeline final : public rhi::ComputePipeline {
     public:
-
         explicit ComputePipeline( const rhi::ComputePipelineDescription& desc );
 
         ~ComputePipeline() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
     };
 }
 

@@ -100,11 +100,11 @@ namespace mikoto::physics {
         auto SetLimits( const PhysicsWorldLimits &limits ) -> PhysicsWorldDescription &;
 
         MKT_NODISCARD auto GetDimension() const -> PhysicsDimension;
-        MKT_NODISCARD auto GetBackend() const -> const eastl::optional<PhysicsBackend> &;
+        MKT_NODISCARD auto GetGravity() const -> const core::float3 &;
         MKT_NODISCARD auto GetRequired() const -> PhysicsCapabilityFlags;
         MKT_NODISCARD auto GetPreferred() const -> PhysicsCapabilityFlags;
-        MKT_NODISCARD auto GetGravity() const -> const core::float3 &;
         MKT_NODISCARD auto GetLimits() const -> const PhysicsWorldLimits &;
+        MKT_NODISCARD auto GetBackend() const -> const eastl::optional<PhysicsBackend> &;
 
         /** The capabilities a world gets from an engine offering @p available. */
         MKT_NODISCARD auto Resolve( PhysicsCapabilityFlags available ) const -> PhysicsCapabilityFlags;

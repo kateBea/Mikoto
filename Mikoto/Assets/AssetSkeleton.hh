@@ -32,8 +32,8 @@ namespace mikoto::asset {
     public:
         Skeleton( ModelHandle model, const SkeletonLoadDescription& description );
 
-        MKT_NODISCARD auto GetResource() const -> const animation::Skeleton*;
         MKT_NODISCARD auto GetModel() const -> ModelHandle;
+        MKT_NODISCARD auto GetResource() const -> const animation::Skeleton*;
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
 
     private:

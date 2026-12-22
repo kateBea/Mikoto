@@ -219,17 +219,18 @@ namespace mikoto::shaders {
         }
 
         Lease( const Lease & ) = delete;
+
         auto operator=( const Lease & ) -> Lease & = delete;
         auto operator=( Lease && ) -> Lease & = delete;
+
+        MKT_NODISCARD auto GetContext() const -> Context & {
+            return *mContext;
+        }
 
         ~Lease() {
             if ( mOwner && mContext ) {
                 mOwner->Release( *mContext );
             }
-        }
-
-        MKT_NODISCARD auto GetContext() const -> Context & {
-            return *mContext;
         }
 
     private:

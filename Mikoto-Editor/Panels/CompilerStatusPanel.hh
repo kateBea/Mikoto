@@ -34,17 +34,22 @@ namespace mikoto::editor {
     class CompilerStatusPanel final : public Panel {
     public:
         explicit CompilerStatusPanel( const CompilerStatusPanelCreateInfo& info );
+
         auto OnRender( core::f32 timeStep ) -> void override;
 
         /** Runs the script builders; each frame, with a project open. */
         auto UpdateBuilds() -> void;
 
     private:
+        // [Internal constants]
         static constexpr core::usize kLanguageCount{ 2 };
 
+    private:
+        // [Internal usage]
         auto DrawBuilds() -> void;
         auto DrawBuildToast() -> void;
 
+    private:
         // Per language: the build count the toast last showed and when it hides.
         eastl::array<core::u64, kLanguageCount> mToastBuild{};
         eastl::array<double, kLanguageCount> mToastUntil{};

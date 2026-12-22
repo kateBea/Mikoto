@@ -63,8 +63,8 @@ namespace mikoto::renderer::vulkan {
     public:
         DlssContext();
 
-        auto Initialize( VkInstance instance, VkPhysicalDevice physical, VkDevice device, bool extensionsReady ) -> void;
         auto Shutdown() -> void;
+        auto Initialize( VkInstance instance, VkPhysicalDevice physical, VkDevice device, bool extensionsReady ) -> void;
 
         // Polls without waiting. Availability describes SDK support, not a live RR feature.
         MKT_NODISCARD auto GetCapabilities() -> DlssCapabilities;
@@ -77,6 +77,7 @@ namespace mikoto::renderer::vulkan {
         ~DlssContext();
 
     private:
+        // [Internal types]
         friend class DlssFeature;
         struct State;
 
@@ -101,11 +102,15 @@ namespace mikoto::renderer::vulkan {
         // Same order as DlssInputs::GetTextures(). Output is viewport-sized.
         std::array<DlssImage, 6> mInputs{};
         DlssImage mOutput{};
+
+        // The view.
         std::array<float, 16> mWorldToView{};
         std::array<float, 16> mViewToClip{};
+
         float mJitterX{};
         float mJitterY{};
         float mFrameTimeMilliseconds{};
+
         bool mReset{};
     };
 
@@ -120,17 +125,21 @@ namespace mikoto::renderer::vulkan {
     class DlssFeature final {
     public:
         DlssFeature();
-        ~DlssFeature();
 
-        auto Initialize( DlssContext &context, VkDevice device, VkCommandBuffer commands, const DlssFeatureDescription &description ) -> bool;
         auto Shutdown() -> void;
+        auto Initialize( DlssContext &context, VkDevice device, VkCommandBuffer commands, const DlssFeatureDescription &description ) -> bool;
 
-        MKT_NODISCARD auto Evaluate( VkCommandBuffer commands, const DlssEvaluation &evaluation ) -> DlssEvaluationResult;
         MKT_NODISCARD auto IsReady() const -> bool;
         MKT_NODISCARD auto GetError() const -> const std::string &;
+        MKT_NODISCARD auto Evaluate( VkCommandBuffer commands, const DlssEvaluation &evaluation ) -> DlssEvaluationResult;
+
+        ~DlssFeature();
 
     private:
+        // [Internal types]
         struct State;
+
+    private:
         std::unique_ptr<State> mState{};
     };
 }

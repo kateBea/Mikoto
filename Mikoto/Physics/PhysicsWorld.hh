@@ -48,11 +48,6 @@ namespace mikoto::physics {
      */
     class IPhysicsWorld {
     public:
-        virtual ~IPhysicsWorld() = default;
-
-        /** The capabilities this world enabled: the engine's, filtered by the description. */
-        MKT_NODISCARD virtual auto GetCapabilities() const -> PhysicsCapabilityFlags = 0;
-
         // Actors, in batches ( Jolt: CreateBody, AddBodiesPrepare / Finalize / Abort ). Jolt
         // advises always adding in batches; adding one at a time degrades the broadphase.
 
@@ -60,9 +55,6 @@ namespace mikoto::physics {
          * leaves its handle invalid.
          */
         virtual auto CreateActors( eastl::span<const PhysicsActorDescription> descriptions, eastl::span<PhysicsActorID> actors ) -> void = 0;
-
-        /** Prepares created actors for one insert. Any thread, without affecting the simulation. */
-        MKT_NODISCARD virtual auto PrepareActors( eastl::span<const PhysicsActorID> actors ) -> PhysicsActorBatch = 0;
 
         /** Inserts a prepared batch atomically. World thread, between steps. */
         virtual auto CommitActors( PhysicsActorBatch &batch, PhysicsActivation activation ) -> void = 0;
@@ -76,10 +68,6 @@ namespace mikoto::physics {
         /** Destroys actors that are not, or no longer, in the simulation. Any thread. */
         virtual auto DestroyActors( eastl::span<const PhysicsActorID> actors ) -> void = 0;
 
-        MKT_NODISCARD virtual auto ReadActor( PhysicsActorID actor, PhysicsActorState &state ) const -> bool = 0;
-        MKT_NODISCARD virtual auto GetActorBounds( PhysicsActorID actor ) const -> PhysicsBounds = 0;
-        MKT_NODISCARD virtual auto GetActorCount() const -> core::usize = 0;
-
         /** @param updateMass Recomputes mass and inertia from the new shape. */
         virtual auto SetActorShape( PhysicsActorID actor, const ShapeHandle &shape, bool updateMass, PhysicsActivation activation ) -> void = 0;
         virtual auto SetActorPose( PhysicsActorID actor, const PhysicsPose &pose, PhysicsActivation activation ) -> void = 0;
@@ -91,12 +79,12 @@ namespace mikoto::physics {
             SetActorPose( actor, pose, PhysicsActivation::eActivate );
         }
 
-        virtual auto SetActorMotion( PhysicsActorID actor, PhysicsMotionType motion, PhysicsActivation activation ) -> void = 0;
         virtual auto SetActorTrigger( PhysicsActorID actor, bool trigger ) -> void = 0;
-        virtual auto SetActorVelocity( PhysicsActorID actor, const core::float3 &linear, const core::float3 &angular ) -> void = 0;
+        virtual auto SetActorGravityFactor( PhysicsActorID actor, core::f32 factor ) -> void = 0;
         virtual auto SetActorLinearVelocity( PhysicsActorID actor, const core::float3 &velocity ) -> void = 0;
         virtual auto SetActorAngularVelocity( PhysicsActorID actor, const core::float3 &velocity ) -> void = 0;
-        virtual auto SetActorGravityFactor( PhysicsActorID actor, core::f32 factor ) -> void = 0;
+        virtual auto SetActorMotion( PhysicsActorID actor, PhysicsMotionType motion, PhysicsActivation activation ) -> void = 0;
+        virtual auto SetActorVelocity( PhysicsActorID actor, const core::float3 &linear, const core::float3 &angular ) -> void = 0;
 
         /** Keeps a body from turning. Backends without it ignore the call and report
          * the lock unset in ReadActor ( Jolt: pending ).
@@ -114,19 +102,10 @@ namespace mikoto::physics {
          */
         virtual auto SetIgnoredContactPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool = 0;
 
-        // Contacts gathered by the steps, by user data ( the scene actors' GUIDs ).
-        MKT_NODISCARD virtual auto GetContactEvents() -> eastl::vector<ContactEvent> = 0;
-        MKT_NODISCARD virtual auto GetDroppedContactEventCount() const -> core::usize = 0;
         virtual auto RestartContactNotifications() -> void = 0;
 
         /** Forgets every contact and reported solver error; after clearing the actors. */
         virtual auto ResetContacts() -> void = 0;
-
-        /** Any thread, outside a step. */
-        MKT_NODISCARD virtual auto CastRay( const PhysicsRay &ray, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit = 0;
-
-        /** Sweeps a sphere of @p radius along the ray ( its direction's length is the distance ). */
-        MKT_NODISCARD virtual auto CastSphere( const PhysicsRay &ray, core::f32 radius, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit = 0;
 
         /** The user data ( actor ids ) of every body a sphere touches, each once. */
         virtual auto OverlapSphere( const core::double3 &center, core::f32 radius, const PhysicsQueryFilter &filter, eastl::vector<core::u64> &userData ) const -> void = 0;
@@ -136,7 +115,6 @@ namespace mikoto::physics {
         virtual auto AddActorTorque( PhysicsActorID actor, const core::float3 &torque, PhysicsForceMode mode ) -> void = 0;
 
         virtual auto SetGravity( const core::float3 &gravity ) -> void = 0;
-        MKT_NODISCARD virtual auto GetGravity() const -> core::float3 = 0;
 
         /** Starts one fixed step on the backend's jobs and returns. Nothing may read or write
          * actors until FinishStep; Jolt locks every body for the step's duration.
@@ -145,12 +123,35 @@ namespace mikoto::physics {
 
         /** Waits for the step and reads it back. Does nothing when no step runs. */
         virtual auto FinishStep() -> void = 0;
-        MKT_NODISCARD virtual auto IsStepping() const -> bool = 0;
 
         auto Step( const core::f32 step ) -> void {
             StartStep( step );
             FinishStep();
         }
+
+        /** The capabilities this world enabled: the engine's, filtered by the description. */
+        MKT_NODISCARD virtual auto GetCapabilities() const -> PhysicsCapabilityFlags = 0;
+
+        /** Prepares created actors for one insert. Any thread, without affecting the simulation. */
+        MKT_NODISCARD virtual auto PrepareActors( eastl::span<const PhysicsActorID> actors ) -> PhysicsActorBatch = 0;
+
+        MKT_NODISCARD virtual auto GetActorCount() const -> core::usize = 0;
+        MKT_NODISCARD virtual auto GetActorBounds( PhysicsActorID actor ) const -> PhysicsBounds = 0;
+        MKT_NODISCARD virtual auto ReadActor( PhysicsActorID actor, PhysicsActorState &state ) const -> bool = 0;
+
+        // Contacts gathered by the steps, by user data ( the scene actors' GUIDs ).
+        MKT_NODISCARD virtual auto GetContactEvents() -> eastl::vector<ContactEvent> = 0;
+        MKT_NODISCARD virtual auto GetDroppedContactEventCount() const -> core::usize = 0;
+
+        /** Any thread, outside a step. */
+        MKT_NODISCARD virtual auto CastRay( const PhysicsRay &ray, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit = 0;
+
+        /** Sweeps a sphere of @p radius along the ray ( its direction's length is the distance ). */
+        MKT_NODISCARD virtual auto CastSphere( const PhysicsRay &ray, core::f32 radius, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit = 0;
+
+        MKT_NODISCARD virtual auto GetGravity() const -> core::float3 = 0;
+
+        MKT_NODISCARD virtual auto IsStepping() const -> bool = 0;
 
         /** The world's implementation of @p Feature, or null when it lacks the capability. */
         template<typename Feature>
@@ -162,6 +163,8 @@ namespace mikoto::physics {
         MKT_NODISCARD auto GetFeature() const -> const Feature * {
             return static_cast<const Feature *>( const_cast<IPhysicsWorld *>( this )->FindFeature( Feature::kCapability ) );
         }
+
+        virtual ~IPhysicsWorld() = default;
 
     protected:
         MKT_NODISCARD virtual auto FindFeature( PhysicsCapabilityFlags capability ) -> PhysicsFeature * = 0;

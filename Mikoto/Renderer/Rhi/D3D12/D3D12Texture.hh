@@ -43,12 +43,30 @@ namespace mikoto::renderer::d3d12 {
 
     class Sampler final : public rhi::ISampler {
     public:
-        MKT_NODISCARD auto GetMinFilter() const -> rhi::SamplerFilter override;
-        MKT_NODISCARD auto GetMagFilter() const -> rhi::SamplerFilter override;
+        explicit Sampler( const rhi::SamplerCreateDescription &desc, DeviceResources &resources );
+
+        auto AllocateSampler( D3D12_CPU_DESCRIPTOR_HANDLE handle ) -> void;
+
+        auto SetDebugName( eastl::string_view name ) -> void override;
+
+        MKT_NODISCARD auto GetMipLevels() const -> float override;
         MKT_NODISCARD auto GetWrapU() const -> rhi::SamplerWrapMode override;
         MKT_NODISCARD auto GetWrapV() const -> rhi::SamplerWrapMode override;
         MKT_NODISCARD auto GetWrapW() const -> rhi::SamplerWrapMode override;
-        MKT_NODISCARD auto GetMipLevels() const -> float override;
+        MKT_NODISCARD auto GetMinFilter() const -> rhi::SamplerFilter override;
+        MKT_NODISCARD auto GetMagFilter() const -> rhi::SamplerFilter override;
+
+        MKT_NODISCARD auto GetSamplerIndex() const -> DescriptorIndex;
+
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
+
+        ~Sampler() override;
+
+    private:
+        // [Internal usage]
+        auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         float mMipLevels{ 1.0f };
@@ -61,26 +79,6 @@ namespace mikoto::renderer::d3d12 {
 
         rhi::Color mBorderColor{};
 
-    public:
-        explicit Sampler( const rhi::SamplerCreateDescription &desc, DeviceResources &resources );
-
-        MKT_NODISCARD auto GetSamplerIndex() const -> DescriptorIndex;
-
-        auto AllocateSampler( D3D12_CPU_DESCRIPTOR_HANDLE handle ) -> void;
-
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
-
-        ~Sampler() override;
-
-    private:
-        auto Destroy() -> void override;
-        auto Initialize() -> void override;
-
-    public:
-        auto SetDebugName( eastl::string_view name ) -> void override;
-
-    private:
         D3D12_SAMPLER_DESC mSamplerDescription{};
 
         // For shader model 6.6
@@ -104,11 +102,19 @@ namespace mikoto::renderer::d3d12 {
         explicit Texture( const ExternalTextureDescription &spec, DeviceResources &resources );
         explicit Texture( const rhi::TextureCreateDescription &desc, DeviceResources &resources );
 
+        MKT_NODISCARD operator ID3D12Resource *() const;
+
         auto SetDebugName( eastl::string_view name ) -> void override;
 
         // Creates the resource inside @p block at @p offset instead of a dedicated
         // allocation. Must be called before Initialize; the block stays alive.
         auto SetPlacement( rhi::GpuMemoryBlockHandle block, core::usize offset ) -> void;
+
+        auto CreateSrv( core::usize descriptor, rhi::TextureSubresourceSet subResources, rhi::Format format = rhi::Format::eUnknown, rhi::TextureDimension dimension = rhi::TextureDimension::eInvalid ) const -> void;
+        auto CreateUav( core::usize descriptor, rhi::TextureSubresourceSet subResources, rhi::Format format = rhi::Format::eUnknown, rhi::TextureDimension dimension = rhi::TextureDimension::eInvalid ) const -> void;
+
+        auto CreateDsv( core::usize descriptor, rhi::TextureSubresourceSet subResources, bool isReadOnly = false ) const -> void;
+        auto CreateRtv( core::usize descriptor, rhi::TextureSubresourceSet subResources, rhi::Format format = rhi::Format::eUnknown ) const -> void;
 
         // Native resource description, available before the resource exists.
         MKT_NODISCARD auto GetResourceDescription() const -> D3D12_RESOURCE_DESC;
@@ -120,12 +126,12 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto GetStorageSizeBytes() const -> core::usize override;
 
-        MKT_NODISCARD auto GetInitialLayout() const -> rhi::TextureLayoutFlags override;
         MKT_NODISCARD auto GetFormat() const -> rhi::Format override;
+        MKT_NODISCARD auto GetInitialLayout() const -> rhi::TextureLayoutFlags override;
 
         MKT_NODISCARD auto GetWidth() const -> core::u32 override;
-        MKT_NODISCARD auto GetHeight() const -> core::u32 override;
         MKT_NODISCARD auto GetDepth() const -> core::u32 override;
+        MKT_NODISCARD auto GetHeight() const -> core::u32 override;
 
         // Maybe move to assets these are asset properties
         MKT_NODISCARD auto GetImage() const -> asset::ImageHandle override;
@@ -134,16 +140,8 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto GetSizeBytes() const -> core::usize override;
         MKT_NODISCARD auto GetDimension() const -> rhi::TextureDimension override;
 
-        MKT_NODISCARD auto GetSampleCount() const -> rhi::Multisampling override;
         MKT_NODISCARD auto GetMipLevelCount() const -> core::u32 override;
-
-        auto CreateSrv( core::usize descriptor, rhi::TextureSubresourceSet subResources, rhi::Format format = rhi::Format::eUnknown, rhi::TextureDimension dimension = rhi::TextureDimension::eInvalid ) const -> void;
-        auto CreateUav( core::usize descriptor, rhi::TextureSubresourceSet subResources, rhi::Format format = rhi::Format::eUnknown, rhi::TextureDimension dimension = rhi::TextureDimension::eInvalid ) const -> void;
-
-        auto CreateRtv( core::usize descriptor, rhi::TextureSubresourceSet subResources, rhi::Format format = rhi::Format::eUnknown ) const -> void;
-        auto CreateDsv( core::usize descriptor, rhi::TextureSubresourceSet subResources, bool isReadOnly = false ) const -> void;
-
-        MKT_NODISCARD operator ID3D12Resource *() const;
+        MKT_NODISCARD auto GetSampleCount() const -> rhi::Multisampling override;
 
         MKT_NODISCARD auto GetRtvDescriptorIndex() const -> DescriptorIndex;
         MKT_NODISCARD auto GetDsvDescriptorIndex() const -> DescriptorIndex;
@@ -154,6 +152,7 @@ namespace mikoto::renderer::d3d12 {
         ~Texture() override;
 
     private:
+        // [Internal types]
         struct AttachmentView {
             rhi::TextureSubresourceSet mSubResources{};
             DescriptorIndex mIndex{ kInvalidDescriptorIndex };
@@ -161,8 +160,9 @@ namespace mikoto::renderer::d3d12 {
         };
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
         auto InitInitialData2D( memory::BufferSpanHandle buffer ) -> void;
         auto InitInitialDataCube( memory::BufferSpanHandle buffer ) -> void;

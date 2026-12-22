@@ -24,29 +24,32 @@ namespace mikoto::renderer::opengl {
     public:
         Buffer( const renderer::rhi::BufferCreateDescription &desc, eastl::shared_ptr<DeviceState> state );
 
+        auto GetSizeBytes() const -> core::usize override;
         auto GetUsage() const -> rhi::BufferUsageFlags override;
         auto GetDataType() const -> rhi::BufferDataType override;
         auto GetData() const -> memory::BufferSpanHandle override;
-        auto GetSizeBytes() const -> core::usize override;
 
-        auto GetFormat() const -> rhi::Format override;
         auto GetCount() const -> core::usize override;
+        auto GetFormat() const -> rhi::Format override;
 
         auto GetGpuDeviceAddress() -> renderer::rhi::DeviceAddress override;
         auto GetShaderDeviceAddress() -> renderer::rhi::DeviceAddress override;
 
         auto GetNativeHandle( renderer::rhi::ObjectType type ) -> renderer::rhi::Object override;
 
-        MKT_NODISCARD auto Name() const -> GLuint;
-        MKT_NODISCARD auto Map() -> void*;
         auto UnMap() -> void;
+
+        MKT_NODISCARD auto Map() -> void*;
+        MKT_NODISCARD auto Name() const -> GLuint;
 
         ~Buffer() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
+    private:
         memory::BufferSpanHandle mUploadContents{};
 
         // These 2 attributes specify that the buffer is typed

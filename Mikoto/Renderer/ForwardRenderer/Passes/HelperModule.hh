@@ -29,7 +29,6 @@ namespace mikoto::renderer {
     class HelperModule final {
     public:
         auto RegisterImageBlitPass( FrameGraph& graph ) -> void;
-
     };
 }
 

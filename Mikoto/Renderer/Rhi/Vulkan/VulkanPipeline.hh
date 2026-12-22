@@ -42,19 +42,19 @@ namespace mikoto::renderer::vulkan {
     public:
         explicit GraphicsPipeline( const rhi::GraphicsPipelineDescription& info, VkPipelineCache pipelineCache );
 
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
+        DISABLE_COPY_AND_MOVE_FOR( GraphicsPipeline );
 
         auto SetDebugName( eastl::string_view name ) -> void override;
 
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
+
         ~GraphicsPipeline() override;
 
-    public:
-        DISABLE_COPY_AND_MOVE_FOR( GraphicsPipeline );
-
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         VkPipeline mPipeline{};
@@ -65,12 +65,16 @@ namespace mikoto::renderer::vulkan {
         eastl::vector<VkFormat> mColorAttachmentsFormats{};
         eastl::vector<VkDynamicState> mDynamicStates{};
 
+        // Geometry.
         VkPipelineViewportStateCreateInfo mViewportInfo{};
         VkPipelineInputAssemblyStateCreateInfo mInputAssemblyInfo{};
         VkPipelineRasterizationStateCreateInfo mRasterizationInfo{};
+
         VkPipelineMultisampleStateCreateInfo mMultisampleInfo{};
+
         VkPipelineColorBlendStateCreateInfo mColorBlendInfo{};
         VkPipelineDepthStencilStateCreateInfo mDepthStencilInfo{};
+
         VkPipelineDynamicStateCreateInfo mDynamicStateInfo{};
 
         // Config per color attachment this
@@ -90,19 +94,19 @@ namespace mikoto::renderer::vulkan {
     public:
         explicit ComputePipeline( const rhi::ComputePipelineDescription& info, VkPipelineCache pipelineCache );
 
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
+        DISABLE_COPY_AND_MOVE_FOR( ComputePipeline );
 
         auto SetDebugName( eastl::string_view name ) -> void override;
 
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
+
         ~ComputePipeline() override;
 
-    public:
-        DISABLE_COPY_AND_MOVE_FOR( ComputePipeline );
-
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         VkPipeline mPipeline{};
@@ -122,8 +126,9 @@ namespace mikoto::renderer::vulkan {
         ~RayTracingPipeline() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         VkPipeline mPipeline{};

@@ -59,6 +59,7 @@ namespace mikoto::editor {
         ~HierarchyPanel() override = default;
 
     private:
+        // [Internal types]
         enum class SortOrder {
             eIgnore,
             eNameAscending,
@@ -70,6 +71,8 @@ namespace mikoto::editor {
             core::u32 mDepth{};
         };
 
+    private:
+        // [Internal usage]
         auto BlankSpacePopupMenu() -> void;
         /** @brief Draws the entity creation actions shared by the toolbar and context menu. */
         auto DrawCreateMenu() -> void;
@@ -86,35 +89,40 @@ namespace mikoto::editor {
 
         auto OnEntityRightClickMenu( scene::Actor* entity ) -> void;
 
-        MKT_NODISCARD auto HasActiveFilter() const -> bool;
-        auto BuildSearchResults() -> void;
-        auto DrawSearchBar() -> void;
         auto DrawScripts() -> void;
-        auto RefreshProjectScripts() -> void;
+        auto DrawSearchBar() -> void;
         auto DrawScriptEditor() -> void;
-        auto OpenScriptEditor( const filesystem::Path& path ) -> void;
+        auto BuildSearchResults() -> void;
+        auto RefreshProjectScripts() -> void;
         auto DrawTextMenu( scene::Actor* entity = nullptr ) -> void;
+        auto DrawPrefabMenu( scene::Actor* root = nullptr ) -> void;
+        auto DrawCanvasMenu( scene::Actor* root = nullptr ) -> void;
         auto DrawAudioMenu( scene::Actor* entity = nullptr ) -> void;
         auto DrawVideoMenu( scene::Actor* entity = nullptr ) -> void;
+        auto OpenScriptEditor( const filesystem::Path& path ) -> void;
         auto DrawTerrainMenu( scene::Actor* parent = nullptr ) -> void;
-        auto DrawPrefabMenu( scene::Actor* root = nullptr ) -> void;
         auto DrawModelLoadMenu( scene::Actor* root = nullptr ) -> void;
-        auto DrawCanvasMenu( scene::Actor* root = nullptr ) -> void;
         auto DrawLightMenuItems( scene::Actor* root = nullptr ) const -> void;
 
         auto AddEntityWithModel( scene::Actor* root = nullptr ) -> void;
         auto AddEntityWithModel( eastl::string_view uri, scene::Actor* root = nullptr ) -> void;
         auto AddEntityWithModel( const asset::AssetRef<asset::Model>& model, scene::Actor* root = nullptr ) -> void;
 
+        MKT_NODISCARD auto HasActiveFilter() const -> bool;
+
     private:
         EditorState* mEditorState{};
 
+        // The script being edited, and its text on disk.
         imgui::TextEditor mScriptEditor{};
         filesystem::FileHandle mScriptFile{};
         eastl::string mScriptDiskText{};
         eastl::string mScriptEditorError{};
+
         bool mScriptEditorOpen{};
         bool mFocusScriptEditor{};
+
+        // Scripts being loaded.
         eastl::unordered_map<eastl::string, asset::AssetHandle<asset::ScriptSource>> mScriptRequests{};
         filesystem::Path mPendingScriptOpen{};
 

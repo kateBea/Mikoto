@@ -88,6 +88,7 @@ namespace mikoto::editor {
         ~ContentBrowserPanel() override = default;
 
     private:
+        // [Internal types]
         struct DirectoryEntry {
             filesystem::Path mPath{};
             filesystem::FileType mType{ filesystem::FileType::eInvalid };
@@ -107,7 +108,13 @@ namespace mikoto::editor {
             eRemove
         };
 
+        // The background-task key every MaterialX import, export and validation shares.
+        static constexpr core::cstr kMaterialXTask{ "MaterialX" };
+
+        static constexpr core::f32 kThumbnailPadding{ 8.0f };
+
     private:
+        // [Internal usage]
         auto DrawHeader() -> void;
         auto DrawBreadcrumbs() -> void;
         auto DrawSidebarShadow() -> void;
@@ -124,26 +131,23 @@ namespace mikoto::editor {
         auto DrawFolderEntry( const filesystem::Path& path, core::f32 size ) -> void;
         auto GetDirectoryListing( const filesystem::Path& path ) -> const DirectoryListing&;
 
-        /** The materials imported from a MaterialX document: "<document>_*.mktmtl" beside it. */
-        MKT_NODISCARD auto GetImportedMaterials( const filesystem::Path& document ) -> eastl::vector<filesystem::Path>;
-
         /** Imports again every MaterialX document of the current folder that changed after its materials. */
         auto ReimportChangedMaterialX() -> void;
 
         /** Runs @p body on a worker as the MaterialX task, titled by localization key @p title; the folder refreshes afterwards. */
         auto StartMaterialXTask( core::cstr title, eastl::function<void( BackgroundTaskProgress & )> body ) -> void;
 
-        // The background-task key every MaterialX import, export and validation shares.
-        static constexpr core::cstr kMaterialXTask{ "MaterialX" };
+        auto DrawCurrentDirItems() -> void;
+        auto DrawBlankSpaceRightClickMenu() -> void;
 
+        /** The materials imported from a MaterialX document: "<document>_*.mktmtl" beside it. */
+        MKT_NODISCARD auto GetImportedMaterials( const filesystem::Path& document ) -> eastl::vector<filesystem::Path>;
+
+    private:
         // Each changed document's write time when its re-import was started, so one that fails is
         // not retried every second, only after it is saved again.
         ankerl::unordered_dense::map<filesystem::Path, std::filesystem::file_time_type> mMaterialXReimports{};
 
-        auto DrawCurrentDirItems() -> void;
-        auto DrawBlankSpaceRightClickMenu() -> void;
-
-    private:
         EditorState* mEditorState{ nullptr };
         BackgroundTasks* mBackgroundTasks{ nullptr };
         renderer::rhi::IGpuDevice* mDevice{ nullptr };
@@ -169,8 +173,6 @@ namespace mikoto::editor {
         core::f32 mItemShadowSize{ 1.0f };
         core::f32 mThumbnailSize{ 67.0f };
 
-        static constexpr core::f32 kThumbnailPadding{ 8.0f };
-
         core::usize mHistoryIndex{};
         eastl::vector<filesystem::Path> mHistory{};
 
@@ -184,7 +186,7 @@ namespace mikoto::editor {
 
         FileOperation mFileOperation{ FileOperation::eNone };
         NewAssetType mNewFileType{ NewAssetType::eText };
-        
+
         bool mOpenOperationDialog{};
         eastl::string mOperationError{};
 

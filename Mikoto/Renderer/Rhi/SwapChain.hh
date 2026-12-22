@@ -54,7 +54,6 @@ namespace mikoto::renderer::rhi {
      */
     class ISwapChain : public DeviceObject {
     public:
-
         /**
          * Recreates presentation images for @p dimensions.
          *

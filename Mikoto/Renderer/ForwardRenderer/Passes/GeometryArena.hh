@@ -57,6 +57,19 @@ namespace mikoto::renderer {
     public:
         GeometryArena();
 
+        /** Marks a mesh used at @p revision; meshes unused for a while are evicted. */
+        auto Touch( core::u32 slot, core::u64 revision ) -> void;
+        auto CollectUnused( core::u64 revision ) -> void;
+
+        /** Re-uploads a mesh whose CPU streams changed (cloth, soft bodies). */
+        auto Refresh( core::u32 slot ) -> void;
+        auto RequestRepack() -> void;
+
+        /** Records every pending upload: new meshes, refreshed streams, table rows. */
+        auto Upload( TransferContext &context, const GeometrySceneInfo &info ) -> void;
+
+        auto Clear() -> void;
+
         /** @return The mesh's slot, allocating its ranges on first use. */
         MKT_NODISCARD auto Acquire( const MeshRenderDataHandle &mesh ) -> core::u32;
         /** @return The resident allocation of @p mesh, or nullptr. */
@@ -66,26 +79,16 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetSource( core::u32 slot ) const -> const MeshRenderData *;
         MKT_NODISCARD auto GetSlotCount() const -> core::u32;
 
-        /** Marks a mesh used at @p revision; meshes unused for a while are evicted. */
-        auto Touch( core::u32 slot, core::u64 revision ) -> void;
-        auto CollectUnused( core::u64 revision ) -> void;
-
-        /** Re-uploads a mesh whose CPU streams changed (cloth, soft bodies). */
-        auto Refresh( core::u32 slot ) -> void;
-        auto RequestRepack() -> void;
-
         /** Sizes the arenas and tables before recording. Repacks when slots were freed.
          * @return True when any live range moved (consumers re-read offsets).
          */
         MKT_NODISCARD auto Prepare( FGResourcePreparationContext &context, const GeometrySceneInfo &info ) -> bool;
-        /** Records every pending upload: new meshes, refreshed streams, table rows. */
-        auto Upload( TransferContext &context, const GeometrySceneInfo &info ) -> void;
         MKT_NODISCARD auto IsUploadPending() const -> bool;
 
         /** Changes whenever a mesh is added or a live range moves. */
         MKT_NODISCARD auto GetLayoutRevision() const -> core::u64;
-        auto Clear() -> void;
 
+    public:
         eastl::shared_ptr<FGSharedBufferStorage> mAttributes{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mIndices{ eastl::make_shared<FGSharedBufferStorage>() };
         eastl::shared_ptr<FGSharedBufferStorage> mMeshlets{ eastl::make_shared<FGSharedBufferStorage>() };
@@ -93,10 +96,7 @@ namespace mikoto::renderer {
         eastl::shared_ptr<FGSharedBufferStorage> mShadowLodTable{ eastl::make_shared<FGSharedBufferStorage>() };
 
     private:
-        auto Layout() -> void;
-        auto Place( core::u32 slot ) -> void;
-        auto WriteRecord( core::u32 slot ) -> void;
-
+        // [Internal types]
         struct Entry {
             MeshRenderDataHandle mSource{};
             GeometryMeshAllocation mAllocation{};
@@ -105,17 +105,29 @@ namespace mikoto::renderer {
             bool mUploaded{};
         };
 
+    private:
+        // [Internal usage]
+        auto Layout() -> void;
+        auto Place( core::u32 slot ) -> void;
+        auto WriteRecord( core::u32 slot ) -> void;
+
+    private:
         eastl::vector<Entry> mEntries{};
         eastl::vector<GeometryMeshRecord> mRecords{};
         eastl::vector<GeometryShadowLod> mShadowLods{};
+
         eastl::vector<core::u32> mFreeSlots{};
         eastl::vector<core::u32> mDirtyRecords{};
         eastl::vector<core::u32> mRefreshed{};
+
         ankerl::unordered_dense::map<const MeshRenderData *, core::u32> mSlots{};
 
+        // How much of each arena is in use.
         core::usize mAttributeBytes{};
         core::usize mIndexCount{};
         core::usize mMeshletBytes{};
+
+        // What the next upload has to do.
         core::u64 mLayoutRevision{};
         bool mRepack{};
         bool mShadowLodsDirty{};

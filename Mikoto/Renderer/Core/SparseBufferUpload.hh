@@ -39,8 +39,6 @@ namespace mikoto::renderer {
     // updates after previous readers, including readers from earlier frames.
     template<typename T>
     class SparseBufferUpload {
-        static_assert( std::is_trivially_copyable_v<T> );
-
     public:
         static constexpr core::u32 kMaxScatterRecords{ 65536 };
         static constexpr core::usize kScratchBytes{ core::usize{ kMaxScatterRecords } * ( sizeof( T ) + 4 ) };
@@ -140,6 +138,10 @@ namespace mikoto::renderer {
         auto GetStatistics() const -> const SceneUploadStatistics& {
             return mStatistics;
         }
+
+    private:
+        // [Internal constants]
+        static_assert( std::is_trivially_copyable_v<T> );
 
     private:
         core::u32 mScatterCount{};

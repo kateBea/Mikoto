@@ -95,19 +95,29 @@ namespace mikoto::renderer::d3d12 {
     public:
         explicit ShaderCompiler() = default;
 
-        auto Initialize() -> void override;
+        operator IDxcUtils*() const;
+        operator IDxcCompiler3*() const;
+        operator IDxcIncludeHandler*() const;
+
+        DISABLE_COPY_AND_MOVE_FOR( ShaderCompiler );
+
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         auto Compile(const ShaderCompileDescription& desc) -> Microsoft::WRL::ComPtr<IDxcBlob>;
 
         /** Whether the DXC in use targets Shader Model 6.9. Usable before the service exists. */
         MKT_NODISCARD static auto SupportsShaderModel6_9() -> bool;
 
-        operator IDxcUtils*() const;
-        operator IDxcCompiler3*() const;
-        operator IDxcIncludeHandler*() const;
+    private:
+        // [Internal constants]
 
-        DISABLE_COPY_AND_MOVE_FOR( ShaderCompiler );
+        // DXC 1.9 is the first release whose Shader Model 6.9 is final ( DXR 1.2 hit objects ).
+        static constexpr UINT32 kShaderModel6_9CompilerMajor{ 1 };
+        static constexpr UINT32 kShaderModel6_9CompilerMinor{ 9 };
+
+        // Ray-tracing libraries whose source uses hit objects.
+        static constexpr const wchar_t *kReorderingLibraryProfile{ L"lib_6_9" };
 
     private:
         Microsoft::WRL::ComPtr<IDxcCompiler3> mCompiler{};
@@ -116,14 +126,6 @@ namespace mikoto::renderer::d3d12 {
 
         // Shader profiles
         ankerl::unordered_dense::map<rhi::ShaderType, eastl::wstring> mProfiles{};
-
-        
-        // DXC 1.9 is the first release whose Shader Model 6.9 is final ( DXR 1.2 hit objects ).
-        static constexpr UINT32 kShaderModel6_9CompilerMajor{ 1 };
-        static constexpr UINT32 kShaderModel6_9CompilerMinor{ 9 };
-
-        // Ray-tracing libraries whose source uses hit objects.
-        static constexpr const wchar_t *kReorderingLibraryProfile{ L"lib_6_9" };
     };
 
     // Refs: https://alain.xyz/blog/raw-directx12
@@ -140,8 +142,8 @@ namespace mikoto::renderer::d3d12 {
         auto Update() -> void override;
 
         auto Present() -> void override;
-        auto SetPresentTarget( rhi::TextureHandle texture ) -> void override;
         auto SetRefreshRate( rhi::RefreshRate rate ) -> void override;
+        auto SetPresentTarget( rhi::TextureHandle texture ) -> void override;
 
         auto BatchSubmission( rhi::SubmitInfo&& submitInfo, rhi::QueueType queue ) -> void override;
 
@@ -159,6 +161,7 @@ namespace mikoto::renderer::d3d12 {
         ~Context() override = default;
 
     private:
+        // [Internal types]
         struct FrameContext {
             rhi::FenceHandle mFence{};
             core::u64 mFenceValue{};
@@ -167,6 +170,10 @@ namespace mikoto::renderer::d3d12 {
             rhi::TextureHandle mBlitTarget{};
             rhi::DescriptorTableIndex mTextureDescriptorIndex{ rhi::kInvalidBindingItemIndex };
         };
+
+        static constexpr UINT kBackBufferCount{ 2 };
+
+        using SubmitInfoMap = ankerl::unordered_dense::map<rhi::IQueue*, rhi::SubmitInfo>;
 
     private:
         // [Internal usage]
@@ -186,23 +193,21 @@ namespace mikoto::renderer::d3d12 {
         Microsoft::WRL::ComPtr<IDXGIFactory4> mDxgiFactory4{};
         Microsoft::WRL::ComPtr<IDXGIFactory6> mDxgiFactory6{};
 
-        static constexpr UINT kBackBufferCount{ 2 };
-
         eastl::unique_ptr<ShaderCompiler> mShaderCompiler{};
 
         rhi::IQueue* mGraphicsQueue{};
-
-        using SubmitInfoMap = ankerl::unordered_dense::map<rhi::IQueue*, rhi::SubmitInfo>;
 
         std::mutex mBatchedSubmissionProcessMutex{};
         eastl::vector<eastl::pair<rhi::IQueue*, rhi::SubmitInfo>> mBatchedSubmissions{};
 
         // Swapchain blit objects
 
+        // Blit pipeline.
         rhi::SamplerHandle mSamplerState{};
         rhi::ShaderModuleHandle mVertexShader{};
         rhi::ShaderModuleHandle mPixelShader{};
         rhi::PipelineHandle mPipeline{};
+
         rhi::BindingTableHandle mBindingSetHandle{};
         rhi::BindingLayoutHandle mBindlessLayout{};
         rhi::DescriptorTableHandle mDescriptorTable{};

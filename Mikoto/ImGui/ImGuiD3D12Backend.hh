@@ -68,13 +68,20 @@ namespace mikoto::imgui {
         auto Init() -> void override;
         auto Shutdown() -> void override;
 
-        auto BeginFrame() -> void override;
         auto EndFrame() -> void override;
+        auto BeginFrame() -> void override;
 
         MKT_NODISCARD auto GetFinalComposition() -> renderer::rhi::TextureHandle override;
 
-        MKT_NODISCARD auto ConstructImGuiTextureID( const renderer::rhi::ITexture* texture ) -> ImTextureID override;
         MKT_NODISCARD auto ConstructImGuiTextureID( renderer::rhi::TextureHandle texture ) -> ImTextureID override;
+        MKT_NODISCARD auto ConstructImGuiTextureID( const renderer::rhi::ITexture* texture ) -> ImTextureID override;
+
+    private:
+        // [Internal types]
+        struct ImTextureInfo {
+            D3D12_CPU_DESCRIPTOR_HANDLE mCpuHandle{};
+            D3D12_GPU_DESCRIPTOR_HANDLE mGpuHandle{};
+        };
 
     private:
         // [Internal usage]
@@ -99,10 +106,6 @@ namespace mikoto::imgui {
 
         renderer::d3d12::DeviceResources* mDeviceResources{};
 
-        struct ImTextureInfo {
-            D3D12_CPU_DESCRIPTOR_HANDLE mCpuHandle{};
-            D3D12_GPU_DESCRIPTOR_HANDLE mGpuHandle{};
-        };
         std::mutex mImTextureAllocMutex{};
         ankerl::unordered_dense::map<const renderer::rhi::ITexture*, ImTextureInfo> mTextureIdMap{};
 

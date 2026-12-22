@@ -58,6 +58,9 @@ namespace mikoto::text {
         auto Clear() -> void;
         auto Reserve( core::usize count ) -> void;
 
+        auto end() const -> Container::const_iterator;
+        auto begin() const -> Container::const_iterator;
+
         MKT_NODISCARD auto IsEmpty() const -> bool;
         MKT_NODISCARD auto GetCodePointCount() const -> core::usize;
 
@@ -66,9 +69,6 @@ namespace mikoto::text {
 
         MKT_NODISCARD auto ToUtf8() const -> eastl::string;
         MKT_NODISCARD auto ToUtf16() const -> eastl::u16string;
-
-        auto begin() const -> Container::const_iterator;
-        auto end() const -> Container::const_iterator;
 
     private:
         Container mCodePoints{};

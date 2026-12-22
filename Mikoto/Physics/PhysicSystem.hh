@@ -41,14 +41,14 @@ namespace mikoto::physics {
     public:
         explicit PhysicSystem( const PhysicServiceCreateInfo &options );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         /** Sets the fixed step every world simulates with, clamped to the supported range. */
         auto SetFixedStepRate( core::u32 stepsPerSecond ) -> void;
 
-        MKT_NODISCARD auto GetFixedStepRate() const -> core::u32;
         MKT_NODISCARD auto GetFixedStep() const -> core::f32;
+        MKT_NODISCARD auto GetFixedStepRate() const -> core::u32;
 
         /** The engine for @p description: its backend if set and able, otherwise the first of
          * kAutomaticOrder3D / kAutomaticOrder2D with every required capability. Null when none
@@ -62,6 +62,7 @@ namespace mikoto::physics {
         ~PhysicSystem() override;
 
     private:
+        // [Internal usage]
         auto ShutdownEngines() -> void;
 
     private:

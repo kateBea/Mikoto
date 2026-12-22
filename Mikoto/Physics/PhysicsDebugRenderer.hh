@@ -26,6 +26,8 @@ namespace mikoto::physics {
         bool mEnabled{ false };
         bool mSelectedOnly{ false };
         core::u64 mSelectedEntity{};
+
+        // What to draw.
         bool mShapes{ true };
         bool mBoundingBoxes{ false };
         bool mBodyAxes{ false };
@@ -35,6 +37,8 @@ namespace mikoto::physics {
         bool mConstraintLimits{ false };
         bool mConstraintFrames{ false };
         bool mContactPoints{ false };// 2D worlds
+
+        // How to draw it.
         bool mShowThroughGeometry{ false };
         float mLineWidth{ 1.0f };
     };
@@ -45,11 +49,11 @@ namespace mikoto::physics {
      */
     class IPhysicsDebugRenderer {
     public:
-        virtual ~IPhysicsDebugRenderer() = default;
-
         virtual auto DrawLine( const core::double3 &from, const core::double3 &to, const core::float4 &color ) -> void = 0;
         virtual auto DrawTriangle( const core::double3 &a, const core::double3 &b, const core::double3 &c, const core::float4 &color ) -> void = 0;
         virtual auto DrawText3D( const core::double3 &position, eastl::string_view text, const core::float4 &color, core::f32 height ) -> void = 0;
+
+        virtual ~IPhysicsDebugRenderer() = default;
     };
 }// namespace mikoto::physics
 

@@ -1283,8 +1283,10 @@ namespace mikoto::scene {
         auto ImportLegacy( const YAML::Node &data, const char *type ) -> material::MaterialHandle;
 
     private:
+        // [Internal usage]
         auto CreatePath() const -> filesystem::Path;
 
+    private:
         eastl::vector<material::MaterialHandle> *mCapturedMaterials{};
         const eastl::vector<material::MaterialHandle> *mRetainedMaterials{};
         filesystem::Path mSceneFile{};

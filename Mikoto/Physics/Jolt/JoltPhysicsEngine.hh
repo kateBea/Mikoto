@@ -36,22 +36,23 @@ namespace mikoto::physics::jolt {
     class JoltPhysicsEngine final : public IPhysicsEngine {
     public:
         JoltPhysicsEngine();
-        ~JoltPhysicsEngine() override;
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         MKT_NODISCARD auto GetBackend() const -> PhysicsBackend override;
         MKT_NODISCARD auto GetName() const -> eastl::string_view override;
         MKT_NODISCARD auto GetCapabilities() const -> PhysicsCapabilityFlags override;
-        MKT_NODISCARD auto CookShape( const ColliderShapeDescription &description, eastl::string &error ) const -> ShapeHandle override;
         MKT_NODISCARD auto CreateWorld( const PhysicsWorldDescription &description ) -> eastl::unique_ptr<IPhysicsWorld> override;
+        MKT_NODISCARD auto CookShape( const ColliderShapeDescription &description, eastl::string &error ) const -> ShapeHandle override;
 
         /** Borrows the shared job system until Shutdown; null before initialization. */
         MKT_NODISCARD auto GetJobSystem() const -> JPH::JobSystemThreadPool *;
 
         /** Null when Jolt is built without its debug renderer. */
         MKT_NODISCARD auto GetDebugRenderer() const -> JoltDebugRendererAdapter *;
+
+        ~JoltPhysicsEngine() override;
 
     private:
         eastl::unique_ptr<JPH::Factory> mFactory{};

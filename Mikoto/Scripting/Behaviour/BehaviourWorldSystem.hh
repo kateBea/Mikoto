@@ -54,24 +54,24 @@ namespace mikoto::scripting {
      */
     class BehaviourWorldSystem final : public scene::WorldSystem {
     public:
-        MKT_NODISCARD auto GetPhase() const -> scene::WorldPhase override;
-
         auto Attach( scene::World &world ) -> void override;
         auto Detach( scene::World &world ) -> void override;
 
         auto Update( scene::WorldFrame &frame ) -> void override;
-        auto FixedUpdate( scene::WorldFrame &frame, core::f32 step ) -> void override;
         auto LateUpdate( scene::WorldFrame &frame ) -> void override;
+        auto FixedUpdate( scene::WorldFrame &frame, core::f32 step ) -> void override;
 
         auto OnClear( scene::World &world ) -> void override;
-        auto OnStateChanged( scene::World &world, scene::WorldState previous, scene::WorldState next ) -> void override;
         auto OnActorDestroying( scene::World &world, scene::Actor &actor ) -> void override;
+        auto OnStateChanged( scene::World &world, scene::WorldState previous, scene::WorldState next ) -> void override;
 
         /** Applies a slot's Enabled now, so OnEnable or OnDisable runs before the setter returns. */
         auto RefreshSlot( core::u64 actor, core::u64 slot ) -> void;
 
         /** Gives a slot's running instance its saved fields again ( Inspector edits in Play ). */
         auto RefreshFields( core::u64 actor, core::u64 slot ) -> void;
+
+        MKT_NODISCARD auto GetPhase() const -> scene::WorldPhase override;
 
         /** Recreates scripts whose files change while they run, keeping their fields ( Unity's
          * script reload, Unreal's reinstancing ). The editor turns it on; a shipped game has
@@ -86,6 +86,7 @@ namespace mikoto::scripting {
         static auto Unregister() -> void;
 
     private:
+        // [Internal types]
         enum class Session : core::u8 {
             eNone,
             eEdit,
@@ -124,8 +125,10 @@ namespace mikoto::scripting {
             core::u64 mRevision{};
         };
 
-        auto BeginSession( scene::World &world, Session session ) -> void;
+    private:
+        // [Internal usage]
         auto EndSession( scene::World &world ) -> void;
+        auto BeginSession( scene::World &world, Session session ) -> void;
 
         /** Creates and destroys instances so they match the components. */
         auto Synchronize( scene::World &world ) -> void;
@@ -169,6 +172,7 @@ namespace mikoto::scripting {
         /** Frees destroyed instances; only between dispatches. */
         auto Compact() -> void;
 
+    private:
         scene::World *mWorld{};
         Session mSession{ Session::eNone };
 

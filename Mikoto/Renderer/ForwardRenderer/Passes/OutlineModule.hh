@@ -34,9 +34,13 @@ namespace mikoto::renderer {
         FGTextureHandle mSeeds[2]{};
         // Premultiplied display-color overlay, resolved before final composition.
         FGTextureHandle mResolvedColor{};
+
         core::RevisionTracked::Revision mSettingsRevision{};
+
+        // Look.
         core::float4 mColor{ 1.0f, 0.55f, 0.08f, 1.0f };
         core::f32 mWidth{ 3.0f };
+
         core::u32 mFirstJumpStep{ 1 };
         core::u32 mDrawCount{};
         bool mEnabled{};
@@ -51,10 +55,11 @@ namespace mikoto::renderer {
     class OutlineModule final : public core::RevisionTracked {
     public:
         static constexpr core::f32 kMaxOutlineWidth{ 1000.0f };
+
         explicit OutlineModule( rhi::RenderResolution resolution );
 
-        auto SetGeometryManager( GeometryModule& geometry ) -> void;
         auto SetEnabled( bool enabled ) -> void;
+        auto SetGeometryManager( GeometryModule& geometry ) -> void;
         auto SetStyle( const core::float4& color, core::f32 width ) -> void;
         auto SetTextureDropHover( core::u32 id ) -> void { mTextureDropHover = id; }
 
@@ -80,11 +85,16 @@ namespace mikoto::renderer {
         GeometryModule* mGeometry{};
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
         BufferUploadBatch mUploads{};
+
+        // What is highlighted.
         eastl::vector<DrawIndexedIndirectCommand> mHighlightedDraws{};
         eastl::vector<core::u32> mHighlightedInstances{};
+
+        // Look.
         core::float4 mColor{ 1.0f, 0.55f, 0.08f, 1.0f };
         core::f32 mWidth{ 3.0f };
         bool mEnabled{ true };
+
         core::u32 mTextureDropHover{};
     };
 

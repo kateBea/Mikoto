@@ -61,16 +61,16 @@ namespace mikoto::platform {
     public:
         explicit ActionManager(const ActionManagerCreateInfo& option);
 
-        ~ActionManager() override = default;
-
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
+
+        auto Bind( platform::KeyCode key, platform::ModKey mods, ShortcutAction action, eastl::string_view description = {} ) -> void;
+        auto BindCVarToggle( platform::KeyCode key, platform::ModKey mods, eastl::string_view cvarName, eastl::string_view description = {} ) -> void;
 
         MKT_NODISCARD auto GetBindings() const -> const ShortcutMap&;
         MKT_NODISCARD auto Dispatch(platform::KeyCode key, platform::ModKey mods) const -> bool;
 
-        auto Bind( platform::KeyCode key, platform::ModKey mods, ShortcutAction action, eastl::string_view description = {} ) -> void;
-        auto BindCVarToggle( platform::KeyCode key, platform::ModKey mods, eastl::string_view cvarName, eastl::string_view description = {} ) -> void;
+        ~ActionManager() override = default;
 
     private:
         ShortcutMap mActions{};

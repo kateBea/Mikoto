@@ -318,10 +318,12 @@ namespace mikoto::core {
 
         // Allow move semantics
         INonCopyable( INonCopyable&& ) = default;
-        INonCopyable& operator=( INonCopyable&& ) = default;
 
         // Explicitly delete copy semantics
         INonCopyable( const INonCopyable& ) = delete;
+
+        INonCopyable& operator=( INonCopyable&& ) = default;
+
         INonCopyable& operator=( const INonCopyable& ) = delete;
 
     protected:
@@ -334,10 +336,12 @@ namespace mikoto::core {
 
         // Explicitly delete copy semantics (which implicitly deletes move)
         INonMoveable( const INonMoveable& ) = delete;
-        INonMoveable& operator=( const INonMoveable& ) = delete;
 
         // Forcefully delete move semantics
         INonMoveable( INonMoveable&& ) = delete;
+
+        INonMoveable& operator=( const INonMoveable& ) = delete;
+
         INonMoveable& operator=( INonMoveable&& ) = delete;
 
     protected:

@@ -38,12 +38,17 @@ namespace mikoto::physics {
         PhysicsPose mPose{};
         core::u64 mUserData{};
 
+        // Stiffness.
         core::f32 mEdgeCompliance{};
         core::f32 mBendCompliance{ eastl::numeric_limits<core::f32>::max() };// unbounded: no bending stiffness
+
         core::f32 mPressure{};
+
         core::f32 mGravityFactor{ 1.0f };
         core::f32 mLinearDamping{};
+
         core::u32 mSolverIterations{ scene::kDefaultSoftBodySolverIterations };// constraint passes per collision step
+
         bool mCloth{};
         bool mUpdatePosition{ true };// false keeps pinned bodies at their authored pose
     };
@@ -77,11 +82,8 @@ namespace mikoto::physics {
     public:
         static constexpr PhysicsCapabilityFlags kCapability{ PhysicsCapabilityFlagsBits::SoftBodies };
 
-        /** Creates the body and adds it to the simulation, active. */
-        MKT_NODISCARD virtual auto CreateSoftBody( const PhysicsSoftBodyDescription &description, eastl::string &error ) -> PhysicsActorID = 0;
         virtual auto DestroySoftBody( PhysicsActorID body ) -> void = 0;
         virtual auto SetSoftBodyPose( PhysicsActorID body, const PhysicsPose &pose ) -> void = 0;
-        MKT_NODISCARD virtual auto ReadSoftBody( PhysicsActorID body, PhysicsSoftBodyState &state ) const -> bool = 0;
 
         /** Before a step. Cloth wind is applied inside the solver's sub-steps. */
         virtual auto SetClothWind( PhysicsActorID body, const PhysicsClothWind &wind ) -> void = 0;
@@ -91,11 +93,16 @@ namespace mikoto::physics {
          */
         virtual auto SetWindField( const scene::WindField &field, const core::double3 &origin ) -> void = 0;
 
-        MKT_NODISCARD virtual auto Pick( const PhysicsRay &ray ) const -> PhysicsSoftBodyHit = 0;
+        virtual auto EndGrab() -> void = 0;
         virtual auto BeginGrab( const PhysicsSoftBodyHit &hit ) -> bool = 0;
         virtual auto SetGrabTarget( const core::double3 &target ) -> void = 0;
-        virtual auto EndGrab() -> void = 0;
+
+        /** Creates the body and adds it to the simulation, active. */
+        MKT_NODISCARD virtual auto CreateSoftBody( const PhysicsSoftBodyDescription &description, eastl::string &error ) -> PhysicsActorID = 0;
+        MKT_NODISCARD virtual auto ReadSoftBody( PhysicsActorID body, PhysicsSoftBodyState &state ) const -> bool = 0;
+
         MKT_NODISCARD virtual auto IsGrabActive() const -> bool = 0;
+        MKT_NODISCARD virtual auto Pick( const PhysicsRay &ray ) const -> PhysicsSoftBodyHit = 0;
     };
 }// namespace mikoto::physics
 

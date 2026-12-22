@@ -44,12 +44,7 @@ namespace mikoto::editor {
         auto OnRender( core::f32 timeStep ) -> void override;
 
     private:
-        auto DrawToolbar() -> void;
-        auto DrawEntries() -> void;
-        auto DrawDiscardPrompt() -> void;
-        auto RequestOpen( const filesystem::Path &path ) -> void;
-        auto Open( const filesystem::Path &path ) -> void;
-        auto Save( bool choosePath ) -> void;
+        // [Internal types]
 
         // The collection with its file: one undo step per finished edit.
         struct UndoState {
@@ -61,8 +56,18 @@ namespace mikoto::editor {
             }
         };
 
+    private:
+        // [Internal usage]
+        auto DrawToolbar() -> void;
+        auto DrawEntries() -> void;
+        auto DrawDiscardPrompt() -> void;
+        auto Save( bool choosePath ) -> void;
+        auto Open( const filesystem::Path &path ) -> void;
+        auto RequestOpen( const filesystem::Path &path ) -> void;
+
         auto ApplyUndoState( const UndoState &state ) -> void;
 
+    private:
         EditorState *mState{};
         material::graph::ParameterCollection mCollection{};
         filesystem::Path mPath{};

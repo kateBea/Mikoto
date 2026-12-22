@@ -53,10 +53,9 @@ namespace mikoto::ui {
     class RmlUiService final : public core::Singleton<RmlUiService> {
     public:
         explicit RmlUiService( renderer::rhi::IGpuDevice *device );
-        ~RmlUiService() override;
 
-        auto Initialize() -> void;
         auto Shutdown() -> void;
+        auto Initialize() -> void;
 
         /** The image a target is drawn into: its size in pixels, dp scaled to its height. */
         auto SetTargetSize( UiTargetId target, core::uint2 size ) -> void;
@@ -82,19 +81,9 @@ namespace mikoto::ui {
          * keyboard, then this, when the keyboard's target is known later ). */
         auto FeedKeys( UiTargetId target ) -> void;
 
-        /** The pointer is over something of a document, or dragging one: games skip their own
-         * clicks then. */
-        MKT_NODISCARD auto WantsPointer( UiTargetId target ) const -> bool;
-
-        /** The keyboard is typing into a document ( a text field has focus ). */
-        MKT_NODISCARD auto WantsKeyboard( UiTargetId target ) const -> bool;
-
         /** Lays out and records every target; once per frame index, later calls return. */
         auto UpdateInterfaces( core::u64 frameIndex ) -> void;
 
-        MKT_NODISCARD auto GetDrawList( UiTargetId target ) const -> const UiDrawList *;
-
-        MKT_NODISCARD auto OpenDocument( UiDocumentDescription description ) -> UiDocumentId;
         auto CloseDocument( UiDocumentId id ) -> void;
         auto CloseDocuments( const scene::World *world ) -> void;
 
@@ -107,20 +96,35 @@ namespace mikoto::ui {
         /** Replaces a document built from RML text. */
         auto SetDocumentSource( UiDocumentId id, eastl::string source ) -> void;
 
+        /** Reopens documents whose file changed on disk ( the editor turns it on ). */
+        auto SetHotReload( bool enabled ) -> void { mHotReload = enabled; }
+
+        /** RmlUi's element inspector, on the screen target. */
+        auto SetDebuggerVisible( bool visible ) -> void;
+
+        /** The pointer is over something of a document, or dragging one: games skip their own
+         * clicks then. */
+        MKT_NODISCARD auto WantsPointer( UiTargetId target ) const -> bool;
+
+        /** The keyboard is typing into a document ( a text field has focus ). */
+        MKT_NODISCARD auto WantsKeyboard( UiTargetId target ) const -> bool;
+
+        MKT_NODISCARD auto GetDrawList( UiTargetId target ) const -> const UiDrawList *;
+
+        MKT_NODISCARD auto OpenDocument( UiDocumentDescription description ) -> UiDocumentId;
+
         MKT_NODISCARD auto GetDocument( UiDocumentId id ) -> UiDocument *;
 
         /** The document an actor's component opened in a world; null when none is open. */
         MKT_NODISCARD auto FindDocument( const scene::World *world, core::u64 owner ) -> UiDocument *;
         MKT_NODISCARD auto GetDocuments() const -> const ankerl::unordered_dense::map<UiDocumentId, eastl::unique_ptr<UiDocument>> & { return mDocuments; }
 
-        /** Reopens documents whose file changed on disk ( the editor turns it on ). */
-        auto SetHotReload( bool enabled ) -> void { mHotReload = enabled; }
-
-        /** RmlUi's element inspector, on the screen target. */
-        auto SetDebuggerVisible( bool visible ) -> void;
         MKT_NODISCARD auto IsDebuggerVisible() const -> bool { return mDebuggerVisible; }
 
+        ~RmlUiService() override;
+
     private:
+        // [Internal types]
         struct Target {
             Rml::Context *mContext{};
             UiDrawList mDrawList{};
@@ -130,14 +134,18 @@ namespace mikoto::ui {
             bool mPointerInside{};
         };
 
-        MKT_NODISCARD auto GetTarget( UiTargetId target ) -> Target &;
-        auto FeedKeyboard( Rml::Context &context ) -> void;
-        MKT_NODISCARD auto FindTarget( UiTargetId target ) const -> const Target *;
-        auto LoadDocument( UiDocument &document ) -> void;
+    private:
+        // [Internal usage]
         auto ReloadChangedDocuments() -> void;
+        auto LoadDocument( UiDocument &document ) -> void;
+        auto FeedKeyboard( Rml::Context &context ) -> void;
         auto UnloadDocument( UiDocument &document ) -> void;
+
+        MKT_NODISCARD auto GetTarget( UiTargetId target ) -> Target &;
+        MKT_NODISCARD auto FindTarget( UiTargetId target ) const -> const Target *;
         MKT_NODISCARD auto IsShownOn( const UiDocument &document, const Target &target ) const -> bool;
 
+    private:
         renderer::rhi::IGpuDevice *mDevice{};
         eastl::unique_ptr<RmlRenderInterface> mRenderInterface{};
         eastl::unique_ptr<RmlSystemInterface> mSystemInterface{};
@@ -156,9 +164,13 @@ namespace mikoto::ui {
 
         // Models of closed documents ( context, model ), removed once RmlUi destroyed the documents.
         eastl::vector<eastl::pair<Rml::String, Rml::String>> mClosedModels{};
+
         core::u64 mModelGeneration{};
         core::u64 mUpdatedFrame{ ~core::u64{ 0 } };
+
         bool mInitialized{};
+
+        // Debugger and hot reload.
         bool mDebuggerVisible{};
         bool mDebuggerReady{};
         bool mHotReload{};

@@ -26,17 +26,22 @@ namespace mikoto::renderer {
         static constexpr core::u32 kMaxStepsPerSlice{ 8 };
         static constexpr core::u32 kMaxDenoisePasses{ 3 };
 
+        // Quality.
         core::u32 mSlices{ 3 };
         core::u32 mStepsPerSlice{ 3 };
         core::u32 mDenoisePasses{ 1 };
+
         core::f32 mRadius{ 0.5f };
         core::f32 mIntensity{ 1.0f };
+
+        // Tuning, with the defaults of Intel's XeGTAO.
         core::f32 mRadiusMultiplier{ 1.457f };
         core::f32 mFalloffRange{ 0.615f };
         core::f32 mSampleDistributionPower{ 2.0f };
         core::f32 mThinOccluderCompensation{};
         core::f32 mFinalValuePower{ 2.2f };
         core::f32 mDepthMipOffset{ 3.3f };
+
         core::f32 mDenoiseStrength{ 1.0f };
 
         auto operator==( const GtaoSettings &other ) const -> bool = default;

@@ -47,24 +47,26 @@ namespace mikoto::animation {
         AnimationWorld() = default;
 
         AnimationWorld( const AnimationWorld & ) = delete;
+
         auto operator=( const AnimationWorld & ) -> AnimationWorld & = delete;
 
-        ~AnimationWorld() = default;
-
-        /** Creates an animator for a model with an armature; returns kInvalidAnimatorID otherwise. */
-        MKT_NODISCARD auto Create( asset::ModelHandle model ) -> AnimatorID;
-
-        auto Destroy( AnimatorID id ) -> void;
         auto Clear() -> void;
+        auto Destroy( AnimatorID id ) -> void;
 
         /** Samples every animator that is not suspended, in parallel batches for large populations. */
         auto Update( core::f32 deltaTime ) -> void;
 
+        /** Creates an animator for a model with an armature; returns kInvalidAnimatorID otherwise. */
+        MKT_NODISCARD auto Create( asset::ModelHandle model ) -> AnimatorID;
+
         MKT_NODISCARD auto Find( AnimatorID id ) -> Animator *;
-        MKT_NODISCARD auto Find( AnimatorID id ) const -> const Animator *;
         MKT_NODISCARD auto GetAnimatorCount() const -> core::usize;
+        MKT_NODISCARD auto Find( AnimatorID id ) const -> const Animator *;
+
+        ~AnimationWorld() = default;
 
     private:
+        // [Internal usage]
         auto UpdateBatches() -> void;
 
     private:

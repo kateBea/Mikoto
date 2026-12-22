@@ -43,30 +43,37 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto PrepareFrame( const scene::World *scene ) -> core::u64;
 
     private:
+        // [Internal types]
+
         // The longest mip chain a frame gets ( VideoPlayer ); one graph task per level.
         static constexpr core::u32 kMaxMipLevels{ 10 };
 
         struct FrameSnapshot {
             mediaplayer::VideoPlayerHandle mPlayer{};
             core::Ref<mediaplayer::DecodedVideoFrame> mFrame{};
+
             rhi::TextureHandle mOutput{};
             eastl::vector<mediaplayer::VideoDecodeWork> mDecodes{};
+
+            // Resources in the graph.
             FGTextureHandle mLuma{};
             FGTextureHandle mChroma{};
             FGTextureHandle mOutputImage{};
             eastl::fixed_vector<FGTextureHandle, kMaxMipLevels> mMips{};// scratch of levels 1.. ( index level - 1 )
+
             bool mNeedsConversion{};
         };
 
     private:
+        // [Internal usage]
         auto Present( ComputeContext &context ) -> void;
-        auto BuildMip( ComputeContext &context, core::u32 level ) -> void;
         auto CopyMips( TransferContext &context ) -> void;
         auto RecordDecodeWork( VideoContext &context ) -> void;
         auto PrepareDecodeResources( FGNodeBuilder &builder ) -> void;
+        auto PrepareMipCopyResources( FGNodeBuilder &builder ) -> void;
+        auto BuildMip( ComputeContext &context, core::u32 level ) -> void;
         auto PreparePresentationResources( FGNodeBuilder &builder ) -> void;
         auto PrepareMipResources( FGNodeBuilder &builder, core::u32 level ) -> void;
-        auto PrepareMipCopyResources( FGNodeBuilder &builder ) -> void;
 
     private:
         FGSamplerHandle mSampler{};

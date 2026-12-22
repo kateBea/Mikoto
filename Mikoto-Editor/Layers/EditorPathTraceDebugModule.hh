@@ -30,6 +30,7 @@ namespace mikoto::editor {
     class EditorPathTraceDebugModule final : public engine::ILayer {
     public:
         EditorPathTraceDebugModule();
+
         auto OnCreate() -> void override;
         auto OnDestroy() -> void override;
         auto OnUpdate( float timeStep ) -> void override;
@@ -37,6 +38,7 @@ namespace mikoto::editor {
         auto OnEvent( platform::Event& ) -> void override;
 
         MKT_NODISCARD auto GetName() const -> eastl::string_view override;
+
     private:
         eastl::string mName{};
 

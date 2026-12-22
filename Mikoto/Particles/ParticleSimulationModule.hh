@@ -44,20 +44,28 @@ namespace mikoto::particles {
     // What every particle of one emitter instance shares, for one view ( particles/Particle.slang ).
     struct ParticleSpriteRecord {
         core::float4 mTint{ 1.0f };
+
         core::float4 mAxisAspect{};   // Fixed axis, width over height.
         core::float4 mPivotSoftness{};// Pivot, procedural disc softness, bloom intensity.
+
+        // Options packed for the shader.
         core::uint4 mOptions{};       // Facing, blend, material graph index, flipbook mode.
         core::uint4 mFlipbook{};      // Columns, rows, cycles bits, whether drawn after depth of field.
+
         core::uint4 mTextures{ kInvalidParticleTextureIndex };// Descriptors of the GPU texture slots.
         material::ColorGradientSettings mGradient{};
     };
 
     struct ParticleSimulationInfo {
+        // Billboards gathered this frame.
         renderer::FGBufferHandle mRecords{};
         renderer::FGBufferHandle mSprites{};
         renderer::FGBufferHandle mSlotSprites{};
+
+        // Draw order: alpha by depth, then additive.
         renderer::FGBufferHandle mAlphaKeys{};
         renderer::FGBufferHandle mAdditive{};
+
         renderer::FGBufferHandle mArguments{};
         renderer::FGBufferHandle mAppearanceBuffer{};
 
@@ -68,13 +76,17 @@ namespace mikoto::particles {
         renderer::FGBufferHandle mCollisionFrame{};
         renderer::FGBufferHandle mCollisionDepth{};
 
+        // Compute.
         renderer::FGPipelineHandle mGatherPipeline{};
         renderer::FGPipelineHandle mSortPipeline{};
         renderer::FGPipelineHandle mCollisionPipeline{};
+
+        // Draws.
         renderer::FGPipelineHandle mAlphaPipeline{};
         renderer::FGPipelineHandle mAdditivePipeline{};
         renderer::FGPipelineHandle mTransparencyPipeline{};// order-independent alpha billboards
         renderer::FGPipelineHandle mGridPipeline{};        // the transparency grid's occupancy and splat
+
         renderer::FGSamplerHandle mSampler{};
 
         // Gather, sort and collision passes are registered ( RegisterPreparation ).
@@ -129,11 +141,14 @@ namespace mikoto::particles {
         MKT_NODISCARD auto GetSurfacePasses() const -> eastl::span<const core::cstr> override;
 
     private:
+        // [Internal types]
         struct SortPass {
             eastl::string mName{};
             core::u32 mStage{};// The sort size it needs.
         };
 
+    private:
+        // [Internal usage]
         auto RegisterSortPasses( renderer::FrameGraph &graph ) -> void;
         auto RegisterGatherPasses( renderer::FrameGraph &graph ) -> void;
         auto RegisterCollisionPasses( renderer::FrameGraph &graph ) -> void;

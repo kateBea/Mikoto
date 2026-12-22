@@ -67,6 +67,8 @@ namespace mikoto::renderer {
         // IBL environment textures
         FGTextureHandle mRasterColorImage{};
         FGTextureHandle mRasterDepthImage{};
+
+        // Environment: the skybox's maps and the atmosphere's.
         FGTextureHandle mSkyboxCubeRT{};
         FGTextureHandle mAtmosphereCube{};
         FGTextureHandle mPrefilterCubeRT{};
@@ -110,13 +112,21 @@ namespace mikoto::renderer {
 
     class GeometryShadingModule {
     public:
+        // The projected sky cube: 2048 keeps the visible sky sharp. Capture faces are at most 512
+        // texels wide, so their views project the sky at that size ( about 250 MB less each ).
+        static constexpr core::u32 kSkyboxSize{ 2048 };
+        static constexpr core::u32 kCaptureSkyboxSize{ 512 };
+
+        // Prefiltered reflections need less resolution than the visible sky.
+        static constexpr core::u32 kPrefilterSize{ 512 };
+
         explicit GeometryShadingModule( rhi::RenderResolution resolution );
 
         auto RegisterResolve( FrameGraph& graph, bool transparent = false ) -> void;
 
-        auto RegisterSkyboxGeometryUpload( FrameGraph& graph ) -> void;
         auto RegisterBrdfLut( FrameGraph& graph ) -> void;
         auto RegisterSkyboxProjection( FrameGraph& graph ) -> void;
+        auto RegisterSkyboxGeometryUpload( FrameGraph& graph ) -> void;
 
         /**
          * @brief Generates averaged source-cubemap mips used by GGX prefiltering.
@@ -131,8 +141,8 @@ namespace mikoto::renderer {
         auto RegisterPrefilter( FrameGraph& graph ) -> void;
         auto RegisterIrradiance( FrameGraph& graph ) -> void;
         auto RegisterSkyboxRender( FrameGraph& graph ) -> void;
-        auto RegisterShading( FrameGraph& graph, bool transparent = false, bool subsurface = false, bool contour = false ) -> void;
         auto RegisterWaterRefraction( FrameGraph &graph, const WaterRefractionLayer &layer, core::u32 index ) -> void;
+        auto RegisterShading( FrameGraph& graph, bool transparent = false, bool subsurface = false, bool contour = false ) -> void;
 
         auto SetMultisampling( rhi::Multisampling samples ) -> void;
 
@@ -156,14 +166,6 @@ namespace mikoto::renderer {
          */
         auto SetEnvironmentAllocated( bool allocated, core::u32 skyboxSize = kSkyboxSize ) -> void;
 
-        // The projected sky cube: 2048 keeps the visible sky sharp. Capture faces are at most 512
-        // texels wide, so their views project the sky at that size ( about 250 MB less each ).
-        static constexpr core::u32 kSkyboxSize{ 2048 };
-        static constexpr core::u32 kCaptureSkyboxSize{ 512 };
-
-        // Prefiltered reflections need less resolution than the visible sky.
-        static constexpr core::u32 kPrefilterSize{ 512 };
-
         auto SetClearColor( const rhi::Color& color ) -> void;
         auto SetResolution( rhi::RenderResolution resolution ) -> void;
 
@@ -178,39 +180,35 @@ namespace mikoto::renderer {
         auto SetEnableSsao( bool enable ) -> void;
         auto SetSsaoIntensity( core::f32 value ) -> void;
 
-        MKT_NODISCARD auto IsSsaoEnabled() const -> bool;
-        MKT_NODISCARD auto GetSsaoIntensity() const -> core::f32;
-
         // HDR
         auto SetGamma( core::f32 value ) -> void;
         auto SetSkyboxBlur( core::f32 blur ) -> void;
         auto SetExposure( core::f32 value ) -> void;
         auto SetAmbientScale( core::f32 ambient ) -> void;
 
+        auto SetAtmosphereEnabled( bool enabled ) -> void;
+        auto SetEnvironmentLightingEnabled( bool enabled ) -> void;
         auto SetSkyboxMaterial( material::MaterialHandle material ) -> void;
         auto SetSkyboxPassesEnabled( FrameGraph& graph, bool enabled ) -> void;
-        auto SetEnvironmentLightingEnabled( bool enabled ) -> void;
-        auto SetAtmosphereEnabled( bool enabled ) -> void;
 
         auto SetRenderBackground( SceneBackgroundType bg ) -> void;
 
+        MKT_NODISCARD auto IsSsaoEnabled() const -> bool;
+        MKT_NODISCARD auto GetSsaoIntensity() const -> core::f32;
+
     private:
+        // [Internal types]
         struct ShadingPass {
             bool mTransparent{};
             bool mOrderIndependent{};// transparent, into the transparency targets ( TransparencyModule )
             bool mAfterDepthOfField{};// transparent, over the depth of field's result
+
             bool mSubsurface{};
             bool mContour{};
+
             WaterRefractionLayer mRefraction{};
             core::u32 mRefractionIndex{};
         };
-        auto RegisterShadingPass( FrameGraph &graph, const ShadingPass &pass ) -> void;
-        auto RegisterVisibilityShadingPass( FrameGraph &graph, bool captureReflections ) -> void;
-
-        // Single-sample opaque shading runs from the visibility buffer when it is on.
-        MKT_NODISCARD auto IsVisibilityShadingEnabled( const FrameGraph &graph ) const -> bool;
-
-        auto RegisterContourShell( FrameGraph &graph ) -> void;
 
         // https://www.sctheblog.com/blog/vulkan-frame/
         // https://matthewwellings.com/blog/the-new-vulkan-coordinate-system/
@@ -241,15 +239,24 @@ namespace mikoto::renderer {
             rhi::Color( 1.0f, 1.0f, 0.0f, 1.0f ),// -Z : Yellow
         };
 
+        static constexpr core::u32 kIrradianceDimensions{ 64 };
+        static constexpr core::u32 kIrradianceMipLevels{ 1 };
+
+    private:
+        // [Internal usage]
+        auto RegisterShadingPass( FrameGraph &graph, const ShadingPass &pass ) -> void;
+        auto RegisterVisibilityShadingPass( FrameGraph &graph, bool captureReflections ) -> void;
+
+        auto RegisterContourShell( FrameGraph &graph ) -> void;
+
+        // Single-sample opaque shading runs from the visibility buffer when it is on.
+        MKT_NODISCARD auto IsVisibilityShadingEnabled( const FrameGraph &graph ) const -> bool;
+
     private:
         const scene::World* mScene{};
         const scene::Camera* mCamera{};
 
-
         rhi::Color mClearColor{ renderer::rhi::kColorBlue };
-
-        static constexpr core::u32 kIrradianceDimensions{ 64 };
-        static constexpr core::u32 kIrradianceMipLevels{ 1 };
 
         core::u32 mPrefilterDimensions{ 1 };
         core::u32 mSkyboxDimensions{ 1 };
@@ -269,9 +276,11 @@ namespace mikoto::renderer {
         core::f32 mExposure{ 1.0f };
         core::f32 mAbientScale{ 1.0f };
         core::f32 mSkyboxBlur{ .05f };
+
         material::MaterialHandle mSkyboxMaterial{};
         MaterialGraphPayload mSkyboxGraphPayload{};
         material::MaterialGraphBinding mSkyboxGraphBinding{};
+
         bool mEnvironmentLightingEnabled{ true };
         bool mAtmosphereEnabled{};
         bool mSkyboxPassesDisabled{};

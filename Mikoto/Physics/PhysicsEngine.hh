@@ -35,8 +35,6 @@ namespace mikoto::physics {
      */
     class IPhysicsEngine : public core::IService {
     public:
-        ~IPhysicsEngine() override = default;
-
         MKT_NODISCARD virtual auto GetBackend() const -> PhysicsBackend = 0;
         MKT_NODISCARD virtual auto GetName() const -> eastl::string_view = 0;
 
@@ -51,6 +49,8 @@ namespace mikoto::physics {
 
         /** A world with the capabilities @p description resolves to; null when it cannot. */
         MKT_NODISCARD virtual auto CreateWorld( const PhysicsWorldDescription &description ) -> eastl::unique_ptr<IPhysicsWorld> = 0;
+
+        ~IPhysicsEngine() override = default;
     };
 }// namespace mikoto::physics
 

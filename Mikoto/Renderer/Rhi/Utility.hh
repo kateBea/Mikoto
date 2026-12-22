@@ -59,9 +59,12 @@ namespace mikoto::renderer::rhi {
     struct TextureUploadRegion {
         core::u32 mMip{};
         core::u32 mLayer{};
+
         core::u32 mWidth{};
         core::u32 mHeight{};
         core::u32 mDepth{};
+
+        // Where it is in the upload buffer.
         core::usize mOffset{};
         core::usize mRowPitch{};
         core::usize mSlicePitch{};

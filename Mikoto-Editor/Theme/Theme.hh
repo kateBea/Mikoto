@@ -23,18 +23,16 @@ namespace mikoto::editor {
     class Theme final : core::ISerializable {
     public:
         auto SetCompressionEnabled( bool enabled ) -> void override;
-        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
-
 
         auto Apply() -> void;
 
-        auto Serialize( const filesystem::Path &filename ) const -> void override;
         auto Deserialize( const filesystem::Path &filename ) -> void override;
+        auto Serialize( const filesystem::Path &filename ) const -> void override;
 
-        auto Serialize( filesystem::FileHandle file ) const -> void override;
         auto Deserialize( filesystem::FileHandle file ) -> void override;
+        auto Serialize( filesystem::FileHandle file ) const -> void override;
 
-    private:
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
     };
 }
 

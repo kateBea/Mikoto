@@ -66,7 +66,6 @@ namespace mikoto::asset {
          */
         explicit Prefab( eastl::string_view name = "New Prefab", bool compressOnSave = false );
 
-
         /**
          * Changes the prefab asset's name without renaming existing instances.
          *
@@ -74,14 +73,12 @@ namespace mikoto::asset {
          */
         auto SetName( eastl::string_view name ) -> void;
 
-
         /**
          * Selects the storage encoding used by subsequent saves.
          *
          * @param enabled True selects .mktprefab.zst; false selects .mktprefab.
          */
         auto SetCompressionEnabled( bool enabled ) -> void override;
-
 
         /**
          * Captures one actor hierarchy using the shared scene component codec.
@@ -94,6 +91,41 @@ namespace mikoto::asset {
          */
         auto Capture( const scene::World& source, const scene::Actor& root ) -> void;
 
+        /** Discards archived actors while retaining the asset name and compression setting. */
+        auto Clear() -> void;
+
+        /**
+         * Saves the archive through the common scene codec and File storage API.
+         * Reuses scene component records and asset-path handling without instantiating entities.
+         *
+         * @param filename Requested destination, normalized by GetSavePath().
+         */
+        auto Serialize( const filesystem::Path& filename ) const -> void override;
+
+        /**
+         * Loads archived scene data without constructing a live scene.
+         * Compression is detected from the contents and adopted on a successful load.
+         * Failure retains the previous archive.
+         *
+         * @param filename Source prefab file.
+         */
+        auto Deserialize( const filesystem::Path& filename ) -> void override;
+
+        /**
+         * Saves the archive using a supplied file reference.
+         * GetSavePath() determines the actual destination filename.
+         *
+         * @param file File identifying the requested destination.
+         */
+        auto Serialize( filesystem::FileHandle file ) const -> void override;
+
+        /**
+         * Loads an archive from a supplied file reference.
+         * The resulting archive is owned independently of the caller's file handle.
+         *
+         * @param file Shared source file handle.
+         */
+        auto Deserialize( filesystem::FileHandle file ) -> void override;
 
         /**
          * Appends a fresh hierarchy without replacing the destination world's settings.
@@ -108,18 +140,12 @@ namespace mikoto::asset {
          */
         MKT_NODISCARD auto Instantiate( scene::World& destination, const PrefabInstantiateDescription& description = {} ) const -> scene::Actor*;
 
-
-        /** Discards archived actors while retaining the asset name and compression setting. */
-        auto Clear() -> void;
-
-
         /**
          * Retrieves the prefab asset's name.
          *
          * @return Borrowed name, invalidated by renaming, loading or destruction.
          */
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
-
 
         /**
          * Checks whether an archived hierarchy is available for instantiation.
@@ -128,14 +154,12 @@ namespace mikoto::asset {
          */
         MKT_NODISCARD auto HasContents() const -> bool;
 
-
         /**
          * Retrieves the archived hierarchy's actor count.
          *
          * @return Actor count including the root, or zero for an empty asset.
          */
         MKT_NODISCARD auto GetActorCount() const -> core::usize;
-
 
         /**
          * Queries the storage encoding selected for subsequent saves.
@@ -144,7 +168,6 @@ namespace mikoto::asset {
          */
         MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
 
-
         /**
          * Resolves a destination using the selected prefab storage format.
          *
@@ -152,44 +175,6 @@ namespace mikoto::asset {
          * @return Destination normalized to .mktprefab or .mktprefab.zst.
          */
         MKT_NODISCARD auto GetSavePath( const filesystem::Path& filename ) const -> filesystem::Path;
-
-
-        /**
-         * Saves the archive through the common scene codec and File storage API.
-         * Reuses scene component records and asset-path handling without instantiating entities.
-         *
-         * @param filename Requested destination, normalized by GetSavePath().
-         */
-        auto Serialize( const filesystem::Path& filename ) const -> void override;
-
-
-        /**
-         * Loads archived scene data without constructing a live scene.
-         * Compression is detected from the contents and adopted on a successful load.
-         * Failure retains the previous archive.
-         *
-         * @param filename Source prefab file.
-         */
-        auto Deserialize( const filesystem::Path& filename ) -> void override;
-
-
-        /**
-         * Saves the archive using a supplied file reference.
-         * GetSavePath() determines the actual destination filename.
-         *
-         * @param file File identifying the requested destination.
-         */
-        auto Serialize( filesystem::FileHandle file ) const -> void override;
-
-
-        /**
-         * Loads an archive from a supplied file reference.
-         * The resulting archive is owned independently of the caller's file handle.
-         *
-         * @param file Shared source file handle.
-         */
-        auto Deserialize( filesystem::FileHandle file ) -> void override;
-
 
         /** Releases archived data; existing world instances remain owned by their worlds. */
         ~Prefab() override;

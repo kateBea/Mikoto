@@ -29,16 +29,6 @@ namespace mikoto::editor {
             : mContext{ context } {
         }
 
-        /** Deletes the scene viewer's temporary project, if one is open. */
-        ~EditorWorkspace();
-
-        // Input routing.
-        /**
-         * @brief Checks whether a workspace operation or confirmation owns editor input.
-         * @returns True while loading, saving or awaiting a workspace decision.
-         */
-        MKT_NODISCARD auto IsWorkspaceBusy() const -> bool;
-
         auto InitEmptyScene() -> void;
 
         auto ApplyTextureCompression( bool enabled ) -> void;
@@ -124,8 +114,6 @@ namespace mikoto::editor {
 
         auto DrawWorkspaceProgress() -> void;
 
-        MKT_NODISCARD auto GetWorkspaceCacheDirectory() const -> filesystem::Path;
-
         auto EnterSandbox() -> void;
 
         // The scene viewer ( SceneViewer.hh ).
@@ -138,7 +126,29 @@ namespace mikoto::editor {
         // Sandbox showcase and new-project starter scene.
         auto CreateStarterScene( const project::Project &project, StarterTemplate type = StarterTemplate::ePlayground ) -> scene::World *;
 
+        // Input routing.
+        /**
+         * @brief Checks whether a workspace operation or confirmation owns editor input.
+         * @returns True while loading, saving or awaiting a workspace decision.
+         */
+        MKT_NODISCARD auto IsWorkspaceBusy() const -> bool;
+
+        MKT_NODISCARD auto GetWorkspaceCacheDirectory() const -> filesystem::Path;
+
+        /** Deletes the scene viewer's temporary project, if one is open. */
+        ~EditorWorkspace();
+
     private:
+        // [Internal constants]
+
+        // A project opened without a preview gets one this long after it opens, so the first
+        // frames ( textures still streaming, exposure adapting ) are not what is kept.
+        static constexpr core::f64 kPreviewCaptureDelay{ 3.0 };
+        static constexpr core::f64 kNoPreviewCapture{ -1.0 };
+
+    private:
+        // [Internal usage]
+
         /** Opens the dialog's file in a new temporary project, read-only. */
         auto StartSceneViewer( const filesystem::Path &file ) -> void;
 
@@ -148,13 +158,10 @@ namespace mikoto::editor {
         /** Points the editor camera, and the viewer's scene camera, at every visible mesh. */
         auto FrameSceneViewer() -> void;
 
+    private:
         EditorContext &mContext;
         StartScreen mStartScreen{};
 
-        // A project opened without a preview gets one this long after it opens, so the first
-        // frames ( textures still streaming, exposure adapting ) are not what is kept.
-        static constexpr core::f64 kPreviewCaptureDelay{ 3.0 };
-        static constexpr core::f64 kNoPreviewCapture{ -1.0 };
         core::f64 mPreviewCaptureTime{ kNoPreviewCapture };
         SceneViewerDialog mSceneViewerDialog{};
         SceneViewerSettings mViewerSettings{};
@@ -165,11 +172,16 @@ namespace mikoto::editor {
         core::u64 mViewerCamera{};
         core::u64 mViewerSun{};
         core::f64 mViewerWaitStart{};
+
         bool mViewerPending{};
+
+        // A workspace change waiting for the user's answer or the next frame.
         WorkspaceAction mDeferredWorkspaceAction{ WorkspaceAction::eNone };
         filesystem::Path mDeferredWorkspacePath{};
         filesystem::Path mPendingWorkspacePath{};
+
         project::ProjectSerializer mProjectSerializer{};
+
         bool mShowSandboxNotice{};
         bool mWorkspaceChangeApproved{};
     };

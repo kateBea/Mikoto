@@ -48,24 +48,29 @@ namespace mikoto::editor {
     class VideoViewerPanel final : public Panel {
     public:
         explicit VideoViewerPanel( const VideoViewerPanelCreateInfo &description );
-        ~VideoViewerPanel() override;
 
         auto OnRender( float timeStep ) -> void override;
 
+        ~VideoViewerPanel() override;
+
     private:
+        // [Internal types]
         enum class View : core::u32 { eScreen, eFrame, eSideBySide };
 
-        auto Open( const filesystem::Path &clip ) -> void;
+    private:
+        // [Internal usage]
         auto Close() -> void;
-        auto EnsureWorld() -> bool;
-        auto DrawControls() -> void;
-        auto DrawPicture( core::f32 timeStep ) -> void;
-        auto DrawDetails() -> void;
-        auto DrawMaterial() -> void;
         auto AddToScene() -> void;
+        auto EnsureWorld() -> bool;
+        auto DrawDetails() -> void;
+        auto DrawControls() -> void;
+        auto DrawMaterial() -> void;
+        auto DrawPicture( core::f32 timeStep ) -> void;
+        auto Open( const filesystem::Path &clip ) -> void;
 
         MKT_NODISCARD auto GetVideo() -> scene::VideoComponent *;
 
+    private:
         EditorState *mState{};
         renderer::rhi::IGpuDevice *mDevice{};
 

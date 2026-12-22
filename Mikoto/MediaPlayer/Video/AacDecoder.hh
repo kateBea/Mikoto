@@ -31,7 +31,7 @@ namespace mikoto::mediaplayer {
     public:
         /** @throws core::RuntimeException If fdk-aac rejects the track's AudioSpecificConfig. */
         explicit AacDecoder( const AudioTrackInfo &track );
-        
+
         /** @return Nothing: raw AAC holds no frames back, so the end of the track needs no flush. */
         auto Drain() -> eastl::vector<PcmBlock>;
 
@@ -39,6 +39,7 @@ namespace mikoto::mediaplayer {
         auto Decode( const EncodedPacket &packet ) -> eastl::vector<PcmBlock>;
 
         ~AacDecoder();
+
     private:
         AudioTrackInfo mTrack{};
         ::AAC_DECODER_INSTANCE *mDecoder{};

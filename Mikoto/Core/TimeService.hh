@@ -38,25 +38,6 @@ namespace mikoto::core {
 
     class TimeService final : public core::IService, public core::Singleton<TimeService> {
     public:
-        explicit TimeService(const TimeServiceCreateInfo& option);
-
-        ~TimeService() override = default;
-
-        auto Initialize() -> void override;
-        auto Shutdown() -> void override;
-
-        auto Tick() -> void;
-
-        // Share the selected analysis budget between the statistics panel and renderer overlays.
-        auto SetFrameBudget( core::f64 milliseconds ) -> void;
-        MKT_NODISCARD auto GetFrameBudget() const -> core::f64;
-
-        MKT_NODISCARD auto GetDefaultUnit() const -> core::TimeUnit;
-        MKT_NODISCARD auto GetTimeStep( core::TimeUnit unit = core::TimeUnit::eSeconds) const -> double;
-        MKT_NODISCARD auto GetTime( core::TimeUnit unit = core::TimeUnit::eSeconds ) const -> double;
-        MKT_NODISCARD static auto ToString(double time, core::TimeUnit unit = core::TimeUnit::eSeconds) -> eastl::string;
-        MKT_NODISCARD static auto TransformToSeconds( double time, core::TimeUnit unit ) -> double;
-
         // Conversion constants
         static constexpr core::u32 kSecPerHour{ 3'600 };        /**< Seconds per hour. */
         static constexpr core::u32 kSecPerMin{ 60 };         /**< Minutes per second. */
@@ -74,6 +55,27 @@ namespace mikoto::core {
         // Time point types
         using Clock     = eastl::chrono::high_resolution_clock;                            /**< Type for clock. */
         using TimePoint = eastl::chrono::time_point<Clock>;                              /**< Type for a point in time. */
+
+        explicit TimeService(const TimeServiceCreateInfo& option);
+
+        auto Shutdown() -> void override;
+        auto Initialize() -> void override;
+
+        auto Tick() -> void;
+
+        // Share the selected analysis budget between the statistics panel and renderer overlays.
+        auto SetFrameBudget( core::f64 milliseconds ) -> void;
+
+        MKT_NODISCARD auto GetFrameBudget() const -> core::f64;
+
+        MKT_NODISCARD auto GetDefaultUnit() const -> core::TimeUnit;
+        MKT_NODISCARD auto GetTime( core::TimeUnit unit = core::TimeUnit::eSeconds ) const -> double;
+        MKT_NODISCARD auto GetTimeStep( core::TimeUnit unit = core::TimeUnit::eSeconds) const -> double;
+
+        MKT_NODISCARD static auto TransformToSeconds( double time, core::TimeUnit unit ) -> double;
+        MKT_NODISCARD static auto ToString(double time, core::TimeUnit unit = core::TimeUnit::eSeconds) -> eastl::string;
+
+        ~TimeService() override = default;
 
     private:
         core::f64 mFrameBudget{ 1000.0 / 60.0 };

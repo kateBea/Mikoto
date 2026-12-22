@@ -37,15 +37,15 @@ namespace mikoto::asset {
 
     class MeshFactory final : public core::Singleton<MeshFactory>, public core::IService {
     public:
-
         explicit MeshFactory(const MeshFactoryCreateInfo& createInfo);
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         auto ImportModel( const ModelLoadDescription& loadInfo ) -> ModelHandle;
 
     private:
+        // [Internal usage]
         auto ConstructModel( CookedModel& model, const ModelLoadDescription& loadInfo ) -> ModelHandle;
 
     private:

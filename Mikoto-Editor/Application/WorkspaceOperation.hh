@@ -84,20 +84,6 @@ namespace mikoto::editor {
         };
 
         /**
-         * @brief Queues an operation without executing any of its steps yet.
-         *
-         * @param title User-facing operation name, such as "Saving scene".
-         * @param path File path or descriptive target shown below the title.
-         * @param steps Nonempty sequence of labelled callables, in execution order.
-         * @param onSuccess Optional main-thread callback invoked by Dismiss()
-         * after successful completion and reset, not by the final step itself.
-         * @returns True if accepted. Returns false without changing the current
-         * operation when one is still visible or @p steps is empty.
-         */
-        MKT_NODISCARD auto Start( eastl::string title, eastl::string path, eastl::vector<Step> steps,
-                                 eastl::function<void()> onSuccess = {} ) -> bool;
-
-        /**
          * @brief Advances the current operation from the editor's frame loop.
          *
          * Waits for MarkPresented() before executing a new step. Main-thread
@@ -135,6 +121,20 @@ namespace mikoto::editor {
          * Title, path and error strings are retained until the next Start().
          */
         auto Reset() -> void;
+
+        /**
+         * @brief Queues an operation without executing any of its steps yet.
+         *
+         * @param title User-facing operation name, such as "Saving scene".
+         * @param path File path or descriptive target shown below the title.
+         * @param steps Nonempty sequence of labelled callables, in execution order.
+         * @param onSuccess Optional main-thread callback invoked by Dismiss()
+         * after successful completion and reset, not by the final step itself.
+         * @returns True if accepted. Returns false without changing the current
+         * operation when one is still visible or @p steps is empty.
+         */
+        MKT_NODISCARD auto Start( eastl::string title, eastl::string path, eastl::vector<Step> steps,
+                                 eastl::function<void()> onSuccess = {} ) -> bool;
 
         /**
          * @brief Reports whether the UI may automatically dismiss a success.
@@ -188,6 +188,8 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetStage() const -> const eastl::string&;
 
     private:
+        // [Internal usage]
+
         /**
          * @brief Advances to the next step and requires its label to be presented.
          * Finishing the last step clears busy state and starts the dismissal timer.
@@ -201,6 +203,7 @@ namespace mikoto::editor {
          */
         auto Fail( eastl::string message ) -> void;
 
+    private:
         eastl::string mTitle{};
         eastl::string mPath{};
         eastl::string mError{};

@@ -121,10 +121,13 @@ namespace mikoto::editor {
 
     /** Assets and files a panel was asked to open; the panel that edits each kind takes it. */
     struct EditorOpenRequests {
+        // What the graph editors open.
         EditorRequest<core::Ref<asset::Material>> mMaterial{};
         EditorRequest<filesystem::Path> mMaterialFunction{};
         EditorRequest<filesystem::Path> mParameterCollection{};
         EditorRequest<filesystem::Path> mScriptGraph{};
+
+        // What the media panels open.
         EditorRequest<asset::AssetRef<asset::AudioClip>> mAudio{};
         EditorRequest<filesystem::Path> mAnimation{};
         EditorRequest<filesystem::Path> mVideo{};
@@ -132,17 +135,24 @@ namespace mikoto::editor {
 
     /** What panels may ask the editor to do; the EditorLayer fills these at startup. */
     struct EditorCommands {
+        // Assets and Play.
         eastl::function<void( const filesystem::Path &, core::u64 )> mImportAnimationForActor{};
         eastl::function<filesystem::Path()> mGetProjectAssets{};
         eastl::function<void()> mRequestPlay{};
         eastl::function<void()> mRequestStop{};
+
+        // Open a file in its editor.
         eastl::function<void( const filesystem::Path & )> mOpenParticle{};
         eastl::function<void( const particles::ParticleEffectHandle & )> mEditParticleEffect{};
         eastl::function<void( const filesystem::Path & )> mOpenScene{};
         eastl::function<void( const filesystem::Path & )> mOpenProject{};
+
+        // Viewport and texture settings.
         eastl::function<void( scene::ProjectionType )> mRequestEditorProjection{};
         eastl::function<bool()> mGetTextureCompression{};
         eastl::function<void( bool )> mSetTextureCompression{};
+
+        // Project settings, read and written by the Preferences panel.
         eastl::function<core::u32()> mGetPhysicsStepRate{};
         eastl::function<void( core::u32 )> mSetPhysicsStepRate{};
         eastl::function<const platform::InputActionMap *()> mGetInputActions{};
@@ -181,37 +191,52 @@ namespace mikoto::editor {
             OrientationAnchor mOrientationAnchor{ OrientationAnchor::eBottomLeft };
             OrientationAnchor mClassicOrientationAnchor{ OrientationAnchor::eBottomLeft };
 
+            // What the overlay draws over the scene.
             bool mShowIcons{ true };
             bool mShowViewportControls{};
             bool mShowCameraFrustums{};
             bool mShowPointLightRanges{};
             bool mShowSpotLightRanges{};
             bool mCameraLightVolumesSelectedOnly{ true };
+
+            // Transform gizmos.
             bool mShowGizmos{ true };
             bool mShowGizmosInPlayMode{ true };
             // Offers the universal gizmo ( move, rotate and scale handles at once ) in the toolbar and on Ctrl+4.
             bool mAllowUniversalGizmo{ true };
+
+            // Overlays.
             bool mShowGrid{ true };
             bool mShowBounds{};
             renderer::WindDebugView mWindDebugView{ renderer::WindDebugView::eDisabled };
+
+            // How the selection is shown and picked.
             bool mShowSelectedWireframe{};
             renderer::ArmatureDebugMode mArmatureDebugMode{ renderer::ArmatureDebugMode::eDisabled };
             bool mSelectRoot{};
+
+            // The editor view's own exposure instead of the main camera's.
             bool mExposureOverride{};
             core::f32 mExposure{ 1.0f };
+
             core::f32 mLineWidth{ 1.0f };
             // Ctrl's steps for the gizmo and G, R, S.
             TransformSnap mSnap{};
         } mViewSettings{};
 
         struct ToolbarSettings {
+            // Files.
             bool mSave{ true };
             bool mOpen{ true };
+
+            // Panels.
             bool mGame{ true };
             bool mRenderer{ true };
             bool mStats{ true };
             bool mPreferences{ true };
             bool mAssistant{ false };
+
+            // Playback.
             bool mPlay{ true };
             bool mSimulate{ true };
             bool mStop{ true };

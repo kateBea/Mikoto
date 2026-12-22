@@ -25,9 +25,12 @@ namespace mikoto::material {
 
     struct ColorCorrectionSettings {
         bool mEnabled{};
+
         core::f32 mExposure{};// Stops.
         core::f32 mTemperature{};// Normalized blue/yellow, [-1,1].
         core::f32 mTint{};// Normalized green/magenta, [-1,1].
+
+        // Channel mixer: each output channel from red, green and blue.
         core::float3 mRed{ 1.0f, 0.0f, 0.0f };
         core::float3 mGreen{ 0.0f, 1.0f, 0.0f };
         core::float3 mBlue{ 0.0f, 0.0f, 1.0f };
@@ -35,13 +38,18 @@ namespace mikoto::material {
 
     struct ColorGradingSettings {
         bool mEnabled{};
+
+        // Slope, offset and power, as an ASC CDL.
         core::float3 mSlope{ 1.0f };
         core::float3 mOffset{};
         core::float3 mPower{ 1.0f };
+
+        // Wheels, and the luminance ranges they reach.
         core::float3 mShadows{ 1.0f };
         core::float3 mMidtones{ 1.0f };
         core::float3 mHighlights{ 1.0f };
         core::float4 mRanges{ 0.0f, 0.333f, 0.55f, 1.0f };
+
         core::f32 mContrast{ 1.0f };
         core::f32 mVibrance{ 1.0f };
         core::f32 mSaturation{ 1.0f };
@@ -49,11 +57,17 @@ namespace mikoto::material {
 
     struct FilmGrainSettings {
         core::f32 mAmount{ 0.01f };
+
+        // Grain size.
         core::f32 mRadius{ 0.35f };// Mean grain radius in output pixels.
         core::f32 mRadiusVariation{ 0.1f };// Standard deviation / mean.
+
+        // Reconstruction.
         core::f32 mFilterSigma{ 0.6f };// Gaussian reconstruction width, pixels.
         core::f32 mChromaticity{};// 0: common RGB emulsion, 1: independent layers.
+
         core::f32 mFrameRate{ 24.0f };// 0 freezes the pattern.
+
         core::u32 mSamples{ 8 };// Monte Carlo reconstruction samples.
         core::u32 mSeed{ 1 };
     };
@@ -62,10 +76,16 @@ namespace mikoto::material {
         bool mEnabled{};
         bool mUseCalibration{};// Selects the Brown-Conrady model; preserves both setups.
         bool mAutoCrop{ true };// Artistic model: remove uncovered borders.
+
+        // Artistic model.
         core::f32 mIntensity{};// [-1,1]: barrel / pincushion.
         core::float2 mAxisMultiplier{ 1.0f };// Independent horizontal/vertical strength.
+
+        // Calibrated model.
         core::float3 mRadial{};// Brown-Conrady k1, k2, k3.
         core::float2 mTangential{};// p1, p2.
+
+        // Shared by both.
         core::float2 mCenter{ 0.5f };
         core::float2 mFocalScale{ 1.0f };// Normalized camera intrinsics.
         core::f32 mScale{ 1.0f };// Crop/overscan scale.

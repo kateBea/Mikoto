@@ -37,13 +37,14 @@ namespace mikoto::asset {
 
     public:
         explicit Skybox( core::Ref<material::SkyboxMaterial> resource );
-        
+
         MKT_NODISCARD auto CanEvict() const -> bool;
-        
-        MKT_NODISCARD auto GetResource() const -> core::Ref<material::SkyboxMaterial>;
+
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
+        MKT_NODISCARD auto GetResource() const -> core::Ref<material::SkyboxMaterial>;
 
         ~Skybox() override;
+
     private:
         core::Ref<material::SkyboxMaterial> mResource{};
     };

@@ -28,6 +28,7 @@ namespace mikoto::renderer {
         explicit ShaderToyModule( rhi::RenderResolution resolution );
 
     private:
+        // [Internal usage]
         auto RegisterGradient( FrameGraph& graph ) -> void;
 
     private:

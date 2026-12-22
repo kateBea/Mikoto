@@ -35,12 +35,10 @@ namespace mikoto::renderer::rhi {
          */
         virtual auto Init() -> void = 0;
 
-
         /**
          * Releases backend allocator resources.
          */
         virtual auto Shutdown() -> void = 0;
-
 
         /**
          * Returns allocated GPU memory in bytes.
@@ -49,10 +47,8 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetMemoryUsage() const -> core::usize = 0;
 
-
         /** Returns process-local and shared usage estimates, or unavailable when unsupported. */
         MKT_NODISCARD virtual auto GetProcessMemoryUsage() const -> ProcessGpuMemory = 0;
-
 
         /**
          * Returns total GPU memory in bytes.
@@ -61,20 +57,12 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetMemoryTotal() const -> core::usize = 0;
 
-
         /**
          * Returns available GPU memory in bytes.
          *
          * @returns Available GPU memory in bytes.
          */
         MKT_NODISCARD virtual auto GetMemoryAvailable() const -> core::usize = 0;
-
-
-        /**
-         * Destroys the allocator.
-         */
-        virtual ~IGpuAllocator() = default;
-
 
         /**
          * Creates the allocator appropriate for @p device's graphics API.
@@ -83,6 +71,11 @@ namespace mikoto::renderer::rhi {
          * @returns The backend-specific allocator.
          */
         static auto Create( IGpuDevice* device ) -> eastl::unique_ptr<IGpuAllocator>;
+
+        /**
+         * Destroys the allocator.
+         */
+        virtual ~IGpuAllocator() = default;
     };
 }
 

@@ -42,10 +42,14 @@ namespace mikoto::renderer {
 
     /** The frame constant buffer ( CompatibilityFrame.slang, slot kCompatibilityFrameSlot ). */
     struct alignas( 16 ) CompatibilityFrameConstants {
+        // The view.
         core::float4x4 mViewProjection{ 1.0f };
         core::float4x4 mInverseSkyViewProjection{ 1.0f };
         core::float4 mCameraPosition{};
+
         core::float4 mEnvironment{};// Strength, sky blur, last source mip, source kind.
+
+        // Lights and the shadow of one of them.
         core::uint4 mLighting{};// Light count, 1-based shadow-casting light ( 0: none ).
         eastl::array<CompatibilityLight, kCompatibilityMaxLights> mLights{};
         core::float4x4 mShadowViewProjection{ 1.0f };
@@ -60,8 +64,10 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetConstants() const -> const CompatibilityFrameConstants & { return mConstants; }
 
     private:
+        // [Internal usage]
         auto GatherLights( const scene::World &scene ) -> void;
 
+    private:
         CompatibilityFrameConstants mConstants{};
     };
 }// namespace mikoto::renderer

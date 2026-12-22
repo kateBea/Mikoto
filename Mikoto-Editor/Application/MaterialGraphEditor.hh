@@ -44,9 +44,6 @@ namespace mikoto::editor {
          */
         auto DrawToolbar( material::graph::MaterialGraphState &graph ) -> bool;
 
-        /** Whether the toolbar's "Code" toggle is on; the owner then calls DrawCode beside the canvas. */
-        MKT_NODISCARD auto IsCodeVisible() const -> bool { return mShowCode; }
-
         /** The code a compiled version of the graph runs, in the selected shading language, read only.
          * Regenerated when the graph's revision or the language changes.
          */
@@ -78,9 +75,11 @@ namespace mikoto::editor {
          * Material Function panel ); the button is hidden while unset. */
         auto SetFunctionOpener( eastl::function<void( const filesystem::Path & )> opener ) -> void { mOpenFunction = eastl::move( opener ); }
 
-    private:
-        eastl::function<void( const filesystem::Path & )> mOpenFunction{};
+        /** Whether the toolbar's "Code" toggle is on; the owner then calls DrawCode beside the canvas. */
+        MKT_NODISCARD auto IsCodeVisible() const -> bool { return mShowCode; }
 
+    private:
+        // [Internal types]
         struct PinAddress {
             material::graph::NodeID mNode{ material::graph::kInvalidNodeID };
             core::u32 mIndex{};
@@ -123,33 +122,45 @@ namespace mikoto::editor {
             eastl::string mSelected{};
         };
 
-        auto ChoiceButton( core::cstr label, material::graph::NodeID node, ChoiceField field,
-            eastl::vector<eastl::string> options, eastl::string_view selected ) -> void;
+    private:
+        // [Internal usage]
         auto DrawChoicePopup( material::graph::MaterialDocument &document ) -> bool;
         auto EditCollectionEntry( material::graph::GraphNode &node, material::graph::ValueType type ) -> bool;
+        auto ChoiceButton( core::cstr label, material::graph::NodeID node, ChoiceField field,
+            eastl::vector<eastl::string> options, eastl::string_view selected ) -> void;
 
-        auto DrawFrames( material::graph::MaterialDocument &document ) -> bool;
-        auto DrawNode( material::graph::MaterialDocument &document, material::graph::GraphNode &node, core::cstr surfaceLabel,
-            const eastl::string *error ) -> bool;
-        auto DrawSettings( material::graph::MaterialDocument &document, material::graph::GraphNode &node ) -> bool;
-        auto DrawInputValue( material::graph::MaterialDocument &document, material::graph::GraphNode &node,
-            const material::graph::PinInfo &pin ) -> bool;
         auto EditLinks( material::graph::MaterialDocument &document ) -> bool;
+        auto DrawFrames( material::graph::MaterialDocument &document ) -> bool;
         auto DrawNodeSearch( material::graph::MaterialDocument &document ) -> bool;
         auto DrawColorPopup( material::graph::MaterialDocument &document ) -> bool;
+        auto DrawSettings( material::graph::MaterialDocument &document, material::graph::GraphNode &node ) -> bool;
         auto DrawTexturePreview( material::graph::NodeID node, const filesystem::Path &path, bool committed ) -> void;
+        auto DrawInputValue( material::graph::MaterialDocument &document, material::graph::GraphNode &node,
+            const material::graph::PinInfo &pin ) -> bool;
+        auto DrawNode( material::graph::MaterialDocument &document, material::graph::GraphNode &node, core::cstr surfaceLabel,
+            const eastl::string *error ) -> bool;
 
-        MKT_NODISCARD static auto GetPinID( material::graph::NodeID node, core::u32 index, bool output ) -> core::u64;
         MKT_NODISCARD static auto DecodePin( core::u64 id ) -> PinAddress;
+        MKT_NODISCARD static auto GetPinID( material::graph::NodeID node, core::u32 index, bool output ) -> core::u64;
 
+    private:
+        eastl::function<void( const filesystem::Path & )> mOpenFunction{};
+
+        // Node canvas and its search menu.
         imgui::NodeEditorContext mContext{};
         imgui::GraphNodeSearch mNodeSearch{};
+
+        // Textures shown on nodes.
         eastl::unordered_map<material::graph::NodeID, TexturePreview> mTextures{};
+
+        // Popups, opened after the canvas ends.
         ColorTarget mColorTarget{};
         bool mOpenColorPopup{};
         CanvasChoice mChoice{};
         bool mOpenChoicePopup{};
+
         eastl::string mCanvasTooltip{};// Hovered node error, shown after the canvas.
+
         bool mRestoreLayout{ true };
         material::graph::NodeID mRenamingNode{ material::graph::kInvalidNodeID };
 

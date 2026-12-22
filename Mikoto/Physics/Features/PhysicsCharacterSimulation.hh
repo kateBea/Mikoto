@@ -47,7 +47,6 @@ namespace mikoto::physics {
     public:
         static constexpr PhysicsCapabilityFlags kCapability{ PhysicsCapabilityFlagsBits::CharacterControllers };
 
-        MKT_NODISCARD virtual auto CreateCharacter( const PhysicsCharacterDescription &description, eastl::string &error ) -> PhysicsCharacterID = 0;
         virtual auto DestroyCharacter( PhysicsCharacterID character ) -> void = 0;
 
         /** A teleport: the character restarts at @p pose. */
@@ -57,6 +56,8 @@ namespace mikoto::physics {
         /** Before a step: the move the step applies. Virtual characters move here. */
         virtual auto MoveCharacter( PhysicsCharacterID character, const scene::CharacterControllerComponent &settings,
             const PhysicsCharacterMove &move, core::f32 step ) -> void = 0;
+
+        MKT_NODISCARD virtual auto CreateCharacter( const PhysicsCharacterDescription &description, eastl::string &error ) -> PhysicsCharacterID = 0;
 
         /** After a step. */
         MKT_NODISCARD virtual auto ReadCharacter( PhysicsCharacterID character ) const -> PhysicsCharacterState = 0;

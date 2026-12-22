@@ -55,16 +55,14 @@ namespace mikoto::material {
     // See the PostProcessModule in the frame graph
     class PostProcessMaterial final : public IMaterial {
     public:
-        auto SetCompressionEnabled( bool enabled ) -> void override;
-        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
-
-        auto SetColorGradient( const ColorGradientSettings &settings ) -> void;
-        MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
-
         explicit PostProcessMaterial( eastl::string_view name = "PostProcessMaterial" );
         explicit PostProcessMaterial( const PostProcessMaterialDescription& desc );
 
         PostProcessMaterial( const PostProcessMaterial& other );
+
+        auto SetCompressionEnabled( bool enabled ) -> void override;
+
+        auto SetColorGradient( const ColorGradientSettings &settings ) -> void;
 
         auto Deserialize( const filesystem::Path &filename ) -> void override;
         auto Serialize( const filesystem::Path &filename ) const -> void override;
@@ -77,16 +75,12 @@ namespace mikoto::material {
         auto SetTintColor( const core::float4& value ) -> void;
 
         auto SetColorCorrectionSettings( const ColorCorrectionSettings &settings ) -> void;
-        MKT_NODISCARD auto GetColorCorrectionSettings() const -> const ColorCorrectionSettings &;
 
         auto SetColorGradingSettings( const ColorGradingSettings &settings ) -> void;
-        MKT_NODISCARD auto GetColorGradingSettings() const -> const ColorGradingSettings &;
 
         auto SetFilmGrainSettings( const FilmGrainSettings &settings ) -> void;
-        MKT_NODISCARD auto GetFilmGrainSettings() const -> const FilmGrainSettings &;
 
         auto SetLensDistortionSettings( const LensDistortionSettings &settings ) -> void;
-        MKT_NODISCARD auto GetLensDistortionSettings() const -> const LensDistortionSettings &;
 
         auto SetStage( PostProcessStage stage ) -> void;
         auto SetFilmGrainEnabled( bool enabled ) -> void;
@@ -96,14 +90,28 @@ namespace mikoto::material {
         auto SetName( eastl::string_view newName ) -> void override;
         auto SetCategory( PostProcessMaterialCategory category ) -> void;
 
+        auto ApplyGraph() -> void override;
+
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+
+        MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
+
+        MKT_NODISCARD auto GetColorCorrectionSettings() const -> const ColorCorrectionSettings &;
+
+        MKT_NODISCARD auto GetColorGradingSettings() const -> const ColorGradingSettings &;
+
+        MKT_NODISCARD auto GetFilmGrainSettings() const -> const FilmGrainSettings &;
+
+        MKT_NODISCARD auto GetLensDistortionSettings() const -> const LensDistortionSettings &;
+
         MKT_NODISCARD auto GetName() const -> const eastl::string& override;
 
-        MKT_NODISCARD auto IsFilmGrainEnabled() const -> bool;
         MKT_NODISCARD auto IsBloomEnabled() const -> bool;
-        MKT_NODISCARD auto GetBloomSettings() const -> const renderer::BloomSettings&;
-        MKT_NODISCARD auto IsChromaticAberrationEnabled() const -> bool;
-        MKT_NODISCARD auto GetChromaticAberrationSettings() const -> const renderer::ChromaticAberrationSettings&;
+        MKT_NODISCARD auto IsFilmGrainEnabled() const -> bool;
         MKT_NODISCARD auto GetStage() const -> PostProcessStage;
+        MKT_NODISCARD auto IsChromaticAberrationEnabled() const -> bool;
+        MKT_NODISCARD auto GetBloomSettings() const -> const renderer::BloomSettings&;
+        MKT_NODISCARD auto GetChromaticAberrationSettings() const -> const renderer::ChromaticAberrationSettings&;
 
         MKT_NODISCARD auto GetCategory() const -> PostProcessMaterialCategory;
 
@@ -114,16 +122,15 @@ namespace mikoto::material {
         MKT_NODISCARD auto GetTintColor() const -> const core::float4&;
         MKT_NODISCARD auto Evaluate( const core::float3& color ) const -> core::float3;
 
-        auto ApplyGraph() -> void override;
         MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
         MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
 
         ~PostProcessMaterial() override;
 
     private:
-
         // [Internal usage]
         auto RestoreProperties( const YAML::Node& node ) -> void;
+
         MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
 
     private:
@@ -133,11 +140,15 @@ namespace mikoto::material {
         core::f32 mSaturation{ 1.0f };
         core::float4 mTintColor{ 1.0f };
 
+        // Colour.
         ColorCorrectionSettings mColorCorrection{};
         ColorGradingSettings mColorGrading{};
+
+        // Film and lens.
         FilmGrainSettings mFilmGrain{};
         LensDistortionSettings mLensDistortion{};
         bool mFilmGrainEnabled{};
+
         renderer::BloomSettings mBloom{ .mEnabled = false };
         renderer::ChromaticAberrationSettings mChromaticAberration{};
 

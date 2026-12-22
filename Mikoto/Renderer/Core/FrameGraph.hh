@@ -207,16 +207,17 @@ namespace mikoto::renderer {
     public:
         explicit FGNodeBuilder( FrameGraphPass &node, FGNodeControl &control, FGResourceManager *resources = nullptr, bool frameResources = false );
 
-        MKT_NODISCARD auto ImportTexture( rhi::TextureHandle texture, const rhi::ResourceUsage &initialUsage = {} ) -> FGTextureHandle;
-        MKT_NODISCARD auto ImportTexture( rhi::TextureHandle view, FGTextureHandle storage ) -> FGTextureHandle;
-        MKT_NODISCARD auto ImportBuffer( rhi::BufferHandle buffer ) -> FGBufferHandle;
-
-        auto UseResource( FGTextureHandle handle, FGPipelineStage state, FGResourceAccess access ) -> void;
         auto UseResource( FGBufferHandle handle, FGPipelineStage state, FGResourceAccess access ) -> void;
-        auto UseResource( FGAccelerationStructureHandle handle, FGPipelineStage state, FGResourceAccess access ) -> void;
+        auto UseResource( FGTextureHandle handle, FGPipelineStage state, FGResourceAccess access ) -> void;
         auto UseResource( FGDenoiserHandle handle, FGPipelineStage stage, FGResourceAccess access ) -> void;
+        auto UseResource( FGAccelerationStructureHandle handle, FGPipelineStage state, FGResourceAccess access ) -> void;
+
+        MKT_NODISCARD auto ImportBuffer( rhi::BufferHandle buffer ) -> FGBufferHandle;
+        MKT_NODISCARD auto ImportTexture( rhi::TextureHandle view, FGTextureHandle storage ) -> FGTextureHandle;
+        MKT_NODISCARD auto ImportTexture( rhi::TextureHandle texture, const rhi::ResourceUsage &initialUsage = {} ) -> FGTextureHandle;
 
     private:
+        // [Internal usage]
         auto TrackRead( FGResourceHandle handle ) -> void;
         auto TrackWrite( FGResourceHandle handle ) -> void;
         auto TrackConcurrentWrite( FGResourceHandle handle ) -> void;
@@ -255,26 +256,26 @@ namespace mikoto::renderer {
 
         auto SetExecutionPolicy( eastl::string_view passName, FGExecutionPolicy policy ) -> void;
 
-        auto DisablePass( eastl::string_view passName ) -> void;
         auto EnablePass( eastl::string_view passName ) -> void;
+        auto DisablePass( eastl::string_view passName ) -> void;
 
         auto SetPassCullingEnabled( bool enabled ) -> void;
 
-        auto MarkOutput( FGTextureHandle handle ) -> void;
         auto MarkOutput( FGBufferHandle handle ) -> void;
+        auto MarkOutput( FGTextureHandle handle ) -> void;
 
         auto SetPassKeepAlive( eastl::string_view passName, bool keepAlive ) -> void;
 
         auto SetAsyncComputeEnabled( bool enabled ) -> void;
-        auto SetReadBarrierMergingEnabled( bool enabled ) -> void;
-        auto SetBarrierGroupingEnabled( bool enabled ) -> void;
         auto SetPassReorderingEnabled( bool enabled ) -> void;
+        auto SetBarrierGroupingEnabled( bool enabled ) -> void;
         auto SetWorkloadBatchingEnabled( bool enabled ) -> void;
+        auto SetReadBarrierMergingEnabled( bool enabled ) -> void;
         auto SetFineGrainedBarriersEnabled( bool enabled ) -> void;
 
         auto SetPassQueue( eastl::string_view passName, rhi::QueueType queue ) -> void;
         auto SetFrameResourceSetup( eastl::string_view passName, FGFrameResourceSetup setup ) -> void;
-        
+
         auto BindPipelineVariant( FGPipelineHandle pipeline, const rhi::PipelineHandle &variant ) -> void;
 
         auto SwapTexturesAfterPass( eastl::string_view passName, FGTextureHandle first, FGTextureHandle second ) -> void;
@@ -282,21 +283,21 @@ namespace mikoto::renderer {
         auto RegisterReadback( FGReadbackTask::Callback &&execute, bool runEveryFrame = false ) -> void;
 
         auto SetTransientAliasingEnabled( bool enabled ) -> void;
-        
-        auto AddTask( const FGTask &task, std::source_location source = std::source_location::current() ) -> void;
+
         auto AddFrameResourceSetup( eastl::string_view passName, FGFrameResourceSetup setup ) -> void;
+        auto AddTask( const FGTask &task, std::source_location source = std::source_location::current() ) -> void;
 
         auto DumpHierarchy() -> void;
 
-        MKT_NODISCARD auto IsPassPresent( eastl::string_view passName ) const -> bool;
-        MKT_NODISCARD auto IsPassCulled( eastl::string_view passName ) const -> bool;
-        MKT_NODISCARD auto GetPassQueue( eastl::string_view passName ) const -> rhi::QueueType;
         MKT_NODISCARD auto IsAsyncComputeEnabled() const -> bool;
-        MKT_NODISCARD auto IsReadBarrierMergingEnabled() const -> bool;
-        MKT_NODISCARD auto IsBarrierGroupingEnabled() const -> bool;
         MKT_NODISCARD auto IsPassReorderingEnabled() const -> bool;
+        MKT_NODISCARD auto IsBarrierGroupingEnabled() const -> bool;
         MKT_NODISCARD auto IsWorkloadBatchingEnabled() const -> bool;
+        MKT_NODISCARD auto IsReadBarrierMergingEnabled() const -> bool;
         MKT_NODISCARD auto IsFineGrainedBarriersEnabled() const -> bool;
+        MKT_NODISCARD auto IsPassCulled( eastl::string_view passName ) const -> bool;
+        MKT_NODISCARD auto IsPassPresent( eastl::string_view passName ) const -> bool;
+        MKT_NODISCARD auto GetPassQueue( eastl::string_view passName ) const -> rhi::QueueType;
 
         MKT_NODISCARD auto IsBindless() const -> bool;
 
@@ -306,14 +307,14 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetBatchCount() const -> core::u32;
         MKT_NODISCARD auto GetCulledPassCount() const -> core::u32;
 
-        MKT_NODISCARD auto GetNodeControl() const -> const FGNodeControl &;
         MKT_NODISCARD auto GetNodeControl() -> FGNodeControl &;
-        MKT_NODISCARD auto GetStatisticsManager() const -> const FGStatisticsManager &;
-        MKT_NODISCARD auto GetStatistics() const -> FrameGraphStatistics;
         MKT_NODISCARD auto GetGpuProfiler() -> GpuQueryProfiler &;
+        MKT_NODISCARD auto GetStatistics() const -> FrameGraphStatistics;
+        MKT_NODISCARD auto GetNodeControl() const -> const FGNodeControl &;
+        MKT_NODISCARD auto GetStatisticsManager() const -> const FGStatisticsManager &;
 
-        MKT_NODISCARD auto GetTexture( FGTextureHandle handle ) const -> rhi::TextureHandle;
         MKT_NODISCARD auto GetBuffer( FGBufferHandle handle ) const -> rhi::BufferHandle;
+        MKT_NODISCARD auto GetTexture( FGTextureHandle handle ) const -> rhi::TextureHandle;
 
         MKT_NODISCARD auto GetDescriptorTable() const -> rhi::DescriptorTableHandle;
         MKT_NODISCARD auto GetDescriptorAllocator() -> FrameGraphDescriptorAllocator &;
@@ -321,23 +322,23 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetBlackboard() const -> const core::Blackboard &;
 
-        MKT_NODISCARD auto ImportTexture( const filesystem::Path &path ) -> FGTextureHandle;
-        MKT_NODISCARD auto ImportTexture( rhi::TextureHandle handle ) -> FGTextureHandle;
         MKT_NODISCARD auto ImportBuffer( rhi::BufferHandle handle ) -> FGBufferHandle;
+        MKT_NODISCARD auto ImportTexture( rhi::TextureHandle handle ) -> FGTextureHandle;
+        MKT_NODISCARD auto ImportTexture( const filesystem::Path &path ) -> FGTextureHandle;
 
         MKT_NODISCARD auto ImportBuffer( eastl::string_view name, FGBufferImportSource source ) -> FGBufferHandle;
 
         MKT_NODISCARD auto ImportAccelerationStructure( eastl::string_view name, FGAccelerationImportSource source ) -> FGAccelerationStructureHandle;
 
-        MKT_NODISCARD auto Create( const FGTextureDescription &desc ) -> FGTextureHandle;
         MKT_NODISCARD auto Create( const FGBufferDescription &desc ) -> FGBufferHandle;
-        MKT_NODISCARD auto Create( const FGPipelineDescription &desc ) -> FGPipelineHandle;
+        MKT_NODISCARD auto Create( const FGTextureDescription &desc ) -> FGTextureHandle;
         MKT_NODISCARD auto Create( const FGSamplerDescription &desc ) -> FGSamplerHandle;
+        MKT_NODISCARD auto Create( const FGPipelineDescription &desc ) -> FGPipelineHandle;
         MKT_NODISCARD auto Create( const FGDenoiserDescription &desc ) -> FGDenoiserHandle;
         MKT_NODISCARD auto Create( const FGAccelerationStructureDescription &desc ) -> FGAccelerationStructureHandle;
 
-        MKT_NODISCARD auto CreateTransient( const FGTextureDescription &desc ) -> FGTextureHandle;
         MKT_NODISCARD auto CreateShaderTable( FGPipelineHandle pipeline ) -> FGShaderTableHandle;
+        MKT_NODISCARD auto CreateTransient( const FGTextureDescription &desc ) -> FGTextureHandle;
 
         MKT_NODISCARD auto GetTransientStatistics() const -> const FGTransientStatistics &;
 
@@ -388,15 +389,44 @@ namespace mikoto::renderer {
         ~FrameGraph();
 
     private:
+        // [Internal types]
         friend class FGCompiler;
 
+        struct ReadbackTask {
+            core::u32 mTaskID{};
+            FGReadbackTask::Callback mTask{};
+
+            bool mRunsPerFrame{};
+            bool mHasBeenRegistered{};
+        };
+
+        struct RetiredResource {
+            core::Ref<core::Resource> mResource{};
+            core::u64 mFenceValue{};
+        };
+
+        struct TextureSwap {
+            eastl::string mPass{};
+            FGTextureHandle mFirst{};
+            FGTextureHandle mSecond{};
+        };
+
+        // The barrier group of a frame pass ( PlanBarrierGroups ): the pass that records the
+        // barriers of every member and, for that pass, where the group ends in the frame order.
+        struct BarrierGroup {
+            core::u32 mFirst{};
+            core::u32 mEnd{};
+        };
+
     private:
+        // [Internal usage]
+
         /** Creates (or replaces) the graph node behind a task. */
         auto AddDeclaredTextureUsage( const FGTaskUse &use ) -> void;
         auto CreatePassNode( eastl::string_view name, FGPassType type, FGTask::ExecuteCallback execute, std::source_location source ) -> FrameGraphPass&;
-        
+
         auto CreateBindlessTable() -> void;
-        
+
         // Frame declarations (FrameGraphImports.cc): per-frame uses, frame order, culling.
         auto PrepareFrameResources() -> void;
         auto BuildFramePassOrder() -> void;
@@ -422,9 +452,9 @@ namespace mikoto::renderer {
         /** Records one pass; returns the kind of work it recorded ( FGWorkload ). */
         auto RecordPass( core::u32 index, const FGBatch &batch, bool profile ) -> FGWorkload;
 
+        auto BindResources( rhi::ICommandList &commands ) -> void;
         auto EnterBatch( FGBatch &batch, rhi::ICommandList &graphics ) -> void;
         auto LeaveBatch( FGBatch &batch, rhi::ICommandList &graphics ) -> void;
-        auto BindResources( rhi::ICommandList &commands ) -> void;
         auto SubmitResourceBarriers( core::u32 index, rhi::ICommandList &commands ) -> void;
 
         // After recording: submission, history swaps and fence-based retirement.
@@ -456,33 +486,6 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetFirstBatchUse( const FGBatch &batch, FGResourceHandle handle ) const -> FGBarrierHistory;
 
     private:
-        struct ReadbackTask {
-            core::u32 mTaskID{};
-            FGReadbackTask::Callback mTask{};
-
-            bool mRunsPerFrame{};
-            bool mHasBeenRegistered{};
-        };
-
-        struct RetiredResource {
-            core::Ref<core::Resource> mResource{};
-            core::u64 mFenceValue{};
-        };
-
-        struct TextureSwap {
-            eastl::string mPass{};
-            FGTextureHandle mFirst{};
-            FGTextureHandle mSecond{};
-        };
-
-        // The barrier group of a frame pass ( PlanBarrierGroups ): the pass that records the
-        // barriers of every member and, for that pass, where the group ends in the frame order.
-        struct BarrierGroup {
-            core::u32 mFirst{};
-            core::u32 mEnd{};
-        };
-
-    private:
         rhi::IGpuDevice *mDevice{};
         ShaderLibrary *mShaderLibrary{};
 
@@ -496,9 +499,13 @@ namespace mikoto::renderer {
         eastl::unique_ptr<FGScheduler> mScheduler{};
         eastl::unique_ptr<FGTaskRecorder> mRecorder{};
         eastl::unique_ptr<FGCompiler> mGraphCompiler{};
+
+        // Resources.
         eastl::unique_ptr<FGResourceManager> mResourceManager{};
         eastl::unique_ptr<FrameGraphDescriptorAllocator> mDescriptorAllocator{};
         eastl::unique_ptr<FGReadbackManager> mReadbackManager{};
+
+        // Memory shared between passes whose resources never live at the same time.
         eastl::unique_ptr<FGTransientAllocator> mTransients{};
         eastl::vector<FGResourceHandle> mTransientHandles{};
 

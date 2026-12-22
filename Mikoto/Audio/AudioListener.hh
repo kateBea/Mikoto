@@ -43,14 +43,12 @@ namespace mikoto::audio {
          */
         explicit AudioListener( core::i32 index, float x, float y, float z, AudioDevice* device = nullptr );
 
-
         /**
          * @brief Sets participation in listener selection and immediately applies all cached state.
          *
          * @param enabled True to enable this listener.
          */
         auto SetEnabled( bool enabled ) -> void;
-
 
         /**
          * @brief Caches position and derives Doppler velocity; call Apply() to publish.
@@ -61,14 +59,12 @@ namespace mikoto::audio {
          */
         auto UpdatePosition( const core::float3& position, float timeStep ) -> void;
 
-
         /**
          * @brief Clears the borrowed device pointer, making Apply() a no-op.
          *
          * @note The stored slot index and pose remain unchanged.
          */
         auto Detach() -> void;
-
 
         /**
          * @brief Caches world-space position without changing velocity; call Apply() to publish.
@@ -79,14 +75,12 @@ namespace mikoto::audio {
          */
         auto SetPosition( float x, float y, float z ) -> void;
 
-
         /**
          * @brief Caches world-space position without changing velocity; call Apply() to publish.
          *
          * @param pos World-space position.
          */
         auto SetPosition( const core::float3& pos ) -> void;
-
 
         /**
          * @brief Caches a normalized up direction; call Apply() to publish.
@@ -97,7 +91,6 @@ namespace mikoto::audio {
          */
         auto SetUp( float x, float y, float z ) -> void;
 
-
         /**
          * @brief Caches a normalized up direction; call Apply() to publish.
          *
@@ -105,7 +98,6 @@ namespace mikoto::audio {
          * direction.
          */
         auto SetUp( const core::float3& up ) -> void;
-
 
         /**
          * @brief Caches a normalized forward direction; call Apply() to publish.
@@ -116,7 +108,6 @@ namespace mikoto::audio {
          */
         auto SetForward( float x, float y, float z ) -> void;
 
-
         /**
          * @brief Caches a normalized forward direction; call Apply() to publish.
          *
@@ -124,47 +115,6 @@ namespace mikoto::audio {
          * direction.
          */
         auto SetForward( const core::float3& forward ) -> void;
-
-
-        /**
-         * @brief Gets the cached position.
-         *
-         * @return Borrowed world-space position reference.
-         */
-        MKT_NODISCARD auto GetPosition() const -> const core::float3&;
-
-
-        /**
-         * @brief Gets the cached up direction.
-         *
-         * @return Borrowed up-vector reference.
-         */
-        MKT_NODISCARD auto GetUp() const -> const core::float3&;
-
-
-        /**
-         * @brief Gets the cached forward direction.
-         *
-         * @return Borrowed forward-vector reference.
-         */
-        MKT_NODISCARD auto GetForward() const -> const core::float3&;
-
-
-        /**
-         * @brief Gets the cached velocity.
-         *
-         * @return Borrowed velocity reference in world-space units per second.
-         */
-        MKT_NODISCARD auto GetVelocity() const -> const core::float3&;
-
-
-        /**
-         * @brief Gets the stored listener slot.
-         *
-         * @return Constructor-supplied index; Detach() does not change it.
-         */
-        MKT_NODISCARD auto GetIndex() const -> core::i32;
-
 
         /**
          * @brief Caches a normalized, orthogonal forward/up basis; call Apply() to publish.
@@ -179,7 +129,6 @@ namespace mikoto::audio {
         auto SetOrientation( float forwardX, float forwardY, float forwardZ,
                              float upX, float upY, float upZ ) -> void;
 
-
         /**
          * @brief Caches Doppler velocity; call Apply() to publish.
          *
@@ -189,14 +138,12 @@ namespace mikoto::audio {
          */
         auto SetVelocity( float x, float y, float z ) -> void;
 
-
         /**
          * @brief Caches Doppler velocity; call Apply() to publish.
          *
          * @param vel Velocity vector in world units per second.
          */
         auto SetVelocity( const core::float3& vel ) -> void;
-
 
         /**
          * @brief Publishes cached enabled state, position, orientation, and velocity to the device.
@@ -206,6 +153,40 @@ namespace mikoto::audio {
          */
         auto Apply() const -> void;
 
+        /**
+         * @brief Gets the cached position.
+         *
+         * @return Borrowed world-space position reference.
+         */
+        MKT_NODISCARD auto GetPosition() const -> const core::float3&;
+
+        /**
+         * @brief Gets the cached up direction.
+         *
+         * @return Borrowed up-vector reference.
+         */
+        MKT_NODISCARD auto GetUp() const -> const core::float3&;
+
+        /**
+         * @brief Gets the cached forward direction.
+         *
+         * @return Borrowed forward-vector reference.
+         */
+        MKT_NODISCARD auto GetForward() const -> const core::float3&;
+
+        /**
+         * @brief Gets the cached velocity.
+         *
+         * @return Borrowed velocity reference in world-space units per second.
+         */
+        MKT_NODISCARD auto GetVelocity() const -> const core::float3&;
+
+        /**
+         * @brief Gets the stored listener slot.
+         *
+         * @return Constructor-supplied index; Detach() does not change it.
+         */
+        MKT_NODISCARD auto GetIndex() const -> core::i32;
 
     private:
         core::i32 mIndex{ kInvalidListenerIndex };

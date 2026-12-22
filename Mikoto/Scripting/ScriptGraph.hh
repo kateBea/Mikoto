@@ -58,8 +58,11 @@ namespace mikoto::scripting {
     struct ScriptPin {
         core::u64 mID{};
         eastl::string mName{};
+
         ScriptGraphValueType mType{};
         bool mInput{};
+
+        // Value while nothing is connected.
         core::f32 mNumber{};
         core::float3 mVector{};
         bool mBoolean{};
@@ -89,25 +92,25 @@ namespace mikoto::scripting {
     /** Actor-independent graph document, lowered to runtime lifecycle code when loaded. */
     class ScriptGraph {
     public:
-
         auto RemoveNode( core::u64 id ) -> void;
         auto Disconnect( core::u64 id ) -> void;
 
+        /** Starts an empty graph with Start and Update entry points. */
+        auto InitializeDefault() -> void;
+
         MKT_NODISCARD auto AddNode( ScriptNodeType type, core::float2 position = {} ) -> core::u64;
 
-        MKT_NODISCARD auto CanConnect( core::u64 source, core::u64 destination ) const -> bool;
-        MKT_NODISCARD auto Connect( core::u64 source, core::u64 destination ) -> bool;
-        MKT_NODISCARD auto FindPin( core::u64 id ) const -> const ScriptPin*;
+        MKT_NODISCARD auto Serialize() const -> YAML::Node;
         MKT_NODISCARD auto GetNodes() -> eastl::vector<ScriptNode>&;
+        MKT_NODISCARD auto FindPin( core::u64 id ) const -> const ScriptPin*;
+        MKT_NODISCARD auto Validate() const -> eastl::vector<ScriptDiagnostic>;
         MKT_NODISCARD auto GetNodes() const -> const eastl::vector<ScriptNode>&;
         MKT_NODISCARD auto GetLinks() const -> const eastl::vector<ScriptLink>&;
-        MKT_NODISCARD auto Validate() const -> eastl::vector<ScriptDiagnostic>;
-        MKT_NODISCARD auto Serialize() const -> YAML::Node;
+        MKT_NODISCARD auto Connect( core::u64 source, core::u64 destination ) -> bool;
+        MKT_NODISCARD auto CanConnect( core::u64 source, core::u64 destination ) const -> bool;
 
         // Transactional load: leaves the current document untouched on failure.
         MKT_NODISCARD auto Deserialize( const YAML::Node& document, eastl::string& error ) -> bool;
-        /** Starts an empty graph with Start and Update entry points. */
-        auto InitializeDefault() -> void;
 
     private:
         eastl::vector<ScriptNode> mNodes{};

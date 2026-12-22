@@ -40,12 +40,17 @@ namespace mikoto::editor {
     };
 
     struct TerrainBrushSettings {
+        // What the brush does.
         TerrainEditMode mMode{ TerrainEditMode::eGenerate };
         TerrainSculptTool mSculptTool{ TerrainSculptTool::eRaiseLower };
         core::u32 mLayer{};
+
+        // The brush itself.
         core::f32 mRadius{ 12.0f };
         core::f32 mStrength{ .5f };
         core::f32 mFalloff{ .5f };
+
+        // Settings of the erosion tools.
         renderer::ThermalErosionSettings mThermalErosion{};
         renderer::HydraulicErosionSettings mHydraulicErosion{};
     };
@@ -68,8 +73,8 @@ namespace mikoto::editor {
         auto Undo( EditorState &state ) -> void override;
         auto Redo( EditorState &state ) -> void override;
 
-        MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return { .mKind = UndoDocumentKind::eScene }; }
         MKT_NODISCARD auto GetMemorySize() const -> core::usize override;
+        MKT_NODISCARD auto GetDocument() const -> UndoDocument override { return { .mKind = UndoDocumentKind::eScene }; }
 
     private:
         core::u64 mEntity{};
@@ -86,9 +91,13 @@ namespace mikoto::editor {
 
         TerrainBrushSettings mBrush{};
         bool mEnabled{};
+
+        // The stroke in progress.
         bool mStrokeActive{};
         core::f32 mFlattenHeight{};
         core::f32 mErosionElapsed{};
+
+        // What it edits, and the terrain before it, for undo.
         scene::WorldHandle mScene{};
         core::u64 mEntity{};
         TerrainEditSnapshot mBefore{};

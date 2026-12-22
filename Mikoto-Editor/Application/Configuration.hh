@@ -59,6 +59,7 @@ namespace mikoto::editor {
         auto Load( const filesystem::Path& filePath ) -> void override;
 
     private:
+        // [Internal usage]
         static auto ToBasicType( const auto& v ) -> eastl::any {
             MKT_BEGIN_PROFILER();
             

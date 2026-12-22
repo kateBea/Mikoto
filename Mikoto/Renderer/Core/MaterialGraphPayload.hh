@@ -48,6 +48,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto Prepare( TransferContext& context, FGBufferHandle buffer, core::usize parameterBytes ) -> core::u64;
 
     private:
+        // [Internal types]
         struct TextureBinding {
             asset::AssetHandle<asset::Texture> mRequest{};
             bool mUsed{};

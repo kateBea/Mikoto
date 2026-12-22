@@ -97,11 +97,11 @@ namespace mikoto::asset {
     public:
         explicit AssetStreamingSystem( const AssetStreamingSettings& settings = {} );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
-        auto Update( bool loadOnOwnerThread = false ) -> void;
         auto StopRequests() -> void;
+        auto Update( bool loadOnOwnerThread = false ) -> void;
 
         auto Promote( AssetID id, LoadPriority priority ) -> void;
         auto Enqueue( eastl::function<void()> job, LoadPriority priority, AssetID id = 0, AssetMemoryUsage reservation = {} ) -> void;
@@ -122,6 +122,7 @@ namespace mikoto::asset {
         ~AssetStreamingSystem() override = default;
 
     private:
+        // [Internal types]
         struct Job {
             AssetID mID{};
             LoadPriority mPriority{};
@@ -130,9 +131,10 @@ namespace mikoto::asset {
         };
 
     private:
+        // [Internal usage]
         auto SubmitJob( Job job ) -> void;
-        auto ExecuteJob( Job& job ) -> void;
         auto CollectUnusedAssets() -> void;
+        auto ExecuteJob( Job& job ) -> void;
 
         MKT_NODISCARD auto TryDequeue( Job& job ) -> bool;
         MKT_NODISCARD auto GetPayloadUsage() const -> AssetMemoryUsage;

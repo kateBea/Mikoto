@@ -35,6 +35,7 @@ namespace mikoto::editor {
     class GPUStatsPanel final : public Panel {
     public:
         explicit GPUStatsPanel( const GPUStatsPanelCreateInfo& info );
+
         auto OnRender( core::f32 timestep ) -> void override;
 
     private:

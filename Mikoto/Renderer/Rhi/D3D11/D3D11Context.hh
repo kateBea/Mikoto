@@ -63,15 +63,16 @@ namespace mikoto::renderer::d3d11 {
 
         auto BatchSubmission( rhi::SubmitInfo&& submitInfo, rhi::QueueType queue ) -> void override;
 
+        auto DumpDXGIMessages() -> void;
+
         // D3D11 Specifics
         MKT_NODISCARD auto GetSwapChain() const -> D3D11SwapChainHandle;
         MKT_NODISCARD auto GetDxiFactory() const -> IDXGIFactory2*;
 
-        auto DumpDXGIMessages() -> void;
-
         ~Context() override = default;
 
     private:
+        // [Internal usage]
         MKT_NODISCARD auto InitializeSwapchain() -> bool;
 
     private:

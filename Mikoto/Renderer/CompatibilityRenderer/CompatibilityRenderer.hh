@@ -39,24 +39,27 @@ namespace mikoto::renderer {
     class CompatibilityRenderer final : public ISceneRenderer, public IScenePicking, public ISceneDiagnostics, public IGraphInspection {
     public:
         explicit CompatibilityRenderer( const SceneRendererCreateInfo& createInfo );
-        ~CompatibilityRenderer() override;
 
-        auto Initialize() -> void override;
-        auto Shutdown() -> void override;
-        MKT_NODISCARD auto GetType() const -> SceneRendererType override { return SceneRendererType::eCompatibility; }
-        auto PrepareView( const ViewInputs &inputs ) -> void override;
         auto Render() -> void override;
+        auto Shutdown() -> void override;
+        auto Initialize() -> void override;
+        auto PrepareView( const ViewInputs &inputs ) -> void override;
 
         auto ApplySettings( SceneRenderSettings settings ) -> void override;
-        MKT_NODISCARD auto GetSettings() const -> SceneRenderSettings override;
-
-        MKT_NODISCARD auto GetFinalImage() -> rhi::TextureHandle override;
-        MKT_NODISCARD auto GetRenderResolution() const -> rhi::RenderResolution override;
-        MKT_NODISCARD auto IsPreparing() const -> bool override;
-        MKT_NODISCARD auto IsRenderAvailable() const -> bool override;
 
         auto ResetPathAccumulation() -> void override;
         auto InvalidateSceneOutput() -> void override;
+
+        auto CancelPick() -> void override;
+
+        MKT_NODISCARD auto GetType() const -> SceneRendererType override { return SceneRendererType::eCompatibility; }
+
+        MKT_NODISCARD auto GetSettings() const -> SceneRenderSettings override;
+
+        MKT_NODISCARD auto IsPreparing() const -> bool override;
+        MKT_NODISCARD auto IsRenderAvailable() const -> bool override;
+        MKT_NODISCARD auto GetFinalImage() -> rhi::TextureHandle override;
+        MKT_NODISCARD auto GetRenderResolution() const -> rhi::RenderResolution override;
 
         MKT_NODISCARD auto GetPicking() -> IScenePicking * override { return this; }
         MKT_NODISCARD auto GetDiagnostics() const -> const ISceneDiagnostics * override { return this; }
@@ -65,7 +68,6 @@ namespace mikoto::renderer {
         // IScenePicking
         MKT_NODISCARD auto RequestPick( const ReadPixelViewportInfo& viewport ) -> bool override;
         MKT_NODISCARD auto GetPickResult() -> eastl::optional<core::u32> override;
-        auto CancelPick() -> void override;
         MKT_NODISCARD auto ReadSelectionRectangle(
             const ReadPixelViewportInfo& first,
             const ReadPixelViewportInfo& last ) const -> eastl::vector<core::u32> override;
@@ -89,7 +91,11 @@ namespace mikoto::renderer {
             -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics>& override;
         MKT_NODISCARD auto GetGpuProfiler() const -> GpuQueryProfiler* override;
 
+        ~CompatibilityRenderer() override;
+
     private:
+        // [Internal types]
+
         // What the graph's shape depends on.
         struct GraphKey {
             core::uint2 mSize{};
@@ -109,18 +115,25 @@ namespace mikoto::renderer {
 
         struct Passes;
 
-        MKT_NODISCARD auto GetGraphKey() const -> GraphKey;
-        auto BuildGraph( const GraphKey &key ) -> void;
-        auto RegisterScenePass() -> void;
-        auto RegisterOutput() -> void;
+    private:
+        // [Internal usage]
         auto PrepareFrame() -> bool;
+        auto RegisterOutput() -> void;
+        auto RegisterScenePass() -> void;
+        auto BuildGraph( const GraphKey &key ) -> void;
 
+        MKT_NODISCARD auto GetGraphKey() const -> GraphKey;
+
+    private:
         rhi::IGpuDevice *mDevice{};
         eastl::unique_ptr<Passes> mPasses{};
+
+        // The graph, what it draws into and the key it was built for.
         eastl::unique_ptr<FrameGraph> mGraph{};
         CompatibilityTargets mTargets{};
         GraphKey mGraphKey{};
         eastl::optional<GraphKey> mFailedKey{};// Not retried every frame.
+
         SceneView mSceneView{};
         FGTextureHandle mFinalTarget{};
 

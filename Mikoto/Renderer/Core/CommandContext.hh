@@ -151,13 +151,19 @@ namespace mikoto::renderer {
     struct ExternalComputeDispatch {
         rhi::IGpuDevice *mDevice{};
         rhi::PipelineHandle mPipeline{};
+
+        // Layouts of the resources and the constants.
         rhi::BindingLayoutHandle mResourceLayout{};
         rhi::BindingLayoutHandle mConstantLayout{};
+
         FGBufferHandle mConstants{};
         core::u32 mConstantSlot{};
+
+        // What the shader reads and writes.
         eastl::span<const ExternalComputeTexture> mTextures{};
         eastl::span<const rhi::SamplerHandle> mSamplers{};
         core::u32 mSamplerSlot{};
+
         core::uint3 mGroups{ 1, 1, 1 };
     };
 
@@ -168,14 +174,20 @@ namespace mikoto::renderer {
     public:
         explicit PassContext( FGPassRecording &recording );
 
+        /** A debug region inside the pass's own, so a capture shows what only the pass knows
+         * ( a dispatch's size and sample count ). Close it with EndDebugLabel.
+         */
+        auto BeginDebugLabel( eastl::string_view name ) -> void;
+        auto EndDebugLabel() -> void;
+
         MKT_NODISCARD auto GetAddress( FGBufferHandle buffer ) -> core::u64;
 
-        MKT_NODISCARD auto GetSRV( FGTextureHandle texture ) -> core::u32;
         MKT_NODISCARD auto GetSRV( FGBufferHandle buffer ) -> core::u32;
+        MKT_NODISCARD auto GetSRV( FGTextureHandle texture ) -> core::u32;
         MKT_NODISCARD auto GetSRV( FGAccelerationStructureHandle structure ) -> core::u32;
 
-        MKT_NODISCARD auto GetUAV( FGTextureHandle texture ) -> core::u32;
         MKT_NODISCARD auto GetUAV( FGBufferHandle buffer ) -> core::u32;
+        MKT_NODISCARD auto GetUAV( FGTextureHandle texture ) -> core::u32;
 
         MKT_NODISCARD auto GetSampler( FGSamplerHandle sampler ) -> core::u32;
 
@@ -184,12 +196,6 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD auto GetExternalSRV( rhi::TextureHandle texture ) -> core::u32;
 
-        /** A debug region inside the pass's own, so a capture shows what only the pass knows
-         * ( a dispatch's size and sample count ). Close it with EndDebugLabel.
-         */
-        auto BeginDebugLabel( eastl::string_view name ) -> void;
-        auto EndDebugLabel() -> void;
-
     protected:
         FGPassRecording &mRecording;
     };
@@ -197,9 +203,9 @@ namespace mikoto::renderer {
     /** Uploads and copies. Arguments are always source first, destination second. */
     class TransferContext final : public PassContext {
     public:
-        using PassContext::PassContext;
-        
         static constexpr FGPassType kPassType{ FGPassType::eTransfer };
+
+        using PassContext::PassContext;
 
         auto Upload( FGBufferHandle buffer, core::usize offset, const void *data, core::usize bytes ) -> void;
 
@@ -269,9 +275,9 @@ namespace mikoto::renderer {
             BindConstants( slot, MKT_ADDRESSOF( constants ), sizeof( T ) );
         }
 
+        auto BindBuffer( core::u32 slot, FGBufferHandle buffer ) -> void;
         auto BindTexture( core::u32 slot, FGTextureHandle texture ) -> void;
         auto BindSampler( core::u32 slot, FGSamplerHandle sampler ) -> void;
-        auto BindBuffer( core::u32 slot, FGBufferHandle buffer ) -> void;
 
         /** A texture read straight from its owner (asset or material images), outside graph
          * tracking, like GetExternalSRV. The owner keeps it shader-readable.
@@ -296,8 +302,8 @@ namespace mikoto::renderer {
 
         using ShaderContext::ShaderContext;
 
-        auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void;
         auto DispatchExternalCompute( const ExternalComputeDispatch &dispatch ) -> void;
+        auto Dispatch( core::u32 groupsX, core::u32 groupsY, core::u32 groupsZ ) -> void;
 
         // Denoiser state and images must be declared by the pass. These operations
         // record through the RHI and never submit work or expose native commands.
@@ -337,9 +343,9 @@ namespace mikoto::renderer {
 
         using ShaderContext::ShaderContext;
 
-        auto BeginRender( const RenderBeginDescription &description ) -> void;
         auto EndRender() -> void;
         auto SetViewport( const rhi::ViewportState &viewport ) -> void;
+        auto BeginRender( const RenderBeginDescription &description ) -> void;
 
         /** Wide lines are optional hardware support (Vulkan only, device dependent). */
         auto SetLineWidth( core::f32 width ) -> void;
@@ -399,6 +405,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto IsEmpty() const -> bool;
 
     private:
+        // [Internal types]
         struct Record {
             FGBufferHandle mBuffer{};
             core::usize mOffset{};

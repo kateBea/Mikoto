@@ -48,33 +48,44 @@ namespace mikoto::scene {
     public:
         KeyframeAnimationComponent() = default;
         KeyframeAnimationComponent( const KeyframeAnimationComponent &other );
-        auto operator=( const KeyframeAnimationComponent &other ) -> KeyframeAnimationComponent &;
         KeyframeAnimationComponent( KeyframeAnimationComponent && ) noexcept = default;
+
+        auto operator=( const KeyframeAnimationComponent &other ) -> KeyframeAnimationComponent &;
         auto operator=( KeyframeAnimationComponent && ) noexcept -> KeyframeAnimationComponent & = default;
 
-        auto Play( Actor &entity, bool preview ) -> void;
         auto Pause() -> void;
         auto Stop( Actor &entity ) -> void;
+        auto Apply( Actor &entity ) const -> void;
+        auto Play( Actor &entity, bool preview ) -> void;
         auto Seek( Actor &entity, core::f64 frame ) -> void;
         auto Update( Actor &entity, core::f64 seconds ) -> void;
-        auto Apply( Actor &entity ) const -> void;
-        MKT_NODISCARD auto GetFrame() const -> core::f64;
+        auto RestoreLightProperties( LightComponent &light ) const -> void;
+
         MKT_NODISCARD auto IsPlaying() const -> bool;
         MKT_NODISCARD auto IsPreviewing() const -> bool;
+        MKT_NODISCARD auto GetFrame() const -> core::f64;
         MKT_NODISCARD auto GetRestTransform() const -> const core::float4x4 &;
-        auto RestoreLightProperties( LightComponent &light ) const -> void;
+
         MKT_NODISCARD static auto ReadProperty( const Actor &entity, animation::KeyframeChannel channel ) -> core::float3;
 
+    public:
         animation::KeyframeClip mClip{};
 
     private:
+        // [Internal usage]
         auto CaptureRest( const Actor &entity ) -> void;
+
+    private:
+        // What the actor looked like before the animation.
         core::float4x4 mRestTransform{ 1.0f };
         std::array<core::float3, 3> mRestLightColors{};
         std::array<core::f32, 3> mRestLightIntensities{};
+
+        // Playback.
         core::f64 mFrame{};
         bool mPlaying{};
         bool mPreviewing{};
+
         bool mHasSnapshot{};
         bool mHadLight{};
     };

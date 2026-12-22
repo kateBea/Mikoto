@@ -44,13 +44,17 @@ namespace mikoto::memory {
     };
 
     struct AllocationCounters {
+        // In use now.
         core::u64 mLiveBytes{};
         core::u64 mLiveBackingBytes{};
         core::u64 mLiveAllocations{};
+
+        // Since the start.
         core::u64 mAllocatedBytes{};
         core::u64 mFreedBytes{};
         core::u64 mAllocations{};
         core::u64 mFrees{};
+
         core::u64 mFailures{};
     };
 
@@ -90,6 +94,7 @@ namespace mikoto::memory {
     class AllocationScope final : public core::INonCopyable, public core::INonMoveable {
     public:
         explicit AllocationScope( core::cstr name ) noexcept;
+
         ~AllocationScope();
 
     private:

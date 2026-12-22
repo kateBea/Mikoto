@@ -56,7 +56,6 @@ namespace mikoto::logging {
          */
         virtual auto Log( Severity severity, eastl::string_view message ) -> void = 0;
 
-
         /** @brief Dispatches structured exception metadata at the specified severity level.
          *
          * @param severity The destination urgency tier.
@@ -64,13 +63,11 @@ namespace mikoto::logging {
          */
         virtual auto Log( Severity severity, const core::Exception& exception ) -> void = 0;
 
-
         /** @brief Logs a raw text message at the Trace level.
          *
          * @param message The raw string text to append to the log.
          */
         virtual auto LogTrace( eastl::string_view message ) -> void = 0;
-
 
         /** @brief Logs a raw text message at the Debug level.
          *
@@ -78,13 +75,11 @@ namespace mikoto::logging {
          */
         virtual auto LogDebug( eastl::string_view message ) -> void = 0;
 
-
         /** @brief Logs a raw text message at the Error level.
          *
          * @param message The raw string text to append to the log.
          */
         virtual auto LogError( eastl::string_view message ) -> void = 0;
-
 
         /** @brief Logs a raw text message at the Warning level.
          *
@@ -92,13 +87,11 @@ namespace mikoto::logging {
          */
         virtual auto LogWarning( eastl::string_view message ) -> void = 0;
 
-
         /** @brief Logs a raw text message at the Critical level.
          *
          * @param message The raw string text to append to the log.
          */
         virtual auto LogCritical( eastl::string_view message ) -> void = 0;
-
 
         /** @brief Logs a raw text message at the Information level.
          *
@@ -106,13 +99,11 @@ namespace mikoto::logging {
          */
         virtual auto LogInformation( eastl::string_view message ) -> void = 0;
 
-
         /** @brief Logs structured exception metadata at the Trace level.
          *
          * @param exception The core exception instance to extract data from.
          */
         virtual auto LogTrace( const core::Exception& exception ) -> void = 0;
-
 
         /** @brief Logs structured exception metadata at the Debug level.
          *
@@ -120,13 +111,11 @@ namespace mikoto::logging {
          */
         virtual auto LogDebug( const core::Exception& exception ) -> void = 0;
 
-
         /** @brief Logs structured exception metadata at the Error level.
          *
          * @param exception The core exception instance to extract data from.
          */
         virtual auto LogError( const core::Exception& exception ) -> void = 0;
-
 
         /** @brief Logs structured exception metadata at the Warning level.
          *
@@ -134,13 +123,11 @@ namespace mikoto::logging {
          */
         virtual auto LogWarning( const core::Exception& exception ) -> void = 0;
 
-
         /** @brief Logs structured exception metadata at the Critical level.
          *
          * @param exception The core exception instance to extract data from.
          */
         virtual auto LogCritical( const core::Exception& exception ) -> void = 0;
-
 
         /** @brief Logs structured exception metadata at the Information level.
          *
@@ -148,13 +135,11 @@ namespace mikoto::logging {
          */
         virtual auto LogInformation( const core::Exception& exception ) -> void = 0;
 
-
         /** @brief Restricts output by discarding logs carrying a lower severity level.
          *
          * @param severity The minimum inclusive severity threshold to process.
          */
         virtual auto SetLevel( Severity severity ) -> void = 0;
-
 
         /** @brief Updates the structural output formatting layout across all active targets.
          *
@@ -164,17 +149,14 @@ namespace mikoto::logging {
          */
         virtual auto SetPattern( eastl::string_view pattern ) -> void = 0;
 
-
         /** @brief Manually forces immediate block-synchronization of unwritten buffers to underlying sinks. */
         virtual auto Flush() -> void = 0;
-
 
         /** @brief Configures automated flush operations when a message meets or exceeds a specific threshold.
          *
          * @param severity The inclusive lower-bound threshold triggering an immediate physical flush.
          */
         virtual auto FlushOn( Severity severity ) -> void = 0;
-
 
         /** @brief Configures or redirects the primary target sink subsystem destination.
          *
@@ -183,13 +165,11 @@ namespace mikoto::logging {
          */
         virtual auto SetLogOutput( Output output, eastl::string_view path ) -> void = 0;
 
-
         /** @brief Returns the active minimum inclusive logging threshold.
          *
          * @return The current severity filter level.
          */
         MKT_NODISCARD virtual auto GetLevel() const -> Severity = 0;
-
 
         /** @brief Returns the minimum logging tier configured to trigger an automated sink flush.
          *
@@ -197,13 +177,11 @@ namespace mikoto::logging {
          */
         MKT_NODISCARD virtual auto GetFlushLevel() const -> Severity = 0;
 
-
         /** @brief Returns the unique identifying name of this logger instance.
          *
          * @return A view of the underlying logger instance name.
          */
         MKT_NODISCARD virtual auto GetName() const -> eastl::string_view = 0;
-
 
         /** @brief Evaluates whether a log statement will pass the active level filter.
          *
@@ -216,9 +194,6 @@ namespace mikoto::logging {
     class DefaultLogger final : public ILogger {
     public:
         explicit DefaultLogger();
-
-        // Concrete access is needed only for the console observer and legacy file logging.
-        MKT_NODISCARD static auto GetPtr() -> DefaultLogger*;
 
         auto GetStdOutLog() const -> std::shared_ptr<spdlog::logger>;
         auto GetStdErrLog() const -> std::shared_ptr<spdlog::logger>;
@@ -256,11 +231,15 @@ namespace mikoto::logging {
         MKT_NODISCARD auto GetName() const -> eastl::string_view override;
         MKT_NODISCARD auto ShouldLog( Severity severity ) const -> bool override;
 
+        // Concrete access is needed only for the console observer and legacy file logging.
+        MKT_NODISCARD static auto GetPtr() -> DefaultLogger*;
+
         ~DefaultLogger() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
     private:
         // spdlog uses std::shared_ptr

@@ -42,14 +42,18 @@ namespace mikoto::renderer {
     // Keep scene UI and diagnostics on the same canvas shader layout.
     struct CanvasQuad {
         core::float4 mPositions[4]{};
+
         core::float4 mColor{};
         core::float4 mUV{0, 0, 1, 1};
         core::float2 mSize{};
+
         core::f32 mRounding{};
         core::f32 mStroke{};
+
         core::u32 mTexture{};
         core::u32 mKind{};
         core::f32 mDistanceRange{};
+
         core::f32 mPadding{};
     };
 
@@ -173,6 +177,23 @@ namespace mikoto::renderer {
     };
 
     struct CanvasCommand {
+    public:
+        // File-backed sprites retain identity; generated images use the raw overload.
+        auto SetTexture( asset::AssetHandle<asset::Texture> texture ) -> void;
+        auto SetTexture( renderer::rhi::TextureHandle texture ) -> void;
+
+        MKT_NODISCARD auto GetTexture() const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetTextureAsset() const -> const asset::AssetHandle<asset::Texture>&;
+
+        /** A dropdown or list's options: the text's lines. */
+        MKT_NODISCARD auto GetOptionCount() const -> core::i32;
+        MKT_NODISCARD auto GetOption( core::i32 index ) const -> eastl::string_view;
+        /** The height of one option's row, in canvas pixels. */
+        MKT_NODISCARD auto GetRowHeight() const -> core::f32;
+        /** The rows a list shows at once. */
+        MKT_NODISCARD auto GetVisibleRows( core::f32 height ) const -> core::i32;
+
+    public:
         // Identity belongs to the canvas, not the scene registry. Reordering
         // widgets must not redirect input or script references to another widget.
         mutable CanvasElementId mId{};
@@ -185,11 +206,6 @@ namespace mikoto::renderer {
         core::float2 mEnd{};
 
         renderer::FontHandle mFont{};
-        // File-backed sprites retain identity; generated images use the raw overload.
-        auto SetTexture( asset::AssetHandle<asset::Texture> texture ) -> void;
-        auto SetTexture( renderer::rhi::TextureHandle texture ) -> void;
-        MKT_NODISCARD auto GetTexture() const -> renderer::rhi::TextureHandle;
-        MKT_NODISCARD auto GetTextureAsset() const -> const asset::AssetHandle<asset::Texture>&;
 
         eastl::string mText{};
         renderer::rhi::Color mColor{};
@@ -204,9 +220,12 @@ namespace mikoto::renderer {
         core::f32 mValue{};
         /** The chosen option of a dropdown or list, an index into the text's lines. */
         core::i32 mSelected{};
+
         bool mEnabled{ true };
         bool mVisible{ true };
         bool mInteractable{ true };
+
+        // What the pointer did this frame.
         bool mHovered{};
         bool mPressed{};
         bool mFocused{};
@@ -217,14 +236,6 @@ namespace mikoto::renderer {
         core::i32 mHighlighted{};
         /** The first option a list shows ( transient ). */
         core::i32 mScroll{};
-
-        /** A dropdown or list's options: the text's lines. */
-        MKT_NODISCARD auto GetOptionCount() const -> core::i32;
-        MKT_NODISCARD auto GetOption( core::i32 index ) const -> eastl::string_view;
-        /** The height of one option's row, in canvas pixels. */
-        MKT_NODISCARD auto GetRowHeight() const -> core::f32;
-        /** The rows a list shows at once. */
-        MKT_NODISCARD auto GetVisibleRows( core::f32 height ) const -> core::i32;
 
     private:
         asset::AssetHandle<asset::Texture> mTextureAsset{};
@@ -253,47 +264,25 @@ namespace mikoto::renderer {
         Canvas() = default;
         Canvas( const Canvas& other );
         Canvas( Canvas&& other ) noexcept = default;
+
         auto operator=( const Canvas& other ) -> Canvas&;
         auto operator=( Canvas&& other ) noexcept -> Canvas& = default;
+
         /// Clear authored widgets for rebuilding an immediate-mode canvas.
         auto Begin() -> void;
         auto End() -> void;
         auto SetReferenceSize( core::float2 size ) -> void;
-        MKT_NODISCARD auto GetReferenceSize() const -> core::float2;
-        /**
-         * @brief Resolves the root canvas dimensions without stretching its reference pixels.
-         * @param viewportSize Displayed image dimensions in pixels, excluding letterboxing.
-         * @returns Root dimensions in reference pixels. Overlay canvases keep the reference height
-         * and adjust the width to the viewport aspect ratio; world canvases retain their reference size.
-         */
-        MKT_NODISCARD auto GetLayoutSize( core::float2 viewportSize ) const -> core::float2;
-        MKT_NODISCARD auto GetWorldScale() const -> core::f32;
         auto SetWorldScale( core::f32 value ) -> void;
-        MKT_NODISCARD auto GetSortOrder() const -> core::i32;
         auto SetSortOrder( core::i32 value ) -> void;
         // Legacy indexed editing remains available. Prefer the identity-based
         // APIs for structural changes; pointers/references expire on insertion.
         auto GetEditableCommands() -> eastl::vector<CanvasCommand>&;
-        /// Own a widget beneath parent (zero means canvas root). Returns zero for an invalid parent.
-        MKT_NODISCARD auto AddElement( CanvasCommand command, CanvasElementId parent = kInvalidCanvasElement ) -> CanvasElementId;
         /// Remove a widget and its descendants; IDs of surviving widgets are unchanged.
         auto RemoveElement( CanvasElementId id ) -> bool;
         /// Change painter order among siblings; negative moves earlier, positive later.
         auto MoveElement( CanvasElementId id, core::i32 direction ) -> bool;
         /// Reparent without changing local layout values. Reject missing parents and cycles.
         auto SetParent( CanvasElementId id, CanvasElementId parent ) -> bool;
-        MKT_NODISCARD auto FindElement( CanvasElementId id ) -> CanvasCommand*;
-        MKT_NODISCARD auto FindElement( CanvasElementId id ) const -> const CanvasCommand*;
-        /// Find the first named widget. Prefer unique names when scripts bind by name.
-        MKT_NODISCARD auto FindElement( eastl::string_view name ) const -> CanvasElementId;
-        /**
-         * @brief Resolves the widget hierarchy in painter order using the supplied root dimensions.
-         * @param rootSize Root dimensions in reference pixels, normally obtained from GetLayoutSize.
-         * Zero dimensions use the authored reference resolution.
-         * @returns Resolved elements; the view expires on the next layout resolution or structural edit.
-         */
-        MKT_NODISCARD auto GetResolvedElements( core::float2 rootSize = {} ) const -> eastl::span<const CanvasResolvedElement>;
-        MKT_NODISCARD auto IsHierarchyValid() const -> bool;
         /**
          * @brief Updates pointer interaction against the same root layout used for rendering.
          * @param position Pointer position in canvas reference pixels.
@@ -306,14 +295,6 @@ namespace mikoto::renderer {
         auto HandlePointer( core::float2 position, bool down, bool pressed, bool released, core::float2 rootSize = {} ) -> bool;
         auto CancelPointer() -> void;
         auto ClearFocus() -> void;
-        MKT_NODISCARD auto HasPointerCapture() const -> bool;
-        MKT_NODISCARD auto HasFocus() const -> bool;
-        /**
-         * @brief Indicates whether keyboard navigation should display a focus outline.
-         * @returns True when a widget has keyboard navigation focus; mouse clicks retain logical
-         * focus for subsequent key input without displaying the outline.
-         */
-        MKT_NODISCARD auto HasNavigationFocus() const -> bool;
         auto HandleNavigation( CanvasNavigation action ) -> bool;
         auto ConsumeClick( core::usize command ) -> bool;
         /// Read and clear the latched activation event (pointer release or keyboard activation).
@@ -326,7 +307,6 @@ namespace mikoto::renderer {
         auto SetSelected( CanvasElementId id, core::i32 index ) -> void;
         /// Give a control the navigation focus, as arrows or a gamepad would ( zero clears it ).
         auto Focus( CanvasElementId id ) -> void;
-        MKT_NODISCARD auto GetFocusedElement() const -> CanvasElementId;
         /// Read and clear the latched cancel ( Escape or the gamepad's back button ) a menu goes back on.
         auto ConsumeCancel() -> bool;
 
@@ -347,24 +327,47 @@ namespace mikoto::renderer {
         auto AddToggle( const CanvasRectTransform& rect, eastl::string_view label, bool checked, const rhi::Color& color ) -> core::usize;
         auto AddSlider( const CanvasRectTransform& rect, float value, const rhi::Color& color ) -> core::usize;
 
+        MKT_NODISCARD auto GetReferenceSize() const -> core::float2;
+        /**
+         * @brief Resolves the root canvas dimensions without stretching its reference pixels.
+         * @param viewportSize Displayed image dimensions in pixels, excluding letterboxing.
+         * @returns Root dimensions in reference pixels. Overlay canvases keep the reference height
+         * and adjust the width to the viewport aspect ratio; world canvases retain their reference size.
+         */
+        MKT_NODISCARD auto GetLayoutSize( core::float2 viewportSize ) const -> core::float2;
+        MKT_NODISCARD auto GetWorldScale() const -> core::f32;
+        MKT_NODISCARD auto GetSortOrder() const -> core::i32;
+        /// Own a widget beneath parent (zero means canvas root). Returns zero for an invalid parent.
+        MKT_NODISCARD auto AddElement( CanvasCommand command, CanvasElementId parent = kInvalidCanvasElement ) -> CanvasElementId;
+        MKT_NODISCARD auto FindElement( CanvasElementId id ) -> CanvasCommand*;
+        MKT_NODISCARD auto FindElement( CanvasElementId id ) const -> const CanvasCommand*;
+        /// Find the first named widget. Prefer unique names when scripts bind by name.
+        MKT_NODISCARD auto FindElement( eastl::string_view name ) const -> CanvasElementId;
+        /**
+         * @brief Resolves the widget hierarchy in painter order using the supplied root dimensions.
+         * @param rootSize Root dimensions in reference pixels, normally obtained from GetLayoutSize.
+         * Zero dimensions use the authored reference resolution.
+         * @returns Resolved elements; the view expires on the next layout resolution or structural edit.
+         */
+        MKT_NODISCARD auto GetResolvedElements( core::float2 rootSize = {} ) const -> eastl::span<const CanvasResolvedElement>;
+        MKT_NODISCARD auto IsHierarchyValid() const -> bool;
+        MKT_NODISCARD auto HasPointerCapture() const -> bool;
+        MKT_NODISCARD auto HasFocus() const -> bool;
+        /**
+         * @brief Indicates whether keyboard navigation should display a focus outline.
+         * @returns True when a widget has keyboard navigation focus; mouse clicks retain logical
+         * focus for subsequent key input without displaying the outline.
+         */
+        MKT_NODISCARD auto HasNavigationFocus() const -> bool;
+        MKT_NODISCARD auto GetFocusedElement() const -> CanvasElementId;
+
         MKT_NODISCARD auto IsOverlay() const -> bool;
         MKT_NODISCARD auto GetCamera() const -> const scene::Camera*;
 
         MKT_NODISCARD auto GetCommands() const -> eastl::span<const CanvasCommand>;
 
     private:
-        auto RebuildIndex() const -> void;
-        auto SetFocus( CanvasElementId id, bool navigation = false ) -> void;
-        auto Activate( CanvasCommand& command ) -> void;
-        auto CloseDropdowns() -> void;
-        /** The control nearest the focused one in a direction ( x, y in canvas pixels, +Y down ). */
-        MKT_NODISCARD auto FindNeighbour( eastl::span<const CanvasResolvedElement> elements, core::float2 direction ) const -> CanvasElementId;
-        /** The option row of a dropdown's open list or a list under a local position; -1 for none. */
-        MKT_NODISCARD auto FindRow( const CanvasResolvedElement& element, core::float2 local ) const -> core::i32;
-        auto ScrollToSelection( CanvasCommand& command, core::f32 height ) const -> void;
-        MKT_NODISCARD auto HitTest( const CanvasResolvedElement& element, core::float2 position ) const -> bool;
-        MKT_NODISCARD auto ToLocal( const CanvasResolvedElement& element, core::float2 position ) const -> core::float2;
-
+        // [Internal types]
         struct HierarchyLink {
             core::usize mParent{ ~core::usize{} };
             core::usize mFirstChild{ ~core::usize{} };
@@ -372,21 +375,45 @@ namespace mikoto::renderer {
             core::usize mLastChild{ ~core::usize{} };
             core::usize mResolvedIndex{ ~core::usize{} };
         };
+
+    private:
+        // [Internal usage]
+        auto CloseDropdowns() -> void;
+        auto RebuildIndex() const -> void;
+        auto Activate( CanvasCommand& command ) -> void;
+        auto SetFocus( CanvasElementId id, bool navigation = false ) -> void;
+        auto ScrollToSelection( CanvasCommand& command, core::f32 height ) const -> void;
+
+        /** The control nearest the focused one in a direction ( x, y in canvas pixels, +Y down ). */
+        MKT_NODISCARD auto FindNeighbour( eastl::span<const CanvasResolvedElement> elements, core::float2 direction ) const -> CanvasElementId;
+        /** The option row of a dropdown's open list or a list under a local position; -1 for none. */
+        MKT_NODISCARD auto FindRow( const CanvasResolvedElement& element, core::float2 local ) const -> core::i32;
+        MKT_NODISCARD auto HitTest( const CanvasResolvedElement& element, core::float2 position ) const -> bool;
+        MKT_NODISCARD auto ToLocal( const CanvasResolvedElement& element, core::float2 position ) const -> core::float2;
+
+    private:
         const scene::Camera* mCamera{ nullptr };
+
         eastl::vector<CanvasCommand> mCommands{};
+
+        // Rebuilt on demand from the commands.
         mutable ankerl::unordered_dense::map<CanvasElementId, core::usize> mElementIndices{};
         mutable eastl::vector<HierarchyLink> mHierarchy{};
         mutable eastl::vector<CanvasResolvedElement> mResolvedElements{};
         mutable eastl::vector<core::usize> mTraversal{};
+
         mutable CanvasElementId mNextElementId{ 1 };
         mutable bool mIndexDirty{ true };
 
         // This is only here because we can visualize the canvas in 3D
         // or have it as an overlay
         bool mIsOverlay{ true };
+
         core::float2 mReferenceSize{ 1920, 1080 };
         core::f32 mWorldScale{ 0.001f };
         core::i32 mSortOrder{};
+
+        // Pointer and keyboard focus.
         CanvasElementId mPressedElement{};
         CanvasElementId mFocusedElement{};
         bool mNavigationFocus{};

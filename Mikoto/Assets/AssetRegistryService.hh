@@ -85,8 +85,8 @@ namespace mikoto::asset {
     public:
         explicit AssetRegistryService( const AssetRegistryServiceDescription& options );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         // The one way to load: Load streams in the background, LoadNow imports on the calling
         // thread for the few callers that need the result at once, and Create registers an
@@ -132,26 +132,6 @@ namespace mikoto::asset {
             return handle;
         }
 
-        template<typename T>
-        MKT_NODISCARD auto TryGet( const AssetHandle<T>& handle ) const -> const T* {
-            return handle.GetIfReady().GetPtr();
-        }
-
-        template<typename T>
-        MKT_NODISCARD auto GetState( const AssetHandle<T>& handle ) const -> AssetState {
-            return handle.GetState();
-        }
-
-        template<typename T>
-        MKT_NODISCARD auto GetProgress( const AssetHandle<T>& handle ) const -> core::f32 {
-            return handle.GetProgress();
-        }
-
-        template<typename T>
-        MKT_NODISCARD auto IsLoaded( AssetRef<T> reference ) const -> bool {
-            return mStreamingSystem->GetRegistry<T>().GetLoadState( reference.GetPath() ) == AssetState::eReady;
-        }
-
         auto UpdateStreaming() -> void;
         auto SetCompressTextures( bool enabled ) -> void;
 
@@ -173,7 +153,27 @@ namespace mikoto::asset {
                 return result;
             }
         }
- 
+
+        template<typename T>
+        MKT_NODISCARD auto TryGet( const AssetHandle<T>& handle ) const -> const T* {
+            return handle.GetIfReady().GetPtr();
+        }
+
+        template<typename T>
+        MKT_NODISCARD auto GetState( const AssetHandle<T>& handle ) const -> AssetState {
+            return handle.GetState();
+        }
+
+        template<typename T>
+        MKT_NODISCARD auto GetProgress( const AssetHandle<T>& handle ) const -> core::f32 {
+            return handle.GetProgress();
+        }
+
+        template<typename T>
+        MKT_NODISCARD auto IsLoaded( AssetRef<T> reference ) const -> bool {
+            return mStreamingSystem->GetRegistry<T>().GetLoadState( reference.GetPath() ) == AssetState::eReady;
+        }
+
         MKT_NODISCARD auto GetMetadata( AssetID id ) const -> const AssetMetadata *;
         MKT_NODISCARD auto FindMetadata( AssetID id ) const -> eastl::optional<AssetMetadata>;
 
@@ -239,43 +239,40 @@ namespace mikoto::asset {
         MKT_NODISCARD auto DeSerializeMaterial( filesystem::FileHandle file ) const -> material::MaterialHandle;
         MKT_NODISCARD auto DeSerializeMaterial( const filesystem::Path& file ) const -> material::MaterialHandle;
 
-        MKT_NODISCARD auto CreateMaterial( const material::SurfaceMaterialDescription& spec) -> material::MaterialHandle;
         MKT_NODISCARD auto CreateMaterial( const material::SkyboxMaterialDescription& desc) -> material::MaterialHandle;
-        MKT_NODISCARD auto CreateMaterial( const material::PostProcessMaterialDescription& desc) -> material::MaterialHandle;
+        MKT_NODISCARD auto CreateMaterial( const material::SurfaceMaterialDescription& spec) -> material::MaterialHandle;
         MKT_NODISCARD auto CreateMaterial( const particles::ParticleMaterialDescription& desc ) -> material::MaterialHandle;
+        MKT_NODISCARD auto CreateMaterial( const material::PostProcessMaterialDescription& desc) -> material::MaterialHandle;
 
         MKT_NODISCARD auto SaveAssetMetadata( const AssetMetadata& metadata, const filesystem::Path& cacheRoot ) -> bool;
         MKT_NODISCARD auto LoadAssetMetadata( const filesystem::Path& path, AssetType type, const filesystem::Path& cacheRoot ) -> AssetMetadata;
 
     private:
-        template<typename Description>
-        MKT_NODISCARD static auto DescriptionPath( const Description &description ) -> filesystem::Path {
-            if ( !description.mPath.IsEmpty() ) {
-                return description.mPath;
-            }
+        // [Internal types]
 
-            // We check if description supports getting its mFile
-            if constexpr ( requires { description.mFile; } ) {
-                return description.mFile ? description.mFile->GetPath() : filesystem::Path{};
-            }
+        // Resource compilers
+        struct MaterialFunctionEntry {
+            std::filesystem::file_time_type mWriteTime{};
+            material::graph::MaterialDocument mDocument{};
+        };
 
-            return {};
-        }
+        // Material graphs by file, reread when the file changes ( instance parents ).
+        struct MaterialGraphFile {
+            std::filesystem::file_time_type mWriteTime{};
+            eastl::string mType{};
+            YAML::Node mGraph{};
+        };
 
-        template<typename Description>
-        static auto SetDescriptionPath( Description& description, const filesystem::Path& path ) -> void {
-            const auto existing{ DescriptionPath( description ) };
-            if ( !existing.IsEmpty() && GetHashedAssetID( existing ) != GetHashedAssetID( path ) ) {
-                MKT_THROW_RUNTIME_ERROR( "Load description and asset reference name different sources." );
-            }
+        struct ParameterCollectionEntry {
+            std::filesystem::file_time_type mWriteTime{};
+            material::graph::ParameterCollection mCollection{};
+        };
 
-            description.mPath = path;
-        }
-
-        template<AssetClass T>
-        MKT_NODISCARD static auto MakeDescription( const typename T::Description &description ) -> typename T::Description {
-            return description;
-        }
+    private:
+        // [Internal usage]
+        auto LoadDummyAssets() -> void;
+        auto RecordModelMetadata( const ModelHandle& model ) -> void;
+        auto CreateAssetCacheFolder(const filesystem::Path& path) -> void;
 
         // A load by path starts from the asset's kDefaultDescription when it has one.
         template<AssetClass T>
@@ -337,13 +334,38 @@ namespace mikoto::asset {
         MKT_NODISCARD auto LoadFont( const asset::FontLoadDescription &description ) -> renderer::FontHandle;
 
         MKT_NODISCARD auto LoadMaterial( const filesystem::Path &uri ) -> material::MaterialHandle;
-        MKT_NODISCARD auto LoadParticleEffect( const particles::ParticleEffectLoadDescription& description ) -> core::Ref<particles::ParticleEffect>;
         MKT_NODISCARD auto RegisterMetadata( const filesystem::Path &path, AssetType type ) -> AssetID;
         MKT_NODISCARD auto CreateTextureResource( const filesystem::Path& path ) -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto LoadParticleEffect( const particles::ParticleEffectLoadDescription& description ) -> core::Ref<particles::ParticleEffect>;
 
-        auto LoadDummyAssets() -> void;
-        auto RecordModelMetadata( const ModelHandle& model ) -> void;
-        auto CreateAssetCacheFolder(const filesystem::Path& path) -> void;
+        template<typename Description>
+        MKT_NODISCARD static auto DescriptionPath( const Description &description ) -> filesystem::Path {
+            if ( !description.mPath.IsEmpty() ) {
+                return description.mPath;
+            }
+
+            // We check if description supports getting its mFile
+            if constexpr ( requires { description.mFile; } ) {
+                return description.mFile ? description.mFile->GetPath() : filesystem::Path{};
+            }
+
+            return {};
+        }
+
+        template<typename Description>
+        static auto SetDescriptionPath( Description& description, const filesystem::Path& path ) -> void {
+            const auto existing{ DescriptionPath( description ) };
+            if ( !existing.IsEmpty() && GetHashedAssetID( existing ) != GetHashedAssetID( path ) ) {
+                MKT_THROW_RUNTIME_ERROR( "Load description and asset reference name different sources." );
+            }
+
+            description.mPath = path;
+        }
+
+        template<AssetClass T>
+        MKT_NODISCARD static auto MakeDescription( const typename T::Description &description ) -> typename T::Description {
+            return description;
+        }
 
     private:
         static inline const filesystem::Path kAssetCachePathBase{ "Assets/.cache" };
@@ -352,7 +374,6 @@ namespace mikoto::asset {
 
         static inline const filesystem::Path kDummyTexturePath{ "Resources/Textures/texture.png" };
 
-    private:
         // Devices
         audio::AudioDevice* mAudioDevice{ nullptr };
         renderer::rhi::IGpuDevice* mGpuDevice{ nullptr };
@@ -361,24 +382,6 @@ namespace mikoto::asset {
         eastl::unique_ptr<MeshFactory> mMeshFactory{};
         eastl::unique_ptr<FontFactory> mFontFactory{};
         eastl::unique_ptr<AssetStreamingSystem> mStreamingSystem{};
-
-        // Resource compilers
-        struct MaterialFunctionEntry {
-            std::filesystem::file_time_type mWriteTime{};
-            material::graph::MaterialDocument mDocument{};
-        };
-
-        // Material graphs by file, reread when the file changes ( instance parents ).
-        struct MaterialGraphFile {
-            std::filesystem::file_time_type mWriteTime{};
-            eastl::string mType{};
-            YAML::Node mGraph{};
-        };
-
-        struct ParameterCollectionEntry {
-            std::filesystem::file_time_type mWriteTime{};
-            material::graph::ParameterCollection mCollection{};
-        };
 
         // Entries stay allocated while cached, so returned pointers outlive later lookups.
         std::mutex mParameterCollectionsMutex{};

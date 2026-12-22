@@ -41,6 +41,7 @@ namespace mikoto::asset {
 
         auto GetFile() const -> filesystem::FileHandle;
         auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
+
     private:
         filesystem::FileHandle mFile{};
     };

@@ -126,6 +126,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetDrawnStrandCount() const -> core::u32;
 
     private:
+        // [Internal types]
         struct HairDraw {
             core::u32 mGroom{};
             core::u32 mDrawn{};
@@ -134,6 +135,9 @@ namespace mikoto::renderer {
             core::u32 mVertexCount{};
         };
 
+    private:
+        // [Internal usage]
+
         /** Picks this frame's draws: @p shadows keeps grooms outside the camera's view too. */
         auto SelectDraws( eastl::vector<HairDraw> &draws, bool shadows ) const -> core::u32;
         auto SelectDraws() -> void;
@@ -141,14 +145,21 @@ namespace mikoto::renderer {
         /** Draws every selected groom with @p parameters, filling in each draw's own fields. */
         auto DrawStrands( RasterContext &ctx, HairRasterParameters parameters ) const -> void;
 
+    private:
+        // The view.
         const scene::World *mScene{};
         const scene::Camera *mCamera{};
+
+        // The world's hair, or stand-ins without any.
         WorldRenderState *mWorldState{};
         HairWorld *mWorld{};
         eastl::array<eastl::shared_ptr<FGSharedBufferStorage>, kHairStorageCount> mPlaceholders{};
+
+        // Grooms to draw.
         eastl::vector<HairDraw> mDraws{};
         eastl::vector<HairDraw> mShadowDraws{};
         core::u32 mDrawnStrands{};
+
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
     };
 

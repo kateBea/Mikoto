@@ -57,32 +57,33 @@ namespace mikoto::renderer {
             SetColor( color );
         }
 
-        auto SetColor( const core::float3 &color ) -> void;
         auto SetIntensity( float intensity ) -> void;
         auto SetIsShadowCaster( bool value ) -> void;
-
-        MKT_NODISCARD auto GetColor() const -> const core::float3 &;
-        MKT_NODISCARD auto GetIntensity() const -> float;
-        MKT_NODISCARD auto IsShadowCaster() const -> bool;
+        auto SetColor( const core::float3 &color ) -> void;
 
         /**
          * An IES profile ( IesProfile.hh ) shaping a point or spot light at its own power; an empty path
          * removes it. A file that cannot be read is logged and leaves the light unshaped.
          */
         auto SetIesProfile( const filesystem::Path &path ) -> void;
+
+        MKT_NODISCARD auto GetIntensity() const -> float;
+        MKT_NODISCARD auto IsShadowCaster() const -> bool;
+        MKT_NODISCARD auto GetColor() const -> const core::float3 &;
+
         MKT_NODISCARD auto GetIesProfilePath() const -> const filesystem::Path &;
         MKT_NODISCARD auto GetIesProfile() const -> const IesProfile *;
         /** The profile's texture for raster lighting, created on first use; empty without a profile or a GPU. */
         MKT_NODISCARD auto GetIesTexture() const -> rhi::TextureHandle;
 
     protected:
-        // Invalid and zero-length directions consistently fall back to world down.
-        MKT_NODISCARD static auto NormalizeDirection( core::float3 direction ) -> core::float3;
-
         LightObject() = default;
         explicit LightObject( const float intensity )
             : mIntensity{ intensity } {
         }
+
+        // Invalid and zero-length directions consistently fall back to world down.
+        MKT_NODISCARD static auto NormalizeDirection( core::float3 direction ) -> core::float3;
 
     private:
         core::float3 mColor{ 1.0f, 1.0f, 1.0f };
@@ -101,12 +102,14 @@ namespace mikoto::renderer {
         explicit PointLight()
             : LightObject{ kDefaultLuminousPower } {
         }
-        ~PointLight() = default;
 
         auto SetRadius( float radius ) -> void;
         auto SetSourceRadius( float radius ) -> void;
+
         MKT_NODISCARD auto GetRadius() const -> float;
         MKT_NODISCARD auto GetSourceRadius() const -> float;
+
+        ~PointLight() = default;
 
     private:
         float mRadius{ 10.0f };     // Where the falloff ends, in metres ( as a spot light's ).
@@ -119,16 +122,15 @@ namespace mikoto::renderer {
         explicit DirectionalLight()
             : LightObject{ kDefaultSunIlluminance } {
         }
-        ~DirectionalLight() = default;
 
+        auto SetAngularRadius( float degrees ) -> void;
         template<typename... Args>
         auto SetDirection( Args &&...args ) -> void {
             SetNormalizedDirection( core::float3( eastl::forward<Args>( args )... ) );
         }
-        auto SetAngularRadius( float degrees ) -> void;
 
-        MKT_NODISCARD auto GetDirection() const -> const core::float3 &;
         MKT_NODISCARD auto GetAngularRadius() const -> float;
+        MKT_NODISCARD auto GetDirection() const -> const core::float3 &;
 
         /** @brief Returns a normalized direction after applying the entity's world transform.
          * @param world Entity-to-world transform, including its parents; translation is ignored.
@@ -136,9 +138,13 @@ namespace mikoto::renderer {
          */
         MKT_NODISCARD auto GetWorldDirection( const core::float4x4 &world ) const -> core::float3;
 
+        ~DirectionalLight() = default;
+
     private:
+        // [Internal usage]
         auto SetNormalizedDirection( core::float3 direction ) -> void;
 
+    private:
         core::float3 mDirection{ -1.0f, -1.0f, -1.0f };// default pointing diagonally down
         float mAngularRadius{ 0.266f };                // Solar half-angle in degrees; zero retains an ideal distant light.
     };
@@ -160,8 +166,6 @@ namespace mikoto::renderer {
 
         auto SetRadius( float radius ) -> void;
 
-        MKT_NODISCARD static auto GetMaxConeAngle() -> float;
-
         MKT_NODISCARD auto GetDirection() const -> const core::float3 &;
 
         /** @brief Returns a normalized direction after applying the entity's world transform.
@@ -178,12 +182,15 @@ namespace mikoto::renderer {
 
         MKT_NODISCARD auto GetRadius() const -> float;
 
+        MKT_NODISCARD static auto GetMaxConeAngle() -> float;
+
     private:
+        // [Internal usage]
         auto UpdateCutoffs() -> void;
 
-    private:
         auto SetNormalizedDirection( core::float3 direction ) -> void;
 
+    private:
         core::float3 mDirection{ 0.0f, -1.0f, 0.0f };// Pointing downwards by default
 
         // Preserve the previous default: outer 30 degrees with a one-degree fade.
@@ -222,11 +229,11 @@ namespace mikoto::renderer {
         /** Selects an entity's emission material. Zero uses the light entity itself. */
         auto SetEmissionSourceEntityID( core::u64 entityID ) -> void;
 
-        MKT_NODISCARD auto GetRadius() const -> float;
         MKT_NODISCARD auto GetRange() const -> float;
+        MKT_NODISCARD auto GetRadius() const -> float;
         MKT_NODISCARD auto IsTwoSided() const -> bool;
-        MKT_NODISCARD auto GetSize() const -> const core::float2 &;
         MKT_NODISCARD auto GetShape() const -> AreaLightShape;
+        MKT_NODISCARD auto GetSize() const -> const core::float2 &;
         MKT_NODISCARD auto IsMaterialEmissionEnabled() const -> bool;
         MKT_NODISCARD auto GetEmissionSourceEntityID() const -> core::u64;
 

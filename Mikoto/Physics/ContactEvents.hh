@@ -128,12 +128,13 @@ namespace mikoto::physics {
         }
 
     private:
+        // [Internal types]
         using Key = std::tuple<core::u64, core::u64, bool>;
 
-        MKT_NODISCARD static auto MakeKey( core::u64 a, core::u64 b, bool trigger ) -> Key {
-            return { eastl::min( a, b ), eastl::max( a, b ), trigger };
-        }
+        static constexpr core::usize kMaxQueuedEvents{ 16384 };
 
+    private:
+        // [Internal usage]
         auto Push( const Key &key, ContactEvent::Type type ) -> void {
             if ( mEvents.size() < kMaxQueuedEvents ) {
                 ContactEvent event{ mDetails.contains( key ) ? mDetails.at( key ) : ContactEvent{} };
@@ -148,8 +149,11 @@ namespace mikoto::physics {
             }
         }
 
-        static constexpr core::usize kMaxQueuedEvents{ 16384 };
+        MKT_NODISCARD static auto MakeKey( core::u64 a, core::u64 b, bool trigger ) -> Key {
+            return { eastl::min( a, b ), eastl::max( a, b ), trigger };
+        }
 
+    private:
         std::map<Key, core::usize> mContacts{};
         std::map<Key, ContactEvent> mDetails{};
         std::set<Key> mEntered{};

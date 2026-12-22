@@ -69,13 +69,30 @@ namespace mikoto::scripting {
         class Scope {
         public:
             explicit Scope( scene::World &world );
-            ~Scope();
 
             Scope( const Scope & ) = delete;
+
             auto operator=( const Scope & ) -> Scope & = delete;
+
+            ~Scope();
 
         private:
             scene::World *mPrevious{};
+        };
+
+        /** Marks the dispatch of FixedUpdate: Time.DeltaTime reads the fixed step meanwhile. */
+        class FixedScope {
+        public:
+            explicit FixedScope( scene::World &world );
+
+            FixedScope( const FixedScope & ) = delete;
+
+            auto operator=( const FixedScope & ) -> FixedScope & = delete;
+
+            ~FixedScope();
+
+        private:
+            ScriptClock *mClock{};
         };
 
         /** Gives @p world an id ( once ) and a clock; Play calls it before the first dispatch. */
@@ -88,19 +105,6 @@ namespace mikoto::scripting {
          * delayed Destroy came due. @p fixedDelta is the physics step.
          */
         static auto Advance( scene::World &world, core::f32 fixedDelta ) -> void;
-
-        /** Marks the dispatch of FixedUpdate: Time.DeltaTime reads the fixed step meanwhile. */
-        class FixedScope {
-        public:
-            explicit FixedScope( scene::World &world );
-            ~FixedScope();
-
-            FixedScope( const FixedScope & ) = delete;
-            auto operator=( const FixedScope & ) -> FixedScope & = delete;
-
-        private:
-            ScriptClock *mClock{};
-        };
 
         /** Removes @p actor from the current world after @p delay scaled seconds. */
         static auto DestroyLater( core::u64 actor, core::f32 delay ) -> void;

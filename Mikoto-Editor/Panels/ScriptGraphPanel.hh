@@ -39,13 +39,11 @@ namespace mikoto::editor {
     class ScriptGraphPanel final : public Panel {
     public:
         explicit ScriptGraphPanel( const ScriptGraphPanelCreateInfo& info );
+
         auto OnRender( core::f32 timeStep ) -> void override;
 
     private:
-        auto DrawGraph() -> void;
-        auto DrawWorkspace() -> void;
-        auto DrawCodePreview() -> void;
-        auto Open( const filesystem::Path& requested = {} ) -> void;
+        // [Internal types]
 
         // The graph as text with its file: one undo step per finished edit.
         struct UndoState {
@@ -57,13 +55,22 @@ namespace mikoto::editor {
             }
         };
 
-        MKT_NODISCARD auto CaptureUndoState() const -> UndoState;
-        auto ApplyUndoState( const UndoState& state ) -> void;
-        auto Save( bool saveAs = false ) -> void;
-        auto Compile() -> void;
-        auto ApplyToSelected() -> void;
-        auto DrawNodeSearch() -> bool;
+    private:
+        // [Internal usage]
+        auto DrawGraph() -> void;
+        auto DrawWorkspace() -> void;
+        auto DrawCodePreview() -> void;
+        auto Open( const filesystem::Path& requested = {} ) -> void;
 
+        auto Compile() -> void;
+        auto DrawNodeSearch() -> bool;
+        auto ApplyToSelected() -> void;
+        auto Save( bool saveAs = false ) -> void;
+        auto ApplyUndoState( const UndoState& state ) -> void;
+
+        MKT_NODISCARD auto CaptureUndoState() const -> UndoState;
+
+    private:
         EditorState* mState{};
         filesystem::Path mPath{};
         filesystem::Path mPendingPath{};
@@ -71,8 +78,12 @@ namespace mikoto::editor {
 
         scripting::ScriptGraph mGraph{};
         scripting::ScriptGraphCompiler mCompiler{};
+
+        // Results of the last build and of the code preview.
         scripting::ScriptCompileResult mResult{};
         scripting::ScriptCompileResult mPreviewResult{};
+
+        // The generated code on show.
         imgui::TextEditor mGeneratedCode{};
         bool mShowCodePreview{};
         bool mCodePreviewDirty{ true };

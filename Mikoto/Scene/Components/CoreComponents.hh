@@ -47,8 +47,8 @@ namespace mikoto::scene {
     public:
         explicit PrefabInstanceComponent( const filesystem::Path &source = {}, eastl::string_view name = "Prefab" );
 
-        auto SetSourcePath( const filesystem::Path &source ) -> void;
         auto SetPrefabName( eastl::string_view name ) -> void;
+        auto SetSourcePath( const filesystem::Path &source ) -> void;
 
         /**
          * Retrieves the source asset used to create this instance.
@@ -76,6 +76,7 @@ namespace mikoto::scene {
 
         TagComponent( const TagComponent &other );
         TagComponent( TagComponent &&other ) noexcept;
+
         auto operator=( const TagComponent &other ) -> TagComponent &;
         auto operator=( TagComponent &&other ) noexcept -> TagComponent &;
 
@@ -85,15 +86,18 @@ namespace mikoto::scene {
         /** Static actors don't move at runtime ( Unity's Static flag ): baked reflection probes capture
          * only them, so moving props leave no ghost in the probes. */
         auto SetStatic( bool value ) -> void;
-        MKT_NODISCARD auto IsStatic() const -> bool;
 
         /** The actor's tag ( Unity's GameObject.tag ), one of the project's tags; empty is Untagged.
          * Not to be confused with GetTag, the actor's name. */
         auto SetActorTag( eastl::string_view tag ) -> void;
-        MKT_NODISCARD auto GetActorTag() const -> const eastl::string &;
 
         /** The actor's layer ( 0 to kLayerCount - 1 ), which physics query masks filter. */
         auto SetLayer( core::u32 layer ) -> void;
+
+        MKT_NODISCARD auto IsStatic() const -> bool;
+
+        MKT_NODISCARD auto GetActorTag() const -> const eastl::string &;
+
         MKT_NODISCARD auto GetLayer() const -> core::u32;
 
         MKT_NODISCARD auto GetGuid() const -> core::u32;
@@ -105,6 +109,8 @@ namespace mikoto::scene {
     private:
         friend class World;
         friend class Actor;
+
+    private:
         World *mScene{};
 
         eastl::string mTag{};
@@ -121,6 +127,7 @@ namespace mikoto::scene {
     class HighlightComponent final : public GeometryChangeSource {
     public:
         auto SetHighlighted( bool value ) -> void;
+
         MKT_NODISCARD auto IsHighlighted() const -> bool;
 
     private:
@@ -158,21 +165,24 @@ namespace mikoto::scene {
 
         TransformComponent( const TransformComponent &other );
         TransformComponent( TransformComponent &&other ) noexcept;
+
         auto operator=( const TransformComponent &other ) -> TransformComponent &;
         auto operator=( TransformComponent &&other ) noexcept -> TransformComponent &;
 
         auto SetRotation( const core::float3 &value ) -> void;
+        auto SetRotation( const core::quat &quaternion ) -> void;
         auto SetTranslation( const core::double3 &value ) -> void;
         auto SetTransform( const core::float4x4 &transform ) -> void;
-        auto SetRotation( const core::quat &quaternion ) -> void;
 
         /** Sets the parent-relative pose without the float round trip of SetTransform: the
          * translation stays double. The basis may carry shear ( a scaled parent's inverse ).
          */
         auto SetLocalPose( const core::double3 &translation, const core::float3x3 &basis ) -> void;
 
-        auto SetScale( const core::float3 &value ) -> void;
         auto SetUniformSale( const bool value ) -> void;
+        auto SetScale( const core::float3 &value ) -> void;
+
+        auto ComputeTransform( const core::double3 &position, const core::float3 &size, const core::float3 &angles ) -> void;
 
         /** Parent-relative translation, in double precision. */
         MKT_NODISCARD auto GetTranslation() const -> const core::double3 &;
@@ -196,16 +206,18 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetLocalPose() const -> TransformPose;
         MKT_NODISCARD auto GetWorldRevision() const -> core::u64;
 
-        auto ComputeTransform( const core::double3 &position, const core::float3 &size, const core::float3 &angles ) -> void;
-
         ~TransformComponent() = default;
 
     private:
         friend class World;
 
+    private:
+        // [Internal usage]
         auto RecomputeLocalTransform() -> void;
+
         static auto NextWorldRevision() -> core::u64;
 
+    private:
         // Transform vectors
         core::double3 mTranslation{};
         core::float3 mRotation{};
@@ -242,6 +254,7 @@ namespace mikoto::scene {
         explicit StreamingComponent( StreamingPolicy policy = StreamingPolicy::eAutomatic );
 
         auto SetPolicy( StreamingPolicy policy ) -> void;
+
         MKT_NODISCARD auto GetPolicy() const -> StreamingPolicy;
 
     private:
@@ -263,14 +276,14 @@ namespace mikoto::scene {
         auto operator=( const RelationComponent &other ) -> RelationComponent &;
         auto operator=( RelationComponent &&other ) -> RelationComponent & = default;
 
-        auto RegisterChild( core::u64 id ) -> void;
         auto EraseChild( core::u64 id ) -> void;
+        auto RegisterChild( core::u64 id ) -> void;
 
         auto SetParent( core::u64 uid ) -> void;
 
-        MKT_NODISCARD auto IsChild( const core::u64 id ) const -> bool;
-        MKT_NODISCARD auto HasChildren() const -> bool;
         MKT_NODISCARD auto HasParent() const -> bool;
+        MKT_NODISCARD auto HasChildren() const -> bool;
+        MKT_NODISCARD auto IsChild( const core::u64 id ) const -> bool;
         MKT_NODISCARD auto GetParent() const -> const eastl::optional<core::u64> &;
 
         MKT_NODISCARD auto IsLeaf() const -> bool;
@@ -279,11 +292,13 @@ namespace mikoto::scene {
         ~RelationComponent() = default;
 
     private:
+        friend class World;
+
+    private:
         eastl::optional<core::u64> mParent{};
         // Organizational membership is independent of the transform parent.
         eastl::optional<core::u64> mGroup{};
         ankerl::unordered_dense::set<core::u64> mChildrenIDs{};
-        friend class World;
         World *mScene{};
         core::u64 mEntityID{};
     };
@@ -307,12 +322,15 @@ namespace mikoto::scene {
         auto AddEntity( core::u64 entityID ) -> bool;
         auto RemoveActor( core::u64 entityID ) -> void;
 
-        MKT_NODISCARD auto Contains( core::u64 entityID ) const -> bool;
         MKT_NODISCARD auto HasChildren() const -> bool;
+        MKT_NODISCARD auto Contains( core::u64 entityID ) const -> bool;
 
         MKT_NODISCARD auto GetChildren() const -> const ankerl::unordered_dense::set<core::u64> &;
 
         ~GroupComponent() = default;
+
+    private:
+        friend class World;
 
     private:
         // I do not need an ID here, Groups are entities and as such
@@ -321,7 +339,6 @@ namespace mikoto::scene {
         // GUIDs of entities belonging to this group.
         // Members may themselves contain GroupComponent.
         ankerl::unordered_dense::set<core::u64> mChildren{};
-        friend class World;
         World *mScene{};
         core::u64 mEntityID{};
     };

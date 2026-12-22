@@ -63,17 +63,17 @@ namespace mikoto::scene {
     // convex-hull destruction trail.
     class CloudInteractionComponent final {
     public:
-        auto SetShape( renderer::CloudInteractionShape shape ) -> void;
-        auto SetDimensions( const core::float3 &dimensions ) -> void;
-        auto SetStrength( core::f32 strength ) -> void;
-        auto SetFeather( core::f32 feather ) -> void;
         auto SetEnabled( bool enabled ) -> void;
+        auto SetFeather( core::f32 feather ) -> void;
+        auto SetStrength( core::f32 strength ) -> void;
+        auto SetDimensions( const core::float3 &dimensions ) -> void;
+        auto SetShape( renderer::CloudInteractionShape shape ) -> void;
 
-        MKT_NODISCARD auto GetShape() const -> renderer::CloudInteractionShape;
-        MKT_NODISCARD auto GetDimensions() const -> const core::float3 &;
-        MKT_NODISCARD auto GetStrength() const -> core::f32;
-        MKT_NODISCARD auto GetFeather() const -> core::f32;
         MKT_NODISCARD auto IsEnabled() const -> bool;
+        MKT_NODISCARD auto GetFeather() const -> core::f32;
+        MKT_NODISCARD auto GetStrength() const -> core::f32;
+        MKT_NODISCARD auto GetDimensions() const -> const core::float3 &;
+        MKT_NODISCARD auto GetShape() const -> renderer::CloudInteractionShape;
 
     private:
         renderer::CloudInteractionShape mShape{ renderer::CloudInteractionShape::eSphere };
@@ -114,42 +114,50 @@ namespace mikoto::scene {
         auto SetPath( const eastl::vector<core::float3> &points ) -> void;
         auto SetPathWidth( core::f32 width ) -> void;
 
-        auto SetLightning( const renderer::CloudLightningSettings &settings ) -> void;
         auto TriggerLightning( core::f64 time ) -> void;
+        auto SetLightning( const renderer::CloudLightningSettings &settings ) -> void;
 
         MKT_NODISCARD auto GetLightning() const -> const renderer::CloudLightningSettings &;
         MKT_NODISCARD auto GetLightningState( core::f64 time, const core::float4x4 &world ) const -> renderer::CloudLightningState;
 
         MKT_NODISCARD auto GetShape() const -> CloudShape;
-        MKT_NODISCARD auto GetBottomAltitude() const -> core::f32;
-        MKT_NODISCARD auto GetLayerThickness() const -> core::f32;
-        MKT_NODISCARD auto GetDimensions() const -> const core::float3 &;
-        MKT_NODISCARD auto GetHorizonRadius() const -> core::f32;
-        MKT_NODISCARD auto GetMaterial() const -> material::VolumeMaterialHandle;
-        MKT_NODISCARD auto GetDensityMultiplier() const -> core::f32;
-        MKT_NODISCARD auto GetWindDirection() const -> const core::float2 &;
-        MKT_NODISCARD auto GetWindSpeed() const -> core::f32;
         MKT_NODISCARD auto IsShadowCaster() const -> bool;
         MKT_NODISCARD auto IsShadowReceiver() const -> bool;
-        MKT_NODISCARD auto GetPath() const -> const eastl::vector<core::float3> &;
+        MKT_NODISCARD auto GetWindSpeed() const -> core::f32;
         MKT_NODISCARD auto GetPathWidth() const -> core::f32;
+        MKT_NODISCARD auto GetHorizonRadius() const -> core::f32;
+        MKT_NODISCARD auto GetBottomAltitude() const -> core::f32;
+        MKT_NODISCARD auto GetLayerThickness() const -> core::f32;
+        MKT_NODISCARD auto GetDensityMultiplier() const -> core::f32;
+        MKT_NODISCARD auto GetDimensions() const -> const core::float3 &;
+        MKT_NODISCARD auto GetWindDirection() const -> const core::float2 &;
+        MKT_NODISCARD auto GetMaterial() const -> material::VolumeMaterialHandle;
+        MKT_NODISCARD auto GetPath() const -> const eastl::vector<core::float3> &;
 
         ~CloudComponent() = default;
 
     private:
         CloudShape mShape{ CloudShape::eSkyLayer };
+
+        // Size.
         core::f32 mBottomAltitude{ 1500.0f };
         core::f32 mLayerThickness{ 4000.0f };
         core::float3 mDimensions{ 1000.0f };
         core::f32 mHorizonRadius{ 100000.0f };
+
         material::VolumeMaterialHandle mMaterial{};
         core::f32 mDensityMultiplier{ 1.0f };
+
+        // Wind.
         core::float2 mWindDirection{ 1.0f, 0.0f };
         core::f32 mWindSpeed{ 10.0f };
+
         bool mCastShadows{ true };
         bool mReceiveShadows{ true };
+
         eastl::vector<core::float3> mPath{};
         core::f32 mPathWidth{ 1500.0f };
+
         renderer::CloudLightningSettings mLightning{};
         core::f64 mLightningTriggerTime{ -1.0 };
     };
@@ -165,20 +173,20 @@ namespace mikoto::scene {
         auto operator=( FogComponent &&other ) -> FogComponent & = default;
 
         auto SetShape( FogShape shape ) -> void;
-        auto SetDimensions( const core::float3 &dimensions ) -> void;
-        auto SetHorizonRadius( core::f32 radius ) -> void;
-        auto SetMaterial( material::VolumeMaterialHandle material ) -> void;
-        auto SetDensityMultiplier( core::f32 multiplier ) -> void;
         auto SetCastShadows( bool value ) -> void;
         auto SetReceiveShadows( bool value ) -> void;
+        auto SetHorizonRadius( core::f32 radius ) -> void;
+        auto SetDensityMultiplier( core::f32 multiplier ) -> void;
+        auto SetDimensions( const core::float3 &dimensions ) -> void;
+        auto SetMaterial( material::VolumeMaterialHandle material ) -> void;
 
         MKT_NODISCARD auto GetShape() const -> FogShape;
-        MKT_NODISCARD auto GetDimensions() const -> const core::float3 &;
-        MKT_NODISCARD auto GetHorizonRadius() const -> core::f32;
-        MKT_NODISCARD auto GetMaterial() const -> material::VolumeMaterialHandle;
-        MKT_NODISCARD auto GetDensityMultiplier() const -> core::f32;
         MKT_NODISCARD auto IsShadowCaster() const -> bool;
         MKT_NODISCARD auto IsShadowReceiver() const -> bool;
+        MKT_NODISCARD auto GetHorizonRadius() const -> core::f32;
+        MKT_NODISCARD auto GetDensityMultiplier() const -> core::f32;
+        MKT_NODISCARD auto GetDimensions() const -> const core::float3 &;
+        MKT_NODISCARD auto GetMaterial() const -> material::VolumeMaterialHandle;
 
         ~FogComponent() = default;
 
@@ -218,15 +226,19 @@ namespace mikoto::scene {
         // Distance-based patches ( CDLOD ) instead of one grid; replaces the adaptive grid.
         bool mQuadtreeGeometry{};
         core::f32 mGeometryFocusRadius{ 20.0f };// World metres around the camera projection; the finest quadtree range.
+
+        // Reflection and refraction.
         bool mDepthBasedRefractionEnabled{ true };
         bool mScreenSpaceReflectionsEnabled{ true };
         bool mScreenSpaceRefractionEnabled{ true };
         core::f32 mScreenTraceDistance{ 100.0f };
         core::f32 mScreenTraceThickness{ .2f };
+
         bool mShoreFoamEnabled{ true };
         bool mUnderwaterScatteringEnabled{ true };
         bool mCausticsEnabled{ true };
 
+        // Shore waves and foam.
         core::f32 mShoreFoamDepth{ 1.2f };
         core::f32 mShoreFoamAmount{ .65f };
         core::f32 mShoreWaveSpeed{ .45f };
@@ -234,19 +246,28 @@ namespace mikoto::scene {
         core::f32 mFoamTextureTiling{ .2f };// Cycles per world metre.
         core::f32 mFoamTextureStrength{ 1.0f };
         core::f32 mFoamTextureContrast{ 1.0f };
+
         core::f32 mDetailNormalTiling{ .5f };
         core::f32 mDetailNormalStrength{ .3f };
         core::float2 mTextureScroll{ .05f, .025f };// World metres per second.
+
         core::f32 mFoamSpread{ .2f };// Square metres per second.
         core::f32 mFoamWaveAdvection{ .5f };
+
+        // Ripples from objects.
         bool mInteractionsEnabled{ true };
         core::f32 mRippleSpeed{ 4.0f };// Metres per second, bounded by the local solver's CFL step.
         core::f32 mRippleDamping{ .8f };// Inverse seconds.
+
         bool mDistantReflectionFiltering{ true };
+
+        // Colour under the surface.
         core::f32 mWaveDepth{ 5.0f };
         core::float3 mScattering{ .025f, .045f, .055f };// Inverse metres.
         core::f32 mAnisotropy{ .65f };
         core::f32 mMaximumDepth{ 100.0f };
+
+        // Caustics.
         core::f32 mCausticsStrength{ .4f };
         core::f32 mCausticsScale{ .45f };// Cycles per metre.
         core::f32 mCausticsDepth{ 12.0f };
@@ -286,10 +307,12 @@ namespace mikoto::scene {
 
         // Shared tint for the grid and vertex debug overlays.
         auto SetDebugPreviewColor( core::float3 color ) -> void;
-        MKT_NODISCARD auto GetMaterial() const -> core::Ref<material::SurfaceMaterial>;
 
         // Reset appearance without changing the plane's dimensions or transform.
         auto ApplyOceanPreset() -> void;
+
+        MKT_NODISCARD auto GetMaterial() const -> core::Ref<material::SurfaceMaterial>;
+
         MKT_NODISCARD auto GetAppearance() const -> const WaterAppearanceSettings &;
         /** Retrieves the optional streamed foam mask.
          * @return Borrowed asset handle, empty when procedural foam is used.
@@ -353,18 +376,25 @@ namespace mikoto::scene {
             static constexpr core::f32 kMaxAmplitude{ 5.0f };
             static constexpr core::f32 kMaxChoppiness{ 2.0f };
 
+            // The patch and the wind over it.
             core::f32 mPatchLength{ 128.0f };
             core::f32 mWindSpeed{ 12.0f };
             core::f32 mWindDirection{ 0.0f };// Degrees from local +X toward +Z.
+
             core::f32 mAmplitude{ 1.0f };
             core::f32 mChoppiness{ 1.0f };
             core::u32 mSeed{ 1 };
+
+            // Spectrum.
             WaterSpectrumType mSpectrum{ WaterSpectrumType::eJonswap };
             core::u32 mCascadeCount{ 3 };
             core::f32 mWindFetch{ 100000.0f };// Metres travelled by the wind over water.
             core::f32 mPeakEnhancement{ 3.3f };
             core::f32 mDirectionalSpread{ 8.0f };// Cosine-power concentration; higher is narrower.
+
             core::f32 mWaterDepth{ 100.0f };// Representative depth for TMA, not a local bathymetry solver.
+
+            // Swell from far away.
             core::f32 mSwellHeight{ .75f };// Significant wave height, before the amplitude multiplier.
             core::f32 mSwellPeriod{ 10.0f };// Seconds.
             core::f32 mSwellDirection{ 30.0f };
@@ -393,34 +423,36 @@ namespace mikoto::scene {
         auto operator=( const WaterSimulationComponent & ) -> WaterSimulationComponent & = default;
         auto operator=( WaterSimulationComponent && ) -> WaterSimulationComponent & = default;
 
-        auto SetType( WaterSimulationType type ) -> void;
-        auto ApplyOceanPreset() -> void;
-        auto SetWaves( eastl::vector<WaterWave> waves ) -> void;
-        auto AddWave( const WaterWave &wave ) -> void;
-        auto RemoveWave( core::usize index ) -> bool;
         auto ClearWaves() -> void;
+        auto ApplyOceanPreset() -> void;
+        auto RemoveWave( core::usize index ) -> bool;
         auto SetTimeScale( float timeScale ) -> void;
         auto SetSteepness( float steepness ) -> void;
+        auto AddWave( const WaterWave &wave ) -> void;
+        auto SetType( WaterSimulationType type ) -> void;
+        auto SetWaves( eastl::vector<WaterWave> waves ) -> void;
         auto SetFftSettings( const FftSettings &settings ) -> void;
 
         // Scene update advances time once, independently of camera/render count.
         auto Update( core::f32 timeStep ) -> void;
         auto ResetTime() -> void;
 
-        MKT_NODISCARD auto GetType() const -> WaterSimulationType;
-        MKT_NODISCARD auto GetWaves() const -> const eastl::vector<WaterWave> &;
-        MKT_NODISCARD auto GetWaveCount() const -> core::usize;
+        MKT_NODISCARD auto GetTime() const -> core::f64;
         MKT_NODISCARD auto GetTimeScale() const -> float;
         MKT_NODISCARD auto GetSteepness() const -> float;
-        MKT_NODISCARD auto GetTime() const -> core::f64;
+        MKT_NODISCARD auto GetWaveCount() const -> core::usize;
+        MKT_NODISCARD auto GetType() const -> WaterSimulationType;
         MKT_NODISCARD auto GetFftSettings() const -> const FftSettings &;
+        MKT_NODISCARD auto GetWaves() const -> const eastl::vector<WaterWave> &;
+
+    private:
+        // [Internal constants]
+        static constexpr WaterSimulationType kDefaultType{ WaterSimulationType::eFastFourierTransform };
 
     private:
         core::f32 mTimeScale{ 1.0f };
         core::f32 mSteepness{ 0.5f };
         core::f64 mTime{};
-
-        static constexpr WaterSimulationType kDefaultType{ WaterSimulationType::eFastFourierTransform };
 
         eastl::vector<WaterWave> mWaves{};
         FftSettings mFftSettings{};
@@ -466,11 +498,12 @@ namespace mikoto::scene {
 
         /** Sets the optional appearance graph; painted layers remain landscape data. */
         auto SetMaterial( core::Ref<material::TerrainMaterial> material ) -> void;
-        MKT_NODISCARD auto GetMaterial() const -> core::Ref<material::TerrainMaterial>;
 
         auto SetSurfaceSettings( const renderer::TerrainSurfaceSettings &settings ) -> void;
-        auto SetSculptedHeightmap( eastl::shared_ptr<const asset::Heightmap> heightmap ) -> void;
         auto SetPaintMap( eastl::shared_ptr<const renderer::TerrainPaintMap> paintmap ) -> void;
+        auto SetSculptedHeightmap( eastl::shared_ptr<const asset::Heightmap> heightmap ) -> void;
+
+        MKT_NODISCARD auto GetMaterial() const -> core::Ref<material::TerrainMaterial>;
 
         MKT_NODISCARD auto GetSurfaceSettings() const -> const renderer::TerrainSurfaceSettings &;
         MKT_NODISCARD auto GetSculptedHeightmap() const -> eastl::shared_ptr<const asset::Heightmap>;
@@ -489,10 +522,12 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetNoiseGeneration() const -> eastl::shared_ptr<renderer::TerrainNoiseGeneration>;
 
     private:
+        // [Internal usage]
         auto ApplyDescription( const renderer::WorldDescription &description ) -> void;
-        renderer::WorldDescription mWorldDescription{};
 
     private:
+        renderer::WorldDescription mWorldDescription{};
+
         core::Ref<material::TerrainMaterial> mMaterial{};
         renderer::TerrainSurfaceSettings mSurface{};
         eastl::shared_ptr<const asset::Heightmap> mSculptedHeightmap{};
@@ -518,43 +553,49 @@ namespace mikoto::scene {
         explicit WindAreaComponent() = default;
         WindAreaComponent( const WindAreaComponent &other ) = default;
         WindAreaComponent( WindAreaComponent &&other ) = default;
+
         auto operator=( const WindAreaComponent &other ) -> WindAreaComponent & = default;
         auto operator=( WindAreaComponent &&other ) -> WindAreaComponent & = default;
 
-        auto SetShape( WindAreaShape shape ) -> void;
-        auto SetVelocity( const core::float3 &velocity ) -> void;
-        auto SetDimensions( const core::float3 &dimensions ) -> void;
-        auto SetFalloff( core::f32 falloff ) -> void;
-        auto SetGustStrength( core::f32 strength ) -> void;
-        auto SetGustFrequency( core::f32 frequency ) -> void;
-        auto SetGustWavelength( core::f32 wavelength ) -> void;
-        auto SetTurbulence( core::f32 turbulence ) -> void;
         auto SetSeed( core::u32 seed ) -> void;
         auto SetEnabled( bool enabled ) -> void;
+        auto SetShape( WindAreaShape shape ) -> void;
+        auto SetFalloff( core::f32 falloff ) -> void;
+        auto SetGustStrength( core::f32 strength ) -> void;
+        auto SetTurbulence( core::f32 turbulence ) -> void;
+        auto SetGustFrequency( core::f32 frequency ) -> void;
+        auto SetGustWavelength( core::f32 wavelength ) -> void;
+        auto SetVelocity( const core::float3 &velocity ) -> void;
+        auto SetDimensions( const core::float3 &dimensions ) -> void;
 
-        MKT_NODISCARD auto GetShape() const -> WindAreaShape;
-        MKT_NODISCARD auto GetVelocity() const -> const core::float3 &;
-        MKT_NODISCARD auto GetDimensions() const -> const core::float3 &;
+        MKT_NODISCARD auto IsEnabled() const -> bool;
+        MKT_NODISCARD auto GetSeed() const -> core::u32;
         MKT_NODISCARD auto GetFalloff() const -> core::f32;
+        MKT_NODISCARD auto GetShape() const -> WindAreaShape;
+        MKT_NODISCARD auto GetTurbulence() const -> core::f32;
         MKT_NODISCARD auto GetGustStrength() const -> core::f32;
         MKT_NODISCARD auto GetGustFrequency() const -> core::f32;
         MKT_NODISCARD auto GetGustWavelength() const -> core::f32;
-        MKT_NODISCARD auto GetTurbulence() const -> core::f32;
-        MKT_NODISCARD auto GetSeed() const -> core::u32;
-        MKT_NODISCARD auto IsEnabled() const -> bool;
+        MKT_NODISCARD auto GetVelocity() const -> const core::float3 &;
+        MKT_NODISCARD auto GetDimensions() const -> const core::float3 &;
 
         ~WindAreaComponent() = default;
 
     private:
         WindAreaShape mShape{ WindAreaShape::eBox };
+
         core::float3 mVelocity{ 5.0f, 0.0f, 0.0f };
         core::float3 mDimensions{ 30.0f, 10.0f, 30.0f };
         core::f32 mFalloff{ .25f };
+
+        // Gusts.
         core::f32 mGustStrength{ .35f };
         core::f32 mGustFrequency{ .2f };
         core::f32 mGustWavelength{ 20.0f };
+
         core::f32 mTurbulence{ .7f };
         core::u32 mSeed{ 31 };
+
         bool mEnabled{ true };
     };
 }// namespace mikoto::scene

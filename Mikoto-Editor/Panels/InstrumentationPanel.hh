@@ -24,15 +24,21 @@ namespace mikoto::editor {
     class InstrumentationPanel final : public Panel {
     public:
         InstrumentationPanel();
-        ~InstrumentationPanel() override;
 
         auto OnRender( core::f32 timeStep ) -> void override;
 
+        ~InstrumentationPanel() override;
+
     private:
+        // [Internal types]
+        struct State;
+
+    private:
+        // [Internal usage]
         auto OpenCapture() -> void;
         auto PollCapture() -> void;
 
-        struct State;
+    private:
         eastl::unique_ptr<State> mState{};
     };
 

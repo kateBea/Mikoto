@@ -62,6 +62,7 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetName() const -> eastl::string_view override;
 
     private:
+        // [Internal usage]
         auto DisplayImGuiWindow() -> void;
 
     private:

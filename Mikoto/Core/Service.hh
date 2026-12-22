@@ -25,13 +25,6 @@ namespace mikoto::core {
     */
     class IService : public INonCopyable, public INonMoveable {
     public:
-
-        /**
-         * @brief Default virtual destructor.
-         * Ensures proper cleanup of derived service instances.
-         */
-        virtual ~IService() = default;
-
         /**
          * @brief Initializes the service.
          *
@@ -54,6 +47,16 @@ namespace mikoto::core {
         virtual auto Shutdown() -> void = 0;
 
         /**
+         * @brief Sets the sleeping state of the service.
+         */
+        auto Sleep() -> void;
+
+        /**
+         * @brief Sets the sleeping state of the service.
+         */
+        auto Wake() -> void;
+
+        /**
          * @brief Checks if the service is initialized.
          * @return True if the service is initialized, false otherwise.
          */
@@ -66,14 +69,10 @@ namespace mikoto::core {
         MKT_NODISCARD auto Sleeping() const -> bool;
 
         /**
-         * @brief Sets the sleeping state of the service.
+         * @brief Default virtual destructor.
+         * Ensures proper cleanup of derived service instances.
          */
-        auto Sleep() -> void;
-
-        /**
-         * @brief Sets the sleeping state of the service.
-         */
-        auto Wake() -> void;
+        virtual ~IService() = default;
 
     protected:
         bool mIsSleeping{ false };
@@ -82,7 +81,6 @@ namespace mikoto::core {
 
     class ISubsystem : public IService {
     public:
-
         virtual auto Update(float ts) -> void = 0;
     };
 }

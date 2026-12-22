@@ -137,20 +137,22 @@ namespace mikoto::imgui {
         explicit ImGuiScopedTextFont( ImFont* font );
         ImGuiScopedTextFont( ImFont *font, float size );
 
-        /** @brief Pops the font only when this scope owns a stack entry. */
-        ~ImGuiScopedTextFont();
-
         // A font stack entry has one owner. Copies would pop it twice;
         // moving transfers ownership and leaves the source inactive.
         ImGuiScopedTextFont( const ImGuiScopedTextFont& ) = delete;
-        auto operator=( const ImGuiScopedTextFont& ) -> ImGuiScopedTextFont& = delete;
 
         /**
          * @brief Transfers ownership of a font-stack entry.
          * @param[in,out] other Source scope, left inactive after the transfer.
          */
         ImGuiScopedTextFont( ImGuiScopedTextFont&& other ) noexcept;
+
+        auto operator=( const ImGuiScopedTextFont& ) -> ImGuiScopedTextFont& = delete;
+
         auto operator=( ImGuiScopedTextFont&& ) -> ImGuiScopedTextFont& = delete;
+
+        /** @brief Pops the font only when this scope owns a stack entry. */
+        ~ImGuiScopedTextFont();
 
     private:
         ImFont* mFont{};

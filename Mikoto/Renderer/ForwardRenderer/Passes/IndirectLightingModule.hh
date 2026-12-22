@@ -57,8 +57,8 @@ namespace mikoto::renderer {
     public:
         explicit IndirectLightingModule( rhi::RenderResolution resolution );
 
-        auto SetSettings( const ScreenSpaceReflectionSettings& settings ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
+        auto SetSettings( const ScreenSpaceReflectionSettings& settings ) -> void;
 
         /** @brief Allocates the auxiliary PBR targets before opaque shading is registered. */
         auto RegisterSurfaceTargets( FrameGraph& graph, rhi::Multisampling samples ) -> void;

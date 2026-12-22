@@ -41,7 +41,6 @@ namespace mikoto::material {
          */
         virtual auto SetName( eastl::string_view newName ) -> void = 0;
 
-
         /** Publishes graph changes for rendering; an invalid graph retains its last valid program.
          * @throws RuntimeException When compilation reports an incomplete or invalid graph.
          */
@@ -55,7 +54,6 @@ namespace mikoto::material {
          * @return Borrowed graph, valid for the material's lifetime.
          */
         MKT_NODISCARD virtual auto GetGraph() const -> const graph::MaterialGraphState* = 0;
-
 
         /**
          * @brief Retrieves the current name of the material.

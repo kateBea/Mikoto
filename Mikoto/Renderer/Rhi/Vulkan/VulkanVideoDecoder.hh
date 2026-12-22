@@ -36,9 +36,11 @@ namespace mikoto::renderer::vulkan {
         ~VideoImageStorage() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
+    private:
         VkVideoDecodeH264ProfileInfoKHR mH264Profile{};
         VkVideoProfileInfoKHR mProfile{};
         VkImageCreateInfo mImageInfo{};
@@ -57,8 +59,9 @@ namespace mikoto::renderer::vulkan {
         ~VideoSurface() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         rhi::TextureHandle mImage{};
@@ -77,27 +80,28 @@ namespace mikoto::renderer::vulkan {
     public:
         explicit VideoDecoder( const rhi::VideoDecoderDescription &description );
 
-        MKT_NODISCARD auto GetMaxReferences() const -> core::u32 override;
         MKT_NODISCARD auto GetDpbSlotCount() const -> core::u32 override;
+        MKT_NODISCARD auto GetMaxReferences() const -> core::u32 override;
         MKT_NODISCARD auto CreateSurface( bool reference ) -> rhi::VideoSurfaceHandle override;
 
         MKT_NODISCARD auto UsesCoincidentOutput() const -> bool override;
 
         MKT_NODISCARD auto GetSession() const -> VkVideoSessionKHR;
 
-        MKT_NODISCARD auto GetParameters() const -> VkVideoSessionParametersKHR;
         MKT_NODISCARD auto GetExtent() const -> VkExtent2D;
+        MKT_NODISCARD auto GetParameters() const -> VkVideoSessionParametersKHR;
 
-        MKT_NODISCARD auto CreateBitstream( eastl::span<const core::ubyte> bytes ) -> rhi::BufferHandle override;
         MKT_NODISCARD auto GetBitstreamLayout() const -> rhi::VideoBitstreamLayout override;
+        MKT_NODISCARD auto CreateBitstream( eastl::span<const core::ubyte> bytes ) -> rhi::BufferHandle override;
 
         MKT_NODISCARD auto MatchesConfiguration( const mediaplayer::H264Picture &picture ) const -> bool;
 
         ~VideoDecoder() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         core::Ref<mediaplayer::H264Picture> mConfiguration{};

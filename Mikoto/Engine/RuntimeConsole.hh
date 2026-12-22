@@ -49,10 +49,13 @@ namespace mikoto::engine {
     struct ConsoleLogEntry {
         core::u64 mID{};
         ConsoleLogLevel mLevel{};
+
+        // Text, and where it came from.
         eastl::string mText{};
         eastl::string mCategory{};
         eastl::string mTimestamp{};
         core::u64 mThreadID{};
+
         core::usize mMessageOffset{};
     };
 
@@ -75,8 +78,8 @@ namespace mikoto::engine {
 
         explicit RuntimeConsole(const RuntimeConsoleCreateInfo& createInfo);
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         auto RegisterCommand(
             const eastl::string& name,
@@ -85,7 +88,6 @@ namespace mikoto::engine {
         ) -> void;
 
         auto ExecuteCommand(const eastl::string& input) -> void;
-        MKT_NODISCARD auto GetCommands() const -> eastl::vector<CommandInfo>;
 
         auto Info(eastl::string_view message) -> void;
         auto Debug(eastl::string_view message) -> void;
@@ -98,13 +100,15 @@ namespace mikoto::engine {
         auto AddLog( ConsoleLogLevel level, eastl::string_view message,
                      eastl::string_view category = "Runtime" ) -> void;
 
-        // Snapshot for occasional callers. Panels should consume incremental
-        // updates instead of copying the entire history every frame.
-        MKT_NODISCARD auto GetLogs() const -> eastl::vector<eastl::string>;
-
         // Copies only entries at/after nextID under the producer lock. Returns
         // the oldest retained ID so consumers can evict expired cached rows.
         auto ReadLogUpdates( core::u64& nextID, eastl::vector<ConsoleLogEntry>& entries ) const -> core::u64;
+
+        MKT_NODISCARD auto GetCommands() const -> eastl::vector<CommandInfo>;
+
+        // Snapshot for occasional callers. Panels should consume incremental
+        // updates instead of copying the entire history every frame.
+        MKT_NODISCARD auto GetLogs() const -> eastl::vector<eastl::string>;
 
         /**
          * @brief Returns the message counts in the retained console history.
@@ -113,6 +117,7 @@ namespace mikoto::engine {
         MKT_NODISCARD auto GetLogCounts() const -> eastl::array<core::usize, 4>;
 
     private:
+        // [Internal usage]
         auto ClearLogs() -> void;
         auto RegisterDefaultCommands() -> void;
 

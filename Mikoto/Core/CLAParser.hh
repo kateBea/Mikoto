@@ -33,7 +33,6 @@ namespace mikoto::core {
      */
     class CLAParser final {
     public:
-
         /**
          * @brief Constructs the parser with a default or custom program name.
          *
@@ -50,7 +49,6 @@ namespace mikoto::core {
          */
         MKT_NODISCARD auto Parse( int argc, char **argv ) -> bool;
 
-
         /**
          * @brief Returns CVar assignments supplied through repeated @c --set name=value arguments.
          *
@@ -58,14 +56,12 @@ namespace mikoto::core {
          */
         MKT_NODISCARD auto GetCVarOverrides() const -> const eastl::vector<eastl::string>&;
 
-
         /**
          * @brief Returns parser help text or the most recent parsing error.
          *
          * @returns Human-readable parser output.
          */
         MKT_NODISCARD auto GetMessageOutput() const -> const eastl::string&;
-
 
         /**
          * @brief Returns whether the parser stopped because help was requested.

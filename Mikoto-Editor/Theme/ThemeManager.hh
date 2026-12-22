@@ -33,8 +33,8 @@ namespace mikoto::editor {
     // I will probably just define a Theme interface that any GUI can use, namely RmUI, ImGui, etc.
     class ThemeManager final : public core::IService, public core::Singleton<ThemeManager> {
     public:
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         auto ApplyTheme(std::string_view name) -> void;
 

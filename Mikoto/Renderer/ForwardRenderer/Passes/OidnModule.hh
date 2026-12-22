@@ -42,17 +42,21 @@ namespace mikoto::renderer {
         auto RegisterFilterPasses( FrameGraph &graph, FGTextureHandle input, bool reconstruction ) -> FGTextureHandle;
         auto SetFilterEnabled( bool enabled ) -> void;
 
+        auto Prepare( const RayTracingModule &rays ) -> void;
+
         /** Whether this frame's filter ran, read by passes recorded after it. */
         MKT_NODISCARD auto HasFiltered() const -> bool;
-
-        auto Prepare( const RayTracingModule &rays ) -> void;
 
         MKT_NODISCARD auto IsActive() const -> bool;
         MKT_NODISCARD auto GetError() const -> const eastl::string &;
 
         ~OidnModule();
+
     private:
+        // [Internal types]
         struct State;
+
+    private:
         eastl::unique_ptr<State> mState{};
         DenoiserSettings mSettings{};
         core::uint2 mDimensions{};

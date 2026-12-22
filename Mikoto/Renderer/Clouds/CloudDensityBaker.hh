@@ -47,9 +47,12 @@ namespace mikoto::renderer {
     // https://developer.nvidia.com/gpugems/gpugems3/part-v-physics-simulation/chapter-30-real-time-simulation-and-rendering-3d-fluids
     // https://www.dgp.toronto.edu/public_user/stam/reality/Research/pdf/GDC03.pdf
     struct CloudDensityBakeDescription {
+        // Size of the simulation.
         core::u32 mResolution{ 48 };
         core::u32 mSteps{ 48 };
         core::u32 mSeed{ 17 };
+
+        // Forces and thermodynamics.
         core::f32 mBuoyancy{ 1.1f };
         core::f32 mVorticity{ 0.6f };
         core::f32 mHumidity{ 0.75f };
@@ -57,7 +60,10 @@ namespace mikoto::renderer {
         core::f32 mCondensation{ 1.0f };
         core::f32 mEvaporation{ 0.1f };
         core::f32 mWindShear{ 0.8f };
+
         core::u32 mPressureIterations{ 48 };
+
+        // Shape of the result.
         CloudForm mCloudForm{ CloudForm::eCumulus };
         core::f32 mDetailType{ 0.75f };
         core::f32 mProfileDepth{ 0.08f };
@@ -89,14 +95,22 @@ namespace mikoto::renderer {
 
     struct CloudAuthoringLayer {
         bool mEnabled{ true };
+
+        // Where the layer comes from, and how it joins those below.
         CloudLayerSource mSource{ CloudLayerSource::eFluid };
         CloudLayerOperation mOperation{ CloudLayerOperation::eUnion };
+
+        // Placement.
         core::float3 mOffset{};// Fractions of the output box, centered at zero.
         core::float3 mScale{ 1.0f };
         core::float3 mRotation{};// Euler degrees.
+
+        // Shape.
         core::f32 mOpacity{ 1.0f };
         core::f32 mErosion{};
         core::f32 mSoftness{ 0.15f };
+
+        // Sources: points, a file or a baked fluid.
         core::f32 mPointRadius{ 0.035f };// Fraction of the source bounding box.
         CloudVolumeImportSettings mImport{};
         eastl::string mAssetPath{};// Absolute in memory, material-relative on disk.

@@ -463,11 +463,9 @@ namespace mikoto::renderer::rhi {
      */
     class IBindingTable : public DeviceObject {
     public:
-
         using DeviceObject::Initialize;
 
     protected:
-
         /**
          * Creates the backend binding-table allocation.
          */
@@ -486,11 +484,11 @@ namespace mikoto::renderer::rhi {
      */
     class IDescriptorTable : public IBindingTable {
     public:
-
-        MKT_NODISCARD virtual auto GetBindingLayout() const -> core::Ref<IBindingLayout> = 0;
         // The caller must retain the descriptor and its resource until all GPU
         // submissions using this index have completed.
         virtual auto ReleaseIndex( DescriptorTableIndex index, ResourceType type, core::u32 slot ) -> void = 0;
+
+        MKT_NODISCARD virtual auto GetBindingLayout() const -> core::Ref<IBindingLayout> = 0;
 
         /**
          * Returns the number of descriptors allocated for @p slot.

@@ -73,9 +73,13 @@ namespace mikoto::editor::mcp {
     public:
         ToolCall( std::string tool, nlohmann::json arguments, std::string client );
 
+        auto Poll() -> void;
+        auto Wait( ToolPoll poll ) -> void;
+        auto Finish( ToolResult result ) -> void;
+
         MKT_NODISCARD auto GetTool() const -> const std::string& { return mTool; }
-        MKT_NODISCARD auto GetArguments() const -> const nlohmann::json& { return mArguments; }
         MKT_NODISCARD auto GetClient() const -> const std::string& { return mClient; }
+        MKT_NODISCARD auto GetArguments() const -> const nlohmann::json& { return mArguments; }
 
         /** @brief Reads an argument, or the fallback when it is absent or of another type. */
         template<typename T>
@@ -88,13 +92,9 @@ namespace mikoto::editor::mcp {
         /** @brief An argument, or null when absent. */
         MKT_NODISCARD auto Argument( std::string_view key ) const -> nlohmann::json;
 
-        auto Finish( ToolResult result ) -> void;
-        auto Wait( ToolPoll poll ) -> void;
-        auto Poll() -> void;
-
+        MKT_NODISCARD auto TakeResult() -> ToolResult;
         MKT_NODISCARD auto IsFinished() const -> bool { return mResult.has_value(); }
         MKT_NODISCARD auto GetElapsed() const -> std::chrono::steady_clock::duration;
-        MKT_NODISCARD auto TakeResult() -> ToolResult;
 
     private:
         std::string mTool{};
@@ -108,10 +108,13 @@ namespace mikoto::editor::mcp {
     using ToolHandler = std::function<void( ToolCall& )>;
 
     struct Tool {
+        // How clients list it.
         std::string mName{};
         std::string mTitle{};
         std::string mDescription{};
         std::string mGroup{};
+
+        // What it may do, takes and runs.
         ToolAccess mAccess{ ToolAccess::eRead };
         nlohmann::json mInputSchema{};
         ToolHandler mHandler{};
@@ -144,15 +147,15 @@ namespace mikoto::editor::mcp {
     /** @brief Builds a tool's input schema: an object with typed, described properties. */
     class SchemaBuilder final {
     public:
+        auto Property( std::string_view name, nlohmann::json schema, bool required = false ) -> SchemaBuilder&;
         auto String( std::string_view name, std::string_view description, bool required = false ) -> SchemaBuilder&;
-        auto Integer( std::string_view name, std::string_view description, bool required = false ) -> SchemaBuilder&;
         auto Number( std::string_view name, std::string_view description, bool required = false ) -> SchemaBuilder&;
+        auto Object( std::string_view name, std::string_view description, bool required = false ) -> SchemaBuilder&;
+        auto Integer( std::string_view name, std::string_view description, bool required = false ) -> SchemaBuilder&;
         auto Boolean( std::string_view name, std::string_view description, bool required = false ) -> SchemaBuilder&;
-        auto Enum( std::string_view name, std::string_view description, std::initializer_list<std::string_view> values, bool required = false ) -> SchemaBuilder&;
         auto Vector3( std::string_view name, std::string_view description, bool required = false ) -> SchemaBuilder&;
         auto Array( std::string_view name, std::string_view description, nlohmann::json items, bool required = false ) -> SchemaBuilder&;
-        auto Object( std::string_view name, std::string_view description, bool required = false ) -> SchemaBuilder&;
-        auto Property( std::string_view name, nlohmann::json schema, bool required = false ) -> SchemaBuilder&;
+        auto Enum( std::string_view name, std::string_view description, std::initializer_list<std::string_view> values, bool required = false ) -> SchemaBuilder&;
 
         MKT_NODISCARD auto Build() const -> nlohmann::json;
 

@@ -82,12 +82,16 @@ namespace mikoto::renderer::rhi {
     // Images must be in unordered-access layout. Inputs are read-only storage
     // images; the caller owns barriers between initialization and evaluations.
     struct DenoiserDispatch {
+        // Noisy colour.
         ITexture *mColor{};
+
+        // Guides.
         ITexture *mDiffuseAlbedo{};
         ITexture *mSpecularAlbedo{};
         ITexture *mNormalRoughness{};
         ITexture *mDepth{};
         ITexture *mMotion{};
+
         ITexture *mOutput{};
         DenoiserFrameParameters mFrame{};
     };
@@ -99,16 +103,17 @@ namespace mikoto::renderer::rhi {
     public:
         explicit IDenoiser( const DenoiserDescription &description );
 
-        MKT_NODISCARD auto GetDescription() const -> const DenoiserDescription &;
-        MKT_NODISCARD auto GetError() const -> const eastl::string &;
-        MKT_NODISCARD auto IsReady() const -> bool;
-
         using DeviceObject::Initialize;
 
-    protected:
-        auto Initialize() -> void override;
-        auto Destroy() -> void override;
+        MKT_NODISCARD auto IsReady() const -> bool;
+        MKT_NODISCARD auto GetError() const -> const eastl::string &;
+        MKT_NODISCARD auto GetDescription() const -> const DenoiserDescription &;
 
+    protected:
+        auto Destroy() -> void override;
+        auto Initialize() -> void override;
+
+    protected:
         DenoiserDescription mDescription{};
         eastl::string mError{};
         bool mReady{};

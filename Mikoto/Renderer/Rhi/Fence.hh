@@ -34,6 +34,7 @@ namespace mikoto::renderer::rhi {
      */
     class IFence : public DeviceObject {
     public:
+        using DeviceObject::Initialize;
 
         /**
          * Returns the most recently completed fence value.
@@ -58,10 +59,7 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto Wait( core::u64 fenceValue, core::u64 timeoutMs ) -> bool = 0;
 
-        using DeviceObject::Initialize;
-
     protected:
-
         /**
          * Creates the native fence or timeline synchronization primitive.
          */

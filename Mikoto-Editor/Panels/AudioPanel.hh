@@ -64,17 +64,21 @@ namespace mikoto::editor {
         ~AudioPanel() override;
 
     private:
+        // [Internal types]
         struct WaveformLoad;
 
-        auto LoadClip( const filesystem::Path& path ) -> void;
+    private:
+        // [Internal usage]
         auto ClearClip() -> void;
-        auto RequestWaveform() -> void;
         auto PollWaveform() -> void;
         auto DrawWaveform() -> void;
         auto DrawPlayback() -> bool;
-        auto DrawSpatialSettings() -> bool;
+        auto RequestWaveform() -> void;
         auto ApplyPreviewPose() -> void;
+        auto DrawSpatialSettings() -> bool;
+        auto LoadClip( const filesystem::Path& path ) -> void;
 
+    private:
         EditorState* mState{};
         renderer::rhi::IGpuDevice* mDevice{};
 

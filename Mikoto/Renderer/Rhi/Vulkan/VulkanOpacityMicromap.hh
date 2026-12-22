@@ -34,12 +34,12 @@ namespace mikoto::renderer::vulkan {
     class OpacityMicromap final : public rhi::IOpacityMicromap {
     public:
         explicit OpacityMicromap( const rhi::OpacityMicromapCreateDescription &description );
-        ~OpacityMicromap() override;
 
         DISABLE_COPY_AND_MOVE_FOR( OpacityMicromap );
 
         // Tracks build-command recording, as AccelerationStructure does, not GPU completion.
         auto SetBuildRecorded( bool isBuildRecorded ) -> void;
+
         MKT_NODISCARD auto IsBuildRecorded() const -> bool;
 
         // Null when every triangle takes a special index: nothing to build.
@@ -50,12 +50,16 @@ namespace mikoto::renderer::vulkan {
         // How many geometry triangles use each ( level, format ): the BLAS's size query needs it.
         MKT_NODISCARD auto GetTriangleUsageCounts() const -> const eastl::vector<VkMicromapUsageEXT> &;
 
+        ~OpacityMicromap() override;
+
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
         auto Upload( eastl::string_view name, const void *data, core::usize size, rhi::BufferUsageFlags usage ) -> rhi::BufferHandle;
 
+    private:
         rhi::OpacityMicromapCreateDescription mCreationDescription{};
 
         // Build inputs, kept until the structure goes: a recorded build reads them later.

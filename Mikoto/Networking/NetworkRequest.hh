@@ -35,14 +35,14 @@ namespace mikoto::network {
     /** @brief Cancellation interface for requests using the shared networking context. */
     class INetworkRequest {
     public:
-        /** @brief Allows request destruction through the cancellation interface. */
-        virtual ~INetworkRequest();
-
         /**
          * @brief Queues cancellation on the request executor without blocking.
          * @details NetworkService calls this during shutdown before draining pending handlers.
          */
         virtual auto CancelRequest() -> void = 0;
+
+        /** @brief Allows request destruction through the cancellation interface. */
+        virtual ~INetworkRequest();
     };
 
     /**

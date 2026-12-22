@@ -20,13 +20,11 @@
 namespace mikoto::renderer::opengl {
 
     class QueryPool final : public renderer::rhi::IQueryPool {
-        friend class CommandList;
-
     public:
         QueryPool( const renderer::rhi::QueryPoolDescription &desc, eastl::shared_ptr<DeviceState> state );
 
-        MKT_NODISCARD auto GetDescription() const -> const rhi::QueryPoolDescription & override;
         MKT_NODISCARD auto GetCapabilities() const -> const rhi::QueryCapabilities & override;
+        MKT_NODISCARD auto GetDescription() const -> const rhi::QueryPoolDescription & override;
         MKT_NODISCARD auto GetElapsedMilliseconds( core::u64 begin, core::u64 end ) const -> core::f64 override;
 
         MKT_NODISCARD auto TryGetResult( core::u32 index, const rhi::IFence &completion, core::u64 value, rhi::QueryResult &result ) -> bool override;
@@ -36,12 +34,9 @@ namespace mikoto::renderer::opengl {
         ~QueryPool() override;
 
     private:
-        auto Initialize() -> void override;
-        auto Destroy() -> void override;
+        // [Internal types]
+        friend class CommandList;
 
-        auto ReadCompleted( core::u32 index, renderer::rhi::QueryResult &result ) -> bool override;
-
-    private:
         // CPU recording state, separate from completion of the GPU submission.
         enum class SlotState : core::ubyte {
             eNeedsReset,
@@ -52,6 +47,12 @@ namespace mikoto::renderer::opengl {
         };
 
     private:
+        // [Internal usage]
+        auto Destroy() -> void override;
+        auto Initialize() -> void override;
+
+        auto ReadCompleted( core::u32 index, renderer::rhi::QueryResult &result ) -> bool override;
+
         auto ValidateRange( core::u32 first, core::u32 count ) const -> void override;
 
     private:

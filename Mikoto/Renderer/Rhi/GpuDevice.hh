@@ -73,6 +73,51 @@ namespace mikoto::renderer::rhi {
     class IGpuDevice {
     public:
         /**
+         * Initializes the selected backend device and its queues.
+         */
+        virtual auto Initialize() -> void = 0;
+
+        /**
+         * Releases all backend device resources.
+         */
+        virtual auto Shutdown() -> void = 0;
+
+        /**
+         * Ends a CPU mapping of a buffer.
+         *
+         * @param buffer Mapped buffer.
+         */
+        virtual auto UnMap( IBuffer* buffer ) -> void = 0;
+
+        /**
+         * Rewrites the mutable resources in a binding table.
+         *
+         * @param desc Updated binding-table contents.
+         * @param table Binding table to update.
+         */
+        virtual auto UpdateBindingTable( const BindingTableDescription& desc, BindingTableHandle table ) -> void = 0;
+
+        /**
+         * Releases an allocated descriptor table slot back to the given descriptor table.
+         * The caller must ensure all GPU work using the index has completed before releasing it.
+         *
+         * @param descriptorTable Descriptor table to update.
+         * @param bindingIndex The binding index or slot within the table.
+         * @param index Descriptor index to release.
+         */
+        virtual auto ReleaseDescriptorTableIndex( DescriptorTableHandle descriptorTable, core::u32 bindingIndex, DescriptorTableIndex index ) -> void = 0;
+
+        /**
+         * Releases resources deferred by the backend.
+         */
+        virtual auto RunGarbageCollection() -> void = 0;
+
+        /**
+         * Blocks until all submitted GPU work has finished.
+         */
+        virtual auto WaitIdle() -> void = 0;
+
+        /**
          * Creates and prepares a denoiser feature for one view on this device.
          *
          * Performs CPU-side SDK preparation and may allocate weights, scratch storage
@@ -93,7 +138,6 @@ namespace mikoto::renderer::rhi {
          * @see ICommandList::InitializeDenoiser(), ICommandList::DispatchDenoiser()
          */
         MKT_NODISCARD virtual auto CreateDenoiser( const DenoiserDescription &description ) -> DenoiserHandle;
-
 
         /**
          * Queries recommended input dimensions for the requested output dimensions.
@@ -118,7 +162,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetDenoiserInputSizes( const DenoiserDescription &description ) -> DenoiserInputSizes;
 
-
         /**
          * Creates a hardware video decoder from parsed stream configuration.
          *
@@ -134,19 +177,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreateVideoDecoder( const VideoDecoderDescription& description ) -> VideoDecoderHandle;
 
-
-        /**
-         * Initializes the selected backend device and its queues.
-         */
-        virtual auto Initialize() -> void = 0;
-
-
-        /**
-         * Releases all backend device resources.
-         */
-        virtual auto Shutdown() -> void = 0;
-
-
         /**
          * Creates a texture from an RHI description.
          *
@@ -154,7 +184,6 @@ namespace mikoto::renderer::rhi {
          * @returns The created texture.
          */
         MKT_NODISCARD virtual auto CreateTexture( const TextureCreateDescription& description ) -> TextureHandle = 0;
-
 
         /**
          * Wraps a backend-native texture object.
@@ -166,7 +195,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreateTextureNative( ObjectType type, Object object, const TextureCreateDescription& description ) -> TextureHandle = 0;
 
-
         /**
          * Creates a buffer from an RHI description.
          *
@@ -175,7 +203,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreateBuffer( const BufferCreateDescription& description ) -> BufferHandle = 0;
 
-
         /**
          * Allocates raw device memory for placed textures.
          *
@@ -183,7 +210,6 @@ namespace mikoto::renderer::rhi {
          * @returns The created block, or an empty handle when placed resources are unsupported.
          */
         MKT_NODISCARD virtual auto CreateMemoryBlock( const GpuMemoryBlockDescription& description ) -> GpuMemoryBlockHandle;
-
 
         /**
          * Creates a texture inside an existing memory block, without its own allocation.
@@ -197,14 +223,12 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreatePlacedTexture( const TextureCreateDescription& description, GpuMemoryBlockHandle block, core::usize offset ) -> TextureHandle;
 
-
         /**
          * Reports whether textures can be placed in shared memory blocks.
          *
          * @returns True when CreateMemoryBlock and CreatePlacedTexture alias memory.
          */
         MKT_NODISCARD virtual auto SupportsPlacedResources() const -> bool;
-
 
         /**
          * Queries the memory a texture would need when placed, without creating it.
@@ -214,7 +238,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetMemoryRequirements( const TextureCreateDescription& description ) const -> GpuMemoryRequirements;
 
-
         /**
          * Creates immutable sampler state from an RHI description.
          *
@@ -222,7 +245,6 @@ namespace mikoto::renderer::rhi {
          * @returns The created sampler.
          */
         MKT_NODISCARD virtual auto CreateSampler( const SamplerCreateDescription& description ) -> SamplerHandle = 0;
-
 
         /**
          * Creates an immutable compute pipeline.
@@ -232,7 +254,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreatePipeline( const ComputePipelineDescription& description ) -> PipelineHandle = 0;
 
-
         /**
          * Creates an immutable graphics pipeline.
          *
@@ -240,7 +261,6 @@ namespace mikoto::renderer::rhi {
          * @returns The created pipeline.
          */
         MKT_NODISCARD virtual auto CreatePipeline( const GraphicsPipelineDescription& description ) -> PipelineHandle = 0;
-
 
         /**
         * Checks hardware/API support independently of the device creation request.
@@ -252,7 +272,6 @@ namespace mikoto::renderer::rhi {
         */
         MKT_NODISCARD virtual auto IsFeatureSupported( GpuFeatureSupportFlags supportFlags ) const -> bool = 0;
 
-
         /** @brief Checks which features were requested when this device was created.
          *
          * This reports the creation request independently of hardware support or enablement.
@@ -260,7 +279,6 @@ namespace mikoto::renderer::rhi {
          * @return True if every specified flag was requested; an empty mask returns true.
          */
         MKT_NODISCARD virtual auto IsFeatureRequested( GpuFeatureSupportFlags requestFlags ) const -> bool = 0;
-
 
         /**
          * Checks whether block compression formats (specifically BC6H and BC7)
@@ -270,7 +288,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto SupportsBCTextureCompression() const -> bool = 0;
 
-
         /**
          * Creates an immutable ray-tracing pipeline.
          *
@@ -278,7 +295,6 @@ namespace mikoto::renderer::rhi {
          * @returns The created ray-tracing pipeline handle.
          */
         MKT_NODISCARD virtual auto CreatePipeline( const RayTracingPipelineDescription& description ) -> RayTracingPipelineHandle = 0;
-
 
         /**
          * Creates a ray-tracing acceleration structure.
@@ -297,7 +313,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreateOpacityMicromap( const OpacityMicromapCreateDescription& description ) -> OpacityMicromapHandle = 0;
 
-
         /**
          * Creates a command list for @p queue.
          *
@@ -305,7 +320,6 @@ namespace mikoto::renderer::rhi {
          * @returns The created command list.
          */
         MKT_NODISCARD virtual auto CreateCommandList( QueueType queue ) -> CommandListHandle = 0;
-
 
         /**
          * Creates a command list with explicit allocation settings.
@@ -315,7 +329,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreateCommandList( const CommandListCreateDescription& desc ) -> CommandListHandle = 0;
 
-
         /**
          * Creates a compiled or source shader module.
          *
@@ -323,7 +336,6 @@ namespace mikoto::renderer::rhi {
          * @returns The created shader module.
          */
         MKT_NODISCARD virtual auto CreateShader( const ShaderModuleCreateDescription& desc ) -> ShaderModuleHandle = 0;
-
 
         /**
          * @brief Creates a new Shader Binding Table (SBT) instance for ray-tracing pipelines.
@@ -333,7 +345,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreateShaderTable( const ShaderTableDescription& desc ) -> ShaderTableHandle = 0;
 
-
         /**
          * Creates a vertex input layout.
          *
@@ -341,7 +352,6 @@ namespace mikoto::renderer::rhi {
          * @returns The created input layout.
          */
         MKT_NODISCARD virtual auto CreateInputLayout(const InputLayoutCreateDescription& desc) -> InputLayoutHandle = 0;
-
 
         /**
          * Creates a fence initialized to @p fenceInitialValue.
@@ -351,15 +361,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreateFence( core::u64 fenceInitialValue ) -> FenceHandle = 0;
 
-
-        /**
-         * Ends a CPU mapping of a buffer.
-         *
-         * @param buffer Mapped buffer.
-         */
-        virtual auto UnMap( IBuffer* buffer ) -> void = 0;
-
-
         /**
          * Maps an entire CPU-visible buffer.
          *
@@ -367,7 +368,6 @@ namespace mikoto::renderer::rhi {
          * @returns Pointer to the mapped memory, or null when mapping fails.
          */
         MKT_NODISCARD virtual auto Map( IBuffer* buffer ) -> void* = 0;
-
 
         /**
          * Synchronously reads a rectangle from mip zero of an uncompressed, single-sample 2D color texture.
@@ -380,7 +380,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto ReadTextureRegion( const ITexture* texture, const Rect& region, eastl::span<core::u8> destination ) -> bool = 0;
 
-
         /**
          * Creates a binding layout.
          *
@@ -389,7 +388,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreateBindingLayout( const BindingLayoutDescription& desc ) -> BindingLayoutHandle = 0;
 
-
         /**
          * Creates a pipeline layout from binding layouts and push constants.
          *
@@ -397,7 +395,6 @@ namespace mikoto::renderer::rhi {
          * @returns The created pipeline layout.
          */
         MKT_NODISCARD virtual auto CreatePipelineLayout( const PipelineLayoutCreateDescription& desc ) -> PipelineLayoutHandle = 0;
-
 
         /**
          * Creates resource bindings matching @p layout.
@@ -408,16 +405,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreateBindingTable( const BindingTableDescription& desc, BindingLayoutHandle layout ) -> BindingTableHandle = 0;
 
-        
-        /**
-         * Rewrites the mutable resources in a binding table.
-         *
-         * @param desc Updated binding-table contents.
-         * @param table Binding table to update.
-         */
-        virtual auto UpdateBindingTable( const BindingTableDescription& desc, BindingTableHandle table ) -> void = 0;
-
-
         /**
          * Creates a descriptor-table layout.
          *
@@ -426,7 +413,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto CreateDescriptorTableLayout( const DescriptorTableLayoutDescription& desc ) -> BindingLayoutHandle = 0;
 
-
         /**
          * Creates a descriptor table from a layout.
          *
@@ -434,7 +420,6 @@ namespace mikoto::renderer::rhi {
          * @returns The created descriptor table.
          */
         MKT_NODISCARD virtual auto CreateDescriptorTable( BindingLayoutHandle layout ) -> DescriptorTableHandle = 0;
-
 
         /**
          * Resizes a descriptor table, optionally preserving its assignments.
@@ -446,7 +431,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto ResizeDescriptorTable( DescriptorTableHandle descriptorTable, core::u32 newSize, bool keepContents ) -> bool = 0;
 
-
         /**
          * Allocates a descriptor table slot and initializes the given item in its place.
          *
@@ -456,18 +440,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto WriteDescriptorTable( DescriptorTableHandle descriptorTable, const BindingTableItem& item ) -> DescriptorTableIndex = 0;
 
-
-        /**
-         * Releases an allocated descriptor table slot back to the given descriptor table.
-         * The caller must ensure all GPU work using the index has completed before releasing it.
-         *
-         * @param descriptorTable Descriptor table to update.
-         * @param bindingIndex The binding index or slot within the table.
-         * @param index Descriptor index to release.
-         */
-        virtual auto ReleaseDescriptorTableIndex( DescriptorTableHandle descriptorTable, core::u32 bindingIndex, DescriptorTableIndex index ) -> void = 0;
-
-
         /**
          * Creates a presentation swap chain.
          *
@@ -475,7 +447,6 @@ namespace mikoto::renderer::rhi {
          * @returns The created swap chain.
          */
         MKT_NODISCARD virtual auto CreateSwapChain( const SwapChainDescription& description ) -> SwapChainHandle = 0;
-
 
         /**
          * Creates a query pool for recording hardware metrics or timestamps.
@@ -486,7 +457,6 @@ namespace mikoto::renderer::rhi {
          * @returns The created query pool handle.
          */
         MKT_NODISCARD virtual auto CreateQueryPool( const QueryPoolDescription& description ) -> QueryPoolHandle = 0;
-
 
         /**
          * Retrieves the hardware query capabilities supported by a specific queue type.
@@ -499,7 +469,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetQueryCapabilities( QueryType type, QueueType queue ) const -> QueryCapabilities = 0;
 
-
         /**
          * Returns the queue of the requested type, if the device exposes one.
          *
@@ -507,7 +476,6 @@ namespace mikoto::renderer::rhi {
          * @returns The requested queue, or null when unsupported.
          */
         MKT_NODISCARD virtual auto GetQueue( QueueType type ) -> IQueue* = 0;
-
 
         /**
          * Checks whether the backend supports multisampling with color resolve
@@ -524,14 +492,12 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD auto GetMaxSceneMultisampling() const -> Multisampling;
 
-
         /**
          * Returns allocated GPU memory in bytes.
          *
          * @returns Allocated GPU memory in bytes.
          */
         MKT_NODISCARD virtual auto GetMemoryUsage() const -> core::usize = 0;
-
 
         /**
          * Retrieves the process-local GPU memory accounting metrics.
@@ -542,14 +508,12 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetProcessMemoryUsage() const -> ProcessGpuMemory = 0;
 
-
         /**
          * Returns total GPU memory in bytes.
          *
          * @returns Total GPU memory in bytes.
          */
         MKT_NODISCARD virtual auto GetMemoryTotal() const -> core::usize = 0;
-
 
         /**
          * Returns currently available GPU memory in bytes.
@@ -558,26 +522,12 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetMemoryAvailable() const -> core::usize = 0;
 
-
-        /**
-         * Releases resources deferred by the backend.
-         */
-        virtual auto RunGarbageCollection() -> void = 0;
-
-
-        /**
-         * Blocks until all submitted GPU work has finished.
-         */
-        virtual auto WaitIdle() -> void = 0;
-
-
         /**
          * Reports whether @ref Init has completed successfully.
          *
          * @returns True when the device has been initialized.
          */
         MKT_NODISCARD virtual auto IsInitialized() const -> bool = 0;
-
 
         /**
          * Returns whether this device uses @p api.
@@ -587,14 +537,12 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto IsGraphicsApi( GraphicsAPI api ) const -> bool = 0;
 
-
         /**
          * Returns the graphics API selected for this device.
          *
          * @returns The selected graphics API.
          */
         MKT_NODISCARD virtual auto GetGraphicsApi() const -> GraphicsAPI = 0;
-
 
         /**
          * Returns the backend-reported device name.
@@ -603,14 +551,12 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetDeviceName() const -> eastl::string_view = 0;
 
-
         /**
          * Returns the backend-reported vendor identifier.
          *
          * @returns The vendor identifier.
          */
         MKT_NODISCARD virtual auto GetVendorID() const -> eastl::string_view = 0;
-
 
         /**
          * Returns the backend-reported driver version.
@@ -619,13 +565,6 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto GetDriverVersion() const -> eastl::string_view = 0;
 
-
-        /**
-         * Destroys the device.
-         */
-        virtual ~IGpuDevice() = default;
-
-
         /**
          * Creates the platform-supported backend selected by @p createInfo.
          *
@@ -633,6 +572,11 @@ namespace mikoto::renderer::rhi {
          * @returns The created device, or null when no supported backend is available.
          */
         MKT_NODISCARD static auto Create( const GpuDeviceCreateInfo& createInfo ) -> eastl::unique_ptr<IGpuDevice>;
+
+        /**
+         * Destroys the device.
+         */
+        virtual ~IGpuDevice() = default;
     };
 }// namespace mikoto::renderer
 

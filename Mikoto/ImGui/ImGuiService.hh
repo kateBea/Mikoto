@@ -60,8 +60,8 @@ namespace mikoto::imgui {
         virtual auto Init() -> void = 0;
         virtual auto Shutdown() -> void = 0;
 
-        virtual auto BeginFrame() -> void = 0;
         virtual auto EndFrame() -> void = 0;
+        virtual auto BeginFrame() -> void = 0;
 
         auto SetClearColor( const core::float4& color ) -> void;
         auto SetResolution( renderer::rhi::RenderResolution reso ) -> void;
@@ -70,8 +70,8 @@ namespace mikoto::imgui {
 
         MKT_NODISCARD virtual auto GetResolution() const -> renderer::rhi::RenderResolution;
 
-        MKT_NODISCARD virtual auto ConstructImGuiTextureID(const renderer::rhi::ITexture* texture) -> ImTextureID = 0;
         MKT_NODISCARD virtual auto ConstructImGuiTextureID(renderer::rhi::TextureHandle texture) -> ImTextureID = 0;
+        MKT_NODISCARD virtual auto ConstructImGuiTextureID(const renderer::rhi::ITexture* texture) -> ImTextureID = 0;
 
         MKT_NODISCARD static auto Create(const ImGuiBackendCreateInfo& info) -> eastl::unique_ptr<ImGuiBackend>;
 
@@ -80,6 +80,7 @@ namespace mikoto::imgui {
     protected:
         MKT_NODISCARD auto GetSDLWindow() const -> SDL_Window*;
 
+    protected:
         core::float4 mClearColor{ 0.9f, 0.6f, 0.85f, 1.0f };
 
         platform::IWindow* mWindow{};
@@ -99,16 +100,13 @@ namespace mikoto::imgui {
 
     class ImGuiService final : public core::IService, public core::Singleton<ImGuiService> {
     public:
-
         explicit ImGuiService(const ImGuiServiceDescription& options);
 
-        ~ImGuiService() override = default;
-
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
-        auto EndFrame() const -> void;
         auto PrepareFrame() -> void;
+        auto EndFrame() const -> void;
 
         /**
          * @brief Queues saved ImGui window and docking settings for the next frame.
@@ -126,10 +124,12 @@ namespace mikoto::imgui {
         auto QueueConsoleFont( const filesystem::Path &path, core::u32 faceIndex = 0 ) -> void;
         auto SetConsoleFontScale( core::f32 scale ) -> void;
 
-        auto SetThemeDarkModeDefault() -> void;
         auto SetThemeDarkModeAlt() -> void;
+        auto SetThemeDarkModeDefault() -> void;
 
         auto SetImGuiBackGroundClearColor(const core::float4& color) -> void;
+
+        auto PushFont( eastl::string_view str ) -> ImGuiScopedTextFont;
 
         MKT_NODISCARD auto GetFinalComposition() const -> renderer::rhi::TextureHandle;
 
@@ -139,29 +139,31 @@ namespace mikoto::imgui {
         MKT_NODISCARD auto GetBackend() -> ImGuiBackend*;
         MKT_NODISCARD auto GetBackend() const -> const ImGuiBackend*;
 
-        auto PushFont( eastl::string_view str ) -> ImGuiScopedTextFont;
         MKT_NODISCARD auto PushConsoleFont() -> ImGuiScopedTextFont;
         /** The face every code editor draws with ( TextEditor::Draw pushes it ): JetBrains Mono Light. */
         MKT_NODISCARD auto PushCodeFont() -> ImGuiScopedTextFont;
 
+        ~ImGuiService() override = default;
+
     private:
+        // [Internal types]
         struct InterfaceFontRequest {
             filesystem::Path mPath{};
             core::u32 mFaceIndex{};
         };
 
+        static constexpr float kFontBaseSize{ 17.0f };
+
     private:
+        // [Internal usage]
+        auto ApplyConsoleFont() -> void;
         auto InitImplementation() -> void;
         auto ApplyInterfaceFont() -> void;
-        auto ApplyConsoleFont() -> void;
 
         auto AddFont( const filesystem::Path& path ) -> void;
         auto AddInterfaceFont( const filesystem::Path& path, core::u32 faceIndex ) -> ImFont*;
         /** Glyph-range storage is borrowed and must outlive the font atlas. */
         auto AddIconFont( const filesystem::Path& path, eastl::span<const ImWchar> iconRanges, ImFont* target ) -> void;
-
-    private:
-        static constexpr float kFontBaseSize{ 17.0f };
 
     private:
         platform::IWindow* mWindow{ nullptr };
@@ -173,12 +175,17 @@ namespace mikoto::imgui {
         filesystem::Path mImGuiFilesRootDir{};
         eastl::string mPendingLayout{};
 
+        // The interface font.
         eastl::optional<InterfaceFontRequest> mPendingInterfaceFont{};
         ImFont* mSelectedInterfaceFont{};
+
+        // The console's and the code editor's.
         eastl::optional<InterfaceFontRequest> mPendingConsoleFont{};
         ImFont *mConsoleFont{};
         core::f32 mConsoleFontScale{ 0.95f };
         ImFont *mCodeFont{};
+
+        // Fonts loaded so far, by file.
         ankerl::unordered_dense::map<filesystem::Path, ImFont*> mImGuiFonts{};
 
         renderer::rhi::GraphicsAPI mBackendApi{ renderer::rhi::GraphicsAPI::eInvalid };

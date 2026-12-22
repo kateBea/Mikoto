@@ -258,22 +258,6 @@ namespace mikoto::asset {
             }
         }
 
-        /**
-         * Reads an element count and checks it against the bytes left, so a damaged
-         * file cannot request a huge allocation.
-         */
-        MKT_NODISCARD auto Count( const core::usize elementBytes ) -> core::usize {
-            core::u64 count{};
-            ( *this )( count );
-
-            if ( count > GetRemaining() / elementBytes ) {
-                mFailed = true;
-                return 0;
-            }
-
-            return static_cast<core::usize>( count );
-        }
-
         auto Bytes( void* data, const core::usize size ) -> void {
             if ( size == 0 ) {
                 return;
@@ -291,6 +275,22 @@ namespace mikoto::asset {
 
         auto Fail() -> void {
             mFailed = true;
+        }
+
+        /**
+         * Reads an element count and checks it against the bytes left, so a damaged
+         * file cannot request a huge allocation.
+         */
+        MKT_NODISCARD auto Count( const core::usize elementBytes ) -> core::usize {
+            core::u64 count{};
+            ( *this )( count );
+
+            if ( count > GetRemaining() / elementBytes ) {
+                mFailed = true;
+                return 0;
+            }
+
+            return static_cast<core::usize>( count );
         }
 
         MKT_NODISCARD auto GetRemaining() const -> core::usize {

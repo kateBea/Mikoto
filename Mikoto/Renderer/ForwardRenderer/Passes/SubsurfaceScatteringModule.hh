@@ -23,12 +23,15 @@ namespace mikoto::renderer {
     class GeometryShadingModule;
 
     struct SubsurfaceScatteringInfo {
+        // Lighting of the marked pixels.
         FGTextureHandle mDiffuse{};
         FGTextureHandle mSpecular{};
         FGTextureHandle mAmbient{};
         FGTextureHandle mIdentityDepth{};
+
         FGTextureHandle mFiltered[2]{};
         FGTextureHandle mComposite{};
+
         FGPipelineHandle mBlurPipeline{};
     };
 
@@ -52,6 +55,7 @@ namespace mikoto::renderer {
             rhi::Multisampling multisampling ) -> void;
 
     private:
+        // [Internal usage]
         auto RegisterMultisampleComposite( FrameGraph& graph, core::u32 width, core::u32 height,
             rhi::Multisampling multisampling ) -> void;
     };

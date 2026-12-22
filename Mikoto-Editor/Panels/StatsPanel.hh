@@ -51,16 +51,7 @@ namespace mikoto::editor {
         auto OnRender( float timeStep ) -> void override;
 
     private:
-        auto Capture() -> void;
-        auto CaptureFrameTimings() -> void;
-        auto DrawSystemInfo() -> void;
-        auto DrawPerformance() -> void;
-        auto DrawSceneInfo() -> void;
-        auto CaptureAllocations() -> void;
-        auto DrawAllocations() -> void;
-        auto DrawMemoryProfiler() -> void;
-
-    private:
+        // [Internal types]
         struct Snapshot {
             eastl::string cpu, gpu, api, scene, sceneState;
             double processVram{};
@@ -99,15 +90,33 @@ namespace mikoto::editor {
             core::u32 renderHeight{};
         };
 
+        static constexpr core::usize kMemoryUiPageSize{ 512 };
+
+    private:
+        // [Internal usage]
+        auto Capture() -> void;
+        auto DrawSceneInfo() -> void;
+        auto DrawSystemInfo() -> void;
+        auto DrawPerformance() -> void;
+        auto DrawAllocations() -> void;
+        auto CaptureAllocations() -> void;
+        auto DrawMemoryProfiler() -> void;
+        auto CaptureFrameTimings() -> void;
+
     private:
         EditorState *mState{};
 
+        // Whole frames.
         FrameHistory mHistory{};
         FrameSummary mFrames{};
+
+        // Processor and graphics time.
         FrameHistory mCpuHistory{};
         FrameHistory mGpuHistory{};
         FrameSummary mCpuFrames{};
         FrameSummary mGpuFrames{};
+
+        // The profiler and submission last read.
         const renderer::GpuQueryProfiler *mTimingProfiler{};
         core::u64 mTimingSubmission{};
         core::f64 mLastGpuSampleTime{};
@@ -122,32 +131,44 @@ namespace mikoto::editor {
 
         Snapshot mSnapshot{};
 
-        static constexpr core::usize kMemoryUiPageSize{ 512 };
+        // Snapshots: now, the baseline and what changed since.
         memory::MemorySnapshot mMemorySnapshot{};
         memory::MemorySnapshot mMemoryBaseline{};
         memory::MemorySnapshot mMemoryComparison{};
+
+        // The last capture.
         memory::MemoryCaptureStatistics mMemoryCaptureStatistics{};
         eastl::vector<memory::MemoryAllocation> mMemoryLive{};
         eastl::vector<memory::MemoryAllocationEvent> mMemoryEvents{};
         eastl::vector<memory::MemoryScopeRecord> mMemoryScopes{};
+
+        // Samples over time, for the plots.
         eastl::vector<memory::MemorySample> mMemorySamples{};
         std::array<double, memory::kMemorySampleCapacity> mMemorySampleTimes{};
         std::array<double, memory::kMemorySampleCapacity> mMemorySamplePrivate{};
         std::array<double, memory::kMemorySampleCapacity> mMemorySampleTracked{};
+
+        // Allocation list.
         ImGuiTextFilter mMemoryScopeFilter{};
         core::usize mMemoryLiveOffset{};
+
         bool mMemoryHasBaseline{};
         bool mMemoryHasComparison{};
         bool mMemoryError{};
+
+        // Per allocation kind: peaks and rates.
         std::array<core::u64, memory::kAllocationKindCount> mHeapSampledPeaks{};
         std::array<core::u64, memory::kAllocationKindCount> mHeapPreviousAllocations{};
         std::array<core::u64, memory::kAllocationKindCount> mHeapPreviousBytes{};
         std::array<core::f64, memory::kAllocationKindCount> mHeapAllocationRates{};
         std::array<core::f64, memory::kAllocationKindCount> mHeapByteRates{};
+
+        // Per allocation kind: history for the plots.
         std::array<std::array<float, FrameHistory::kCapacity>, memory::kAllocationKindCount> mHeapHistory{};
         ImGuiTextFilter mHeapCategoryFilter{};
         core::usize mHeapHistoryWrite{};
         core::usize mHeapHistoryCount{};
+
         core::f64 mHeapCapturedAt{};
         core::i32 mHeapKind{};
     };

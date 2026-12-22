@@ -37,10 +37,13 @@ namespace mikoto::editor {
         ~GamePreviewPanel() override = default;
 
     private:
+        // [Internal usage]
+
         /** Gives the game's UI documents this frame's pointer and, while the view is focused, the
          * keys. Returns whether a document element is under the pointer. */
         auto FeedGameUi( core::float2 pointer, bool hovered ) -> bool;
 
+    private:
         EditorState* mState{};
     };
 }

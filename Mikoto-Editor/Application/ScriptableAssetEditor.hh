@@ -50,8 +50,10 @@ namespace mikoto::editor {
         MKT_NODISCARD static auto Create( const ScriptClassEntry &entry, const filesystem::Path &directory ) -> eastl::optional<filesystem::Path>;
 
     private:
+        // [Internal usage]
         auto Save() -> void;
 
+    private:
         filesystem::Path mPath{};
         eastl::optional<scripting::ScriptableAssetFile> mFile{};
         bool mOpen{};

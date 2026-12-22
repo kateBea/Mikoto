@@ -43,6 +43,10 @@ namespace mikoto::renderer::d3d12 {
     public:
         explicit SwapChain(platform::IWindow* window, Microsoft::WRL::ComPtr<IDXGIFactory4> mDxgiFactory);
 
+        using renderer::rhi::DeviceObject::Initialize;
+
+        DISABLE_COPY_AND_MOVE_FOR( SwapChain );
+
         auto Present() -> void;
 
         /** Resize after GPU completion and release of caller-owned back-buffer references. */
@@ -61,13 +65,10 @@ namespace mikoto::renderer::d3d12 {
 
         ~SwapChain() override;
 
-        using renderer::rhi::DeviceObject::Initialize;
-
-        DISABLE_COPY_AND_MOVE_FOR( SwapChain );
-
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         platform::IWindow* mWindow{ nullptr };

@@ -62,10 +62,10 @@ namespace mikoto::scene {
         /** Replaces the entity's snapshot. Const: a cache the renderer fills behind a const world. */
         auto Publish( entt::entity entity, eastl::shared_ptr<const WaterFftSnapshot> snapshot ) const -> void;
 
+        auto Clear() const -> void;
+
         /** The entity's latest snapshot, or null before the first readback. */
         MKT_NODISCARD auto Find( entt::entity entity ) const -> eastl::shared_ptr<const WaterFftSnapshot>;
-
-        auto Clear() const -> void;
 
     private:
         mutable std::mutex mMutex{};

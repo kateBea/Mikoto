@@ -34,10 +34,11 @@ namespace mikoto::memory {
     class FreeListAllocator : public IAllocator {
     public:
         explicit FreeListAllocator(core::usize sizeBytes);
-        ~FreeListAllocator() override = default;
 
-        auto Free(const Allocation& allocation) -> void override;
         auto Reset() -> void override;
+        auto Free(const Allocation& allocation) -> void override;
+
+        ~FreeListAllocator() override = default;
 
     protected:
         struct FreeRange {

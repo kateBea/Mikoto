@@ -88,7 +88,7 @@ namespace mikoto::asset {
         auto SetID( AssetID id ) -> void;
         auto SetType( AssetType type ) -> void;
         auto SetPath( const filesystem::Path& path ) -> void;
-        
+
         auto AddDependency( AssetID dependency ) -> void;
 
         auto SetPersistent( bool persistent ) -> void;
@@ -192,6 +192,8 @@ namespace mikoto::asset {
 
         AssetHandle() = default;
 
+        MKT_NODISCARD explicit operator bool() const noexcept { return static_cast<bool>( mEntry ); }
+
         MKT_NODISCARD auto GetState() const -> AssetState {
             if ( !mEntry ) {
                 return AssetState::eUnloaded;
@@ -256,7 +258,6 @@ namespace mikoto::asset {
 
         // Importers currently report completion, not byte-level progress.
         MKT_NODISCARD auto GetProgress() const -> core::f32 { return IsReady() ? 1.0f : 0.0f; }
-        MKT_NODISCARD explicit operator bool() const noexcept { return static_cast<bool>( mEntry ); }
 
     private:
         friend class AssetLoadRegistry<T>;
@@ -275,18 +276,20 @@ namespace mikoto::asset {
             : mHandle{ eastl::move( handle ) } {}
 
         AssetTicket( AssetTicket&& ) noexcept = default;
+
         auto operator=( AssetTicket&& ) noexcept -> AssetTicket& = default;
 
+        auto Cancel() -> void { mHandle = {}; }
+
         MKT_NODISCARD auto GetState() const -> AssetState { return mHandle.GetState(); }
-        MKT_NODISCARD auto GetProgress() const -> core::f32 { return mHandle.GetProgress(); }
         MKT_NODISCARD auto GetError() const -> eastl::string { return mHandle.GetError(); }
+        MKT_NODISCARD auto GetProgress() const -> core::f32 { return mHandle.GetProgress(); }
 
         MKT_NODISCARD auto IsComplete() const -> bool {
             const auto state{ GetState() };
             return state == AssetState::eReady || state == AssetState::eFailed || state == AssetState::eUnloaded;
         }
 
-        auto Cancel() -> void { mHandle = {}; }
     private:
         AssetHandle<T> mHandle{};
     };

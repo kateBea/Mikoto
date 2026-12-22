@@ -48,23 +48,24 @@ namespace mikoto::renderer::d3d12 {
     public:
         explicit GraphicsPipeline( const rhi::GraphicsPipelineDescription& info );
 
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
+        MKT_NODISCARD operator ID3D12PipelineState*() const;
+
+        DISABLE_COPY_AND_MOVE_FOR( GraphicsPipeline );
 
         auto SetDebugName( eastl::string_view name ) -> void override;
 
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
+
         // D312 Specifics
         MKT_NODISCARD auto HasEmptyRootSignature() const -> bool;
-        MKT_NODISCARD operator ID3D12PipelineState*() const;
 
         ~GraphicsPipeline() override;
 
-    public:
-        DISABLE_COPY_AND_MOVE_FOR( GraphicsPipeline );
-
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         Microsoft::WRL::ComPtr<ID3D12PipelineState> mPipelineState{};
@@ -77,23 +78,24 @@ namespace mikoto::renderer::d3d12 {
     public:
         explicit ComputePipeline( const rhi::ComputePipelineDescription& info );
 
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
-        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
+        MKT_NODISCARD operator ID3D12PipelineState*() const;
+
+        DISABLE_COPY_AND_MOVE_FOR( ComputePipeline );
 
         auto SetDebugName( eastl::string_view name ) -> void override;
 
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
+        MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
+
         // D312 Specifics
         MKT_NODISCARD auto HasEmptyRootSignature() const -> bool;
-        MKT_NODISCARD operator ID3D12PipelineState*() const;
 
         ~ComputePipeline() override;
 
-    public:
-        DISABLE_COPY_AND_MOVE_FOR( ComputePipeline );
-
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         Microsoft::WRL::ComPtr<ID3D12PipelineState> mPipelineState{};
@@ -106,23 +108,25 @@ namespace mikoto::renderer::d3d12 {
     public:
         explicit RayTracingPipeline( const rhi::RayTracingPipelineDescription& description );
 
-        ~RayTracingPipeline() override;
-
         DISABLE_COPY_AND_MOVE_FOR( RayTracingPipeline );
 
+        ~RayTracingPipeline() override;
+
     private:
+        friend class CommandList;
+        friend class ShaderTable;
+
+    private:
+        // [Internal usage]
         auto Initialize() -> void override;
 
         auto Destroy() -> void override;
 
-        friend class CommandList;
-        friend class ShaderTable;
-
+    private:
         Microsoft::WRL::ComPtr<ID3D12StateObject> mPipeline{};
 
         // Unique state-object exports in ray-generation, miss and closest-hit order.
         eastl::array<eastl::wstring, 3> mShaderExports{};
-
     };
 
 }

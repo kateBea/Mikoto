@@ -100,17 +100,18 @@ namespace mikoto::script {
      */
     class ScriptableAsset {
     public:
-        virtual ~ScriptableAsset() = default;
-
         /** The file it was loaded from, relative to the project. */
         auto GetAssetPath() const -> const std::string & {
             return mAssetPath;
         }
 
+        virtual ~ScriptableAsset() = default;
+
+    private:
+        friend class AssetCache;
+
     private:
         std::string mAssetPath{};
-
-        friend class AssetCache;
     };
 
     // The game framework's script objects ( GameFlow.hh in the engine ), as Unreal

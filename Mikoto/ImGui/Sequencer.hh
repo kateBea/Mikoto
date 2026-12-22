@@ -36,16 +36,21 @@ namespace mikoto::imgui {
         auto Reset() -> void;
         auto SelectKey( core::usize track, core::i32 frame ) -> void;
 
-        MKT_NODISCARD auto GetSelectedTrack() const -> core::usize;
         MKT_NODISCARD auto GetSelectedFrame() const -> core::i32;
+        MKT_NODISCARD auto GetSelectedTrack() const -> core::usize;
 
     private:
         core::usize mSelectedTrack{};
         core::i32 mSelectedFrame{ -1 };
+
+        // The drag in progress.
         core::i32 mDragStartFrame{};
         core::f32 mDragStartX{};
+
+        // Visible range.
         core::f32 mPixelsPerFrame{ 8.0f };
         core::f32 mFirstFrame{};
+
         bool mMovingKey{};
     };
 }// namespace mikoto::imgui

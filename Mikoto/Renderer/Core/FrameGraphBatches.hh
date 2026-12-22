@@ -112,6 +112,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto Plan() -> FGSchedule;
 
     private:
+        // [Internal types]
         struct Window {
             rhi::QueueType mQueue{ rhi::QueueType::eGraphics };
 
@@ -126,6 +127,8 @@ namespace mikoto::renderer {
         };
 
     private:
+        // [Internal usage]
+
         // Finds related passes and which passes may or must leave graphics.
         auto ClassifyPasses() -> void;
         auto PlaceRequired() -> void;

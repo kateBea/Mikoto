@@ -89,6 +89,8 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetMemoryAvailable() const -> core::usize override;
 
     private:
+        // [Internal usage]
+
         // Map/Unmap Device memory to cpu accessible memory (map = true to map, false to unmap)
         auto MapBuffer( BufferAllocation& allocation, bool map ) const -> void;
 

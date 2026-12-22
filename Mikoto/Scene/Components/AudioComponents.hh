@@ -86,13 +86,16 @@ namespace mikoto::scene {
 
         auto SetClip( const audio::AudioHandle &clip ) -> void;
         auto SetSettings( audio::SourceSettings settings ) -> void;
+
         MKT_NODISCARD auto GetSettings() const -> const audio::SourceSettings &;
-        core::u64 mOutputID{};
 
         MKT_NODISCARD auto GetClip() const -> audio::AudioHandle;
         MKT_NODISCARD auto GetSource() const -> audio::AudioSourceHandle;
 
         ~AudioSourceComponent();
+
+    public:
+        core::u64 mOutputID{};
 
     private:
         audio::AudioHandle mClip{};
@@ -115,8 +118,8 @@ namespace mikoto::scene {
         auto Disable() -> void;
         auto SetEnabled( bool value ) -> void;
 
-        MKT_NODISCARD auto IsEnabled() const -> bool;
         MKT_NODISCARD auto IsActive() -> bool;
+        MKT_NODISCARD auto IsEnabled() const -> bool;
         MKT_NODISCARD auto GetListenerPtr() const -> audio::AudioListener *;
 
         MKT_NODISCARD auto GetListener() -> audio::AudioListener &;

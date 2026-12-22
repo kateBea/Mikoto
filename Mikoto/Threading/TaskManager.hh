@@ -29,12 +29,12 @@ namespace mikoto::threading {
     public:
         explicit TaskManager( tf::Executor* executor );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         auto Submit( tf::Taskflow& flow, bool wait ) -> void;
-        auto SubmitTask( std::function<void()>&& task ) -> void;
         auto Execute( tf::Taskflow& flow ) -> tf::Future<void>;
+        auto SubmitTask( std::function<void()>&& task ) -> void;
 
         MKT_NODISCARD auto GetWorkersCount() const -> core::u32;
 

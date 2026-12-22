@@ -27,7 +27,6 @@ namespace mikoto::editor {
     class MaterialWorldPreview final {
     public:
         explicit MaterialWorldPreview( renderer::rhi::IGpuDevice* device );
-        ~MaterialWorldPreview();
 
         /** Renders the selected material in a small isolated world.
          * @return The current GPU image, or an empty reference while its font loads.
@@ -36,12 +35,18 @@ namespace mikoto::editor {
             const renderer::ThumbnailPreviewSettings& settings, core::f32 timeStep,
             core::u32 width, core::u32 height ) -> renderer::rhi::TextureHandle;
 
+        ~MaterialWorldPreview();
+
     private:
+        // A small world of its own, drawn by its own renderer.
         eastl::unique_ptr<scene::World> mWorld{};
         eastl::unique_ptr<renderer::ISceneRenderer> mRenderer{};
         scene::SceneCamera mCamera{};
+
         material::MaterialHandle mMaterial{};
         asset::AssetHandle<asset::Font> mFont{};
+
+        // Actors of the preview scene.
         entt::entity mSubject{ entt::null };
         entt::entity mLight{ entt::null };
     };

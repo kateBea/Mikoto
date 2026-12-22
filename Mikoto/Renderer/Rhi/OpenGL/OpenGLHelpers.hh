@@ -38,10 +38,13 @@ namespace mikoto::renderer::opengl {
     class Texture;
 
     struct TextureFormat {
+        // How OpenGL names it.
         GLenum mInternal{};
         GLenum mExternal{};
         GLenum mType{};
+
         core::u32 mBytes{};
+
         bool mDepth{};
         bool mStencil{};
         bool mInteger{};

@@ -295,8 +295,6 @@ namespace mikoto::renderer::vulkan {
 
     class DescriptorAllocatorPoolImpl : public IDescriptorAllocatorPool {
     public:
-        ~DescriptorAllocatorPoolImpl() override;
-
         auto Flip() -> void override;
         auto SetPoolSizeMultiplier( VkDescriptorType type, float multiplier ) -> void override;
 
@@ -305,6 +303,9 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetAllocator() -> DescriptorAllocatorHandle override;
         MKT_NODISCARD auto CreatePool( int count, VkDescriptorPoolCreateFlags flags ) -> VkDescriptorPool;
 
+        ~DescriptorAllocatorPoolImpl() override;
+
+    public:
         VkDevice mDevice{};
         PoolSizes mPoolSizes;
         core::i32 mFrameIndex{};

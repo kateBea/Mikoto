@@ -172,9 +172,14 @@ namespace mikoto::asset {
         // CPU geometry is retained once per mesh for collision cooking.
         std::vector<core::float3> mCollisionVertices{};
         std::vector<core::u32> mCollisionIndices{};
+
+        // Skin.
         std::vector<animation::SkinningVertex> mSkinningVertices{};
         animation::MeshSkinBinding mSkinBinding{};
+
         bool mHasGeometry{ true };
+
+        // Lights and cameras a node carries instead of geometry.
         eastl::optional<PunctualLightDescription> mPunctualLight{};
         eastl::optional<ModelCameraDescription> mCamera{};
 
@@ -203,21 +208,21 @@ namespace mikoto::asset {
 
         MKT_NODISCARD auto GetName() -> const eastl::string&;
 
-        MKT_NODISCARD auto GetTransform() const -> const core::float4x4&;
         MKT_NODISCARD auto GetMeshIndex() const -> core::usize;
-        MKT_NODISCARD auto GetVertexBuffer() -> renderer::rhi::BufferHandle;
+        MKT_NODISCARD auto GetTransform() const -> const core::float4x4&;
         MKT_NODISCARD auto GetIndexBuffer() -> renderer::rhi::BufferHandle;
+        MKT_NODISCARD auto GetVertexBuffer() -> renderer::rhi::BufferHandle;
 
-        MKT_NODISCARD auto GetVertexBuffer() const -> renderer::rhi::BufferHandle;
         MKT_NODISCARD auto GetIndexBuffer() const -> renderer::rhi::BufferHandle;
+        MKT_NODISCARD auto GetVertexBuffer() const -> renderer::rhi::BufferHandle;
 
-        MKT_NODISCARD auto GetProperties() const -> const material::SurfaceMaterialDescription&;
         MKT_NODISCARD auto GetMaterialSourceIndex() const -> core::u32;
-        MKT_NODISCARD auto GetCollisionVertices() const -> const std::vector<core::float3>&;
-        MKT_NODISCARD auto GetTransformedBounds( const core::float4x4& transform ) const -> math::Bounds;
-        MKT_NODISCARD auto GetCollisionIndices() const -> const std::vector<core::u32>&;
-        MKT_NODISCARD auto GetSkinningVertices() const -> const std::vector<animation::SkinningVertex>&;
         MKT_NODISCARD auto GetSkinBinding() const -> const animation::MeshSkinBinding&;
+        MKT_NODISCARD auto GetCollisionIndices() const -> const std::vector<core::u32>&;
+        MKT_NODISCARD auto GetCollisionVertices() const -> const std::vector<core::float3>&;
+        MKT_NODISCARD auto GetProperties() const -> const material::SurfaceMaterialDescription&;
+        MKT_NODISCARD auto GetSkinningVertices() const -> const std::vector<animation::SkinningVertex>&;
+        MKT_NODISCARD auto GetTransformedBounds( const core::float4x4& transform ) const -> math::Bounds;
 
     private:
         eastl::string mName{};
@@ -231,13 +236,20 @@ namespace mikoto::asset {
         core::u32 mMaterialSourceIndex{ ~core::u32{} };
 
         core::float4x4 mTransform{ 1.0f }; // Identity by default
+
+        // Processor copy, for collision and picking.
         std::vector<core::float3> mCollisionVertices{};
         math::PointBoundsTree mBoundsTree;
         std::vector<core::u32> mCollisionIndices{};
+
+        // Skin.
         std::vector<animation::SkinningVertex> mSkinningVertices{};
         animation::MeshSkinBinding mSkinBinding{};
         animation::SkinningBounds mSkinningBounds{};
+
         bool mHasGeometry{ true };
+
+        // Lights and cameras a node carries instead of geometry.
         eastl::optional<PunctualLightDescription> mPunctualLight{};
         eastl::optional<ModelCameraDescription> mCamera{};
     };
@@ -273,8 +285,8 @@ namespace mikoto::asset {
         MKT_NODISCARD auto GetMeshNode( core::usize index) -> MeshNode&;
         MKT_NODISCARD auto GetMeshNode( core::usize index) const -> const MeshNode&;
 
-        MKT_NODISCARD auto GetPath() const -> const filesystem::Path&;
         MKT_NODISCARD auto GetName() const -> eastl::string_view;
+        MKT_NODISCARD auto GetPath() const -> const filesystem::Path&;
 
         MKT_NODISCARD auto IsSkinned() const -> bool;
         MKT_NODISCARD auto HasArmature() const -> bool;
@@ -297,10 +309,6 @@ namespace mikoto::asset {
 
         ~Model() override = default;
 
-    private:
-        // Only the factory can construct models
-        friend class MeshFactory;
-
     protected:
         AssetMemoryUsage mMemoryUsage{};
         filesystem::Path mPath{};
@@ -310,6 +318,10 @@ namespace mikoto::asset {
 
         // ( Mesh index, mesh node )
         ankerl::unordered_dense::map<core::u32, MeshNode> mMeshes{};
+
+    private:
+        // Only the factory can construct models
+        friend class MeshFactory;
     };
 
     using ModelHandle = core::Ref<Model>;

@@ -38,6 +38,8 @@ namespace mikoto::renderer::d3d11 {
     public:
         explicit SwapChain(platform::IWindow* window, Microsoft::WRL::ComPtr<IDXGIFactory2> mDxgiFactory);
 
+        using renderer::rhi::DeviceObject::Initialize;
+
         auto Present() -> void;
 
         auto OnResize( core::u32 width, core::u32 height ) -> void;
@@ -53,11 +55,10 @@ namespace mikoto::renderer::d3d11 {
 
         ~SwapChain() override;
 
-        using renderer::rhi::DeviceObject::Initialize;
-
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
         auto CreateSwapchainResources() -> void;
 

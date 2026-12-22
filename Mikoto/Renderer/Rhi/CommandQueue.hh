@@ -110,6 +110,17 @@ namespace mikoto::renderer::rhi {
      */
     class IQueue : public DeviceObject {
     public:
+        using DeviceObject::Initialize;
+
+        /**
+         * Submits command lists and their GPU-side fence dependencies.
+         * The queue does not retain command lists or caller fences after this call.
+         * Keep them alive until a completion fence has signaled; a local upload
+         * must wait before its command list and fence leave scope.
+         *
+         * @param submitInfo Input value used by this operation.
+         */
+        virtual auto ExecuteCommandLists( const SubmitInfo& submitInfo ) -> void = 0;
 
         /**
          * Returns the queue family represented by this queue.
@@ -124,21 +135,9 @@ namespace mikoto::renderer::rhi {
         MKT_NODISCARD virtual auto GetOpSupportFlags() const -> QueueOpSupportFlags = 0;
 
         /**
-         * Submits command lists and their GPU-side fence dependencies.
-         * The queue does not retain command lists or caller fences after this call.
-         * Keep them alive until a completion fence has signaled; a local upload
-         * must wait before its command list and fence leave scope.
-         *
-         * @param submitInfo Input value used by this operation.
-         */
-        virtual auto ExecuteCommandLists( const SubmitInfo& submitInfo ) -> void = 0;
-
-        /**
          * Destroys the queue.
          */
         ~IQueue() override = default;
-
-        using DeviceObject::Initialize;
     };
 
     using QueueHandle = core::Ref<IQueue>;

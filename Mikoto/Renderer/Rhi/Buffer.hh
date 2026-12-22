@@ -186,6 +186,8 @@ namespace mikoto::renderer::rhi {
     public:
         static constexpr DeviceAddress kNullDeviceAddress{ 0 };
 
+        using DeviceObject::Initialize;
+
         /**
          * Returns the GPU virtual address, or @ref kNullDeviceAddress when unavailable.
          * @returns The result of GetGpuDeviceAddress.
@@ -233,8 +235,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of GetCount.
          */
         MKT_NODISCARD virtual auto GetCount() const -> core::usize = 0;
-
-        using DeviceObject::Initialize;
     };
 
     using BufferHandle = core::Ref<IBuffer>;

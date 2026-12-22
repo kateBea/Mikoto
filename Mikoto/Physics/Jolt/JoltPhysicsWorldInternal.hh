@@ -132,10 +132,10 @@ namespace mikoto::physics::jolt {
         auto FinishStep() -> void;
         auto RestartNotifications() -> void;
 
+        auto Clear() -> void;
+
         MKT_NODISCARD auto GetEvents() -> eastl::vector<ContactEvent>;
         MKT_NODISCARD auto GetDroppedEventCount() const -> core::usize;
-
-        auto Clear() -> void;
 
     private:
         mutable std::mutex mMutex{};
@@ -190,21 +190,25 @@ namespace mikoto::physics::jolt {
     class JoltJointSimulation final : public PhysicsJointSimulation {
     public:
         explicit JoltJointSimulation( JoltPhysicsWorld &world );
-        ~JoltJointSimulation() override;
 
-        MKT_NODISCARD auto CreateJoint( const PhysicsJointDescription &description, eastl::string &error ) -> PhysicsJointID override;
-        MKT_NODISCARD auto UpdateJoint( PhysicsJointID joint, const PhysicsJointSettings &settings ) -> bool override;
-        MKT_NODISCARD auto ReadJoint( PhysicsJointID joint, core::f32 &position ) const -> bool override;
         auto DestroyJoint( PhysicsJointID joint ) -> void override;
-        MKT_NODISCARD auto CreateChain( eastl::span<const PhysicsChainLink> links, core::u64 group ) -> PhysicsChainID override;
         auto DestroyChain( PhysicsChainID chain ) -> void override;
 
+        MKT_NODISCARD auto ReadJoint( PhysicsJointID joint, core::f32 &position ) const -> bool override;
+        MKT_NODISCARD auto UpdateJoint( PhysicsJointID joint, const PhysicsJointSettings &settings ) -> bool override;
+        MKT_NODISCARD auto CreateChain( eastl::span<const PhysicsChainLink> links, core::u64 group ) -> PhysicsChainID override;
+        MKT_NODISCARD auto CreateJoint( const PhysicsJointDescription &description, eastl::string &error ) -> PhysicsJointID override;
+
+        ~JoltJointSimulation() override;
+
     private:
+        // [Internal types]
         struct ChainRecord {
             eastl::vector<JPH::BodyID> mSegments{};
             eastl::vector<JPH::Ref<JPH::Constraint>> mLinks{};
         };
 
+    private:
         JoltPhysicsWorld &mWorld;
         core::u64 mNextID{};
         ankerl::unordered_dense::map<core::u64, JPH::Ref<JPH::TwoBodyConstraint>> mJoints{};
@@ -214,26 +218,30 @@ namespace mikoto::physics::jolt {
     class JoltCharacterSimulation final : public PhysicsCharacterSimulation {
     public:
         explicit JoltCharacterSimulation( JoltPhysicsWorld &world );
-        ~JoltCharacterSimulation() override;
 
-        MKT_NODISCARD auto CreateCharacter( const PhysicsCharacterDescription &description, eastl::string &error ) -> PhysicsCharacterID override;
         auto DestroyCharacter( PhysicsCharacterID character ) -> void override;
         auto SetCharacterPose( PhysicsCharacterID character, const PhysicsPose &pose ) -> void override;
         auto SetCharacterRotation( PhysicsCharacterID character, const core::quat &rotation ) -> void override;
         auto MoveCharacter( PhysicsCharacterID character, const scene::CharacterControllerComponent &settings,
             const PhysicsCharacterMove &move, core::f32 step ) -> void override;
-        MKT_NODISCARD auto ReadCharacter( PhysicsCharacterID character ) const -> PhysicsCharacterState override;
 
         /** After the solver: rigid characters settle their ground contact. */
         auto FinishStep() -> void;
 
+        MKT_NODISCARD auto ReadCharacter( PhysicsCharacterID character ) const -> PhysicsCharacterState override;
+        MKT_NODISCARD auto CreateCharacter( const PhysicsCharacterDescription &description, eastl::string &error ) -> PhysicsCharacterID override;
+
+        ~JoltCharacterSimulation() override;
+
     private:
+        // [Internal types]
         struct CharacterRecord {
             JPH::Ref<JPH::Character> mRigid{};
             JPH::Ref<JPH::CharacterVirtual> mVirtual{};
             eastl::vector<ContactEvent> mContacts{};
         };
 
+    private:
         JoltPhysicsWorld &mWorld;
         core::u64 mNextID{};
         JPH::CharacterVsCharacterCollisionSimple mCollisions{};
@@ -243,14 +251,17 @@ namespace mikoto::physics::jolt {
     class JoltVehicleSimulation final : public PhysicsVehicleSimulation {
     public:
         explicit JoltVehicleSimulation( JoltPhysicsWorld &world );
-        ~JoltVehicleSimulation() override;
 
-        MKT_NODISCARD auto CreateVehicle( PhysicsActorID chassis, const scene::VehicleComponent &settings, eastl::string &error ) -> PhysicsVehicleID override;
         auto DestroyVehicle( PhysicsVehicleID vehicle ) -> void override;
         auto SetVehicleInput( PhysicsVehicleID vehicle, const scene::VehicleComponent &settings ) -> void override;
+
+        MKT_NODISCARD auto CreateVehicle( PhysicsActorID chassis, const scene::VehicleComponent &settings, eastl::string &error ) -> PhysicsVehicleID override;
         MKT_NODISCARD auto ReadWheelLocalTransform( PhysicsVehicleID vehicle, core::u32 wheel, bool followSpin, core::float4x4 &transform ) const -> bool override;
 
+        ~JoltVehicleSimulation() override;
+
     private:
+        // [Internal types]
         struct VehicleRecord {
             JPH::BodyID mChassis{};
             JPH::Ref<JPH::VehicleConstraint> mConstraint{};
@@ -259,9 +270,12 @@ namespace mikoto::physics::jolt {
             JPH::CollisionGroup mOriginalCollisionGroup{};
         };
 
-        auto CreateSixDofWheels( VehicleRecord &record, JPH::Body &chassis, const scene::VehicleComponent &settings ) -> bool;
+    private:
+        // [Internal usage]
         auto Release( VehicleRecord &record ) -> void;
+        auto CreateSixDofWheels( VehicleRecord &record, JPH::Body &chassis, const scene::VehicleComponent &settings ) -> bool;
 
+    private:
         JoltPhysicsWorld &mWorld;
         core::u64 mNextID{};
         ankerl::unordered_dense::map<core::u64, VehicleRecord> mVehicles{};
@@ -270,19 +284,14 @@ namespace mikoto::physics::jolt {
     class JoltSoftBodySimulation final : public PhysicsSoftBodySimulation {
     public:
         explicit JoltSoftBodySimulation( JoltPhysicsWorld &world );
-        ~JoltSoftBodySimulation() override;
 
-        MKT_NODISCARD auto CreateSoftBody( const PhysicsSoftBodyDescription &description, eastl::string &error ) -> PhysicsActorID override;
+        auto EndGrab() -> void override;
         auto DestroySoftBody( PhysicsActorID body ) -> void override;
-        auto SetSoftBodyPose( PhysicsActorID body, const PhysicsPose &pose ) -> void override;
-        MKT_NODISCARD auto ReadSoftBody( PhysicsActorID body, PhysicsSoftBodyState &state ) const -> bool override;
-        auto SetClothWind( PhysicsActorID body, const PhysicsClothWind &wind ) -> void override;
-        auto SetWindField( const scene::WindField &field, const core::double3 &origin ) -> void override;
-        MKT_NODISCARD auto Pick( const PhysicsRay &ray ) const -> PhysicsSoftBodyHit override;
         auto BeginGrab( const PhysicsSoftBodyHit &hit ) -> bool override;
         auto SetGrabTarget( const core::double3 &target ) -> void override;
-        auto EndGrab() -> void override;
-        MKT_NODISCARD auto IsGrabActive() const -> bool override;
+        auto SetSoftBodyPose( PhysicsActorID body, const PhysicsPose &pose ) -> void override;
+        auto SetClothWind( PhysicsActorID body, const PhysicsClothWind &wind ) -> void override;
+        auto SetWindField( const scene::WindField &field, const core::double3 &origin ) -> void override;
 
         /** Before the solver: moves a grabbed particle, wakes cloth the wind reaches ( the rest
          * may sleep ) and restarts each cloth's sub-step count.
@@ -292,12 +301,22 @@ namespace mikoto::physics::jolt {
         /** From one cloth's step listener, before every internal step. */
         auto ApplyClothAerodynamics( core::u64 body, core::f32 step ) -> void;
 
+        MKT_NODISCARD auto IsGrabActive() const -> bool override;
+        MKT_NODISCARD auto Pick( const PhysicsRay &ray ) const -> PhysicsSoftBodyHit override;
+        MKT_NODISCARD auto ReadSoftBody( PhysicsActorID body, PhysicsSoftBodyState &state ) const -> bool override;
+        MKT_NODISCARD auto CreateSoftBody( const PhysicsSoftBodyDescription &description, eastl::string &error ) -> PhysicsActorID override;
+
+        ~JoltSoftBodySimulation() override;
+
     private:
+        // [Internal types]
+
         // One per cloth: Jolt runs step listeners as separate jobs, so cloths take their wind in
         // parallel. Each touches only its own cloth's particles and record.
         class ClothWindListener final : public JPH::PhysicsStepListener {
         public:
             explicit ClothWindListener( JoltSoftBodySimulation &simulation, core::u64 body );
+
             auto OnStep( const JPH::PhysicsStepListenerContext &context ) -> void override;
 
         private:
@@ -308,11 +327,15 @@ namespace mikoto::physics::jolt {
         struct SoftBodyRecord {
             JPH::Body *mBody{};
             JPH::Ref<JPH::SoftBodySharedSettings> mSettings{};
+
+            // Wind on cloth.
             PhysicsClothWind mWind{};
             eastl::vector<core::float4> mForces{};
             eastl::unique_ptr<ClothWindListener> mListener{};// cloth only; Jolt keeps its address
+
             core::u32 mSubStep{};// internal steps taken in this fixed step
             bool mInWind{};// the wind field reaches the cloth's bounds
+
             bool mCloth{};
         };
 
@@ -323,6 +346,7 @@ namespace mikoto::physics::jolt {
             core::double3 mTarget{};
         };
 
+    private:
         JoltPhysicsWorld &mWorld;
         scene::WindField mField{};
         core::double3 mOrigin{};
@@ -333,6 +357,7 @@ namespace mikoto::physics::jolt {
     class JoltBuoyancy final : public PhysicsBuoyancy {
     public:
         explicit JoltBuoyancy( JoltPhysicsWorld &world );
+
         auto ApplyBuoyancy( PhysicsActorID actor, const PhysicsBuoyancyInput &input ) -> void override;
 
     private:
@@ -342,6 +367,7 @@ namespace mikoto::physics::jolt {
     class JoltDebugDraw final : public PhysicsDebugDraw {
     public:
         explicit JoltDebugDraw( JoltPhysicsWorld &world );
+
         auto Draw( IPhysicsDebugRenderer &renderer, const PhysicsDebugDrawSettings &settings, const core::double3 &camera ) -> void override;
 
     private:
@@ -357,8 +383,8 @@ namespace mikoto::physics::jolt {
         auto Bind( IPhysicsDebugRenderer *target ) -> void;
 
         auto DrawLine( JPH::RVec3Arg from, JPH::RVec3Arg to, JPH::ColorArg color ) -> void override;
-        auto DrawTriangle( JPH::RVec3Arg a, JPH::RVec3Arg b, JPH::RVec3Arg c, JPH::ColorArg color, ECastShadow castShadow ) -> void override;
         auto DrawText3D( JPH::RVec3Arg position, const std::string_view &text, JPH::ColorArg color, float height ) -> void override;
+        auto DrawTriangle( JPH::RVec3Arg a, JPH::RVec3Arg b, JPH::RVec3Arg c, JPH::ColorArg color, ECastShadow castShadow ) -> void override;
 
     private:
         IPhysicsDebugRenderer *mTarget{};

@@ -54,10 +54,10 @@ namespace mikoto::engine {
         auto OnUpdate( core::f32 deltaTime ) -> void;
         auto OnEvent( platform::Event& event ) -> void;
 
-        MKT_NODISCARD constexpr auto begin() -> decltype(auto) { return mLayers.begin(); }
         MKT_NODISCARD constexpr auto end() -> decltype(auto) { return mLayers.end(); }
-        MKT_NODISCARD constexpr auto begin() const -> decltype(auto) { return mLayers.begin(); }
+        MKT_NODISCARD constexpr auto begin() -> decltype(auto) { return mLayers.begin(); }
         MKT_NODISCARD constexpr auto end() const -> decltype(auto) { return mLayers.end(); }
+        MKT_NODISCARD constexpr auto begin() const -> decltype(auto) { return mLayers.begin(); }
 
     private:
         core::Registry<ILayer> mLayers{};

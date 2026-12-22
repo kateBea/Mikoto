@@ -55,10 +55,14 @@ namespace mikoto::material {
         /** The dielectric base's transmission and the homogeneous volume behind it. */
         struct Transmission {
             core::f32 mWeight{};
+
             core::float3 mColor{ 1.0f };// colour reached at mDepth inside; white at depth zero tints the interface
             core::f32 mDepth{};
+
+            // Scattering inside the volume.
             core::float3 mScatter{};
             core::f32 mScatterAnisotropy{};
+
             core::f32 mDispersionScale{};
             core::f32 mDispersionAbbeNumber{ 20.0f };
 
@@ -80,9 +84,11 @@ namespace mikoto::material {
         struct Coat {
             core::f32 mWeight{};
             core::float3 mColor{ 1.0f };
+
             core::f32 mRoughness{};
             core::f32 mRoughnessAnisotropy{};
             core::f32 mAnisotropyRotation{};// turns about the normal
+
             core::f32 mIor{ 1.6f };
             core::f32 mDarkening{ 1.0f };
 
@@ -122,13 +128,17 @@ namespace mikoto::material {
             MKT_NODISCARD auto operator==( const Geometry & ) const -> bool = default;
         };
 
+        // The base of the surface.
         Base mBase{};
         Specular mSpecular{};
         Transmission mTransmission{};
         Subsurface mSubsurface{};
+
+        // Layers over it.
         Coat mCoat{};
         Fuzz mFuzz{};
         ThinFilm mThinFilm{};
+
         Emission mEmission{};
         Geometry mGeometry{};
 

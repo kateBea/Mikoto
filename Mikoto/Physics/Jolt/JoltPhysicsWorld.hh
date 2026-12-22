@@ -48,51 +48,55 @@ namespace mikoto::physics::jolt {
     class JoltPhysicsWorld final : public IPhysicsWorld {
     public:
         JoltPhysicsWorld( JoltPhysicsEngine &engine, const PhysicsWorldDescription &description, PhysicsCapabilityFlags capabilities );
-        ~JoltPhysicsWorld() override;
 
-        MKT_NODISCARD auto GetCapabilities() const -> PhysicsCapabilityFlags override;
-
-        auto CreateActors( eastl::span<const PhysicsActorDescription> descriptions, eastl::span<PhysicsActorID> actors ) -> void override;
-        MKT_NODISCARD auto PrepareActors( eastl::span<const PhysicsActorID> actors ) -> PhysicsActorBatch override;
-        auto CommitActors( PhysicsActorBatch &batch, PhysicsActivation activation ) -> void override;
         auto AbortActors( PhysicsActorBatch &batch ) -> void override;
         auto RemoveActors( eastl::span<const PhysicsActorID> actors ) -> void override;
         auto DestroyActors( eastl::span<const PhysicsActorID> actors ) -> void override;
+        auto CommitActors( PhysicsActorBatch &batch, PhysicsActivation activation ) -> void override;
+        auto CreateActors( eastl::span<const PhysicsActorDescription> descriptions, eastl::span<PhysicsActorID> actors ) -> void override;
 
-        MKT_NODISCARD auto ReadActor( PhysicsActorID actor, PhysicsActorState &state ) const -> bool override;
-        MKT_NODISCARD auto GetActorBounds( PhysicsActorID actor ) const -> PhysicsBounds override;
-        MKT_NODISCARD auto GetActorCount() const -> core::usize override;
-
-        auto SetActorShape( PhysicsActorID actor, const ShapeHandle &shape, bool updateMass, PhysicsActivation activation ) -> void override;
-        auto SetActorPose( PhysicsActorID actor, const PhysicsPose &pose, PhysicsActivation activation ) -> void override;
-        auto MoveActorKinematic( PhysicsActorID actor, const PhysicsPose &pose, core::f32 step ) -> void override;
-        auto SetActorMotion( PhysicsActorID actor, PhysicsMotionType motion, PhysicsActivation activation ) -> void override;
+        auto ActivateActor( PhysicsActorID actor ) -> void override;
+        auto SetActorMass( PhysicsActorID actor, core::f32 mass ) -> void override;
         auto SetActorTrigger( PhysicsActorID actor, bool trigger ) -> void override;
-        auto SetActorVelocity( PhysicsActorID actor, const core::float3 &linear, const core::float3 &angular ) -> void override;
+        auto SetActorGravityFactor( PhysicsActorID actor, core::f32 factor ) -> void override;
         auto SetActorLinearVelocity( PhysicsActorID actor, const core::float3 &velocity ) -> void override;
         auto SetActorAngularVelocity( PhysicsActorID actor, const core::float3 &velocity ) -> void override;
-        auto SetActorGravityFactor( PhysicsActorID actor, core::f32 factor ) -> void override;
-        auto SetActorMass( PhysicsActorID actor, core::f32 mass ) -> void override;
+        auto MoveActorKinematic( PhysicsActorID actor, const PhysicsPose &pose, core::f32 step ) -> void override;
         auto SetActorMaterial( PhysicsActorID actor, core::f32 friction, core::f32 restitution ) -> void override;
-        auto ActivateActor( PhysicsActorID actor ) -> void override;
+        auto SetActorPose( PhysicsActorID actor, const PhysicsPose &pose, PhysicsActivation activation ) -> void override;
+        auto SetActorMotion( PhysicsActorID actor, PhysicsMotionType motion, PhysicsActivation activation ) -> void override;
+        auto SetActorVelocity( PhysicsActorID actor, const core::float3 &linear, const core::float3 &angular ) -> void override;
+        auto SetActorShape( PhysicsActorID actor, const ShapeHandle &shape, bool updateMass, PhysicsActivation activation ) -> void override;
 
+        auto ResetContacts() -> void override;
+        auto RestartContactNotifications() -> void override;
         auto SetIgnoredContactPairs( std::set<std::pair<core::u64, core::u64>> pairs ) -> bool override;
+
+        auto AddActorForce( PhysicsActorID actor, const core::float3 &force, PhysicsForceMode mode ) -> void override;
+        auto AddActorTorque( PhysicsActorID actor, const core::float3 &torque, PhysicsForceMode mode ) -> void override;
+        auto OverlapSphere( const core::double3 &center, core::f32 radius, const PhysicsQueryFilter &filter, eastl::vector<core::u64> &userData ) const -> void override;
+
+        auto SetGravity( const core::float3 &gravity ) -> void override;
+
+        auto FinishStep() -> void override;
+        auto StartStep( core::f32 step ) -> void override;
+
+        MKT_NODISCARD auto GetCapabilities() const -> PhysicsCapabilityFlags override;
+
+        MKT_NODISCARD auto PrepareActors( eastl::span<const PhysicsActorID> actors ) -> PhysicsActorBatch override;
+
+        MKT_NODISCARD auto GetActorCount() const -> core::usize override;
+        MKT_NODISCARD auto GetActorBounds( PhysicsActorID actor ) const -> PhysicsBounds override;
+        MKT_NODISCARD auto ReadActor( PhysicsActorID actor, PhysicsActorState &state ) const -> bool override;
+
         MKT_NODISCARD auto GetContactEvents() -> eastl::vector<ContactEvent> override;
         MKT_NODISCARD auto GetDroppedContactEventCount() const -> core::usize override;
-        auto RestartContactNotifications() -> void override;
-        auto ResetContacts() -> void override;
 
         MKT_NODISCARD auto CastRay( const PhysicsRay &ray, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit override;
         MKT_NODISCARD auto CastSphere( const PhysicsRay &ray, core::f32 radius, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit override;
-        auto OverlapSphere( const core::double3 &center, core::f32 radius, const PhysicsQueryFilter &filter, eastl::vector<core::u64> &userData ) const -> void override;
-        auto AddActorForce( PhysicsActorID actor, const core::float3 &force, PhysicsForceMode mode ) -> void override;
-        auto AddActorTorque( PhysicsActorID actor, const core::float3 &torque, PhysicsForceMode mode ) -> void override;
 
-        auto SetGravity( const core::float3 &gravity ) -> void override;
         MKT_NODISCARD auto GetGravity() const -> core::float3 override;
 
-        auto StartStep( core::f32 step ) -> void override;
-        auto FinishStep() -> void override;
         MKT_NODISCARD auto IsStepping() const -> bool override;
 
         // Backend access for the features.
@@ -106,17 +110,22 @@ namespace mikoto::physics::jolt {
         /** Without locking: the world's thread, outside a step. */
         MKT_NODISCARD auto GetBody( PhysicsActorID actor ) const -> JPH::Body *;
 
-        MKT_NODISCARD static auto ToActorID( const JPH::BodyID &id ) -> PhysicsActorID;
         MKT_NODISCARD static auto ToBodyID( PhysicsActorID actor ) -> JPH::BodyID;
+        MKT_NODISCARD static auto ToActorID( const JPH::BodyID &id ) -> PhysicsActorID;
+
+        ~JoltPhysicsWorld() override;
 
     protected:
         MKT_NODISCARD auto FindFeature( PhysicsCapabilityFlags capability ) -> PhysicsFeature * override;
 
     private:
+        // [Internal types]
         struct SimulationInfo;
 
-        auto ReportUpdateErrors( JPH::EPhysicsUpdateError errors ) -> void;
+    private:
+        // [Internal usage]
         auto UpdateLayer( JPH::Body &body ) -> void;
+        auto ReportUpdateErrors( JPH::EPhysicsUpdateError errors ) -> void;
 
     private:
         JoltPhysicsEngine &mEngine;

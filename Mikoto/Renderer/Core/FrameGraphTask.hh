@@ -66,13 +66,6 @@ namespace mikoto::renderer {
 
         static constexpr core::u32 kMaxUses{ 32 };
 
-        MKT_NODISCARD static auto Raster( eastl::string_view name ) -> FGTask;
-        MKT_NODISCARD static auto Compute( eastl::string_view name ) -> FGTask;
-        MKT_NODISCARD static auto RayTracing( eastl::string_view name ) -> FGTask;
-        MKT_NODISCARD static auto Transfer( eastl::string_view name ) -> FGTask;
-        MKT_NODISCARD static auto Video( eastl::string_view name ) -> FGTask;
-        MKT_NODISCARD static auto General( eastl::string_view name ) -> FGTask;
-
         /** Shader-read (sampled) access. */
         auto Reads( FGTextureHandle texture ) -> FGTask &;
         auto Reads( FGBufferHandle buffer ) -> FGTask &;
@@ -105,11 +98,11 @@ namespace mikoto::renderer {
         auto ReadsWrites( FGTextureHandle texture ) -> FGTask &;
         auto ReadsWrites( FGBufferHandle buffer ) -> FGTask &;
 
-        auto ColorAttachment( FGTextureHandle texture ) -> FGTask &;
-        auto DepthAttachment( FGTextureHandle texture, FGResourceAccess access = FGResourceAccess::eWrite ) -> FGTask &;
-        auto IndirectArguments( FGBufferHandle buffer ) -> FGTask &;
         auto IndexBuffer( FGBufferHandle buffer ) -> FGTask &;
         auto VertexBuffer( FGBufferHandle buffer ) -> FGTask &;
+        auto ColorAttachment( FGTextureHandle texture ) -> FGTask &;
+        auto IndirectArguments( FGBufferHandle buffer ) -> FGTask &;
+        auto DepthAttachment( FGTextureHandle texture, FGResourceAccess access = FGResourceAccess::eWrite ) -> FGTask &;
 
         /** Ray queries / trace rays against an acceleration structure. */
         auto Reads( FGPipelineStage stage, FGAccelerationStructureHandle structure ) -> FGTask &;
@@ -127,10 +120,10 @@ namespace mikoto::renderer {
         auto Uses( FGPipelineStage stage, FGAccelerationStructureHandle structure, FGResourceAccess access ) -> FGTask &;
         auto Uses( FGPipelineStage stage, FGDenoiserHandle denoiser, FGResourceAccess access ) -> FGTask &;
 
-        auto CopySource( FGTextureHandle texture ) -> FGTask &;
         auto CopySource( FGBufferHandle buffer ) -> FGTask &;
-        auto CopyDestination( FGTextureHandle texture ) -> FGTask &;
+        auto CopySource( FGTextureHandle texture ) -> FGTask &;
         auto CopyDestination( FGBufferHandle buffer ) -> FGTask &;
+        auto CopyDestination( FGTextureHandle texture ) -> FGTask &;
 
         /** Preferred queue (Daxa's uses_queue). Graphics unless async compute is enabled. */
         auto UsesQueue( rhi::QueueType queue ) -> FGTask &;
@@ -162,14 +155,22 @@ namespace mikoto::renderer {
             return *this;
         }
 
-        MKT_NODISCARD auto GetName() const -> eastl::string_view;
+        MKT_NODISCARD auto IsKeptAlive() const -> bool;
         MKT_NODISCARD auto GetPassType() const -> FGPassType;
         MKT_NODISCARD auto GetQueue() const -> rhi::QueueType;
-        MKT_NODISCARD auto GetUses() const -> const eastl::fixed_vector<FGTaskUse, kMaxUses> &;
+        MKT_NODISCARD auto GetName() const -> eastl::string_view;
         MKT_NODISCARD auto GetCallback() const -> const ExecuteCallback &;
-        MKT_NODISCARD auto IsKeptAlive() const -> bool;
+        MKT_NODISCARD auto GetUses() const -> const eastl::fixed_vector<FGTaskUse, kMaxUses> &;
+
+        MKT_NODISCARD static auto Video( eastl::string_view name ) -> FGTask;
+        MKT_NODISCARD static auto Raster( eastl::string_view name ) -> FGTask;
+        MKT_NODISCARD static auto Compute( eastl::string_view name ) -> FGTask;
+        MKT_NODISCARD static auto General( eastl::string_view name ) -> FGTask;
+        MKT_NODISCARD static auto Transfer( eastl::string_view name ) -> FGTask;
+        MKT_NODISCARD static auto RayTracing( eastl::string_view name ) -> FGTask;
 
     private:
+        // [Internal usage]
         FGTask( eastl::string_view name, FGPassType type, FGPipelineStage defaultStage );
 
         // Throws when a callback's context does not belong to this task's kind.

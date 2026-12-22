@@ -43,19 +43,22 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto Arm( FrameGraph &graph, const filesystem::Path &file ) -> bool;
 
     private:
+        // [Internal constants]
 
+        // The presented image is BGRA8.
+        static constexpr core::u32 kBytesPerPixel{ 4 };
+
+    private:
+        // [Internal usage]
         auto WriteFile( const FGResourceManager &resources ) -> void;
 
     private:
         filesystem::Path mFile{};
-        
+
         FGTextureHandle mSource{};
         FGBufferHandle mReadback{};
 
         rhi::RenderResolution mResolution{};
-
-        // The presented image is BGRA8.
-        static constexpr core::u32 kBytesPerPixel{ 4 };
 
         bool mArmed{};
         bool mInFlight{};

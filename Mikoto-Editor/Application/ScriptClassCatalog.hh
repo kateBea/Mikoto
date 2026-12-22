@@ -53,8 +53,6 @@ namespace mikoto::editor {
     public:
         static constexpr std::chrono::milliseconds kRescanInterval{ 1000 };
 
-        MKT_NODISCARD static auto Get() -> ScriptClassCatalog &;
-
         /** Rescans the project when the interval has passed. */
         auto Refresh() -> void;
 
@@ -62,6 +60,8 @@ namespace mikoto::editor {
 
         /** The class a slot or asset names; Lua's class is its file. */
         MKT_NODISCARD auto Find( scripting::ScriptLanguage language, const filesystem::Path &source, eastl::string_view className ) const -> const ScriptClassEntry *;
+
+        MKT_NODISCARD static auto Get() -> ScriptClassCatalog &;
 
     private:
         eastl::vector<ScriptClassEntry> mClasses{};

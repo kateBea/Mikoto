@@ -36,14 +36,15 @@ namespace mikoto::renderer::d3d12 {
         explicit MemoryBlock( const rhi::GpuMemoryBlockDescription& description );
 
         MKT_NODISCARD auto GetSize() const -> core::usize override;
-        MKT_NODISCARD auto GetMemoryClass() const -> rhi::GpuMemoryClass override;
         MKT_NODISCARD auto GetAllocation() const -> D3D12MA::Allocation*;
+        MKT_NODISCARD auto GetMemoryClass() const -> rhi::GpuMemoryClass override;
 
         ~MemoryBlock() override;
 
     private:
-        auto Initialize() -> void override;
+        // [Internal usage]
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         rhi::GpuMemoryBlockDescription mDescription{};

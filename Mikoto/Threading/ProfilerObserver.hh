@@ -32,10 +32,11 @@ namespace mikoto::threading {
     class ProfilerObserver final : public tf::ObserverInterface {
     public:
         auto set_up( core::usize workers ) -> void override;
-        auto on_entry( tf::WorkerView worker, tf::TaskView task ) -> void override;
         auto on_exit( tf::WorkerView worker, tf::TaskView task ) -> void override;
+        auto on_entry( tf::WorkerView worker, tf::TaskView task ) -> void override;
 
     private:
+        // [Internal types]
         struct ZoneSlot {
             eastl::optional<tracy::ScopedZone> mZone{};
         };

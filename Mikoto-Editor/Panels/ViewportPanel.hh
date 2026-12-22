@@ -87,6 +87,7 @@ namespace mikoto::editor {
         ~ViewportPanel() override;
 
     private:
+        // [Internal types]
         enum class CursorTool : core::u8 {
             eSelect,
             eGrabSoftBody,
@@ -110,15 +111,19 @@ namespace mikoto::editor {
         };
 
         struct CachedMeshBounds {
+            // The mesh and pose the bounds belong to.
             asset::ModelHandle mModel;
             core::usize mMeshIndex{};
             core::float4x4 mTransform{ 1.0f };
+
             math::GizmoBounds mBounds;
+
             eastl::vector<core::float4x4> mPose{};
             bool mPosed{};
+
+            // The last frame that used them, for eviction.
             core::u64 mFrame{};
         };
-
 
         struct SoftBodyDrag {
             scene::WorldHandle mScene{};
@@ -128,49 +133,65 @@ namespace mikoto::editor {
             core::float3 mOffset{};
         };
 
+        static constexpr core::f32 kToolbarButtonHeight{ 32.0f };
+        static constexpr core::f32 kToolbarButtonWidth{ 34.0f };
+        static constexpr core::f32 kToolbarInset{ 6.0f };
+
+        // A vertex snap drag: the actor, its gizmo frame and grabbed vertex at the start.
+        struct VertexSnapDrag {
+            core::u64 mActor{};
+            core::float4x4 mStart{ 1.0f };
+            core::float3 mCenter{};
+            core::float3 mVertex{};
+        };
+
+        // A decal box face handle: hovered ( -1 none ), then the drag from its start.
+        struct DecalHandleDrag {
+            core::u64 mActor{};
+            core::i32 mFace{ -1 };
+            core::f32 mGrab{};           // the mouse's position along the face axis at the start
+            core::float3 mSize{};        // DecalComponent::mSize at the start
+            core::float4x4 mWorld{ 1.0f };// the decal's world transform at the start
+        };
+
     private:
+        // [Internal usage]
         auto DrawOrientationAxis() -> void;
 
         auto AddEntityWithModel( const asset::AssetRef<asset::Model> &model, scene::Actor *root ) -> void;
 
-        auto InitOverlayIcons() -> void;
         auto DrawFinalImage() -> void;
-        auto DrawCameraFrustum() -> void;
-        auto DrawClipSpaceLine( ImDrawList &draw, core::float4 a, core::float4 b, ImU32 color, core::f32 width ) const -> void;
         auto DrawDecalBoxes() -> void;
+        auto InitOverlayIcons() -> void;
+        auto DrawCameraFrustum() -> void;
         auto DrawReflectionProbeVolumes() -> void;
+        auto DrawClipSpaceLine( ImDrawList &draw, core::float4 a, core::float4 b, ImU32 color, core::f32 width ) const -> void;
 
-        /** The world-space ray under the mouse; false without a camera or image. Its length reaches the far plane. */
-        MKT_NODISCARD auto GetCursorRay( core::float3 &origin, core::float3 &direction ) const -> bool;
         auto PlaceDecal( scene::Actor &actor, const SurfaceHit &hit ) -> void;
-        MKT_NODISCARD auto UpdateDecalPlacement() -> bool;
 
-        /** Dragging a face handle of the selected decal's box; true while hovering or dragging one,
-         * so the click does not also select. */
-        MKT_NODISCARD auto UpdateDecalHandles() -> bool;
-        auto DropDecal( const filesystem::Path &asset ) -> void;
-        auto ApplyPickingResult() -> void;
-        auto SetCursorTool( CursorTool tool ) -> void;
+        auto UpdatePicking() -> void;
         auto UpdateCursorTool() -> void;
-        auto UpdateSoftBodyTool() -> void;
-        auto DrawSoftBodyVertices( entt::entity hovered, core::u32 hoveredParticle ) -> void;
         auto UpdateTerrainTool() -> void;
-        auto ReleaseTerrainStroke() -> void;
+        auto UpdateTextureDrop() -> void;
+        auto ApplyPickingResult() -> void;
+        auto UpdateSoftBodyTool() -> void;
+        auto UpdateMaterialDrop() -> void;
+        auto UpdateManipulation() -> void;
         auto ReleaseSoftBodyGrab() -> void;
         auto UpdateAnimationDrop() -> void;
-        auto UpdateTextureDrop() -> void;
-        auto UpdateMaterialDrop() -> void;
+        auto ReleaseTerrainStroke() -> void;
         auto UpdateSceneContextMenu() -> void;
-        auto UpdateManipulation() -> void;
-        auto UpdatePicking() -> void;
+        auto SetCursorTool( CursorTool tool ) -> void;
+        auto DropDecal( const filesystem::Path &asset ) -> void;
+        auto DrawSoftBodyVertices( entt::entity hovered, core::u32 hoveredParticle ) -> void;
 
         auto DrawViewSettings() -> void;
         auto DrawUtilitiesOverlay() -> void;
-        auto DrawSceneButtonsOverlay() -> void;
         auto DrawSceneAnnotations() -> void;
+        auto DrawSceneButtonsOverlay() -> void;
         auto DrawPerformanceOverlay( bool showOnlyFps ) -> void;
-        auto DrawToolbarBackground( const ImVec2 &defaultPosition, const ImVec2 &size, ImVec2 &offset, bool classic = false ) -> ImVec2;
         auto DragToolbar( core::cstr id, const ImVec2 &minimum, const ImVec2 &size, const ImRect &content, ImVec2 &offset ) -> void;
+        auto DrawToolbarBackground( const ImVec2 &defaultPosition, const ImVec2 &size, ImVec2 &offset, bool classic = false ) -> ImVec2;
 
         auto BlankSpacePopupMenu() -> void;
         auto OnEntityRightClickMenu() -> void;
@@ -192,7 +213,6 @@ namespace mikoto::editor {
          * pivot ) resting there, as Unreal's End does. */
         auto DropToSurface( scene::Actor &actor, const core::float4x4 &frame, const core::float3 &localCenter, const core::float4x4 &parentWorld,
             const math::GizmoBounds &pivotBounds ) -> void;
-        MKT_NODISCARD auto GetModalTransformView() const -> ModalTransformView;
 
         /** Writes an edited gizmo frame back to @p actor's local transform. */
         auto ApplyGizmoFrame( scene::Actor &actor, const core::float4x4 &frame, const core::float3 &localCenter, const core::float4x4 &parentWorld ) -> void;
@@ -202,13 +222,19 @@ namespace mikoto::editor {
         auto BeginGizmoUndo( core::u64 id, bool screenText, core::cstr labelKey ) -> void;
         auto CommitGizmoUndo() -> void;
 
+        /** The world-space ray under the mouse; false without a camera or image. Its length reaches the far plane. */
+        MKT_NODISCARD auto GetCursorRay( core::float3 &origin, core::float3 &direction ) const -> bool;
+        MKT_NODISCARD auto UpdateDecalPlacement() -> bool;
+
+        /** Dragging a face handle of the selected decal's box; true while hovering or dragging one,
+         * so the click does not also select. */
+        MKT_NODISCARD auto UpdateDecalHandles() -> bool;
+
+        MKT_NODISCARD auto GetModalTransformView() const -> ModalTransformView;
+
         MKT_NODISCARD auto IsDisplayTextureValid() const -> bool;
 
     private:
-        static constexpr core::f32 kToolbarButtonHeight{ 32.0f };
-        static constexpr core::f32 kToolbarButtonWidth{ 34.0f };
-        static constexpr core::f32 kToolbarInset{ 6.0f };
-
         EditorState *mEditorState{};
         renderer::rhi::IGpuDevice *mGpuDevice{};
 
@@ -244,7 +270,10 @@ namespace mikoto::editor {
         imgui::GizmoType mGizmoType{ imgui::GizmoType::eTranslation };
         bool mUniversalRotating{};// The universal gizmo's held handle is its rotation ring.
         bool mUniversalScaling{}; // or its scale handles.
+
         imgui::GizmoMode mGizmoMode{ imgui::GizmoMode::eLocal };
+
+        // The drag in progress.
         bool mDraggingGizmo{};
         core::float3 mGizmoDragCenter{};
         core::float3 mGizmoDragStart{};// the pivot where the drag began, for snapping moves to the grid
@@ -259,14 +288,6 @@ namespace mikoto::editor {
         core::i32 mModalFrame{};
         bool mModalHoldsRightMouse{};
 
-        // A vertex snap drag: the actor, its gizmo frame and grabbed vertex at the start.
-        struct VertexSnapDrag {
-            core::u64 mActor{};
-            core::float4x4 mStart{ 1.0f };
-            core::float3 mCenter{};
-            core::float3 mVertex{};
-        };
-
         eastl::optional<VertexSnapDrag> mVertexSnap{};
 
         // The drag being recorded: the actor, its local pose and its children's at the start.
@@ -276,14 +297,6 @@ namespace mikoto::editor {
         eastl::vector<eastl::pair<core::u64, core::float4x4>> mGizmoUndoPoses{};
         eastl::optional<ActorSnapshot> mGizmoUndoText{};
 
-        // A decal box face handle: hovered ( -1 none ), then the drag from its start.
-        struct DecalHandleDrag {
-            core::u64 mActor{};
-            core::i32 mFace{ -1 };
-            core::f32 mGrab{};           // the mouse's position along the face axis at the start
-            core::float3 mSize{};        // DecalComponent::mSize at the start
-            core::float4x4 mWorld{ 1.0f };// the decal's world transform at the start
-        };
         core::i32 mDecalHandleHovered{ -1 };
         DecalHandleDrag mDecalHandleDrag{};
 
@@ -292,19 +305,27 @@ namespace mikoto::editor {
         core::RevisionTracked::Revision mGizmoBoundsRevision{};
         core::u64 mGizmoBoundsFrame{};
 
+        // The scene a pick was asked for, and its state then.
         const scene::World *mPickScene{};
         core::RevisionTracked::Revision mPickRevision{};
+
+        // What the result is for.
         bool mPickParent{};
         bool mPickAppend{};
         bool mPickForContext{};
         bool mPickRectangle{};
+
+        // Corners of a selection rectangle waiting to be read.
         renderer::ReadPixelViewportInfo mPendingRectangleFirst{};
         renderer::ReadPixelViewportInfo mPendingRectangleLast{};
 
+        // Selection rectangle: its scene and corners.
         const scene::World *mBoxScene{};
         ImVec2 mBoxStart{};
         ImVec2 mBoxEnd{};
+
         float mBoxOpacity{};
+
         bool mBoxActive{};
         bool mBoxDragged{};
         bool mBoxAppend{};
@@ -321,30 +342,45 @@ namespace mikoto::editor {
         renderer::ReadPixelViewportInfo mAnimationDropViewport{};
         bool mPickForAnimation{};
 
+        // A texture dropped onto the viewport.
         filesystem::Path mTextureDropPath{};
         const scene::World *mTextureDropScene{};
+
+        // The actor under it.
         core::u32 mTextureTargetID{};
         bool mTexturePickPending{};
+
         bool mPickForTexture{};
         bool mTextureDelivered{};
+
         bool mOpenTexturePopup{};
 
+        // The dropped texture, loading.
         asset::AssetHandle<asset::Texture> mTextureRequest{};
         bool mTextureImported{};
         bool mTextureUnique{ true };
+
+        // How it will be used.
         int mTextureUsage{};
         int mTextureMap{};
         core::float4 mTextureUv{ 1, 1, 0, 0 };
+
         eastl::string mTextureError{};
 
+        // A material dropped onto the viewport.
         filesystem::Path mMaterialDropPath{};
         const scene::World *mMaterialDropScene{};
+
         asset::AssetHandle<asset::Material> mMaterialRequest{};
         renderer::ReadPixelViewportInfo mMaterialDropViewport{};
+
+        // The actor under it.
         core::u32 mMaterialTargetID{};
         bool mMaterialPickPending{};
+
         bool mPickForMaterial{};
         bool mMaterialDelivered{};
+
         bool mOpenMaterialPopup{};
         bool mMaterialUnique{};
     };

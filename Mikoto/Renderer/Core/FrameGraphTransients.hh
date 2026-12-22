@@ -78,15 +78,15 @@ namespace mikoto::renderer {
      */
     class FGTransientAllocator final {
     public:
+        /** Frames a frame order must stay before its own lifetimes replace the placed ones. */
+        static constexpr core::u32 kSettleFrames{ 120 };
+
         explicit FGTransientAllocator( rhi::IGpuDevice* device );
 
         /** False keeps one dedicated allocation per transient (debugging aid). */
         auto SetAliasingEnabled( bool enabled ) -> void;
 
         auto Register( FGResourceHandle handle, const rhi::TextureCreateDescription& description ) -> void;
-
-        /** Frames a frame order must stay before its own lifetimes replace the placed ones. */
-        static constexpr core::u32 kSettleFrames{ 120 };
 
         /**
          * Grows placed lifetimes to cover @p lifetimes, re-placing every texture when any grew,
@@ -98,12 +98,13 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto Update( const ankerl::unordered_dense::map<FGResourceHandle, FGTransientLifetime>& lifetimes, core::u64 orderVersion )
             -> eastl::vector<eastl::pair<FGResourceHandle, rhi::TextureHandle>>;
 
-        MKT_NODISCARD auto IsAliasing() const -> bool;
         MKT_NODISCARD auto IsEmpty() const -> bool;
+        MKT_NODISCARD auto IsAliasing() const -> bool;
         MKT_NODISCARD auto IsTransient( FGResourceHandle handle ) const -> bool;
         MKT_NODISCARD auto GetStatistics() const -> const FGTransientStatistics&;
 
     private:
+        // [Internal types]
         struct Entry {
             FGResourceHandle mHandle{};
             rhi::TextureCreateDescription mDescription{};
@@ -125,7 +126,10 @@ namespace mikoto::renderer {
             core::usize mSize{};
         };
 
+    private:
+        // [Internal usage]
         auto Place() -> void;
+
         MKT_NODISCARD auto CreateTextures() -> eastl::vector<eastl::pair<FGResourceHandle, rhi::TextureHandle>>;
 
     private:

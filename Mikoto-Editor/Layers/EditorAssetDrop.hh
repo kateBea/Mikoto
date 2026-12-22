@@ -30,13 +30,6 @@ namespace mikoto::editor {
          */
         auto HandleContentDropped( const platform::ContentDroppedEvent &event ) -> void;
 
-        /**
-         * @brief Opens the first project or scene in a drop batch.
-         * @param event Batch of dropped paths.
-         * @returns True when the drop requested a workspace change.
-         */
-        MKT_NODISCARD auto OpenDroppedWorkspace( const platform::ContentDroppedEvent &event ) -> bool;
-
         auto HandleUploadAsset() -> void;
 
         /**
@@ -44,9 +37,15 @@ namespace mikoto::editor {
          */
         auto ImportDroppedAssets() -> void;
 
+        /**
+         * @brief Opens the first project or scene in a drop batch.
+         * @param event Batch of dropped paths.
+         * @returns True when the drop requested a workspace change.
+         */
+        MKT_NODISCARD auto OpenDroppedWorkspace( const platform::ContentDroppedEvent &event ) -> bool;
+
     private:
         EditorContext &mContext;
-
     };
 }// namespace mikoto::editor
 

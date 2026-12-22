@@ -27,8 +27,6 @@
 namespace mikoto::renderer::vulkan {
 
     class QueryPool final : public rhi::IQueryPool {
-        friend class CommandList;
-
     public:
         QueryPool( const rhi::QueryPoolDescription& description );
 
@@ -37,21 +35,17 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) -> rhi::Object override;
         MKT_NODISCARD auto GetNativeHandle( rhi::ObjectType type ) const -> rhi::Object override;
 
-        MKT_NODISCARD auto GetDescription() const -> const rhi::QueryPoolDescription& override;
         MKT_NODISCARD auto GetCapabilities() const -> const rhi::QueryCapabilities& override;
+        MKT_NODISCARD auto GetDescription() const -> const rhi::QueryPoolDescription& override;
         MKT_NODISCARD auto GetElapsedMilliseconds( core::u64 begin, core::u64 end ) const -> core::f64 override;
         MKT_NODISCARD auto TryGetResult( core::u32 index, const rhi::IFence& completion, core::u64 value, rhi::QueryResult& result ) -> bool override;
 
         ~QueryPool() override;
 
     private:
-        auto Initialize() -> void override;
-        auto Destroy() -> void override;
+        // [Internal types]
+        friend class CommandList;
 
-        auto ReadCompleted( core::u32 index, rhi::QueryResult& result ) -> bool override;
-        auto ValidateRange( core::u32 first, core::u32 count ) const -> void override;
-
-    private:
         // CPU recording state, separate from completion of the GPU submission.
         enum class SlotState : core::ubyte {
             eNeedsReset,
@@ -60,6 +54,14 @@ namespace mikoto::renderer::vulkan {
             eEnded,
             eResolved
         };
+
+    private:
+        // [Internal usage]
+        auto Destroy() -> void override;
+        auto Initialize() -> void override;
+
+        auto ValidateRange( core::u32 first, core::u32 count ) const -> void override;
+        auto ReadCompleted( core::u32 index, rhi::QueryResult& result ) -> bool override;
 
     private:
         VkQueryPool mPool{};

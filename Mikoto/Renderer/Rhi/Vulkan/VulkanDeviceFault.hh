@@ -41,20 +41,23 @@ namespace mikoto::renderer::vulkan {
         auto WaitForReport() -> void;
 
         MKT_NODISCARD auto IsDeviceLost() const noexcept -> bool;
+
         MKT_NODISCARD static auto GetReportDirectory() -> std::filesystem::path;
 
     private:
+        // [Internal usage]
         auto WriteReport( const char *operation, const std::source_location &location ) -> void;
 
+    private:
         VkDevice mDevice{};
         VkPhysicalDeviceProperties mProperties{};
-        
+
         PFN_vkGetDeviceFaultInfoEXT mQuery{};
-        
+
         std::mutex mReportMutex{};
         std::atomic_bool mDeviceLost{};
         std::filesystem::path mDirectory{};
-        
+
         bool mVendorBinaryEnabled{};
     };
 }

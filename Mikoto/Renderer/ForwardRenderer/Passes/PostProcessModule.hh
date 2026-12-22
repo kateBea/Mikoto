@@ -70,13 +70,19 @@ namespace mikoto::renderer {
         core::float4 mTintColor{ 1.0f };
         core::f32 mContrast{ 1.0f };
         core::f32 mSaturation{ 1.0f };
+
         core::u32 mStage{};
         core::u32 mPadding{};
+
         material::ColorGradientSettings mGradient{};
+
+        // Colour correction.
         core::float4 mWhiteBalance{};
         core::float4 mRed{ 1.0f, 0.0f, 0.0f, 0.0f };
         core::float4 mGreen{ 0.0f, 1.0f, 0.0f, 0.0f };
         core::float4 mBlue{ 0.0f, 0.0f, 1.0f, 0.0f };
+
+        // Colour grading.
         core::float4 mSlope{ 1.0f };
         core::float4 mOffset{};
         core::float4 mPower{ 1.0f };
@@ -85,9 +91,13 @@ namespace mikoto::renderer {
         core::float4 mHighlights{ 1.0f };
         core::float4 mRanges{ 0.0f, 0.333f, 0.55f, 1.0f };
         core::float4 mGradingControls{ 1.0f, 1.0f, 1.0f, 0.0f };
+
+        // Film grain.
         core::float4 mGrainShape{};
         core::float4 mGrainSampling{};
+
         LensDistortionParameters mLens{};
+
         core::float4 mBlend{ 1.0f, 0.0f, 0.0f, 0.0f };// weight, volume flag.
         material::MaterialGraphBinding mGraph{};
     };
@@ -152,17 +162,14 @@ namespace mikoto::renderer {
 
     class PostEffectsPass {
     public:
+        /** Maximum material applications per stage, matching the upload buffer. */
+        static constexpr core::u32 kMaxPostProcessMaterials{ 4096 };
+
         explicit PostEffectsPass( rhi::RenderResolution resolution );
 
         auto SetScene( const scene::World* scene ) -> void;
         auto SetCamera( const scene::Camera* camera ) -> void;
         auto SetPreviewMaterial( const material::PostProcessMaterial& material ) -> void;
-
-        /** Checks whether active post-process graphs consume geometric normals.
-         * @param world World whose post-process components and volumes are queried.
-         * @return True when a graph needs the view's normal buffer.
-         */
-        MKT_NODISCARD auto GetSceneNormalsRequired( const scene::World* world ) const -> bool;
 
         // Raster scenes can keep their emissive source unless a material supplies full-image bloom.
         auto RegisterBloom( FrameGraph& graph, FGTextureHandle source,
@@ -191,9 +198,6 @@ namespace mikoto::renderer {
             material::PostProcessStage stage = material::PostProcessStage::eBeforeToneMapping,
             FGTextureHandle source = {} ) -> void;
 
-        /** Maximum material applications per stage, matching the upload buffer. */
-        static constexpr core::u32 kMaxPostProcessMaterials{ 4096 };
-
         // Editor overlay in display color space; register after tone mapping.
         auto RegisterInfiniteGrid( FrameGraph& graph ) -> void;
         auto SetInfiniteGridSettings( const InfiniteGridSettings &settings ) -> void;
@@ -205,8 +209,8 @@ namespace mikoto::renderer {
         auto SetExposure( core::f32 exposure ) -> void;
 
         auto SetGtaoSettings( const GtaoSettings &settings ) -> void;
-        auto SetCortaoSettings( const CortaoSettings &settings ) -> void;
         auto SetSsaoSettings( const SsaoSettings &settings ) -> void;
+        auto SetCortaoSettings( const CortaoSettings &settings ) -> void;
 
         /** CORTAO ( Isheden, Carbon Engine implementation, MIT ): prepass, main pass and filter. */
         auto RegisterCortao( FrameGraph& graph ) -> void;
@@ -214,7 +218,15 @@ namespace mikoto::renderer {
         /** Hemisphere-kernel SSAO: occlusion pass, then a depth-aware blur. */
         auto RegisterSsao( FrameGraph& graph ) -> void;
         auto RegisterGtao( FrameGraph &graph ) -> void;
+
+        /** Checks whether active post-process graphs consume geometric normals.
+         * @param world World whose post-process components and volumes are queried.
+         * @return True when a graph needs the view's normal buffer.
+         */
+        MKT_NODISCARD auto GetSceneNormalsRequired( const scene::World* world ) const -> bool;
+
     private:
+        // [Internal usage]
         auto UpdateGraphInputs( material::PostProcessStage stage ) -> void;
         auto SetupPostProcessMaterials( TransferContext& ctx, core::Blackboard& b, material::PostProcessStage stage ) -> void;
 
@@ -229,10 +241,15 @@ namespace mikoto::renderer {
         const scene::Camera* mCamera{};
 
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
+
+        // Materials of this view, and the volumes they come from.
         eastl::vector<PostProcessMaterialData> mPostProcessMaterials{};
         eastl::vector<scene::PostProcessVolumeContribution> mVolumeContributions{};
+
+        // Material Editor preview.
         eastl::optional<PostProcessMaterialData> mPreviewMaterial{};
         material::MaterialGraphProgram mPreviewGraph{};
+
         eastl::array<bool, 2> mNeedsSceneNormals{};
         core::float2 mPreviewChromaticAberration{};
 

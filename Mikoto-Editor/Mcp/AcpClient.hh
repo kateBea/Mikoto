@@ -108,19 +108,15 @@ namespace mikoto::editor::acp {
     class AcpClient final {
     public:
         AcpClient() = default;
-        ~AcpClient();
 
         AcpClient( const AcpClient& ) = delete;
+
         auto operator=( const AcpClient& ) -> AcpClient& = delete;
 
-        MKT_NODISCARD auto Start( const AgentLaunch& launch ) -> bool;
         auto Stop() -> void;
 
         /** @brief Reads the agent's messages, sends what waits, and notices the process exiting. */
         auto Update() -> void;
-
-        /** @brief Sends a prompt; false unless a session waits for one. */
-        MKT_NODISCARD auto Prompt( std::string_view text ) -> bool;
 
         /** @brief Asks the agent to end the turn; pending permission requests are cancelled. */
         auto Cancel() -> void;
@@ -128,33 +124,43 @@ namespace mikoto::editor::acp {
         /** @brief Answers the oldest permission request with one of its options. */
         auto AnswerPermission( std::string_view optionId ) -> void;
 
-        MKT_NODISCARD auto GetState() const -> AgentState { return mState; }
-        MKT_NODISCARD auto GetEntries() const -> eastl::span<const ChatEntry> { return mEntries; }
-        MKT_NODISCARD auto GetPermission() const -> const PermissionRequest*;
-        MKT_NODISCARD auto GetAgentTitle() const -> const std::string& { return mAgentTitle; }
-
         /** @brief Replaces the conversation, for a chat loaded from disk. */
         auto SetEntries( eastl::vector<ChatEntry> entries ) -> void;
 
+        MKT_NODISCARD auto Start( const AgentLaunch& launch ) -> bool;
+
+        /** @brief Sends a prompt; false unless a session waits for one. */
+        MKT_NODISCARD auto Prompt( std::string_view text ) -> bool;
+
+        MKT_NODISCARD auto GetState() const -> AgentState { return mState; }
+        MKT_NODISCARD auto GetPermission() const -> const PermissionRequest*;
+        MKT_NODISCARD auto GetAgentTitle() const -> const std::string& { return mAgentTitle; }
+        MKT_NODISCARD auto GetEntries() const -> eastl::span<const ChatEntry> { return mEntries; }
+
+        ~AcpClient();
+
     private:
+        // [Internal types]
         using ResponseHandler = std::function<void( const nlohmann::json& result, const nlohmann::json& error )>;
 
+    private:
+        // [Internal usage]
         auto Send( nlohmann::json message ) -> void;
-        auto Request( std::string_view method, nlohmann::json params, ResponseHandler handler ) -> void;
         auto Respond( const nlohmann::json& id, nlohmann::json result ) -> void;
+        auto Request( std::string_view method, nlohmann::json params, ResponseHandler handler ) -> void;
         auto RespondError( const nlohmann::json& id, core::i32 code, std::string_view message ) -> void;
 
-        auto ReadPipe( bool errors ) -> void;
-        auto KeepErrorLine( eastl::string_view line ) -> void;
         auto FlushInput() -> void;
+        auto ReadPipe( bool errors ) -> void;
         auto HandleLine( std::string_view line ) -> void;
+        auto KeepErrorLine( eastl::string_view line ) -> void;
         auto HandleUpdate( const nlohmann::json& update ) -> void;
         auto HandleAgentRequest( const nlohmann::json& message ) -> void;
 
-        auto OpenSession( const nlohmann::json& capabilities ) -> void;
-        auto AppendChunk( ChatEntry::Kind kind, const nlohmann::json& update ) -> void;
-        auto AddEntry( ChatEntry::Kind kind, std::string text ) -> void;
         auto Fail( std::string message ) -> void;
+        auto OpenSession( const nlohmann::json& capabilities ) -> void;
+        auto AddEntry( ChatEntry::Kind kind, std::string text ) -> void;
+        auto AppendChunk( ChatEntry::Kind kind, const nlohmann::json& update ) -> void;
 
     private:
         SDL_Process* mProcess{};

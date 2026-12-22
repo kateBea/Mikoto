@@ -52,11 +52,15 @@ namespace mikoto::renderer {
     struct SceneVolumeSettings {
         bool mShowBounds{};
         WindDebugView mWindDebugView{ WindDebugView::eDisabled };
+
+        // Cameras and lights.
         bool mShowCameraFrustums{};
         bool mShowPointLightRanges{};
         bool mShowSpotLightRanges{};
+
         bool mSelectedOnly{ true };
         core::u64 mSelectedEntity{};
+
         core::float2 mGameViewport{};
         float mLineWidth{ 2.0f };
     };
@@ -68,12 +72,11 @@ namespace mikoto::renderer {
         auto SetMultisampling( rhi::Multisampling multisampling ) -> void;
 
         auto SetScene( const scene::World *scene ) -> void;
-        auto SetPostProcessVolumeDebugEnabled( bool enabled ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
+        auto SetPostProcessVolumeDebugEnabled( bool enabled ) -> void;
 
-
-        auto RegisterPhysicsDebugger( FrameGraph &graph ) -> void;
         auto RegisterSceneVolumes( FrameGraph &graph ) -> void;
+        auto RegisterPhysicsDebugger( FrameGraph &graph ) -> void;
 
         MKT_NODISCARD auto GetSceneVolumeSettings() -> SceneVolumeSettings &;
         MKT_NODISCARD auto GetPhysicsSettings() -> physics::PhysicsDebugDrawSettings &;
@@ -82,16 +85,19 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetDroppedPhysicsLineCount() const -> core::usize;
 
     private:
-        auto GatherSceneVolumes() -> void;
+        // [Internal constants]
+        static constexpr core::usize kMaxVolumeLines{ 64'000 };
+
+    private:
+        // [Internal usage]
         auto GatherWindAreas() -> void;
+        auto GatherSceneVolumes() -> void;
 
     private:
         bool mPostProcessVolumeDebugEnabled{};
         const scene::World *mScene{};
         const scene::Camera *mCamera{};
 
-
-        static constexpr core::usize kMaxVolumeLines{ 64'000 };
         SceneVolumeSettings mSceneVolumeSettings{};
         eastl::vector<DebugLine> mVolumeLines{};
         FGBufferHandle mVolumeLinesBuffer{};

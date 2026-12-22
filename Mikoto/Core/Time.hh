@@ -29,16 +29,18 @@ namespace mikoto::core {
     };
 
     struct Time {
-        double mValue{};
-        TimeUnit mUnit{ TimeUnit::eSeconds };
-
+    public:
         MKT_NODISCARD auto GetUnitString() const -> eastl::string_view;
         MKT_NODISCARD auto Convert( TimeUnit unit = TimeUnit::eSeconds) const -> double;
 
         MKT_NODISCARD static auto GetUnitString(TimeUnit unit) -> eastl::string_view;
 
+    public:
+        double mValue{};
+        TimeUnit mUnit{ TimeUnit::eSeconds };
 
     private:
+        // [Internal usage]
         MKT_NODISCARD static auto Convert( TimeUnit src, TimeUnit dst, double value ) -> double;
     };
 

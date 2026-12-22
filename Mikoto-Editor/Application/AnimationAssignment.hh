@@ -56,9 +56,9 @@ namespace mikoto::editor {
     /** Editor-only loading interests; assignment and actor resolution stay on the main thread. */
     class AnimationAssignments final {
     public:
-        auto Queue( scene::World &world, core::u64 actorID, const filesystem::Path &path ) -> void;
-        auto Update( EditorState &state, bool &dirty ) -> void;
         auto SetMessage( eastl::string_view message ) -> void;
+        auto Update( EditorState &state, bool &dirty ) -> void;
+        auto Queue( scene::World &world, core::u64 actorID, const filesystem::Path &path ) -> void;
 
         /** Read the latest assignment status.
          * @return Borrowed text, valid until the next status change or destruction.

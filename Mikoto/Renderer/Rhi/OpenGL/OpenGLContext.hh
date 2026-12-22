@@ -51,11 +51,11 @@ namespace mikoto::renderer::opengl {
         auto MakeCurrent() -> void;
 
     private:
+        // [Internal types]
         struct Submission {
             rhi::SubmitInfo mInfo{};
             rhi::QueueType mQueue{};
         };
-
 
     private:
         // [Internal usage]

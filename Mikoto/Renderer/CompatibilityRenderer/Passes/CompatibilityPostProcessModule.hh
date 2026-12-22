@@ -28,11 +28,16 @@ namespace mikoto::renderer {
     public:
         struct Settings {
             rhi::Color mClearColor{};// Shown where the scene left alpha zero.
+
+            // Tone mapping.
             core::f32 mExposure{ 1.0f };
             core::f32 mGamma{ 2.2f };
             core::i32 mToneMapper{};
+
+            // Chromatic aberration.
             core::f32 mAberrationIntensity{};
             core::f32 mAberrationStartOffset{};
+
             bool mOutputForPreview{};
         };
 

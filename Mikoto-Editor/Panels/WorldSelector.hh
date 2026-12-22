@@ -36,31 +36,40 @@ namespace mikoto::editor {
         MKT_NODISCARD auto IsOpen() const -> bool;
         MKT_NODISCARD auto Draw( renderer::rhi::IGpuDevice* device, ImVec2 workspacePosition, ImVec2 workspaceSize,
             bool dimWorkspace ) -> filesystem::Path;
-        MKT_NODISCARD static auto FindDemoProjects() -> eastl::vector<filesystem::Path>;
 
         /** Whether "Open a scene file" was pressed since the last call ( the scene viewer ). */
         MKT_NODISCARD auto ConsumeSceneFileRequest() -> bool;
 
+        MKT_NODISCARD static auto FindDemoProjects() -> eastl::vector<filesystem::Path>;
+
     private:
+        // [Internal types]
         struct World {
             filesystem::Path mProject{};
             filesystem::Path mPreviewPath{};
+
+            // Title and description, by localization key.
             eastl::string mFallbackTitle{};
             eastl::string mTitleKey{};
             eastl::string mDescriptionKey{};
+
+            // Preview image, loaded when first shown.
             renderer::rhi::TextureHandle mPreview{};
             bool mPreviewChecked{};
         };
 
+    private:
+        // [Internal usage]
         auto Refresh() -> void;
 
         auto DrawSearch() -> void;
-        auto DrawGrid( renderer::rhi::IGpuDevice* device, core::f32 width ) -> filesystem::Path;
         auto DrawDetails( renderer::rhi::IGpuDevice* device ) -> filesystem::Path;
+        auto DrawGrid( renderer::rhi::IGpuDevice* device, core::f32 width ) -> filesystem::Path;
 
-        MKT_NODISCARD auto DrawCard( World& world, renderer::rhi::IGpuDevice* device, core::f32 width ) -> bool;
         MKT_NODISCARD auto FindSelection() -> World*;
         MKT_NODISCARD auto PassesFilter( const World& world ) const -> bool;
+        MKT_NODISCARD auto DrawCard( World& world, renderer::rhi::IGpuDevice* device, core::f32 width ) -> bool;
+
         MKT_NODISCARD static auto GetTitle( const World& world ) -> const eastl::string&;
         MKT_NODISCARD static auto GetDescription( const World& world ) -> const eastl::string&;
         MKT_NODISCARD static auto LoadPreview( World& world, renderer::rhi::IGpuDevice* device ) -> const renderer::rhi::TextureHandle&;

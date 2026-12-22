@@ -52,6 +52,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto Compile( FrameGraph& graph ) -> core::Ref<FGExecutionPlan>;
 
     private:
+        // [Internal usage]
         auto BuildNodeEdges() -> void;
         auto CullGraphNodes() -> void;
         auto BuildResources() -> void;

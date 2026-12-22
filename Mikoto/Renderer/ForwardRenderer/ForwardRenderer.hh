@@ -52,36 +52,39 @@ namespace mikoto::renderer {
     public:
         explicit ForwardRenderer( const SceneRendererCreateInfo &createInfo );
 
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
-        MKT_NODISCARD auto GetType() const -> SceneRendererType override { return SceneRendererType::eForwardPlus; }
+        auto Initialize() -> void override;
 
-        auto PrepareView( const ViewInputs &inputs ) -> void override;
         auto Render() -> void override;
+        auto PrepareView( const ViewInputs &inputs ) -> void override;
 
         auto ApplySettings( SceneRenderSettings settings ) -> void override;
-        MKT_NODISCARD auto GetSettings() const -> SceneRenderSettings override;
-
-        MKT_NODISCARD auto GetFinalImage() -> rhi::TextureHandle override;
-        MKT_NODISCARD auto GetRenderResolution() const -> rhi::RenderResolution override;
-        MKT_NODISCARD auto IsPreparing() const -> bool override;
-        MKT_NODISCARD auto IsRenderAvailable() const -> bool override;
 
         auto ResetPathAccumulation() -> void override;
         auto InvalidateSceneOutput() -> void override;
 
+        // IScenePicking
+        auto CancelPick() -> void override;
+
+        MKT_NODISCARD auto GetType() const -> SceneRendererType override { return SceneRendererType::eForwardPlus; }
+
+        MKT_NODISCARD auto GetSettings() const -> SceneRenderSettings override;
+
+        MKT_NODISCARD auto IsPreparing() const -> bool override;
+        MKT_NODISCARD auto IsRenderAvailable() const -> bool override;
+        MKT_NODISCARD auto GetFinalImage() -> rhi::TextureHandle override;
+        MKT_NODISCARD auto GetRenderResolution() const -> rhi::RenderResolution override;
+
         MKT_NODISCARD auto GetPicking() -> IScenePicking * override { return this; }
+        MKT_NODISCARD auto GetCapture() -> ISceneCapture * override { return this; }
         MKT_NODISCARD auto GetDiagnostics() const -> const ISceneDiagnostics * override { return this; }
         MKT_NODISCARD auto GetGraphInspection() const -> const IGraphInspection * override { return this; }
-        MKT_NODISCARD auto GetCapture() -> ISceneCapture * override { return this; }
 
         // ISceneCapture
         MKT_NODISCARD auto RequestCapture( const filesystem::Path &file ) -> bool override;
         MKT_NODISCARD auto RequestReferenceCapture() -> bool override;
         MKT_NODISCARD auto TakeReferenceCapture() -> eastl::optional<ReferenceImage> override;
 
-        // IScenePicking
-        auto CancelPick() -> void override;
         MKT_NODISCARD auto GetPickResult() -> eastl::optional<core::u32> override;
         MKT_NODISCARD auto RequestPick( const ReadPixelViewportInfo &viewport ) -> bool override;
         MKT_NODISCARD auto ReadSelectionRectangle( const ReadPixelViewportInfo &first, const ReadPixelViewportInfo &last ) const -> eastl::vector<core::u32> override;
@@ -107,13 +110,18 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetPassStatistics() const -> const ankerl::unordered_dense::map<eastl::string, FGNodeStatistics> & override;
 
     private:
+        // [Internal types]
+
         /** What the scene needs from the graph, worked out each frame. */
         struct SceneRequirements {
             bool mEnvironment{};
             bool mSubsurface{};
+
+            // Volumes.
             bool mFog{};
             core::u32 mCloudVolumes{};
             bool mCloudLighting{};// Light caches and shadow maps: raster views, or grass under path tracing.
+
             core::u32 mWaterRefractionPlanes{};
             bool mTerrainVirtualTexture{};
         };
@@ -137,19 +145,12 @@ namespace mikoto::renderer {
             bool mNeedsSubsurface{};
         };
 
-        // Graph state.
-        MKT_NODISCARD auto HasRayTracingPipelines() const -> bool;
-        MKT_NODISCARD auto HasRayQueries() const -> bool;
+    private:
+        // [Internal usage]
         auto ActivateRenderState( eastl::shared_ptr<WorldViewState> state ) -> void;
-        MKT_NODISCARD auto GetRequestedTraceDimensions() const -> eastl::optional<core::uint2>;
-        MKT_NODISCARD auto UpdateRenderState( const eastl::optional<RenderGraphKey> &key ) -> bool;
-        MKT_NODISCARD auto CreateRenderState( const RenderGraphKey &key ) -> eastl::shared_ptr<WorldViewState>;
-        MKT_NODISCARD auto MakeGraphKey( const SceneRequirements &requirements, core::uint2 traceDimensions ) const -> RenderGraphKey;
 
         // Scene requirements.
         auto ClearMaterialRequirementCache() -> void;
-        MKT_NODISCARD auto GetSubsurfaceRequirement( const scene::World *scene ) -> bool;
-        MKT_NODISCARD auto GetSceneRequirements( const scene::World *scene ) -> SceneRequirements;
 
         // Frame preparation.
         auto BindView() -> void;
@@ -159,6 +160,17 @@ namespace mikoto::renderer {
         auto ApplyFrameSettings( const SceneEnvironment &environment ) -> void;
         auto PrepareRasterFrame( const rhi::TextureHandle &environment, core::f32 environmentScale ) -> void;
         auto PreparePathTracingFrame( const rhi::TextureHandle &environment, core::f32 environmentScale ) -> bool;
+
+        // Graph state.
+        MKT_NODISCARD auto HasRayTracingPipelines() const -> bool;
+        MKT_NODISCARD auto HasRayQueries() const -> bool;
+        MKT_NODISCARD auto GetRequestedTraceDimensions() const -> eastl::optional<core::uint2>;
+        MKT_NODISCARD auto UpdateRenderState( const eastl::optional<RenderGraphKey> &key ) -> bool;
+        MKT_NODISCARD auto CreateRenderState( const RenderGraphKey &key ) -> eastl::shared_ptr<WorldViewState>;
+        MKT_NODISCARD auto MakeGraphKey( const SceneRequirements &requirements, core::uint2 traceDimensions ) const -> RenderGraphKey;
+
+        MKT_NODISCARD auto GetSubsurfaceRequirement( const scene::World *scene ) -> bool;
+        MKT_NODISCARD auto GetSceneRequirements( const scene::World *scene ) -> SceneRequirements;
 
         MKT_NODISCARD auto GetEnvironmentScale() const -> core::f32;
         MKT_NODISCARD auto GetFrameDenoiserSettings() const -> DenoiserSettings;

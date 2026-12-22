@@ -31,20 +31,28 @@ namespace mikoto::renderer {
     struct ThermalErosionSettings {
         core::f32 mTalusAngle{ 35.0f };// Degrees; slopes below this do not shed soil.
         core::f32 mSurfaceThickness{ 2.0f };// Maximum excavation below the input, metres.
+
         core::u32 mIterations{ 28 };
         core::f32 mRate{ 0.25f };
+
+        // Noise in how easily soil moves.
         core::f32 mNoiseStrength{ 0.1f };// Spatial variation of soil mobility.
         core::f32 mNoiseScale{ 60.0f };// World metres.
         ErosionNoiseMode mNoiseMode{ ErosionNoiseMode::eBoth };
+
         core::u32 mSeed{ 1 };
     };
 
     struct HydraulicErosionSettings {
+        // Droplets.
         core::u32 mIterations{ 28 };
         core::u32 mDropletsPerIteration{ 32 };
         core::u32 mMaxDropletSteps{ 40 };
         core::u32 mSeed{ 1 };
+
         core::f32 mSurfaceThickness{ 2.0f };// Metres below input terrain.
+
+        // Water and the sediment it carries.
         core::f32 mRainAmount{ 1.0f };
         core::f32 mSedimentCapacity{ 4.0f };
         core::f32 mMinimumSlope{ 0.01f };
@@ -52,6 +60,8 @@ namespace mikoto::renderer {
         core::f32 mErosionRate{ 0.3f };
         core::f32 mDepositionRate{ 0.3f };
         core::f32 mEvaporation{ 0.04f };
+
+        // Movement of a droplet.
         core::f32 mGravity{ 9.81f };
         core::f32 mInitialSpeed{ 1.0f };
         core::f32 mErosionRadius{ 2.0f };// World metres, independent of grid resolution.

@@ -30,8 +30,8 @@ namespace mikoto::core {
         MKT_NODISCARD auto IsReady() const -> bool;
 
     protected:
-        virtual auto Initialize() -> void = 0;
         virtual auto Destroy() -> void = 0;
+        virtual auto Initialize() -> void = 0;
 
     protected:
         bool mIsAllocated{ false };

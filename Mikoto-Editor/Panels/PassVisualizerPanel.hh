@@ -34,7 +34,9 @@ namespace mikoto::editor {
         explicit PassVisualizerPanel( const PassVisualizerDescription& description );
 
         auto OnRender( float timeStep ) -> void override;
+
     private:
+        // [Internal usage]
         auto Capture() -> void;
 
     private:

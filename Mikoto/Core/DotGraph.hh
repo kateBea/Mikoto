@@ -49,6 +49,22 @@ namespace mikoto::core {
          */
         explicit DotGraph( eastl::string_view name = "Graph", GraphType type = GraphType::eDirected );
 
+        /**
+         * @brief Removes all nodes and edges from the graph.
+         *
+         * The graph name and graph type are preserved.
+         *
+         * @note All previously returned NodeID values become invalid.
+         */
+        auto Clear() -> void;
+
+        /**
+         * @brief Writes the graph to standard output in Graphviz DOT format.
+         *
+         * The output is equivalent to ToDot() and is written directly to stdout
+         * without logging prefixes, timestamps, or ANSI color sequences.
+         */
+        auto Dump() const -> void;
 
         /**
          * @brief Adds a node to the graph.
@@ -63,7 +79,6 @@ namespace mikoto::core {
          * @note The returned identifier remains valid until Clear() is called.
          */
         MKT_NODISCARD auto AddNode( eastl::string_view label ) -> NodeID;
-
 
         /**
          * @brief Adds an edge between two existing nodes.
@@ -81,17 +96,6 @@ namespace mikoto::core {
          */
         MKT_NODISCARD auto AddEdge( NodeID from, NodeID to, eastl::string_view label = {} ) -> bool;
 
-
-        /**
-         * @brief Removes all nodes and edges from the graph.
-         *
-         * The graph name and graph type are preserved.
-         *
-         * @note All previously returned NodeID values become invalid.
-         */
-        auto Clear() -> void;
-
-
         /**
          * @brief Generates a complete Graphviz DOT representation of the graph.
          *
@@ -102,16 +106,8 @@ namespace mikoto::core {
          */
         MKT_NODISCARD auto ToDot() const -> eastl::string;
 
-
-        /**
-         * @brief Writes the graph to standard output in Graphviz DOT format.
-         *
-         * The output is equivalent to ToDot() and is written directly to stdout
-         * without logging prefixes, timestamps, or ANSI color sequences.
-         */
-        auto Dump() const -> void;
-
     private:
+        // [Internal types]
         struct Node {
             eastl::string mLabel{};
         };

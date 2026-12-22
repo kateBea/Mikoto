@@ -29,21 +29,12 @@ namespace mikoto::core {
      */
     class ISerializable : public ReferenceCounted<ISerializable> {
     public:
-        /** Allows destruction through the persistence interface. */
-        ~ISerializable() override = default;
-
         /**
          * @brief Selects storage encoding for subsequent saves without rewriting existing files.
          * @param enabled True requests compressed storage; false requests raw storage.
          * @throws RuntimeException If enabling compression is unsupported by this concrete type.
          */
         virtual auto SetCompressionEnabled( bool enabled ) -> void = 0;
-
-        /**
-         * @brief Queries the encoding selected for subsequent saves.
-         * @return True for compressed storage; false for raw storage, including unsupported compression.
-         */
-        MKT_NODISCARD virtual auto IsCompressionEnabled() const -> bool = 0;
 
         /**
          * @brief Writes this object's persistent state using its selected storage encoding.
@@ -69,14 +60,20 @@ namespace mikoto::core {
          * @param file Source file handle; the caller retains shared ownership.
          */
         virtual auto Deserialize( filesystem::FileHandle file ) -> void = 0;
+
+        /**
+         * @brief Queries the encoding selected for subsequent saves.
+         * @return True for compressed storage; false for raw storage, including unsupported compression.
+         */
+        MKT_NODISCARD virtual auto IsCompressionEnabled() const -> bool = 0;
+
+        /** Allows destruction through the persistence interface. */
+        ~ISerializable() override = default;
     };
 
     /** @brief Saves supplied objects and constructs the concrete type needed when loading. */
     class ISerializer {
     public:
-        /** Allows destruction through the serializer interface. */
-        virtual ~ISerializer() = default;
-
         /**
          * @brief Saves a supplied object's persistent state.
          * @param object Object to serialize, borrowed for the duration of the call.
@@ -92,6 +89,9 @@ namespace mikoto::core {
          * no object is produced. Load errors follow the concrete serializer's error policy.
          */
         MKT_NODISCARD virtual auto Deserialize( const filesystem::Path& loadPath ) -> core::Ref<ISerializable> = 0;
+
+        /** Allows destruction through the serializer interface. */
+        virtual ~ISerializer() = default;
     };
 }
 

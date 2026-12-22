@@ -44,6 +44,7 @@ namespace mikoto::editor {
         auto OnRender( float timeStep ) -> void override;
 
     private:
+        // [Internal usage]
         auto StopPreview() -> void;
         auto DrawAnimation( scene::Actor& entity, scene::KeyframeAnimationComponent& animation ) -> void;
 

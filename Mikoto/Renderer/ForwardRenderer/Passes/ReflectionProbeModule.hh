@@ -38,14 +38,20 @@ namespace mikoto::renderer {
 
     // The float4s lead: glm's float4 aligns to 4 bytes, std430 to 16, so they sit where both agree.
     struct alignas( 16 ) ReflectionProbeRecord {
+        // Box or sphere the probe acts in.
         core::float4 mInfluenceRows[3]{};// world to the influence frame: rotation rows, w the translation
         core::float4 mInfluenceExtents{};// half extents in metres; w the sphere radius
+
+        // Box its reflections are corrected to.
         core::float4 mProxyRows[3]{};
         core::float4 mProxyExtents{};
+
         core::float4 mCapture{};         // the capture position; w the intensity
+
         core::u32 mCube{};               // bindless index of the prefiltered cube
         core::u32 mMipCount{};
         core::u32 mFlags{};
+
         core::f32 mBlendDistance{};
     };
 
@@ -76,12 +82,15 @@ namespace mikoto::renderer {
         auto RegisterResources( FrameGraph &graph ) -> void;
 
     private:
+        // [Internal types]
         struct Gathered {
             ReflectionProbeRecord mRecord{};
             core::i32 mPriority{};
             core::f32 mVolume{};
         };
 
+    private:
+        // [Internal usage]
         auto Gather( TransferContext &ctx ) -> void;
 
     private:

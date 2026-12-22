@@ -98,8 +98,8 @@ namespace mikoto::renderer {
         auto SetGamma( core::f32 value ) -> void;
         auto SetExposure( core::f32 value ) -> void;
 
-        auto SetShadowDebugView( ShadowDebugView view ) -> void;
         auto SetCamera( const scene::Camera *camera ) -> void;
+        auto SetShadowDebugView( ShadowDebugView view ) -> void;
 
     private:
         CameraData mCameraData{};

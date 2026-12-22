@@ -91,6 +91,8 @@ namespace mikoto::renderer {
 
         // Device capability: ray-traced lighting passes in raster mode.
         bool mRayTracingPipelines{};
+
+        // Path tracing.
         bool mPathTracing{};
         bool mRayQueryCompute{};// the trace pass runs as compute with inline ray queries
         bool mOpenPbrOracle{};  // the path tracer shades with Adobe's openpbr-bsdf
@@ -101,27 +103,38 @@ namespace mikoto::renderer {
         bool mRestirPaths{};     // ReSTIR PT resamples whole paths after it ( DLSS RR, ray queries )
         bool mRadianceCache{};   // the DLSS RR input's paths end in a world-space radiance cache ( ray queries )
         bool mPathGuiding{};     // reference paths learn and use a guide ( PathGuiding_Comp )
+
         DisplayEncoding mDisplayEncoding{};// the tone-mapped target's format follows it
+
+        // Raster.
         bool mOcclusionCulling{ true };
         bool mVisibilityBuffer{ true };
         bool mDepthOfField{ true };// any quality but Off: the levels share their passes
         AmbientOcclusionMethod mAmbientOcclusion{};
         core::u32 mGtaoDenoisePasses{};
+
         bool mScreenSpaceReflections{};
         bool mScreenSpaceReflectionsHalfResolution{};
+
+        // Clouds.
         CloudTraceResolution mCloudsTraceResolution{};
         core::u32 mCloudFieldResolution{};
         core::u32 mCloudShadowMapResolution{};
 
         // Denoiser fields that change its passes; unused fields keep their defaults.
         bool mDenoiser{};
+
         DenoiserBackend mDenoiserBackend{};
         DenoiserType mNrdType{};
         OidnQuality mOidnQuality{};
+
+        // DLSS ray reconstruction.
         DlssInputResolution mDlssInputResolution{};
         rhi::RayReconstructionPreset mDlssPreset{};
         bool mDlssHandOff{};// DLSS RR hands still views off to OIDN
         bool mReconstructionGuides{};
+
+        // Views and overlays.
         bool mMeshletView{};
         bool mSceneRadianceOutput{};// capture views: the final image is HDR radiance
         bool mInfoOverlay{};// the statistics overlay's passes ( DebugModule )
@@ -129,10 +142,13 @@ namespace mikoto::renderer {
         // Scene requirements.
         bool mEnvironment{};
         bool mSubsurface{};
+
         bool mFog{};
         core::u32 mCloudVolumes{};
         bool mCloudLighting{};// Cloud light caches and shadow maps ( SceneRequirements ).
+
         core::u32 mWaterRefractionPlanes{};
+
         bool mTerrainVirtualTexture{};// A landscape bakes its layers ( raster views only ).
 
         // Order-independent transparency: on only without MSAA, in raster views.
@@ -152,8 +168,22 @@ namespace mikoto::renderer {
     class WorldViewState final : public core::INonCopyable, public core::INonMoveable {
     public:
         explicit WorldViewState( const RenderGraphKey &key );
+
+        auto SetCamera( const scene::Camera *camera ) -> void;
+        auto SetWorldState( core::Ref<WorldRenderState> worldState ) -> void;
+
+        /**
+         * Retains the persistent render data associated with this view.
+         *
+         * @return Owning reference, or an empty reference when no world is bound.
+         */
+        MKT_NODISCARD auto GetWorldState() const -> core::Ref<WorldRenderState>;
+        MKT_NODISCARD auto GetCamera() const -> const scene::Camera *;
+        MKT_NODISCARD auto GetRenderResolution() const -> rhi::RenderResolution;
+
         ~WorldViewState();
 
+    public:
         const RenderGraphKey mKey;
         const rhi::RenderResolution mTargetResolution;
 
@@ -165,15 +195,24 @@ namespace mikoto::renderer {
         GeometryModule mGeometryManagement{};
         CameraModule mCameraPass{ mTargetResolution };
         PrepassModule mRenderPrepass{ mTargetResolution };
+
+        // Shadows.
         ShadowMappingModule mShadowMapping{};
+
+        // What the scene is made of.
         TerrainModule mTerrainModule{ mTargetResolution };
         GrassModule mGrassModule{ mTargetResolution };
         HairModule mHairModule{ mTargetResolution };
         TransparencyModule mTransparencyModule{ mTargetResolution };
+
         DecalModule mDecalModule{};
         ReflectionProbeModule mReflectionProbeModule{};
+
+        // Editor.
         MousePickingModule mMousePickingModule{ mTargetResolution };
         OutlineModule mOutlineModule{ mTargetResolution };
+
+        // Lighting before shading.
         IndirectLightingModule mIndirectIlluminationModule{ mTargetResolution };
         DenoiserModule mDenoiserModule{ mTraceDimensions, rhi::GetRenderDimensions( mTargetResolution ) };
 
@@ -188,7 +227,9 @@ namespace mikoto::renderer {
         AtmosphereModule mAtmosModule{ mTargetResolution };
         VolumeModule mVolumeModule{ mTargetResolution };
         CloudsModule mCloudsModule{ mTargetResolution };
+
         MediaPlayer mMediaPlayer{};
+
         GeometryShadingModule mGeometryShading{ mTargetResolution };
         OpenPbrTablesModule mOpenPbrTables{};
         SubsurfaceScatteringModule mSubsurfaceScattering{};
@@ -203,10 +244,13 @@ namespace mikoto::renderer {
         // Special effects
         GuiModule mGuiModule{ mTargetResolution };
         GameUiModule mGameUiModule{ mTargetResolution };
+
+        // Final image.
         TonemapModule mTonemapModule{ mTargetResolution };
         TextRenderModule mTextRendering{ mTargetResolution };
         PostEffectsPass mPostEffectsPasses{ mTargetResolution };
         ShaderToyModule mShaderToyModule{ mTargetResolution };
+
         DisplayEffectsModule mDisplayEffectsModule{ mTargetResolution };
         DepthOfFieldModule mDepthOfFieldModule{ mTargetResolution };
 
@@ -228,18 +272,6 @@ namespace mikoto::renderer {
         DebugOverlayModule mDebugOverlayModule{ mTargetResolution };
 
         eastl::unique_ptr<FrameGraph> mFrameGraph{};
-
-        auto SetWorldState( core::Ref<WorldRenderState> worldState ) -> void;
-        auto SetCamera( const scene::Camera *camera ) -> void;
-
-        /**
-         * Retains the persistent render data associated with this view.
-         *
-         * @return Owning reference, or an empty reference when no world is bound.
-         */
-        MKT_NODISCARD auto GetWorldState() const -> core::Ref<WorldRenderState>;
-        MKT_NODISCARD auto GetCamera() const -> const scene::Camera *;
-        MKT_NODISCARD auto GetRenderResolution() const -> rhi::RenderResolution;
 
     private:
         core::Ref<WorldRenderState> mWorldState{};

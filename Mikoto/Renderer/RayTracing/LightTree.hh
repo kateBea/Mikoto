@@ -31,10 +31,14 @@ namespace mikoto::renderer {
     struct LightBounds {
         core::float3 mMinimum{};
         core::float3 mMaximum{};
+
         core::f32 mPhi{};
+
+        // Cone its normals and emission stay in.
         core::float3 mDirection{ 0.0f, 0.0f, 1.0f };
         core::f32 mCosThetaO{ 1.0f };
         core::f32 mCosThetaE{ 1.0f };
+
         bool mTwoSided{};
     };
 

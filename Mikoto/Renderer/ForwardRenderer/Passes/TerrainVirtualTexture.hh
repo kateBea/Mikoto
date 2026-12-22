@@ -37,16 +37,23 @@ namespace mikoto::renderer {
 
     /** Graph resources of the terrain virtual texture. */
     struct TerrainVirtualInfo {
+        // Page cache.
         FGTextureHandle mAlbedo{};          // sqrt( albedo ), roughness.
         FGTextureHandle mNormal{};          // Octahedral normal.
         FGSamplerHandle mSampler{};
+
+        // Page table.
         FGBufferHandle mSectorTable{};      // Level and pool block of every sector.
         FGBufferHandle mTable{};            // The page-table pool: cache slot per page.
         FGBufferHandle mRequests{};         // One bit per pool entry.
         FGBufferHandle mRecords{};          // TerrainVirtualRecord per landscape.
+
         FGBufferHandle mBakes{};            // This frame's TerrainVirtualBake jobs.
+
+        // Pages the last frames asked for.
         FGBufferHandle mFeedback{};         // [ count, entries ].
         FGBufferHandle mFeedbackReadback{};
+
         FGPipelineHandle mBakePipeline{};
         FGPipelineHandle mFeedbackPipeline{};
     };
@@ -75,22 +82,31 @@ namespace mikoto::renderer {
      */
     class TerrainVirtualTexture {
     public:
+        // Page size, and the cache's.
         static constexpr core::u32 kPageTexels{ 128 };
         static constexpr core::u32 kBorderTexels{ 4 };
         static constexpr core::u32 kSlotTexels{ kPageTexels + 2 * kBorderTexels };
         static constexpr core::u32 kAtlasSlots{ 32 };// Per atlas side ( base/TerrainVirtual_Helpers ): 1024 pages.
         static constexpr core::u32 kSlotCount{ kAtlasSlots * kAtlasSlots };
+
+        // Sectors and levels.
         static constexpr core::f32 kSectorMetres{ 64.0f };
         static constexpr core::u32 kMaxSectorLevel{ 7 };// 64 m / ( 128 * 2^7 ) = 3.9 mm per texel.
         static constexpr core::u32 kMaxGlobalMips{ 16 };
         static constexpr core::u32 kMaxLandscapes{ 16 };
+
         static constexpr core::u32 kPoolEntries{ 1u << 18 };
+
+        // Budgets of a frame.
         static constexpr core::u32 kMaxBakesPerFrame{ 32 };
         static constexpr core::u32 kMaxSectorChangesPerFrame{ 8 };
         static constexpr core::u32 kMaxFeedback{ 4096 };// Requests read back per frame ( TerrainVirtual_Feedback_Comp ).
+
         static constexpr core::u32 kPinnedGlobalMips{ 2 };
+
         static constexpr core::f32 kDowngradeMargin{ 1.25f };// A sector drops a level only this far past the switch.
         static constexpr core::u64 kKeepFrames{ 30 };// A requested page is not evicted for this long.
+
         static constexpr core::u32 kLevelShift{ 28 };
         // Cache pressure feedback ( mBias, in mips ): raised while requests go unmet, relaxed while
         // more than 1 / kRelaxFreeFraction of the slots are free.
@@ -103,12 +119,15 @@ namespace mikoto::renderer {
         /** One landscape as the terrain module draws it. */
         struct Landscape {
             core::float4x4 mWorld{};
+
             core::uint2 mGrid{};    // Columns, rows.
             core::float2 mOrigin{}; // Local XZ of grid point ( 0, 0 ), where UV 0 is.
             core::float2 mExtent{}; // Local size in metres.
             core::float2 mHeights{};// Local height range.
+
             core::u32 mFirstVertex{};
             core::u64 mContent{};   // Changes whenever its baked pages would.
+
             bool mEnabled{};
         };
 
@@ -117,9 +136,6 @@ namespace mikoto::renderer {
             core::float3 mPosition{};
             core::f32 mPixelAngle{};// Radians per pixel: 2 tan( fov / 2 ) / height.
         };
-
-        /** A scene landscape asks for a virtual texture ( TerrainSurfaceSettings::mVirtualTexture ). */
-        MKT_NODISCARD static auto IsRequired( const scene::World *scene ) -> bool;
 
         auto RegisterResources( FrameGraph &graph ) -> void;
 
@@ -145,7 +161,11 @@ namespace mikoto::renderer {
         /** Address of a landscape's TerrainVirtualRecord, or 0 where it has no virtual texture. */
         MKT_NODISCARD auto GetRecordAddress( PassContext &context, core::u32 landscape ) const -> core::u64;
 
+        /** A scene landscape asks for a virtual texture ( TerrainSurfaceSettings::mVirtualTexture ). */
+        MKT_NODISCARD static auto IsRequired( const scene::World *scene ) -> bool;
+
     private:
+        // [Internal types]
         struct Sector {
             core::u32 mLevel{};
             core::u32 mBlock{};
@@ -153,12 +173,17 @@ namespace mikoto::renderer {
 
         struct Layout {
             core::uint2 mSectors{};
+
+            // Pages that cover the whole landscape.
             core::u32 mGlobalMips{};
             core::u32 mGlobalFirst{};// Pool entry of global mip 0.
             core::u32 mGlobalCount{};
+
+            // Sectors near the camera.
             core::u32 mFirstSector{};// In the sector table.
             eastl::array<core::u32, kMaxGlobalMips> mGlobalOffsets{};
             eastl::vector<Sector> mSectorLevels{};
+
             core::u64 mContent{};
             bool mEnabled{};
 
@@ -192,26 +217,31 @@ namespace mikoto::renderer {
             core::u32 mSector{};
         };
 
-        MKT_NODISCARD static auto GetBlockSize( core::u32 level ) -> core::u32;
-        MKT_NODISCARD static auto GetSectorMipOffset( core::u32 level, core::u32 mip ) -> core::u32;
-        MKT_NODISCARD static auto GetGlobalPages( const Layout &layout, core::u32 mip ) -> core::uint2;
-        MKT_NODISCARD auto Decode( core::u32 entry, Page &page ) const -> bool;
-        MKT_NODISCARD auto Encode( const Page &page ) const -> core::u32;
-        MKT_NODISCARD auto GetTargetLevel( core::u32 landscape, core::u32 sector, core::f32 margin ) const -> core::u32;
-
+    private:
+        // [Internal usage]
         auto Bake( ComputeContext &context, core::Blackboard &blackboard, FGBufferHandle surfaces, FGBufferHandle vertices ) -> void;
 
         auto Reset() -> void;
-        auto Flush( core::u32 landscape ) -> void;
-        auto Pin( core::u32 landscape ) -> void;
-        auto Release( core::u32 slot ) -> void;
-        auto Drop( core::u32 slot ) -> void;// Release without a table write: the slot's block is gone.
         auto UpdateSectors() -> void;
-        auto ChangeLevel( core::u32 landscape, core::u32 sector, core::u32 level ) -> bool;
-        MKT_NODISCARD auto AllocateBlock( core::u32 level ) -> core::u32;
+        auto Drop( core::u32 slot ) -> void;// Release without a table write: the slot's block is gone.
+        auto Release( core::u32 slot ) -> void;
+        auto Pin( core::u32 landscape ) -> void;
+        auto Flush( core::u32 landscape ) -> void;
         auto FreeBlock( core::u32 level, core::u32 block ) -> void;
+        auto ChangeLevel( core::u32 landscape, core::u32 sector, core::u32 level ) -> bool;
+
+        MKT_NODISCARD auto Encode( const Page &page ) const -> core::u32;
+        MKT_NODISCARD auto Decode( core::u32 entry, Page &page ) const -> bool;
+        MKT_NODISCARD auto GetTargetLevel( core::u32 landscape, core::u32 sector, core::f32 margin ) const -> core::u32;
+
+        MKT_NODISCARD auto AllocateBlock( core::u32 level ) -> core::u32;
         MKT_NODISCARD auto Allocate( core::u32 entry, bool pinned ) -> bool;
 
+        MKT_NODISCARD static auto GetBlockSize( core::u32 level ) -> core::u32;
+        MKT_NODISCARD static auto GetSectorMipOffset( core::u32 level, core::u32 mip ) -> core::u32;
+        MKT_NODISCARD static auto GetGlobalPages( const Layout &layout, core::u32 mip ) -> core::uint2;
+
+    private:
         TerrainVirtualInfo mInfo{};
         eastl::vector<Landscape> mLandscapes{};
         eastl::vector<Layout> mLayouts{};
@@ -225,15 +255,20 @@ namespace mikoto::renderer {
         eastl::array<eastl::vector<core::u32>, kMaxSectorLevel + 1> mFreeBlocks{};
         eastl::map<core::u32, BlockOwner> mBlockOwners{};
 
+        // The cache.
         eastl::array<Slot, kSlotCount> mSlots{};
         eastl::hash_map<core::u32, core::u32> mResident{};  // Entry to slot.
         eastl::vector<core::u32> mPinned{};                 // Pinned entries waiting for a slot.
+
+        // Writes of this frame.
         eastl::vector<core::uint2> mTableWrites{};          // Entry, slot.
         eastl::vector<core::uint2> mSectorWrites{};         // Sector table index, word.
         eastl::vector<core::u32> mBlockUploads{};           // Entry, count, then count slots, repeated.
         eastl::fixed_vector<BakeJob, kMaxBakesPerFrame, false> mBakes{};
+
         bool mTableReset{ true };
         core::u64 mFrame{};
+
         core::f32 mBias{};
 
         std::mutex mFeedbackMutex{};

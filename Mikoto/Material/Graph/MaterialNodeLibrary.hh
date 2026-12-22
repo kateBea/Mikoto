@@ -168,8 +168,12 @@ namespace mikoto::material::graph {
     struct NodeDescriptor {
         eastl::string_view mType{};// Stable key stored in documents, e.g. "Math.Add".
         eastl::string_view mLabel{};
+
+        // Where it can be used.
         NodeCategory mCategory{};
         DomainMask mDomains{ kAllDomains };
+
+        // Pins, and the code it becomes.
         PinList mInputs{};
         PinList mOutputs{};
         NodeEmitter mEmit{};// Null for nodes the compiler expands itself ( functions, static switches ).
@@ -207,17 +211,19 @@ namespace mikoto::material::graph {
      */
     class NodeLibrary {
     public:
-        MKT_NODISCARD static auto Get() -> const NodeLibrary &;
-
         MKT_NODISCARD auto Find( eastl::string_view type ) const -> const NodeDescriptor *;
         MKT_NODISCARD auto GetNodes() const -> eastl::span<const NodeDescriptor> { return mNodes; }
+
+        MKT_NODISCARD static auto Get() -> const NodeLibrary &;
 
         /** The output node type of a domain. */
         MKT_NODISCARD static auto GetOutputNode( MaterialDomain domain ) -> eastl::string_view;
 
     private:
+        // [Internal usage]
         NodeLibrary();
 
+    private:
         eastl::vector<NodeDescriptor> mNodes{};
     };
 }// namespace mikoto::material::graph

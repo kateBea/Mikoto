@@ -37,10 +37,12 @@ namespace mikoto::editor {
         MKT_NODISCARD auto GetName() const -> eastl::string_view override;
 
     private:
+        // [Internal usage]
         auto StartRequest() -> void;
 
         auto DisplayImGuiWindow() -> void;
 
+    private:
         eastl::string mName{};
 
         char mUrl[1024]{ "http://localhost:9000/" };

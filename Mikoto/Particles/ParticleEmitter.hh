@@ -121,14 +121,15 @@ namespace mikoto::particles {
     public:
         explicit ParticleEmitter( ParticleEmitterDescription description = ParticleEmitterDescription::MakeDefault() );
 
-        ~ParticleEmitter() override;
-
         MKT_NODISCARD auto GetTint() const -> core::float4;
         MKT_NODISCARD auto GetTexture() const -> renderer::rhi::TextureHandle;
         MKT_NODISCARD auto GetDescription() const -> const ParticleEmitterDescription &;
         MKT_NODISCARD auto GetMaterial() const -> const particles::ParticleMaterialHandle &;
 
+        ~ParticleEmitter() override;
+
     private:
+        // [Internal usage]
         auto Destroy() -> void override;
         auto Initialize() -> void override;
 
@@ -215,6 +216,21 @@ namespace mikoto::particles {
         MKT_NODISCARD auto GetDroppedParticles() const -> core::u64;
 
     private:
+        // [Internal types]
+        struct TextureSlot {
+            renderer::rhi::TextureHandle mTexture{};
+            core::u32 mLiveCount{};// CPU target.
+
+            // GPU target: particle counts stay on the GPU, so a slot frees once the last
+            // particle that could use it has surely died.
+            core::f32 mReleaseTime{};
+        };
+
+        // When emission stopped early ( Stop without clearing ); the GPU target drains from here.
+        static constexpr core::f32 kNeverEnds{ 3.4e38f };
+
+    private:
+        // [Internal usage]
         auto BindSpawnTexture() -> void;
         auto Spawn( const core::float4x4 &world, core::u32 count, const ParticleMeshPose *mesh ) -> void;
 
@@ -229,15 +245,6 @@ namespace mikoto::particles {
         MKT_NODISCARD static auto AllocateID() -> core::u64;
 
     private:
-        struct TextureSlot {
-            renderer::rhi::TextureHandle mTexture{};
-            core::u32 mLiveCount{};// CPU target.
-
-            // GPU target: particle counts stay on the GPU, so a slot frees once the last
-            // particle that could use it has surely died.
-            core::f32 mReleaseTime{};
-        };
-
         eastl::vector<Particle> mParticles{};
         eastl::vector<TextureSlot> mTextureSlots{};
         core::u32 mSpawnTextureIndex{ kInvalidParticleTextureIndex };
@@ -246,16 +253,19 @@ namespace mikoto::particles {
         ParticleEmitterHandle mEmitter{};
         ParticlePlayback mPlayback{ ParticlePlayback::ePlaying };
 
+        // Random stream.
         ParticleRandom mRandom{};
         core::u32 mAppliedSeed{};
+
+        // Statistics.
         core::u64 mDroppedParticles{};
         core::u64 mSpawnedParticles{};
         core::f32 mUpdateMilliseconds{};
+
+        // Fixed steps: time not simulated yet, and time emitting.
         core::f64 mTimeAccumulator{};
         core::f32 mElapsed{};
 
-        // When emission stopped early ( Stop without clearing ); the GPU target drains from here.
-        static constexpr core::f32 kNeverEnds{ 3.4e38f };
         core::f32 mEmissionEnd{ kNeverEnds };
 
         // Mutable: the world's GPU simulation consumes it through the scene's const registry.

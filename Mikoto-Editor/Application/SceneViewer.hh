@@ -112,8 +112,10 @@ namespace mikoto::editor {
         MKT_NODISCARD auto Draw( renderer::rhi::IGpuDevice *device ) -> SceneViewerAction;
 
     private:
+        // [Internal usage]
         auto DrawEnvironment() -> void;
 
+    private:
         filesystem::Path mFile{};
         SceneViewerSettings mSettings{};
         eastl::string mImagePath{};

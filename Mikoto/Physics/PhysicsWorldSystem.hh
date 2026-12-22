@@ -41,22 +41,25 @@ namespace mikoto::physics {
     class PhysicsWorldSystem final : public scene::WorldSystem {
     public:
         PhysicsWorldSystem();
-        ~PhysicsWorldSystem() override;
-
-        MKT_NODISCARD auto GetPhase() const -> scene::WorldPhase override;
 
         auto Attach( scene::World &world ) -> void override;
         auto Detach( scene::World &world ) -> void override;
+        auto OnClear( scene::World &world ) -> void override;
         auto Update( scene::WorldFrame &frame ) -> void override;
         auto Complete( scene::WorldFrame &frame ) -> void override;
-        auto OnClear( scene::World &world ) -> void override;
         auto OnStateChanged( scene::World &world, scene::WorldState previous, scene::WorldState next ) -> void override;
+
+        MKT_NODISCARD auto GetPhase() const -> scene::WorldPhase override;
 
         /** Registers the system for every world created from now on. */
         static auto Register() -> void;
         static auto Unregister() -> void;
 
+        ~PhysicsWorldSystem() override;
+
     private:
+        // [Internal usage]
+
         /** Creates the engine's world and the bridge from the scene's physics settings. */
         auto Build( scene::World &world ) -> void;
         auto Release( scene::World &world ) -> void;

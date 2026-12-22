@@ -75,8 +75,6 @@ namespace mikoto::scripting {
      */
     class IBehaviourInstance {
     public:
-        virtual ~IBehaviourInstance() = default;
-
         /** Runs the message on the script. @p argument is the message's parameter ( ScriptApi.yaml ):
          * an abi::Collision for collisions, the other collider's abi::ActorRef for triggers,
          * nullptr for messages without one. A script error is logged by the runtime, never thrown.
@@ -96,6 +94,8 @@ namespace mikoto::scripting {
         MKT_NODISCARD virtual auto CaptureFields() -> eastl::optional<eastl::string> {
             return eastl::nullopt;
         }
+
+        virtual ~IBehaviourInstance() = default;
     };
 
     struct BehaviourCreateInfo {
@@ -112,10 +112,6 @@ namespace mikoto::scripting {
      */
     class IBehaviourRuntime {
     public:
-        virtual ~IBehaviourRuntime() = default;
-
-        MKT_NODISCARD virtual auto GetLanguage() const -> ScriptLanguage = 0;
-
         /** A world starts running behaviours ( Play, or the editor for ExecuteInEditMode
          * classes ): load what its scripts need.
          */
@@ -133,6 +129,15 @@ namespace mikoto::scripting {
             return false;
         }
 
+        /** Reads again the scripts that changed on disk since they loaded ( hot reload ), and
+         * counts up GetGeneration when any did. Existing instances keep their old classes until
+         * the behaviour system recreates them.
+         */
+        virtual auto Reload() -> void {
+        }
+
+        MKT_NODISCARD virtual auto GetLanguage() const -> ScriptLanguage = 0;
+
         /** The slot's class, or nothing when it cannot be found or loaded ( logged ). */
         MKT_NODISCARD virtual auto Describe( scene::World &world, const scene::BehaviourSlot &slot ) -> eastl::optional<BehaviourClassInfo> = 0;
 
@@ -140,13 +145,6 @@ namespace mikoto::scripting {
          * fails ( logged ).
          */
         MKT_NODISCARD virtual auto Create( const BehaviourCreateInfo &info ) -> eastl::unique_ptr<IBehaviourInstance> = 0;
-
-        /** Reads again the scripts that changed on disk since they loaded ( hot reload ), and
-         * counts up GetGeneration when any did. Existing instances keep their old classes until
-         * the behaviour system recreates them.
-         */
-        virtual auto Reload() -> void {
-        }
 
         MKT_NODISCARD virtual auto GetGeneration() const -> core::u64 {
             return 0;
@@ -160,6 +158,8 @@ namespace mikoto::scripting {
             ( void )source;
             return {};
         }
+
+        virtual ~IBehaviourRuntime() = default;
     };
 
     /** The runtimes the language services register at Initialize, one per language. */
@@ -184,6 +184,7 @@ namespace mikoto::scripting {
         }
 
     private:
+        // [Internal usage]
         static auto GetAll() -> eastl::span<IBehaviourRuntime *const>;
     };
 

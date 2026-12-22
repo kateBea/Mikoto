@@ -25,20 +25,26 @@ namespace mikoto::renderer::vulkan {
     class Denoiser final : public rhi::IDenoiser {
     public:
         explicit Denoiser( const rhi::DenoiserDescription &description );
-        ~Denoiser() override;
 
         MKT_NODISCARD auto RecordInitialization( VkCommandBuffer commands ) -> bool;
         MKT_NODISCARD auto RecordEvaluation( VkCommandBuffer commands, const rhi::DenoiserDispatch &dispatch ) -> rhi::DenoiserResult;
 
-    private:
-        struct State;
-        eastl::unique_ptr<State> mState{};
+        ~Denoiser() override;
 
-        auto Initialize() -> void override;
-        auto Destroy() -> void override;
+    private:
+        // [Internal types]
+        struct State;
+
+    private:
+        // [Internal usage]
+        auto BeginCreation() -> void;
         auto InitializeOidn() -> void;
         auto InitializeDlss() -> void;
-        auto BeginCreation() -> void;
+        auto Destroy() -> void override;
+        auto Initialize() -> void override;
+
+    private:
+        eastl::unique_ptr<State> mState{};
     };
 }
 

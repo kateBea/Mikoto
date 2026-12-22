@@ -39,9 +39,10 @@ namespace mikoto::imgui {
         auto Reset() -> void;
         auto Begin( core::cstr id ) -> bool;
         auto End() -> void;
-        MKT_NODISCARD auto IsMatch( core::cstr label ) const -> bool;
-        MKT_NODISCARD auto GetOriginPin() const -> core::u64;
+
         MKT_NODISCARD auto GetPosition() const -> ImVec2;
+        MKT_NODISCARD auto GetOriginPin() const -> core::u64;
+        MKT_NODISCARD auto IsMatch( core::cstr label ) const -> bool;
 
     private:
         ImGuiTextFilter mFilter{};
@@ -74,8 +75,8 @@ namespace mikoto::imgui {
         explicit NodeEditorScope( NodeEditorContext& context );
 
         ~NodeEditorScope();
-    private:
 
+    private:
         ax::NodeEditor::EditorContext* mPrevious{};
     };
 
@@ -83,7 +84,10 @@ namespace mikoto::imgui {
         eastl::string mName{};
         eastl::string mDetails{};
         eastl::string mStage{};
+
         core::u32 mHandle{};
+
+        // How the pass uses it.
         bool mRead{};
         bool mWrite{};
         bool mImported{};
@@ -91,14 +95,21 @@ namespace mikoto::imgui {
 
     struct GraphNode {
         core::u32 mID{};
+
+        // Shown on the node.
         eastl::string mKey{};
         eastl::string mDisplayName{};
         eastl::string mType{};
         eastl::string mPolicy{};
+
+        // What it waits for, reads and writes.
         eastl::vector<eastl::string> mDependencies{};
         eastl::vector<GraphResourceUsage> mResources{};
+
         bool mEnabled{ true };
         bool mExecuted{};
+
+        // Timings over the captured frames.
         core::u64 mSamples{};
         double mLastMs{};
         double mMinMs{};
@@ -111,6 +122,8 @@ namespace mikoto::imgui {
 
     private:
         friend class GraphEditor;
+
+    private:
         eastl::vector<GraphNode> mNodes{};
     };
 
@@ -118,30 +131,40 @@ namespace mikoto::imgui {
     class GraphEditor final {
     public:
         explicit GraphEditor( eastl::string_view name );
-        auto Render( bool& open ) -> void;
+
         auto RenderContents() -> void;
-        auto Build( GraphEditorBuilder& builder ) -> void;
         auto IsPaused() const -> bool;
+        auto Render( bool& open ) -> void;
         auto GetName() const -> const eastl::string&;
+        auto Build( GraphEditorBuilder& builder ) -> void;
 
     private:
+        // [Internal usage]
         auto Layout() -> void;
-        auto DrawNode( const GraphNode& node ) -> void;
-        auto DrawInspector() -> void;
         auto DrawGraph() -> void;
         auto DrawPassList() -> void;
+        auto DrawInspector() -> void;
+        auto DrawNode( const GraphNode& node ) -> void;
         auto Matches( const GraphNode& node ) const -> bool;
 
+    private:
         eastl::string mName{};
         NodeEditorContext mContext{};
+
+        // Nodes, with an identifier that lasts across updates.
         eastl::vector<GraphNode> mNodes{};
         ankerl::unordered_dense::map<eastl::string, core::u32> mNodeIDs{};
         core::u32 mNextID{ 1 };
+
         core::u32 mSelectedID{};
         ImGuiTextFilter mFilter{};
+
+        // Toolbar options.
         bool mPaused{};
         bool mShowResources{ true };
         bool mShowInactive{ true };
+
+        // Layout requests, done over the next frames.
         bool mLayoutRequested{ true };
         bool mFitRequested{ true };
         int mFitDelay{ 2 };

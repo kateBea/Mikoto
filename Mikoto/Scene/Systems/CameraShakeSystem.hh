@@ -30,10 +30,11 @@ namespace mikoto::scene {
      */
     class CameraShakeSystem final : public WorldSystem {
     public:
-        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
         auto Update( WorldFrame &frame ) -> void override;
         auto LateUpdate( WorldFrame &frame ) -> void override;
         auto OnStateChanged( World &world, WorldState previous, WorldState next ) -> void override;
+
+        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
 
     private:
         bool mStarted{};

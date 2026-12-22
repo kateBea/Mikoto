@@ -59,9 +59,9 @@ namespace mikoto::renderer::rhi {
         /** Returns the picture alignment and Annex-B start-code size required by this decoder. */
         MKT_NODISCARD virtual auto GetBitstreamLayout() const -> VideoBitstreamLayout = 0;
 
-        MKT_NODISCARD virtual auto GetMaxReferences() const -> core::u32 = 0;
         MKT_NODISCARD virtual auto GetDpbSlotCount() const -> core::u32 = 0;
         MKT_NODISCARD virtual auto UsesCoincidentOutput() const -> bool = 0;
+        MKT_NODISCARD virtual auto GetMaxReferences() const -> core::u32 = 0;
 
         ~IVideoDecoder() override = default;
     };
@@ -79,11 +79,16 @@ namespace mikoto::renderer::rhi {
     struct VideoDecodeDescription {
         VideoDecoderHandle mDecoder{};
         core::Ref<mediaplayer::H264Picture> mPicture{};
+
+        // The coded picture.
         BufferHandle mBitstream{};
         BufferRange mBitstreamRange{};
+
+        // Where it goes, and the pictures it refers to.
         VideoSurfaceHandle mOutput{};
         VideoReferencePicture mReconstruction{};
         eastl::fixed_vector<VideoReferencePicture, 16> mReferences{};
+
         bool mResetSession{};
     };
 }

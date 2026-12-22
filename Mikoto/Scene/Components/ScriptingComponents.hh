@@ -69,16 +69,16 @@ namespace mikoto::scene {
         /** Moves the slot @p id to @p index, clamped to the list. */
         auto Move( core::u64 id, core::usize index ) -> bool;
 
-        MKT_NODISCARD auto Find( core::u64 id ) -> BehaviourSlot *;
-        MKT_NODISCARD auto Find( core::u64 id ) const -> const BehaviourSlot *;
-
-        MKT_NODISCARD auto GetSlots() const -> eastl::span<const BehaviourSlot>;
-
         /** Changes a slot's class, language or source, which recreates its instance in Play. */
         auto Assign( core::u64 id, scripting::ScriptLanguage language, const filesystem::Path &source, eastl::string_view className ) -> bool;
 
         auto SetEnabled( core::u64 id, bool enabled ) -> bool;
         auto SetFields( core::u64 id, eastl::string_view fields ) -> bool;
+
+        MKT_NODISCARD auto Find( core::u64 id ) -> BehaviourSlot *;
+        MKT_NODISCARD auto Find( core::u64 id ) const -> const BehaviourSlot *;
+
+        MKT_NODISCARD auto GetSlots() const -> eastl::span<const BehaviourSlot>;
 
         /** Changes with every added, removed, moved or reassigned slot ( not with Enabled or
          * field edits ), so the behaviour system knows when to rebuild the actor's instances.

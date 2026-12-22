@@ -38,7 +38,10 @@ namespace mikoto::engine {
     // Run joins every worker batch before returning, including on failure.
     class ServiceSchedule final {
     public:
+        static constexpr core::usize kNoNode{ ~core::usize{} };
+
         ServiceSchedule() = default;
+
         DISABLE_COPY_AND_MOVE_FOR( ServiceSchedule );
 
         auto Build( eastl::span<const ServiceScheduleNode> nodes, eastl::function<void( core::usize )> callback, core::cstr name ) -> void;
@@ -52,15 +55,16 @@ namespace mikoto::engine {
          */
         auto Run( tf::Executor& executor, const eastl::function<void( core::usize )>& poll = {} ) -> void;
 
-        static constexpr core::usize kNoNode{ ~core::usize{} };
         auto Clear() -> void;
 
     private:
+        // [Internal types]
         struct Batch {
             core::usize mMainThreadNode{};
             eastl::unique_ptr<tf::Taskflow> mWorkers{};
         };
 
+    private:
         eastl::function<void( core::usize )> mCallback{};
         eastl::vector<Batch> mBatches{};
     };

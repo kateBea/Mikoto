@@ -48,7 +48,9 @@ namespace mikoto::material::graph {
         NodeID mID{ kInvalidNodeID };
         eastl::string mType{};// NodeLibrary key.
         eastl::string mLabel{};// Title shown instead of the type's label, when set.
+
         core::float2 mPosition{};
+
         NodeSettings mSettings{};
         eastl::vector<eastl::pair<eastl::string, Value>> mDefaults{};// Input values that differ from the pin's default.
         MaterialInterface mInterface{};// Function calls: the callee's interface, refreshed when it changes.
@@ -88,16 +90,6 @@ namespace mikoto::material::graph {
         MaterialDocument() = default;
         explicit MaterialDocument( MaterialDomain domain );
 
-        /** A new material: just the domain's output node. */
-        MKT_NODISCARD static auto CreateDefault( MaterialDomain domain ) -> MaterialDocument;
-
-        /** A new material function: one float passing from Group Input to Group Output.
-         * @param domain The domain its body is checked against while editing.
-         */
-        MKT_NODISCARD static auto CreateFunction( MaterialDomain domain = MaterialDomain::eSurface ) -> MaterialDocument;
-
-        MKT_NODISCARD auto GetDomain() const -> MaterialDomain { return mDomain; }
-
         /** Material functions only: the domain the body is checked against. A material's
          * domain is fixed by its output node.
          */
@@ -106,30 +98,11 @@ namespace mikoto::material::graph {
                 mDomain = domain;
             }
         }
-        MKT_NODISCARD auto IsFunction() const -> bool { return mFunction; }
 
-        /** Compiled materials also run as generated shader code. */
-        MKT_NODISCARD auto IsCompiled() const -> bool { return mCompiled; }
         auto SetCompiled( bool compiled ) -> void { mCompiled = compiled; }
         auto SetFunction( bool function ) -> void { mFunction = function; }
 
-        MKT_NODISCARD auto GetInterface() const -> const MaterialInterface & { return mInterface; }
         auto SetInterface( MaterialInterface pins ) -> void;
-
-        MKT_NODISCARD auto GetNodes() const -> const eastl::vector<GraphNode> & { return mNodes; }
-        MKT_NODISCARD auto GetLinks() const -> const eastl::vector<GraphLink> & { return mLinks; }
-        MKT_NODISCARD auto GetFrames() const -> const eastl::vector<GraphFrame> & { return mFrames; }
-
-        MKT_NODISCARD auto FindNode( NodeID id ) const -> const GraphNode *;
-        MKT_NODISCARD auto FindNode( NodeID id ) -> GraphNode *;
-        MKT_NODISCARD auto FindOutputNode() const -> const GraphNode *;
-
-        MKT_NODISCARD auto GetInputs( const GraphNode &node ) const -> eastl::vector<PinInfo>;
-        MKT_NODISCARD auto GetOutputs( const GraphNode &node ) const -> eastl::vector<PinInfo>;
-
-        /** The value an unlinked input uses: its override, else the pin's default. */
-        MKT_NODISCARD auto GetInputValue( const GraphNode &node, const PinInfo &pin ) const -> Value;
-        MKT_NODISCARD auto FindLinkTo( NodeID node, eastl::string_view pin ) const -> const GraphLink *;
 
         /** @return The new node, or kInvalidNodeID for an unknown type, a node the domain
          * does not allow, or a second output node.
@@ -149,8 +122,33 @@ namespace mikoto::material::graph {
         auto Connect( NodeID fromNode, eastl::string_view fromPin, NodeID toNode, eastl::string_view toPin ) -> bool;
         auto Disconnect( NodeID toNode, eastl::string_view toPin ) -> void;
 
-        auto AddFrame( eastl::string_view name, core::float2 position ) -> NodeID;
         auto RemoveFrame( NodeID id ) -> void;
+        auto AddFrame( eastl::string_view name, core::float2 position ) -> NodeID;
+
+        MKT_NODISCARD auto GetDomain() const -> MaterialDomain { return mDomain; }
+
+        MKT_NODISCARD auto IsFunction() const -> bool { return mFunction; }
+
+        /** Compiled materials also run as generated shader code. */
+        MKT_NODISCARD auto IsCompiled() const -> bool { return mCompiled; }
+
+        MKT_NODISCARD auto GetInterface() const -> const MaterialInterface & { return mInterface; }
+
+        MKT_NODISCARD auto GetNodes() const -> const eastl::vector<GraphNode> & { return mNodes; }
+        MKT_NODISCARD auto GetLinks() const -> const eastl::vector<GraphLink> & { return mLinks; }
+        MKT_NODISCARD auto GetFrames() const -> const eastl::vector<GraphFrame> & { return mFrames; }
+
+        MKT_NODISCARD auto FindNode( NodeID id ) -> GraphNode *;
+        MKT_NODISCARD auto FindOutputNode() const -> const GraphNode *;
+        MKT_NODISCARD auto FindNode( NodeID id ) const -> const GraphNode *;
+
+        MKT_NODISCARD auto GetInputs( const GraphNode &node ) const -> eastl::vector<PinInfo>;
+        MKT_NODISCARD auto GetOutputs( const GraphNode &node ) const -> eastl::vector<PinInfo>;
+
+        /** The value an unlinked input uses: its override, else the pin's default. */
+        MKT_NODISCARD auto GetInputValue( const GraphNode &node, const PinInfo &pin ) const -> Value;
+        MKT_NODISCARD auto FindLinkTo( NodeID node, eastl::string_view pin ) const -> const GraphLink *;
+
         MKT_NODISCARD auto GetFrames() -> eastl::vector<GraphFrame> & { return mFrames; }
 
         /** Mutable access for editor moves and renames; pins and links go through the edits above. */
@@ -158,20 +156,35 @@ namespace mikoto::material::graph {
 
         MKT_NODISCARD auto Write() const -> YAML::Node;
 
+        /** A new material: just the domain's output node. */
+        MKT_NODISCARD static auto CreateDefault( MaterialDomain domain ) -> MaterialDocument;
+
+        /** A new material function: one float passing from Group Input to Group Output.
+         * @param domain The domain its body is checked against while editing.
+         */
+        MKT_NODISCARD static auto CreateFunction( MaterialDomain domain = MaterialDomain::eSurface ) -> MaterialDocument;
+
         /** Reads a document of this format; older material graphs go through ConvertLegacyGraph. */
         MKT_NODISCARD static auto Read( const YAML::Node &data ) -> eastl::optional<MaterialDocument>;
 
     private:
-        MKT_NODISCARD auto FindPin( const eastl::vector<PinInfo> &pins, eastl::string_view name ) const -> const PinInfo *;
+        // [Internal usage]
         MKT_NODISCARD auto Reaches( NodeID from, NodeID to ) const -> bool;
+        MKT_NODISCARD auto FindPin( const eastl::vector<PinInfo> &pins, eastl::string_view name ) const -> const PinInfo *;
 
+    private:
+        // What the document is.
         MaterialDomain mDomain{ MaterialDomain::eSurface };
         bool mFunction{};
         bool mCompiled{};
+
         MaterialInterface mInterface{};
+
+        // The graph.
         eastl::vector<GraphNode> mNodes{};
         eastl::vector<GraphLink> mLinks{};
         eastl::vector<GraphFrame> mFrames{};
+
         NodeID mNextID{ 1 };
     };
 

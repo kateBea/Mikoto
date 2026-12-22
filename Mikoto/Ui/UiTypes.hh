@@ -102,11 +102,14 @@ namespace mikoto::ui {
     struct UiDrawCommand {
         core::float4x4 mTransform{ 1.0f };// the element's transform in pixels; identity for most
         core::float2 mTranslation{};
+
         core::u32 mFirstIndex{};
         core::u32 mIndexCount{};
         core::u32 mFirstVertex{};
+
         core::u32 mTexture{ kUiInvalidIndex };  // into UiDrawList::mTextures
         core::u32 mGradient{ kUiInvalidIndex }; // into UiDrawList::mGradients
+
         core::uint4 mScissor{};                 // min x, min y, max x, max y in pixels, within the target
         bool mScissorEnabled{};
     };

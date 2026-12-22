@@ -46,31 +46,16 @@ namespace mikoto::editor {
     class ParticleSimulationPanel final : public Panel {
     public:
         explicit ParticleSimulationPanel( const ParticleSimulationPanelCreateInfo& info );
-        ~ParticleSimulationPanel() override;
+
         auto OnRender( core::f32 timeStep ) -> void override;
         /** Opens a saved recipe without retaining pointers into the active scene. */
         auto OpenAsset( const filesystem::Path& path ) -> void;
         auto EditEffect( const particles::ParticleEffectHandle& effect ) -> void;
 
-    private:
-        auto InitializePreview() -> void;
-        auto DrawToolbar() -> void;
-        auto DrawEmitterPicker() -> void;
-        auto DrawEmitterMaterial() -> void;
-        auto DrawPreview( core::f32 timeStep ) -> void;
-        auto DrawSettings() -> void;
-        auto DrawDescription() -> void;
-        auto DrawUserParameters() -> void;
+        ~ParticleSimulationPanel() override;
 
-        // The mesh the preview emits from: a ball of a metre over the stage. Invalid until loaded.
-        MKT_NODISCARD auto MakePreviewMesh( const core::float4x4 &emitter ) const -> particles::ParticleMeshPose;
-        auto DrawGraph() -> void;
-        auto DrawStatistics() -> void;
-        auto SetPreset( const particles::ParticleEmitterPreset& preset ) -> void;
-        auto ReplaceEmitter( particles::ParticleEmitterDescription description ) -> void;
-        auto SelectEmitter( core::usize index ) -> void;
-        auto RefreshPreview() -> void;
-        auto SaveAsset( bool saveAs ) -> void;
+    private:
+        // [Internal types]
 
         // Emitters are immutable and every edit makes a new one, so an effect's state is the
         // list of emitter handles ( undo keeps them alive, no copies ) and the user parameters.
@@ -86,8 +71,31 @@ namespace mikoto::editor {
             }
         };
 
+    private:
+        // [Internal usage]
+        auto DrawToolbar() -> void;
+        auto DrawSettings() -> void;
+        auto DrawDescription() -> void;
+        auto InitializePreview() -> void;
+        auto DrawEmitterPicker() -> void;
+        auto DrawUserParameters() -> void;
+        auto DrawEmitterMaterial() -> void;
+        auto DrawPreview( core::f32 timeStep ) -> void;
+
+        auto DrawGraph() -> void;
+        auto DrawStatistics() -> void;
+        auto RefreshPreview() -> void;
+        auto SaveAsset( bool saveAs ) -> void;
+        auto SelectEmitter( core::usize index ) -> void;
+        auto SetPreset( const particles::ParticleEmitterPreset& preset ) -> void;
+        auto ReplaceEmitter( particles::ParticleEmitterDescription description ) -> void;
+
         auto ApplyUndoState( const UndoState &state ) -> void;
 
+        // The mesh the preview emits from: a ball of a metre over the stage. Invalid until loaded.
+        MKT_NODISCARD auto MakePreviewMesh( const core::float4x4 &emitter ) const -> particles::ParticleMeshPose;
+
+    private:
         EditorState* mEditorState{};
 
         eastl::unique_ptr<scene::World> mScene{};

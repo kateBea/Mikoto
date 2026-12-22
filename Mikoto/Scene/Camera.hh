@@ -47,13 +47,19 @@ namespace mikoto::scene {
 
     struct DepthOfFieldSettings {
         bool mEnabled{ false };
+
+        // The lens.
         core::f32 mAperture{ 2.8f };
         core::f32 mFocalLength{ 50.0f };  // Millimeters.
         core::f32 mFocusDistance{ 10.0f };// World units (meters).
+
         core::f32 mMaxBlurPercent{ 2.5f };// Maximum blur radius, of the image's width.
+
         core::f32 mMaxAperture{ 1.4f };   // Minimum f-stop (widest opening).
         core::f32 mSensorWidth{ 36.0f };  // Millimeters; height follows viewport aspect.
         bool mUsePhysicalLens{};        // Opt-in preserves existing scene framing.
+
+        // Diaphragm.
         core::u32 mBladeCount{ 7 };
         core::f32 mBladeCurvature{ 0.8f };// 0: polygon, 1: circular aperture.
         core::f32 mBladeRotation{};      // Degrees.
@@ -100,49 +106,17 @@ namespace mikoto::scene {
 
     class Camera {
     public:
-        auto SetLook( const CameraLook &look ) -> void;
-        MKT_NODISCARD auto GetLook() const -> const CameraLook &;
-
-        auto SetAutoExposureSettings( const AutoExposureSettings &settings ) -> void;
-        /** Explicit cut/reset; ordinary view motion preserves adaptation history. */
-        auto ResetAutoExposure() -> void;
-        MKT_NODISCARD auto GetAutoExposureSettings() const -> const AutoExposureSettings &;
-        MKT_NODISCARD auto GetAutoExposureRevision() const -> core::u64;
-
         Camera( const Camera& other ) = default;
         Camera( Camera&& other ) = default;
 
         auto operator=( const Camera& other ) -> Camera& = default;
         auto operator=( Camera&& other ) -> Camera& = default;
 
-        MKT_NODISCARD auto GetProjection() const -> const core::float4x4&;
-        MKT_NODISCARD auto GetViewMatrix() const -> const core::float4x4&;
+        auto SetLook( const CameraLook &look ) -> void;
 
-        MKT_NODISCARD auto GetTransform() const -> const core::float4x4&;
-        MKT_NODISCARD auto GetTransform() -> core::float4x4&;
-
-        MKT_NODISCARD auto GetTargetForward() const -> const core::float3&;
-
-        MKT_NODISCARD auto GetFOV() const -> float;
-        MKT_NODISCARD auto GetNearPlane() const -> float;
-        MKT_NODISCARD auto GetFarPlane() const -> float;
-        MKT_NODISCARD auto GetAspectRatio() const -> float;
-
-        MKT_NODISCARD auto GetViewPort() const -> std::pair<core::f32, core::f32>;
-
-        MKT_NODISCARD auto GetViewProjection() const -> core::float4x4;
-
-        MKT_NODISCARD auto GetPosition() const -> const core::float3&;
-        MKT_NODISCARD auto GetRotation() const -> const core::float3&;
-
-        MKT_NODISCARD auto GetProjectionType() const -> ProjectionType;
-        MKT_NODISCARD auto IsOrthographic() const -> bool;
-
-        MKT_NODISCARD auto GetOrthographicHeight() const -> core::f32;
-        MKT_NODISCARD auto GetDepthOfFieldSettings() const -> const DepthOfFieldSettings&;
-
-        // The focal length ( mm ) whose view this camera's field of view matches on its sensor.
-        MKT_NODISCARD auto GetMatchingFocalLength() const -> core::f32;
+        auto SetAutoExposureSettings( const AutoExposureSettings &settings ) -> void;
+        /** Explicit cut/reset; ordinary view motion preserves adaptation history. */
+        auto ResetAutoExposure() -> void;
 
         auto SetFieldOfView( core::f32 value ) -> void;
 
@@ -163,12 +137,46 @@ namespace mikoto::scene {
 
         auto SetOrthographicHeight( core::f32 height ) -> void;
 
+        auto SetRenderPose( const core::float4x4& pose ) -> void;
+
+        MKT_NODISCARD auto GetLook() const -> const CameraLook &;
+
+        MKT_NODISCARD auto GetAutoExposureRevision() const -> core::u64;
+        MKT_NODISCARD auto GetAutoExposureSettings() const -> const AutoExposureSettings &;
+
+        MKT_NODISCARD auto GetProjection() const -> const core::float4x4&;
+        MKT_NODISCARD auto GetViewMatrix() const -> const core::float4x4&;
+
+        MKT_NODISCARD auto GetTransform() -> core::float4x4&;
+        MKT_NODISCARD auto GetTransform() const -> const core::float4x4&;
+
+        MKT_NODISCARD auto GetTargetForward() const -> const core::float3&;
+
+        MKT_NODISCARD auto GetFOV() const -> float;
+        MKT_NODISCARD auto GetFarPlane() const -> float;
+        MKT_NODISCARD auto GetNearPlane() const -> float;
+        MKT_NODISCARD auto GetAspectRatio() const -> float;
+
+        MKT_NODISCARD auto GetViewPort() const -> std::pair<core::f32, core::f32>;
+
+        MKT_NODISCARD auto GetViewProjection() const -> core::float4x4;
+
+        MKT_NODISCARD auto GetPosition() const -> const core::float3&;
+        MKT_NODISCARD auto GetRotation() const -> const core::float3&;
+
+        MKT_NODISCARD auto IsOrthographic() const -> bool;
+        MKT_NODISCARD auto GetProjectionType() const -> ProjectionType;
+
+        MKT_NODISCARD auto GetOrthographicHeight() const -> core::f32;
+        MKT_NODISCARD auto GetDepthOfFieldSettings() const -> const DepthOfFieldSettings&;
+
+        // The focal length ( mm ) whose view this camera's field of view matches on its sensor.
+        MKT_NODISCARD auto GetMatchingFocalLength() const -> core::f32;
+
         /** @brief Extracts a rigid camera pose from an entity world matrix, excluding scale and shear.
          * @param world Entity world transform. @return Orthonormal pose retaining translation and forward.
          */
         static auto ExtractRenderPose( const core::float4x4& world ) -> core::float4x4;
-
-        auto SetRenderPose( const core::float4x4& pose ) -> void;
 
         virtual ~Camera() = default;
 
@@ -186,7 +194,6 @@ namespace mikoto::scene {
         core::f32 mViewportWidth{ 1920 };
         core::f32 mViewportHeight{ 1080 };
 
-        // [Projection Data]
         DepthOfFieldSettings mDepthOfField{};
         CameraLook mLook{};
 
@@ -196,12 +203,10 @@ namespace mikoto::scene {
         core::f32 mOrthographicHeight{ 20.0f };
         core::f32 mAspectRatio{ mViewportWidth / mViewportHeight };
 
-        // [Matrices]
         core::float4x4 mView{};
         core::float4x4 mTransform{};
         core::float4x4 mProjection{};
 
-        // [Vectors]
         core::float3 mPosition{ -15.0f, 5.0f, 30.0f };
         core::float3 mRightVector{ 1.0f, 0.0f, 0.0f };
         core::float3 mUp{ .0f, 1.0f, 0.0f};
@@ -209,7 +214,6 @@ namespace mikoto::scene {
         core::float3 mTranslation{};
         core::float3 mRotation{};
 
-        // [Rotations]
         core::f32 mYaw{ 0.0f };
         core::f32 mRoll{ 0.0f };
         core::f32 mPitch{ 0.0f };

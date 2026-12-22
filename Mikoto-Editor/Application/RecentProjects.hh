@@ -50,7 +50,6 @@ namespace mikoto::editor {
     public:
         static constexpr core::usize kMaxProjects{ 12 };
 
-        
         /** Moves the project to the front as opened now, and saves the list. */
         auto MarkOpened( const filesystem::Path &projectFile, eastl::string_view name ) -> void;
 
@@ -59,6 +58,8 @@ namespace mikoto::editor {
 
         /** Drops the project and its preview, and saves the list. */
         auto Remove( const filesystem::Path &projectFile ) -> void;
+
+        MKT_NODISCARD auto GetProjects() const -> eastl::span<const RecentProject>;
 
         /** @return The list as saved, or an empty one when there is none or it is damaged. */
         MKT_NODISCARD static auto Load() -> RecentProjects;
@@ -69,8 +70,6 @@ namespace mikoto::editor {
         /** @return Where the project's preview is kept: <editor cache>/ProjectPreviews/<hash>.png. */
         MKT_NODISCARD static auto GetPreviewPath( const filesystem::Path &projectFile ) -> filesystem::Path;
 
-        MKT_NODISCARD auto GetProjects() const -> eastl::span<const RecentProject>;
-
         /**
          * @return The picture to show for the project: its cached capture, else the
          * <project>.preview.png beside it ( "Save project preview" ), else an empty path.
@@ -78,8 +77,9 @@ namespace mikoto::editor {
         MKT_NODISCARD static auto FindPreview( const filesystem::Path &projectFile ) -> filesystem::Path;
 
     private:
+        // [Internal usage]
         auto Save() const -> void;
-        
+
         // The entry for the project at the front, created if needed; null when it is not listable.
         auto Touch( const filesystem::Path &projectFile, eastl::string_view name ) -> RecentProject *;
 

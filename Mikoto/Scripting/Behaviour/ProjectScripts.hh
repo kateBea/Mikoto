@@ -48,8 +48,8 @@ namespace mikoto::scripting {
         MKT_NODISCARD static auto IsEditor() -> bool;
 
         MKT_NODISCARD static auto GetDirectory() -> const filesystem::Path &;
-        MKT_NODISCARD static auto GetAssetsDirectory() -> const filesystem::Path &;
         MKT_NODISCARD static auto GetCacheDirectory() -> const filesystem::Path &;
+        MKT_NODISCARD static auto GetAssetsDirectory() -> const filesystem::Path &;
 
         /** A path relative to the project, made absolute; an absolute path stays as it is. */
         MKT_NODISCARD static auto Resolve( eastl::string_view path ) -> filesystem::Path;
@@ -67,9 +67,9 @@ namespace mikoto::scripting {
         /** The build of a C# project: <cache>/CSharpScripts/<project name>.dll. */
         MKT_NODISCARD static auto GetCSharpAssembly( const filesystem::Path &project ) -> filesystem::Path;
 
-        MKT_NODISCARD static auto GetNativeScriptsDirectory() -> filesystem::Path;
         MKT_NODISCARD static auto GetNativeModule() -> filesystem::Path;
         MKT_NODISCARD static auto GetLuaScriptsDirectory() -> filesystem::Path;
+        MKT_NODISCARD static auto GetNativeScriptsDirectory() -> filesystem::Path;
     };
 
 }// namespace mikoto::scripting

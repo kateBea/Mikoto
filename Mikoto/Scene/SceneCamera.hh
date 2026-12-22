@@ -169,7 +169,6 @@ namespace mikoto::scene {
          */
         explicit SceneCamera();
 
-
         /**
          * Creates a perspective camera from lens and window settings.
          *
@@ -178,7 +177,6 @@ namespace mikoto::scene {
          * @details Uses fly navigation and leaves window input disabled.
          */
         explicit SceneCamera( const SceneCameraDescription& desc );
-
 
         /**
          * Creates a perspective camera with an explicit lens and no input window.
@@ -189,7 +187,6 @@ namespace mikoto::scene {
          * @param farClip Far clipping distance in world units, greater than nearClip.
          */
         SceneCamera( core::f32 fov, core::f32 aspectRatio, core::f32 nearClip, core::f32 farClip );
-
 
         /**
          * Processes enabled input, advances navigation smoothing, and refreshes the matrices.
@@ -203,7 +200,6 @@ namespace mikoto::scene {
          */
         auto Update( core::f64 timeStep, bool allowKeyboardMovement = true ) -> void;
 
-
         /**
          * Translates the eye and all navigation targets immediately. For instance, it is useful
          * for making the camera follow a moving character while keeping mouse look independent.
@@ -215,7 +211,6 @@ namespace mikoto::scene {
          */
         auto TranslateView( const core::float3& delta ) -> void;
 
-
         /**
          * Places the eye and points it at a world-space target immediately.
          *
@@ -225,7 +220,6 @@ namespace mikoto::scene {
          * 0.01 world units are ignored; the stored orbit distance is capped at 1,000,000 units.
          */
         auto LookAt( const core::float3& position, const core::float3& target ) -> void;
-
 
         /**
          * Sets the eye and forward direction immediately, clearing navigation smoothing.
@@ -239,7 +233,6 @@ namespace mikoto::scene {
          */
         auto SetViewPose( const core::float3& position, const core::float3& direction ) -> void;
 
-
         /**
          * Switches navigation modes without changing the displayed view.
          *
@@ -247,15 +240,6 @@ namespace mikoto::scene {
          * @details A mode change clears pending movement and spring velocities.
          */
         auto SetNavigationMode( CameraNavigationMode mode ) -> void;
-
-
-        /**
-         * Returns the active navigation mode.
-         *
-         * @returns Fly or orbit navigation.
-         */
-        MKT_NODISCARD auto GetNavigationMode() const -> CameraNavigationMode;
-
 
         /**
          * Changes the forward direction immediately and clears navigation smoothing.
@@ -270,23 +254,6 @@ namespace mikoto::scene {
         auto TransitionViewDirection( const core::float3& direction ) -> void;
         auto TransitionProjectionType( ProjectionType type ) -> void;
 
-
-        /**
-         * Returns the current orbit pivot after navigation smoothing.
-         *
-         * @returns Pivot in world coordinates; in fly mode this is a point along the view ray.
-         */
-        MKT_NODISCARD auto GetOrbitTarget() const -> core::float3;
-
-
-        /**
-         * Returns the current distance between the eye and orbit pivot.
-         *
-         * @returns Distance in world units after navigation smoothing.
-         */
-        MKT_NODISCARD auto GetOrbitDistance() const -> core::f32;
-
-
         /**
          * Repositions the orbit pivot along the current view ray without moving the eye.
          *
@@ -295,14 +262,12 @@ namespace mikoto::scene {
          */
         auto SetOrbitDistance( core::f32 distance ) -> void;
 
-
         /**
          * Sets keyboard translation and orbit dolly speed.
          *
          * @param value Speed in world units per second, clamped to [0.01, 5000].
          */
         auto SetMovementSpeed( core::f32 value ) -> void;
-
 
         /**
          * Sets mouse look sensitivity.
@@ -311,7 +276,6 @@ namespace mikoto::scene {
          * @details Each mouse pixel contributes 0.0005 * value radians to the target angle.
          */
         auto SetRotationSpeed( core::f32 value ) -> void;
-
 
         /**
          * Sets navigation smoothing through an inverse response-time parameter.
@@ -323,7 +287,6 @@ namespace mikoto::scene {
          */
         auto SetDampingFactor( core::f32 value ) -> void;
 
-
         /**
          * Sets the response time of the critically damped navigation springs.
          *
@@ -331,7 +294,6 @@ namespace mikoto::scene {
          * @details Negative values leave the current response time unchanged.
          */
         auto SetSmoothTime( core::f32 seconds ) -> void;
-
 
         /**
          * Selects the window used for mouse and keyboard input.
@@ -341,7 +303,6 @@ namespace mikoto::scene {
          */
         auto SetTargetWindow( const platform::IWindow* window ) -> void;
 
-
         /**
          * Enables mouse-controlled pitch and yaw independently.
          *
@@ -349,47 +310,6 @@ namespace mikoto::scene {
          * @param yAxis Whether horizontal mouse motion may change yaw about the world Y axis.
          */
         auto WantRotation( bool xAxis, bool yAxis ) -> void;
-
-
-        /**
-         * Returns the keyboard movement speed.
-         *
-         * @returns Translation and orbit dolly speed in world units per second.
-         */
-        MKT_NODISCARD auto GetMovementSpeed() const -> core::f32;
-
-
-        /**
-         * Returns the mouse look sensitivity.
-         *
-         * @returns Multiplier applied to the base sensitivity of 0.0005 radians per mouse pixel.
-         */
-        MKT_NODISCARD auto GetRotationSpeed() const -> core::f32;
-
-
-        /**
-         * Returns the navigation spring response time.
-         *
-         * @returns Time in seconds; zero means smoothing is disabled.
-         */
-        MKT_NODISCARD auto GetSmoothTime() const -> core::f32;
-
-
-        /**
-         * Reports whether mouse-controlled pitch is enabled.
-         *
-         * @returns True if vertical mouse motion may change pitch.
-         */
-        MKT_NODISCARD auto WantsXAxisRotation() const -> bool;
-
-
-        /**
-         * Reports whether mouse-controlled yaw is enabled.
-         *
-         * @returns True if horizontal mouse motion may change yaw.
-         */
-        MKT_NODISCARD auto WantsYAxisRotation() const -> bool;
-
 
         /**
          * Restores the scene-view navigation and lens defaults while preserving the displayed pose.
@@ -400,7 +320,6 @@ namespace mikoto::scene {
          */
         auto ResetSettings() -> void;
 
-
         /**
          * Restores the starting scene viewpoint and orbit distance immediately.
          *
@@ -409,14 +328,12 @@ namespace mikoto::scene {
          */
         auto ResetView() -> void;
 
-
         /**
          * Takes everything @p source shows: lens, look, exposure, pose, vignette and film grain.
          *
          * @details Navigation, the input window and the reference counter stay this camera's own.
          */
         auto CopyView( const SceneCamera &source ) -> void;
-
 
         /**
          * Enables or disables navigation input from the target window.
@@ -427,19 +344,8 @@ namespace mikoto::scene {
          */
         auto EnableCamera( bool value ) -> void;
 
-
-        /**
-         * Returns the vignette parameters consumed by the shape and composite passes.
-         *
-         * @returns Read-only reference to settings owned by this camera.
-         */
-        MKT_NODISCARD auto GetVignetteSettings() const -> const VignetteSettings&;
-
-        MKT_NODISCARD auto GetFilmGrainSettings() const -> const FilmGrainSettings&;
-
         /** Clamps grain amplitude to [0, 1], replacing nonfinite values with the default. */
         auto SetFilmGrainSettings( const FilmGrainSettings& settings ) -> void;
-
 
         /**
          * Updates the vignette shape and composite parameters.
@@ -450,7 +356,6 @@ namespace mikoto::scene {
          */
         auto SetVignetteSettings( const VignetteSettings& settings ) -> void;
 
-
         /**
          * Sets both rectangle half-extents, or the circle radius.
          *
@@ -459,7 +364,6 @@ namespace mikoto::scene {
          */
         auto SetVignetteSize( core::f32 value ) -> void;
 
-
         /**
          * Selects the signed-distance shape used for the vignette mask.
          *
@@ -467,14 +371,12 @@ namespace mikoto::scene {
          */
         auto SetVignetteShape( VignetteShape value ) -> void;
 
-
         /**
          * Sets how strongly the vignette tint is blended over the scene.
          *
          * @param value Opacity multiplier, clamped to [0, 1].
          */
         auto SetVignetteIntensity( core::f32 value ) -> void;
-
 
         /**
          * Updates depth-of-field, physical lens, and bokeh settings, then refreshes the projection.
@@ -487,7 +389,6 @@ namespace mikoto::scene {
          */
         auto SetDepthOfFieldSettings( const DepthOfFieldSettings& settings ) -> void;
 
-
         /**
          * Sets the aperture used to compute the depth-of-field blur.
          *
@@ -495,7 +396,6 @@ namespace mikoto::scene {
          * @details Smaller values widen the aperture and increase defocus blur.
          */
         auto SetAperture( core::f32 fStop ) -> void;
-
 
         /**
          * Sets the focal length used by the lens and depth-of-field calculations.
@@ -508,7 +408,6 @@ namespace mikoto::scene {
          */
         auto SetFocalLength( core::f32 millimeters ) -> void;
 
-
         /**
          * Sets the distance at which the lens is focused.
          *
@@ -518,7 +417,6 @@ namespace mikoto::scene {
          */
         auto SetFocusDistance( core::f32 distance ) -> void;
 
-
         /**
          * Limits the depth of field's blur radius.
          *
@@ -527,7 +425,74 @@ namespace mikoto::scene {
          */
         auto SetMaxBlur( core::f32 percent ) -> void;
 
+        /**
+         * Returns the active navigation mode.
+         *
+         * @returns Fly or orbit navigation.
+         */
+        MKT_NODISCARD auto GetNavigationMode() const -> CameraNavigationMode;
+
+        /**
+         * Returns the current orbit pivot after navigation smoothing.
+         *
+         * @returns Pivot in world coordinates; in fly mode this is a point along the view ray.
+         */
+        MKT_NODISCARD auto GetOrbitTarget() const -> core::float3;
+
+        /**
+         * Returns the current distance between the eye and orbit pivot.
+         *
+         * @returns Distance in world units after navigation smoothing.
+         */
+        MKT_NODISCARD auto GetOrbitDistance() const -> core::f32;
+
+        /**
+         * Returns the keyboard movement speed.
+         *
+         * @returns Translation and orbit dolly speed in world units per second.
+         */
+        MKT_NODISCARD auto GetMovementSpeed() const -> core::f32;
+
+        /**
+         * Returns the mouse look sensitivity.
+         *
+         * @returns Multiplier applied to the base sensitivity of 0.0005 radians per mouse pixel.
+         */
+        MKT_NODISCARD auto GetRotationSpeed() const -> core::f32;
+
+        /**
+         * Returns the navigation spring response time.
+         *
+         * @returns Time in seconds; zero means smoothing is disabled.
+         */
+        MKT_NODISCARD auto GetSmoothTime() const -> core::f32;
+
+        /**
+         * Reports whether mouse-controlled pitch is enabled.
+         *
+         * @returns True if vertical mouse motion may change pitch.
+         */
+        MKT_NODISCARD auto WantsXAxisRotation() const -> bool;
+
+        /**
+         * Reports whether mouse-controlled yaw is enabled.
+         *
+         * @returns True if horizontal mouse motion may change yaw.
+         */
+        MKT_NODISCARD auto WantsYAxisRotation() const -> bool;
+
+        /**
+         * Returns the vignette parameters consumed by the shape and composite passes.
+         *
+         * @returns Read-only reference to settings owned by this camera.
+         */
+        MKT_NODISCARD auto GetVignetteSettings() const -> const VignetteSettings&;
+
+        MKT_NODISCARD auto GetFilmGrainSettings() const -> const FilmGrainSettings&;
+
     private:
+        // [Internal usage]
+
         /**
          * Rebuilds the view matrix from the current eye and orientation basis.
          *
@@ -569,11 +534,14 @@ namespace mikoto::scene {
         auto ProcessKeyboardInput( core::f64 timeStep ) -> void;
 
     private:
+        // Moving to another view, over time.
         core::f32 mViewTransitionTime{ 0.5f };
         core::float4 mViewTransitionFrom{}; // Quaternion xyzw.
         core::float4 mViewTransitionTo{};
         core::float3 mViewTransitionEye{};
         core::float3 mViewTransitionPivot{};
+
+        // Between perspective and orthographic.
         core::f32 mProjectionTransitionTime{ 0.5f };
         core::float4x4 mProjectionTransitionFrom{ 1.0f };
 
@@ -595,6 +563,8 @@ namespace mikoto::scene {
         core::f32 mRollVelocity{};
 
         CameraNavigationMode mNavigationMode{ CameraNavigationMode::eFly };
+
+        // Orbit: the point it turns about, and the distance.
         core::float3 mOrbitTarget{};
         core::float3 mTargetOrbitTarget{};
         core::float3 mOrbitVelocity{};

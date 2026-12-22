@@ -34,10 +34,11 @@ namespace mikoto::asset {
     public:
         explicit Sprite( core::Ref<Texture> resource );
 
-        MKT_NODISCARD auto GetResource() const -> core::Ref<renderer::rhi::ITexture>;
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
+        MKT_NODISCARD auto GetResource() const -> core::Ref<renderer::rhi::ITexture>;
 
         ~Sprite() override;
+
     private:
         core::Ref<Texture> mResource{};
     };

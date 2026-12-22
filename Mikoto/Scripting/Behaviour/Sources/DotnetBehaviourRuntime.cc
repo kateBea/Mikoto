@@ -35,11 +35,8 @@ namespace mikoto::scripting {
         DotnetBehaviourInstance( const DotnetBehaviourHost &host, std::intptr_t handle ) : mHost{ host }, mHandle{ handle } {
         }
 
-        ~DotnetBehaviourInstance() override {
-            mHost.mRelease( mHandle );
-        }
-
         DotnetBehaviourInstance( const DotnetBehaviourInstance & ) = delete;
+
         auto operator=( const DotnetBehaviourInstance & ) -> DotnetBehaviourInstance & = delete;
 
         // The host catches and logs script exceptions.
@@ -62,6 +59,10 @@ namespace mikoto::scripting {
             eastl::string text{ fields };
             mHost.mFreeText( fields );
             return text;
+        }
+
+        ~DotnetBehaviourInstance() override {
+            mHost.mRelease( mHandle );
         }
 
     private:

@@ -24,10 +24,8 @@ namespace mikoto::physics {
     /** Owns Box3D's allocator registration; scene worlds must shut down first. */
     class PhysicsBox3D final : public IPhysicsEngine {
     public:
-        ~PhysicsBox3D() override;
-
-        auto Initialize() -> void override;
         auto Shutdown() -> void override;
+        auto Initialize() -> void override;
 
         MKT_NODISCARD auto GetBackend() const -> PhysicsBackend override;
         MKT_NODISCARD auto GetName() const -> eastl::string_view override;
@@ -36,6 +34,8 @@ namespace mikoto::physics {
         MKT_NODISCARD auto GetCapabilities() const -> PhysicsCapabilityFlags override;
         MKT_NODISCARD auto CookShape( const ColliderShapeDescription &description, eastl::string &error ) const -> ShapeHandle override;
         MKT_NODISCARD auto CreateWorld( const PhysicsWorldDescription &description ) -> eastl::unique_ptr<IPhysicsWorld> override;
+
+        ~PhysicsBox3D() override;
     };
 }
 

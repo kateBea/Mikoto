@@ -41,8 +41,6 @@ namespace mikoto::renderer {
 
     class RenderContext {
     public:
-        virtual ~RenderContext() = default;
-
         virtual auto Init() -> bool = 0;
         virtual auto Shutdown() -> void = 0;
 
@@ -59,11 +57,13 @@ namespace mikoto::renderer {
         virtual auto BatchSubmission( rhi::SubmitInfo&& submitInfo, rhi::QueueType queue ) -> void = 0;
 
         MKT_NODISCARD auto GetGpuDevice() -> rhi::IGpuDevice*;
-        MKT_NODISCARD auto GetGpuDevice() const -> const rhi::IGpuDevice*;
         MKT_NODISCARD auto GetRefreshRate() const -> rhi::RefreshRate;
+        MKT_NODISCARD auto GetGpuDevice() const -> const rhi::IGpuDevice*;
         MKT_NODISCARD auto IsRefreshType( rhi::RefreshRate type ) const -> bool;
 
         static auto Create( const RenderContextCreateInfo& config ) -> eastl::unique_ptr<RenderContext>;
+
+        virtual ~RenderContext() = default;
 
     protected:
         explicit RenderContext( const RenderContextCreateInfo& createInfo );

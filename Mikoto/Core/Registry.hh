@@ -43,7 +43,6 @@ namespace mikoto::core {
     template<typename BaseType>
     class Registry final {
     public:
-
         /**
         * @brief Registers a new system/service of type RegisteredType into the registry.
         *

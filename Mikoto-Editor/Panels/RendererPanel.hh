@@ -65,7 +65,6 @@ namespace mikoto::editor {
         UndoGestureTracker<eastl::string> mUndoGesture{};
         imgui::GraphEditor mGraphEditor{ "Pass Graph" };
         PresentTargetType mPresentTargetType{ PresentTargetType::eFinalImage };
-
     };
 }
 

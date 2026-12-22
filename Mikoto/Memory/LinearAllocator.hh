@@ -41,10 +41,11 @@ namespace mikoto::memory {
     public:
         explicit LinearAllocator(core::usize sizeBytes);
 
-        MKT_NODISCARD auto Allocate(core::usize size, core::usize alignment) -> eastl::optional<Allocation> override;
         auto Free(const Allocation&) -> void override; // no-op
 
         auto Reset() -> void override;
+
+        MKT_NODISCARD auto Allocate(core::usize size, core::usize alignment) -> eastl::optional<Allocation> override;
 
         MKT_NODISCARD auto GetSize() const -> core::usize;
         MKT_NODISCARD auto GetOffset() const -> core::usize;

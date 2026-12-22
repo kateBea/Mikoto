@@ -98,6 +98,7 @@ namespace mikoto::renderer::rhi {
      */
     class IInputLayout : public DeviceObject {
     public:
+        using DeviceObject::Initialize;
 
         /**
          * Returns the number of declared vertex attributes.
@@ -112,8 +113,6 @@ namespace mikoto::renderer::rhi {
          * @returns The result of GetAttributeDescription.
          */
         MKT_NODISCARD virtual auto GetAttributeDescription(core::u32 index) const -> const VertexAttributeDescription& = 0;
-
-        using DeviceObject::Initialize;
     };
 
     using InputLayoutHandle = core::Ref<IInputLayout>;
@@ -123,6 +122,7 @@ namespace mikoto::renderer::rhi {
      */
     class IBindingLayout : public DeviceObject {
     public:
+        using DeviceObject::Initialize;
 
         /**
          * Returns the API register space or descriptor-set index.
@@ -136,10 +136,7 @@ namespace mikoto::renderer::rhi {
          */
         MKT_NODISCARD virtual auto IsBindless() const -> bool = 0;
 
-        using DeviceObject::Initialize;
-
     protected:
-
         /**
          * Creates the native binding-layout object.
          */
@@ -160,14 +157,12 @@ namespace mikoto::renderer::rhi {
      */
     class IPipelineLayout : public DeviceObject {
     public:
-
         using DeviceObject::Initialize;
 
         /** The binding layouts and push-constant block the layout was created with. */
         MKT_NODISCARD virtual auto GetDescription() const -> const PipelineLayoutCreateDescription& = 0;
 
     protected:
-
         /**
          * Creates the native pipeline-layout object.
          */
@@ -219,14 +214,6 @@ namespace mikoto::renderer::rhi {
      */
     class IPipeline : public DeviceObject {
     public:
-
-        /**
-         * Performs the operation represented by IPipeline.
-         *
-         * @returns The result of IPipeline.
-         */
-        ~IPipeline() override = default;
-
         /**
          * Returns the pipeline bind point.
          * @returns The result of GetPipelineType.
@@ -238,6 +225,13 @@ namespace mikoto::renderer::rhi {
          * @returns The result of GetPipelineLayout.
          */
         MKT_NODISCARD virtual auto GetPipelineLayout() const -> PipelineLayoutHandle = 0;
+
+        /**
+         * Performs the operation represented by IPipeline.
+         *
+         * @returns The result of IPipeline.
+         */
+        ~IPipeline() override = default;
     };
 
     using PipelineHandle = core::Ref<IPipeline>;
@@ -542,7 +536,6 @@ namespace mikoto::renderer::rhi {
      */
     class ComputePipeline : public IPipeline {
     public:
-
         /**
          * Creates a compute-pipeline wrapper.
          *

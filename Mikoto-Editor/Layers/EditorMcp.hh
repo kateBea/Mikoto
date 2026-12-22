@@ -49,9 +49,9 @@ namespace mikoto::editor {
     class EditorMcp final {
     public:
         explicit EditorMcp( EditorContext& context );
-        ~EditorMcp();
 
         EditorMcp( const EditorMcp& ) = delete;
+
         auto operator=( const EditorMcp& ) -> EditorMcp& = delete;
 
         /** @brief Applies settings, follows the open project and answers queued requests. */
@@ -60,8 +60,9 @@ namespace mikoto::editor {
         /** @brief Asks the user about a client waiting for approval. */
         auto DrawApprovalPrompt() -> void;
 
-        MKT_NODISCARD auto Start() -> bool;
         auto Stop() -> void;
+
+        MKT_NODISCARD auto Start() -> bool;
         MKT_NODISCARD auto IsRunning() const -> bool;
 
         MKT_NODISCARD auto GetServer() -> mcp::McpServer& { return mServer; }
@@ -85,14 +86,17 @@ namespace mikoto::editor {
 
         MKT_NODISCARD static auto GetClientName( AgentClient client ) -> std::string_view;
 
+        ~EditorMcp();
+
     private:
+        // [Internal usage]
+        auto ApplySettings() -> void;
         auto LoadProjectAccess() -> void;
         auto EnsureProjectToken() -> void;
         auto SaveProjectAccess() const -> void;
-        auto ApplySettings() -> void;
 
-        MKT_NODISCARD auto MakeOptions() const -> mcp::ServerOptions;
         MKT_NODISCARD auto LoadInstructions() const -> std::string;
+        MKT_NODISCARD auto MakeOptions() const -> mcp::ServerOptions;
 
     private:
         EditorContext& mContext;

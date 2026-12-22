@@ -71,30 +71,32 @@ namespace mikoto::material {
 
     class SkyboxMaterial final : public IMaterial {
     public:
-        auto ApplyGraph() -> void override;
-        MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
-        MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
-
-        auto SetCompressionEnabled( bool enabled ) -> void override;
-        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
-
         explicit SkyboxMaterial( eastl::string_view name = "SkyboxMaterial" );
         explicit SkyboxMaterial( const SkyboxMaterialDescription& desc );
 
         SkyboxMaterial( const SkyboxMaterial& other );
 
-        auto Serialize( const filesystem::Path &filename ) const -> void override;
-        auto Deserialize( const filesystem::Path &filename ) -> void override;
-        auto Serialize( filesystem::FileHandle file ) const -> void override;
+        auto ApplyGraph() -> void override;
+
+        auto SetCompressionEnabled( bool enabled ) -> void override;
+
         auto Deserialize( filesystem::FileHandle file ) -> void override;
+        auto Serialize( filesystem::FileHandle file ) const -> void override;
+        auto Deserialize( const filesystem::Path &filename ) -> void override;
+        auto Serialize( const filesystem::Path &filename ) const -> void override;
 
         auto SetEquirectangular( asset::AssetHandle<asset::Texture> texture ) -> void;
         auto SetFace( SkyboxFace face, asset::AssetHandle<asset::Texture> texture ) -> void;
 
         auto SetAmbientScale( core::f32 scale ) -> void;
-        
+
         auto SetType( SkyboxType type ) -> void;
         auto SetName( eastl::string_view newName ) -> void override;
+
+        MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
+        MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
+
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
 
         MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path&;
 
@@ -103,27 +105,29 @@ namespace mikoto::material {
         // all six faces must be present
         MKT_NODISCARD auto HasRequiredTextures() const -> bool;
 
-        MKT_NODISCARD auto IsType( SkyboxType type ) const -> bool;
         MKT_NODISCARD auto GetType() const -> SkyboxType;
+        MKT_NODISCARD auto IsType( SkyboxType type ) const -> bool;
 
         MKT_NODISCARD auto GetAmbientScale() const -> core::f32;
 
-        MKT_NODISCARD auto GetFace( SkyboxFace face ) const -> renderer::rhi::TextureHandle;
-        MKT_NODISCARD auto GetFaceTextures() const -> const ankerl::unordered_dense::map<SkyboxFace, asset::AssetHandle<asset::Texture>>&;
         MKT_NODISCARD auto GetEquirectangular() const -> renderer::rhi::TextureHandle;
-        MKT_NODISCARD auto GetEquirectangularAsset() const -> const asset::AssetHandle<asset::Texture>&;
+        MKT_NODISCARD auto GetFace( SkyboxFace face ) const -> renderer::rhi::TextureHandle;
         MKT_NODISCARD auto GetFaceAsset( SkyboxFace face ) const -> asset::AssetHandle<asset::Texture>;
+        MKT_NODISCARD auto GetEquirectangularAsset() const -> const asset::AssetHandle<asset::Texture>&;
+        MKT_NODISCARD auto GetFaceTextures() const -> const ankerl::unordered_dense::map<SkyboxFace, asset::AssetHandle<asset::Texture>>&;
 
         MKT_NODISCARD auto GetName() const -> const eastl::string& override;
 
         ~SkyboxMaterial() override = default;
 
     private:
+        // [Internal usage]
+        auto RestoreProperties( const YAML::Node& node ) -> void;
 
         // YAML is an implementation detail of the ISerializable entry points.
         MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
-        auto RestoreProperties( const YAML::Node& node ) -> void;
 
+    private:
         mutable filesystem::Path mSourcePath{};
 
         graph::MaterialGraphState mGraph{ graph::MaterialDomain::eSkybox };

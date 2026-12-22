@@ -39,7 +39,6 @@ namespace mikoto::audio {
      */
     class AudioSource final : public core::INonCopyable, public core::Resource {
     public:
-        auto SetOutput( AudioMixer* mixer, core::u64 group = 0 ) -> bool;
         /**
          * @brief Constructs an uninitialized playback source.
          *
@@ -50,12 +49,7 @@ namespace mikoto::audio {
         explicit AudioSource( AudioDevice* device, const filesystem::Path& path );
         AudioSource( AudioDevice* device, ma_data_source_base* source );
 
-
-        /**
-         * @brief Releases playback state and unregisters the source from its device.
-         */
-        ~AudioSource() override;
-
+        auto SetOutput( AudioMixer* mixer, core::u64 group = 0 ) -> bool;
 
         /**
          * @brief Gets the sanitized playback configuration.
@@ -64,14 +58,12 @@ namespace mikoto::audio {
          */
         auto GetSettings() const -> const SourceSettings&;
 
-
         /**
          * @brief Sanitizes and stores settings, applying them immediately when allocated.
          *
          * @param settings Requested playback and attenuation settings.
          */
         auto SetSettings( SourceSettings settings ) -> void;
-
 
         /**
          * @brief Creates an independent source with the same file, settings, and position.
@@ -81,7 +73,6 @@ namespace mikoto::audio {
          */
         auto Clone() const -> core::Ref<AudioSource>;
 
-
         /**
          * @brief Seeks the playback cursor and resets spatial processing history on success.
          *
@@ -90,14 +81,12 @@ namespace mikoto::audio {
          */
         auto Seek( float seconds ) -> bool;
 
-
         /**
          * @brief Checks the cached pause state of an allocated source.
          *
          * @return True only when allocated and explicitly paused.
          */
         auto IsPaused() const -> bool;
-
 
         /**
          * @brief Updates position and derives Doppler velocity from consecutive samples.
@@ -108,14 +97,12 @@ namespace mikoto::audio {
          */
         auto UpdatePosition( const core::float3& position, float timeStep ) -> void;
 
-
         /**
          * @brief Stores velocity and applies it to allocated playback state.
          *
          * @param velocity World-space units per second.
          */
         auto SetVelocity( const core::float3& velocity ) -> void;
-
 
         /**
          * @brief Gets the cached world-space position.
@@ -124,14 +111,12 @@ namespace mikoto::audio {
          */
         auto GetPosition() const -> const core::float3&;
 
-
         /**
          * @brief Gets the cached Doppler velocity.
          *
          * @return Borrowed velocity reference in world-space units per second.
          */
         auto GetVelocity() const -> const core::float3&;
-
 
         /**
          * @brief Changes output gain without stopping the playback cursor.
@@ -140,14 +125,12 @@ namespace mikoto::audio {
          */
         auto Mute( bool value ) -> void;
 
-
         /**
          * @brief Sets sanitized linear gain.
          *
          * @param volume Gain clamped to [0, 20].
          */
         auto SetVolume( float volume ) -> void;
-
 
         /**
          * @brief Adds to the configured gain and sanitizes the result.
@@ -156,7 +139,6 @@ namespace mikoto::audio {
          */
         auto IncreaseVolume( float delta ) -> void;
 
-
         /**
          * @brief Subtracts from the configured gain and sanitizes the result.
          *
@@ -164,14 +146,12 @@ namespace mikoto::audio {
          */
         auto DecreaseVolume( float delta ) -> void;
 
-
         /**
          * @brief Controls automatic replay at the end of the file.
          *
          * @param value True to enable looping.
          */
         auto SetLooping( bool value ) -> void;
-
 
         /**
          * @brief Pins an allocated source to a listener slot.
@@ -182,12 +162,10 @@ namespace mikoto::audio {
          */
         auto SetListener( AudioListener* listener ) -> void;
 
-
         /**
          * @brief Clears listener pinning and selects the closest enabled listener when allocated.
          */
         auto ResetListener() -> void;
-
 
         /**
          * @brief Starts playback, or resumes from the retained cursor.
@@ -197,24 +175,20 @@ namespace mikoto::audio {
          */
         auto Play() -> void;
 
-
         /**
          * @brief Stops a playing source while retaining its cursor and marking it paused.
          */
         auto Pause() -> void;
-
 
         /**
          * @brief Invokes Play() to resume or start playback.
          */
         auto Continue() -> void;
 
-
         /**
          * @brief Stops playback, rewinds to zero, and clears pause and spatial history.
          */
         auto Stop() -> void;
-
 
         /**
          * @brief Sets sanitized playback pitch.
@@ -222,7 +196,6 @@ namespace mikoto::audio {
          * @param pitch Frequency multiplier clamped to [0.01, 4].
          */
         auto SetPitch( float pitch ) -> void;
-
 
         /**
          * @brief Enables listener-relative headphone HRTF processing.
@@ -233,7 +206,6 @@ namespace mikoto::audio {
          */
         auto SetSpatialization( bool state ) -> void;
 
-
         /**
          * @brief Stores position and updates allocated playback and listener selection.
          *
@@ -241,7 +213,6 @@ namespace mikoto::audio {
          * @note Does not derive velocity; use UpdatePosition() for moving sources.
          */
         auto SetPosition( const core::float3& pos ) -> void;
-
 
         /**
          * @brief Stores position and updates allocated playback and listener selection.
@@ -253,7 +224,6 @@ namespace mikoto::audio {
          */
         auto SetPosition( float x, float y, float z ) -> void;
 
-
         /**
          * @brief Sets sanitized Doppler scaling.
          *
@@ -262,14 +232,12 @@ namespace mikoto::audio {
          */
         auto SetDopplerFactor( float value ) -> float;
 
-
         /**
          * @brief Gets the configured gain, including while muted.
          *
          * @return Linear gain in [0, 20].
          */
         MKT_NODISCARD auto GetVolume() const -> float;
-
 
         /**
          * @brief Checks whether output is muted.
@@ -278,14 +246,12 @@ namespace mikoto::audio {
          */
         MKT_NODISCARD auto IsMuted() const -> bool;
 
-
         /**
          * @brief Checks whether looping is enabled.
          *
          * @return True when the source repeats at end-of-file.
          */
         MKT_NODISCARD auto IsLooping() const -> bool;
-
 
         /**
          * @brief Queries the native playback state.
@@ -294,14 +260,12 @@ namespace mikoto::audio {
          */
         MKT_NODISCARD auto IsPlaying() const -> bool;
 
-
         /**
          * @brief Gets the configured pitch multiplier.
          *
          * @return Sanitized frequency multiplier.
          */
         MKT_NODISCARD auto GetPitch() const -> float;
-
 
         /**
          * @brief Checks whether spatial processing is configured.
@@ -310,7 +274,6 @@ namespace mikoto::audio {
          */
         MKT_NODISCARD auto IsSpatialized() const -> bool;
 
-
         /**
          * @brief Queries the clip duration.
          *
@@ -318,14 +281,12 @@ namespace mikoto::audio {
          */
         MKT_NODISCARD auto GetAudioDuration() const -> float;
 
-
         /**
          * @brief Queries the current playback cursor.
          *
          * @return Cursor time in seconds, or zero when unavailable.
          */
         MKT_NODISCARD auto GetCurrentProgress() const -> float;
-
 
         /**
          * @brief Compares source object identity.
@@ -335,7 +296,6 @@ namespace mikoto::audio {
          */
         MKT_NODISCARD auto IsSameSource( const AudioSource* source ) const -> bool;
 
-
         /**
          * @brief Compares the stored audio paths.
          *
@@ -344,14 +304,12 @@ namespace mikoto::audio {
          */
         MKT_NODISCARD auto IsSameAudio( const AudioSource* source ) const -> bool;
 
-
         /**
          * @brief Gets the configured Doppler scale.
          *
          * @return Sanitized Doppler multiplier.
          */
         MKT_NODISCARD auto GetDopplerFactor() const -> float;
-
 
         /**
          * @brief Gets the supported source gain limit.
@@ -360,8 +318,22 @@ namespace mikoto::audio {
          */
         MKT_NODISCARD static auto GetMaxVolume() -> float;
 
+        /**
+         * @brief Releases playback state and unregisters the source from its device.
+         */
+        ~AudioSource() override;
 
     private:
+        // [Internal types]
+        friend class Audio;
+        friend class AudioDevice;
+        friend class AudioMixer;
+
+        struct Impl;
+
+    private:
+        // [Internal usage]
+
         /**
          * @brief Allocates decoding and spatial playback state and registers the source.
          *
@@ -370,12 +342,10 @@ namespace mikoto::audio {
          */
         auto Initialize() -> void override;
 
-
         /**
          * @brief Unregisters and releases native playback state, then detaches from the device.
          */
         auto Destroy() -> void override;
-
 
         /**
          * @brief Selects the closest enabled listener for an allocated, unpinned source.
@@ -383,13 +353,6 @@ namespace mikoto::audio {
         auto UpdateListenerSelection() -> void;
 
     private:
-        friend class Audio;
-        friend class AudioDevice;
-        friend class AudioMixer;
-
-    private:
-        struct Impl;
-
         // Native playback state and source asset.
         eastl::unique_ptr<Impl> mImpl;
         filesystem::Path mPath{};

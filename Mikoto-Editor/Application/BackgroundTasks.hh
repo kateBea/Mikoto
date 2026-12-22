@@ -51,9 +51,9 @@ namespace mikoto::editor {
         /** @brief Whether the user cancelled the task: workers check it between items and stop early. */
         MKT_NODISCARD auto IsCancelled() const -> bool;
 
-        MKT_NODISCARD auto GetCompleted() const -> core::usize;
         MKT_NODISCARD auto GetTotal() const -> core::usize;
         MKT_NODISCARD auto GetItem() const -> eastl::string;
+        MKT_NODISCARD auto GetCompleted() const -> core::usize;
 
     private:
         std::atomic<core::usize> mCompleted{};
@@ -98,18 +98,8 @@ namespace mikoto::editor {
 
         BackgroundTasks() = default;
         BackgroundTasks( const BackgroundTasks & ) = delete;
+
         auto operator=( const BackgroundTasks & ) -> BackgroundTasks & = delete;
-
-        /** @brief Waits for running workers; their finishers are dropped. */
-        ~BackgroundTasks();
-
-        /**
-         * @brief Starts @p work on a worker.
-         * @param key Tasks with the same key never run together.
-         * @param title Shown in the status bar while the task runs.
-         * @returns False, and starts nothing, while a task with @p key is still running.
-         */
-        MKT_NODISCARD auto Start( eastl::string key, eastl::string title, Work work ) -> bool;
 
         /** @brief Runs the finishers of tasks whose workers are done; logs their errors. */
         auto Update() -> void;
@@ -120,11 +110,23 @@ namespace mikoto::editor {
         /** @brief Asks the task with @p key to stop early; nothing happens when none runs. */
         auto Cancel( eastl::string_view key ) -> void;
 
-        MKT_NODISCARD auto IsRunning( eastl::string_view key ) const -> bool;
+        /**
+         * @brief Starts @p work on a worker.
+         * @param key Tasks with the same key never run together.
+         * @param title Shown in the status bar while the task runs.
+         * @returns False, and starts nothing, while a task with @p key is still running.
+         */
+        MKT_NODISCARD auto Start( eastl::string key, eastl::string title, Work work ) -> bool;
+
         MKT_NODISCARD auto IsBusy() const -> bool;
+        MKT_NODISCARD auto IsRunning( eastl::string_view key ) const -> bool;
         MKT_NODISCARD auto GetStatus() const -> eastl::vector<BackgroundTaskStatus>;
 
+        /** @brief Waits for running workers; their finishers are dropped. */
+        ~BackgroundTasks();
+
     private:
+        // [Internal types]
         struct Task {
             eastl::string mKey{};
             eastl::string mTitle{};
@@ -132,6 +134,7 @@ namespace mikoto::editor {
             std::future<Finisher> mWorker{};
         };
 
+    private:
         eastl::vector<Task> mTasks{};
     };
 }// namespace mikoto::editor

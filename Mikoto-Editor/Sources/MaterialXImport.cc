@@ -244,16 +244,18 @@ namespace mikoto::editor {
             : mDocument{ document }, mDirectory{ eastl::move( directory ) }, mMessages{ messages }, mContext{ context } {
         }
 
+        auto Layout() -> void;
         auto MapSurface( const mx::NodePtr &shader, SurfaceProperties &properties ) -> void;
         auto MirrorUnlinkedSurface( NodeID surface, material::SurfaceMaterialDescription &description ) const -> void;
-        auto Layout() -> void;
+
+        auto ToValue( const mx::ValueElementPtr &element ) -> Value;
 
         /** A value as the parameter node of its type stores it; nullopt for types with no parameter node. */
         MKT_NODISCARD static auto ToParameterValue( const Value &value ) -> eastl::optional<eastl::pair<eastl::string_view, Value>>;
 
-        auto ToValue( const mx::ValueElementPtr &element ) -> Value;
-
     private:
+        // [Internal usage]
+
         // Nodes and pins.
         auto Add( eastl::string_view type ) -> NodeID;
         auto Apply( NodeID node, eastl::string_view pin, const Operand &operand ) -> void;
@@ -293,10 +295,10 @@ namespace mikoto::editor {
         auto GetImageAddressing( const mx::NodePtr &node, const Scope &scope ) -> core::u32;
         auto GetString( const mx::NodePtr &node, const std::string &name, const Scope &scope ) -> std::string;
 
-        auto MapStandardSurface( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void;
-        auto MapOpenPbr( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void;
         auto MapGltf( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void;
+        auto MapOpenPbr( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void;
         auto MapUsdPreview( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void;
+        auto MapStandardSurface( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void;
         auto MapDisneyPrincipled( const mx::NodePtr &shader, NodeID surface, SurfaceProperties &properties ) -> void;
 
     private:

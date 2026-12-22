@@ -25,13 +25,13 @@ namespace mikoto::physics {
     public:
         RayCastHit() = default;
 
-        auto SetPosition( const core::float3& position ) -> void;
-        auto SetNormal( const core::float3& normal ) -> void;
-        auto SetFraction( core::f32 fraction ) -> void;
         auto SetHit( bool hit ) -> void;
+        auto SetFraction( core::f32 fraction ) -> void;
+        auto SetNormal( const core::float3& normal ) -> void;
+        auto SetPosition( const core::float3& position ) -> void;
 
-        MKT_NODISCARD auto GetPosition() const -> core::float3;
         MKT_NODISCARD auto GetNormal() const -> core::float3;
+        MKT_NODISCARD auto GetPosition() const -> core::float3;
 
         /** @brief Returns the hit's position along the ray segment, from zero to one. */
         MKT_NODISCARD auto GetFraction() const -> core::f32;
@@ -48,7 +48,6 @@ namespace mikoto::physics {
     /** @brief Stores a ray origin and direction for physics queries. */
     class RayCast {
     public:
-
         /**
          * @brief Stores a ray without normalizing its direction.
          * @param point Ray origin in world coordinates.

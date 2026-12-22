@@ -34,12 +34,12 @@ namespace mikoto::imgui {
         auto Init() -> void override;
         auto Shutdown() -> void override;
 
-        auto BeginFrame() -> void override;
         auto EndFrame() -> void override;
+        auto BeginFrame() -> void override;
 
         MKT_NODISCARD auto GetFinalComposition() -> renderer::rhi::TextureHandle override;
-        MKT_NODISCARD auto ConstructImGuiTextureID( const renderer::rhi::ITexture* texture ) -> ImTextureID override;
         MKT_NODISCARD auto ConstructImGuiTextureID( renderer::rhi::TextureHandle texture ) -> ImTextureID override;
+        MKT_NODISCARD auto ConstructImGuiTextureID( const renderer::rhi::ITexture* texture ) -> ImTextureID override;
 
     private:
         // [Internal usage]

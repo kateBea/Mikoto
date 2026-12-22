@@ -64,19 +64,19 @@ namespace mikoto::scripting {
     class LuaBehaviourRuntime final : public IBehaviourRuntime {
     public:
         LuaBehaviourRuntime();
-        ~LuaBehaviourRuntime() override;
+
+        auto Reload() -> void override;
+        auto EndSession( scene::World &world ) -> void override;
+        auto BeginSession( scene::World &world ) -> void override;
+        auto Tick( scene::World &world, BehaviourTick tick ) -> bool override;
 
         MKT_NODISCARD auto GetLanguage() const -> ScriptLanguage override;
 
-        auto BeginSession( scene::World &world ) -> void override;
-        auto EndSession( scene::World &world ) -> void override;
-        auto Tick( scene::World &world, BehaviourTick tick ) -> bool override;
-        auto Reload() -> void override;
         MKT_NODISCARD auto GetGeneration() const -> core::u64 override;
 
-        MKT_NODISCARD auto Describe( scene::World &world, const scene::BehaviourSlot &slot ) -> eastl::optional<BehaviourClassInfo> override;
-        MKT_NODISCARD auto Create( const BehaviourCreateInfo &info ) -> eastl::unique_ptr<IBehaviourInstance> override;
         MKT_NODISCARD auto ListClasses( const filesystem::Path &source ) -> eastl::vector<BehaviourSchema> override;
+        MKT_NODISCARD auto Create( const BehaviourCreateInfo &info ) -> eastl::unique_ptr<IBehaviourInstance> override;
+        MKT_NODISCARD auto Describe( scene::World &world, const scene::BehaviourSlot &slot ) -> eastl::optional<BehaviourClassInfo> override;
 
         /**
          * @brief Runs Lua in the world's state, as a console would: an expression gives its value.
@@ -85,10 +85,15 @@ namespace mikoto::scripting {
          */
         MKT_NODISCARD auto Execute( const scene::World &world, eastl::string_view code, eastl::string &output ) -> bool;
 
+        ~LuaBehaviourRuntime() override;
+
     private:
+        // [Internal usage]
+
         /** The world's Lua state with the API registered, made on first use. */
         MKT_NODISCARD auto GetSession( const scene::World &world ) -> LuaSession &;
 
+    private:
         // Per world, defined with the Lua state in the source so this header needs no sol2.
         eastl::unique_ptr<LuaSessions> mSessions;
     };

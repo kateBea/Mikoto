@@ -36,35 +36,31 @@ namespace mikoto::renderer::d3d11 {
 
     class Shader final : public rhi::IShaderModule {
     public:
+        explicit Shader( const rhi::ShaderModuleCreateDescription& desc );
+
         auto GetType() const -> rhi::ShaderType override;
         auto GetContents() const -> const void* override;
         auto GetContentsByteSize() const -> core::usize override;
+
+        auto DumpShaderCode() -> void override;
+
+        MKT_NODISCARD auto GetNativeHandle( renderer::rhi::ObjectType ) -> renderer::rhi::Object override;
+        MKT_NODISCARD auto GetNativeHandle( renderer::rhi::ObjectType type ) const -> renderer::rhi::Object override;
+
+        MKT_NODISCARD auto GetByteCode() -> ID3DBlob*;
+        MKT_NODISCARD auto GetByteCode() const -> ID3DBlob*;
+
+        ~Shader() override;
+
+    protected:
+        auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         eastl::string mEntryPoint{};
         rhi::ShaderType mStage{ rhi::ShaderType::eInvalid };
         rhi::ShaderLanguage mLanguage{ rhi::ShaderLanguage::eInvalid };
 
-    public:
-        explicit Shader( const rhi::ShaderModuleCreateDescription& desc );
-
-        MKT_NODISCARD auto GetNativeHandle( renderer::rhi::ObjectType ) -> renderer::rhi::Object override;
-        MKT_NODISCARD auto GetNativeHandle( renderer::rhi::ObjectType type ) const -> renderer::rhi::Object override;
-
-
-        MKT_NODISCARD auto GetByteCode() -> ID3DBlob*;
-        MKT_NODISCARD auto GetByteCode() const -> ID3DBlob*;
-
-        auto DumpShaderCode() -> void override;
-
-        ~Shader() override;
-
-    protected:
-        auto Initialize() -> void override;
-        auto Destroy() -> void override;
-
-
-    private:
         eastl::variant<
             Microsoft::WRL::ComPtr<ID3D11VertexShader>,
             Microsoft::WRL::ComPtr<ID3D11PixelShader>,
@@ -72,7 +68,6 @@ namespace mikoto::renderer::d3d11 {
             Microsoft::WRL::ComPtr<ID3D11DomainShader>,
             Microsoft::WRL::ComPtr<ID3D11GeometryShader>,
             Microsoft::WRL::ComPtr<ID3D11ComputeShader>> mShader{};
-
 
         eastl::string mTarget{};
         Microsoft::WRL::ComPtr<ID3DBlob> mBytecode{};

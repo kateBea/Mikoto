@@ -50,12 +50,6 @@ namespace mikoto::editor {
     class SplashWindow final : public core::INonCopyable, public core::INonMoveable {
     public:
         /**
-         * @brief Opens the splash.
-         * @return The window, or null when it cannot be shown: the editor then starts without it.
-         */
-        MKT_NODISCARD static auto Create( const SplashDescription &description ) -> eastl::unique_ptr<SplashWindow>;
-
-        /**
          * @brief Shows how far startup has come and keeps the window responsive.
          * @param fraction Progress from 0 to 1.
          * @param step What is starting now.
@@ -68,22 +62,33 @@ namespace mikoto::editor {
          */
         auto ShowFailure( eastl::string_view message ) -> void;
 
+        /**
+         * @brief Opens the splash.
+         * @return The window, or null when it cannot be shown: the editor then starts without it.
+         */
+        MKT_NODISCARD static auto Create( const SplashDescription &description ) -> eastl::unique_ptr<SplashWindow>;
+
         ~SplashWindow();
 
     private:
+        // [Internal types]
         struct Text {
             SDL_Texture *mTexture{};
             core::f32 mWidth{};
             core::f32 mHeight{};
         };
 
+    private:
+        // [Internal usage]
         SplashWindow() = default;
 
-        MKT_NODISCARD auto MakeText( eastl::string_view text, core::u32 color ) -> Text;
+        auto Draw() -> void;
         auto DestroyText( Text &text ) -> void;
         auto DrawText( const Text &text, core::f32 x, core::f32 y ) -> void;
-        auto Draw() -> void;
 
+        MKT_NODISCARD auto MakeText( eastl::string_view text, core::u32 color ) -> Text;
+
+    private:
         SDL_Window *mWindow{};
         SDL_Renderer *mRenderer{};
         SDL_Texture *mBackground{};

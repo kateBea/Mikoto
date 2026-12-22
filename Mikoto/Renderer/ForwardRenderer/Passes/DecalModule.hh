@@ -87,17 +87,24 @@ namespace mikoto::renderer {
     };
 
     struct alignas( 16 ) DecalRecord {
+        // Placement.
         core::float4 mWorldToDecal[3]{};
         core::float4 mCenter{};
         core::float4 mHalfAxes[3]{};
+
+        // Look.
         core::float4 mTint{ 1.0f };
         core::float4 mUvTransform{ 1.0f, 1.0f, 0.0f, 0.0f };
         core::float4 mFrameRect{ 1.0f, 1.0f, 0.0f, 0.0f };
         core::float4 mFactors{};
+
         core::float4 mFade{};
         core::float4 mDistanceFade{};
+
+        // Bindless descriptors.
         glm::uvec4 mTextures{ kDecalInvalidTexture };
         core::u32 mSampler{};
+
         core::u32 mFlags{};
         core::u32 mLayers{};
         core::u32 mMaterial{};// kDecalMaterialBit: its row of DecalFrame::mMaterials
@@ -106,18 +113,24 @@ namespace mikoto::renderer {
     // The float4 leads: glm's float4 aligns to 4 bytes, std430 to 16, so it sits where both agree.
     struct alignas( 16 ) DecalFrame {
         core::float4 mGridSize{};
+
+        // Buffer addresses.
         core::u64 mRecords{};
         core::u64 mClusters{};
         core::u64 mBvh{};
         core::u64 mMaterials{};     // MeshMaterialInfo per decal material, then their graph programs
         core::u64 mDecalBuffer{};   // the DBuffer's planes, one after another
+
         core::u32 mCount{};
         core::u32 mClusterCount{};
         core::u32 mBvhNodes{};
+
+        // The DBuffer.
         core::u32 mMaterialDecals{};// decals drawn through the DBuffer, boxes and meshes; 0 skips it
         core::u32 mBufferWidth{};
         core::u32 mBufferHeight{};
         core::u32 mMeshDecals{};    // DBuffer mesh decals ( DecalMeshId_Frag ); 0 skips their IDs
+
         core::u32 mPadding{};
     };
 
@@ -129,18 +142,28 @@ namespace mikoto::renderer {
     struct DecalModuleInfo {
         FGBufferHandle mFrame{};   // DecalFrame; CameraData::mDecals points at it
         FGBufferHandle mRecords{};
+
+        // Binning into clusters.
         FGBufferHandle mClusters{};// per-cluster lists, written by the binning
         FGBufferHandle mMasks{};   // the binning's per-cluster decal bitmasks, kDecalMaskWords each
+
         FGBufferHandle mClusterStats{};        // DecalClusterStatistic words, written by the binning
         FGBufferHandle mClusterStatsReadback{};// their copy for the CPU
+
         FGBufferHandle mBvh{};     // nodes, then record indices
         FGBufferHandle mMaterials{};// the decal materials ( DecalFrame::mMaterials )
+
+        // The DBuffer.
         FGBufferHandle mDecalBuffer{};// the DBuffer, written by DecalBuffer_Comp
         FGTextureHandle mMeshDecalIds{};// the DBuffer mesh decal over each pixel: ( slot + 1, triangle ), 0 for none
+
         FGSamplerHandle mSampler{};
+
+        // DBuffer passes.
         FGPipelineHandle mDecalBufferPipeline{};
         FGPipelineHandle mMeshDecalPipeline{};
         FGPipelineHandle mClearPipeline{};
+
         FGPipelineHandle mCullingPipeline{};
         FGPipelineHandle mCompactPipeline{};
     };
@@ -177,6 +200,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetDiagnostics() const -> const DecalDiagnostics &;
 
     private:
+        // [Internal types]
         struct Gathered {
             DecalRecord mRecord{};
             core::i32 mOrder{};
@@ -184,9 +208,11 @@ namespace mikoto::renderer {
             core::u32 mSequence{};
         };
 
-        auto Gather( TransferContext &ctx, FGSamplerHandle sampler ) -> void;
+    private:
+        // [Internal usage]
         auto BuildBvh() -> void;
         auto RegisterMeshDecalIds( FrameGraph &graph ) -> void;
+        auto Gather( TransferContext &ctx, FGSamplerHandle sampler ) -> void;
 
         /** The row of a decal material, added on first use this frame; kDecalInvalidTexture when the
          * path names no surface material. */
@@ -199,8 +225,11 @@ namespace mikoto::renderer {
         /** Packs this frame's decal materials and their graph programs into the material buffer. */
         auto UploadMaterials( TransferContext &ctx, FGBufferHandle buffer ) -> core::u64;
 
+    private:
         const scene::World *mScene{};
         const scene::Camera *mCamera{};
+
+        // This frame's decals, and the tree ray tracing finds them with.
         eastl::vector<Gathered> mGathered{};
         eastl::vector<DecalRecord> mRecords{};
         eastl::vector<DecalBvhNode> mNodes{};
@@ -214,12 +243,16 @@ namespace mikoto::renderer {
         eastl::vector<filesystem::Path> mMaterialPaths{};
         eastl::vector<asset::AssetHandle<asset::Material>> mMaterialAssets{};
         eastl::vector<material::SurfaceMaterialHandle> mMaterialSources{};
+
         eastl::vector<MeshMaterialInfo> mMaterialRows{};
         eastl::vector<core::u32> mMaterialRowSources{};// the row's index into mMaterialSources
         MaterialGraphPayload mGraphPayload{};
+
         core::u32 mMaterialDecals{};
         core::u32 mMeshDecals{};
+
         DecalDiagnostics mDiagnostics{};
+
         core::u32 mBufferWidth{};
         core::u32 mBufferHeight{};
     };

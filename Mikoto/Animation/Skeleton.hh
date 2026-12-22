@@ -36,6 +36,7 @@ namespace mikoto::animation {
         explicit Skeleton( ozz::unique_ptr<ozz::animation::Skeleton>&& data = nullptr );
 
         Skeleton( Skeleton&& ) = default;
+
         auto operator=( Skeleton&& ) noexcept -> Skeleton& = default;
 
         MKT_NODISCARD auto HasJoint( eastl::string_view name ) const -> bool;
@@ -50,8 +51,8 @@ namespace mikoto::animation {
         MKT_NODISCARD auto GetSignature() const -> core::u64;
 
         MKT_NODISCARD auto IsArmaturePresent() const -> bool;
-        MKT_NODISCARD auto GetOzzBoneIndex( core::u32 ID ) const -> core::i32;
         MKT_NODISCARD auto GetOzzSkeleton() -> ozz::animation::Skeleton*;
+        MKT_NODISCARD auto GetOzzBoneIndex( core::u32 ID ) const -> core::i32;
         MKT_NODISCARD auto GetOzzSkeleton() const -> const ozz::animation::Skeleton*;
         MKT_NODISCARD auto GetInverseBindMatrices() const -> const eastl::vector<core::float4x4>&;
 

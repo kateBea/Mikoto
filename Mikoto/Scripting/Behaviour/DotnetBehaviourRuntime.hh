@@ -60,31 +60,38 @@ namespace mikoto::scripting {
      */
     class DotnetBehaviourRuntime final : public IBehaviourRuntime {
     public:
-        MKT_NODISCARD auto GetLanguage() const -> ScriptLanguage override;
-
-        auto BeginSession( scene::World &world ) -> void override;
         auto EndSession( scene::World &world ) -> void override;
+        auto BeginSession( scene::World &world ) -> void override;
         auto Tick( scene::World &world, BehaviourTick tick ) -> bool override;
 
-        MKT_NODISCARD auto Describe( scene::World &world, const scene::BehaviourSlot &slot ) -> eastl::optional<BehaviourClassInfo> override;
-        MKT_NODISCARD auto Create( const BehaviourCreateInfo &info ) -> eastl::unique_ptr<IBehaviourInstance> override;
-        MKT_NODISCARD auto ListClasses( const filesystem::Path &source ) -> eastl::vector<BehaviourSchema> override;
         auto Reload() -> void override;
+
+        MKT_NODISCARD auto GetLanguage() const -> ScriptLanguage override;
+
         MKT_NODISCARD auto GetGeneration() const -> core::u64 override;
+        MKT_NODISCARD auto ListClasses( const filesystem::Path &source ) -> eastl::vector<BehaviourSchema> override;
+        MKT_NODISCARD auto Create( const BehaviourCreateInfo &info ) -> eastl::unique_ptr<IBehaviourInstance> override;
+        MKT_NODISCARD auto Describe( scene::World &world, const scene::BehaviourSlot &slot ) -> eastl::optional<BehaviourClassInfo> override;
 
     private:
+        // [Internal types]
+
         /** An assembly's classes as last read, kept until the file changes. */
         struct ClassList {
             std::filesystem::file_time_type mWritten{};
             eastl::vector<BehaviourSchema> mClasses{};
         };
 
-        /** Binds BehaviourHost once; false when .NET or the host is unavailable. */
-        MKT_NODISCARD auto Bind() -> bool;
+    private:
+        // [Internal usage]
 
         /** Notes the assembly's write time the first time a world uses it ( hot reload ). */
         auto Track( const eastl::string &assembly ) -> void;
 
+        /** Binds BehaviourHost once; false when .NET or the host is unavailable. */
+        MKT_NODISCARD auto Bind() -> bool;
+
+    private:
         DotnetBehaviourHost mHost{};
         ankerl::unordered_dense::map<eastl::string, ClassList> mClassLists{};
 

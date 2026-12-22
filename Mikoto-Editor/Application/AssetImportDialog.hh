@@ -35,13 +35,19 @@ namespace mikoto::editor {
     };
 
     struct EditorUploadContext {
+        // Progress of the import and its dialog.
         bool mUploadOnGoing{};
         bool mPopupOpened{};
         bool mMakeProjectLocal{};
+
+        // The model is read ahead on a worker, so the options can show what it holds.
         bool mLocalPrepared{};
         eastl::shared_ptr<AssetImportPreparation> mPreparation{};
         asset::ImportConfiguration mSettings{};
+
         eastl::string mError{};
+
+        // Files dropped onto the editor, and the one being imported.
         eastl::vector<filesystem::Path> mDroppedPaths{};
         core::usize mSelectedPath{};
     };

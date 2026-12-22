@@ -36,14 +36,16 @@ namespace mikoto::runtime {
     public:
         RuntimeApp( platform::IWindow* window, project::Project& project );
 
-        auto Init() -> void override;
         auto Run() -> void override;
+        auto Init() -> void override;
         auto Update() -> void override;
         auto Shutdown() -> void override;
 
     private:
+        // [Internal usage]
         auto InitEventCallbacks() -> void;
 
+    private:
         platform::IWindow* mWindow{};
         project::Project* mProject{};
         eastl::unique_ptr<engine::Engine> mEngine{};

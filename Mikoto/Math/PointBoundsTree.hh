@@ -44,6 +44,7 @@ namespace mikoto::math {
         auto Transform( eastl::span<const core::float3> points, const core::float4x4& transform ) const -> Bounds;
 
     private:
+        // [Internal types]
         struct Node {
             Bounds mBounds;
             core::usize mFirst{};
@@ -52,8 +53,9 @@ namespace mikoto::math {
         };
 
     private:
-        MKT_NODISCARD auto BuildNode( eastl::span<const core::float3> points, core::usize first, core::usize count ) -> core::usize;
+        // [Internal usage]
         MKT_NODISCARD auto Support( eastl::span<const core::float3> points, const core::float3& direction ) const -> core::f32;
+        MKT_NODISCARD auto BuildNode( eastl::span<const core::float3> points, core::usize first, core::usize count ) -> core::usize;
 
         MKT_NODISCARD auto SupportNode(
             eastl::span<const core::float3> points,

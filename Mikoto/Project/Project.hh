@@ -58,11 +58,10 @@ namespace mikoto::project {
 
     class Project final : public core::ISerializable, public core::RevisionTracked {
     public:
-        auto SetCompressionEnabled( bool enabled ) -> void override;
-        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
-
         explicit Project( eastl::string_view name );
         explicit Project( const ProjectCreateDescription& desc );
+
+        auto SetCompressionEnabled( bool enabled ) -> void override;
 
         auto SetCompressTextures( bool enabled ) -> void;
 
@@ -74,23 +73,19 @@ namespace mikoto::project {
 
         /** The input actions scripts and the game UI read ( Project Settings ). */
         auto SetInputActions( platform::InputActionMap actions ) -> void;
-        MKT_NODISCARD auto GetInputActions() const -> const platform::InputActionMap &;
 
         /** The script execution order table ( Project Settings ); it overrides the classes'
          * ExecutionOrder attributes.
          */
         auto SetExecutionOrder( eastl::vector<scripting::ExecutionOrderEntry> entries ) -> void;
-        MKT_NODISCARD auto GetExecutionOrder() const -> eastl::span<const scripting::ExecutionOrderEntry>;
 
         /** The Game Instance class and the default GameMode and GameState ( Project Settings >
          * Game classes ).
          */
         auto SetGameClasses( const scripting::GameClasses &classes ) -> void;
-        MKT_NODISCARD auto GetGameClasses() const -> const scripting::GameClasses &;
 
         /** The project's tags and layer names ( Project Settings > Tags and layers ). */
         auto SetTagsAndLayers( scene::TagsAndLayers table ) -> void;
-        MKT_NODISCARD auto GetTagsAndLayers() const -> const scene::TagsAndLayers &;
 
         auto SetLocation( const filesystem::Path &file ) -> void;
         auto SetScenePath( const filesystem::Path &file ) -> void;
@@ -102,6 +97,39 @@ namespace mikoto::project {
 
         auto SetSceneRendererSettings( renderer::SceneRenderSettings settings ) -> void;
 
+        auto SetMainCamera( const scene::Camera *camera ) -> void;
+        auto RestoreMainCamera( scene::Camera &camera ) const -> void;
+
+        auto Deserialize( const filesystem::Path& filename ) -> void override;
+        auto Serialize( const filesystem::Path& filename ) const -> void override;
+
+        auto Deserialize( filesystem::FileHandle file ) -> void override;
+        auto Serialize( filesystem::FileHandle file ) const -> void override;
+
+        MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
+
+        MKT_NODISCARD auto GetInputActions() const -> const platform::InputActionMap &;
+
+        MKT_NODISCARD auto GetExecutionOrder() const -> eastl::span<const scripting::ExecutionOrderEntry>;
+
+        MKT_NODISCARD auto GetGameClasses() const -> const scripting::GameClasses &;
+
+        MKT_NODISCARD auto GetTagsAndLayers() const -> const scene::TagsAndLayers &;
+
+        MKT_NODISCARD auto HasUnsavedChanges() const -> bool;
+        MKT_NODISCARD auto GetCompressTextures() const -> bool;
+        MKT_NODISCARD auto GetName() const -> eastl::string_view;
+        MKT_NODISCARD auto GetPhysicsStepRate() const -> core::u32;
+
+        MKT_NODISCARD auto GetScriptProjectPath() const -> filesystem::Path;
+        MKT_NODISCARD auto EnsureScriptProject( const filesystem::Path& scriptCore ) const -> filesystem::Path;
+
+        MKT_NODISCARD auto GetLocation() const -> const filesystem::Path&;
+        MKT_NODISCARD auto GetScenePath() const -> const filesystem::Path&;
+        MKT_NODISCARD auto GetCacheDirectory() const -> const filesystem::Path&;
+        MKT_NODISCARD auto GetAssetsDirectory() const -> const filesystem::Path&;
+        MKT_NODISCARD auto GetSceneRendererSettings() const -> const renderer::SceneRenderSettings&;
+
         /**
          * The editor camera's settings and the renderer settings, written as the project file
          * writes them, as text. For editor undo: snapshots compare as text and ApplyEditorSettings
@@ -109,29 +137,6 @@ namespace mikoto::project {
          */
         MKT_NODISCARD static auto CaptureEditorSettings( const scene::SceneCamera &camera, const renderer::SceneRenderSettings &settings ) -> eastl::string;
         static auto ApplyEditorSettings( eastl::string_view text, scene::SceneCamera &camera, renderer::SceneRenderSettings &settings ) -> void;
-
-        auto SetMainCamera( const scene::Camera *camera ) -> void;
-        auto RestoreMainCamera( scene::Camera &camera ) const -> void;
-
-        auto Serialize( const filesystem::Path& filename ) const -> void override;
-        auto Deserialize( const filesystem::Path& filename ) -> void override;
-
-        auto Serialize( filesystem::FileHandle file ) const -> void override;
-        auto Deserialize( filesystem::FileHandle file ) -> void override;
-
-        MKT_NODISCARD auto HasUnsavedChanges() const -> bool;
-        MKT_NODISCARD auto GetCompressTextures() const -> bool;
-        MKT_NODISCARD auto GetPhysicsStepRate() const -> core::u32;
-        MKT_NODISCARD auto GetName() const -> eastl::string_view;
-
-        MKT_NODISCARD auto EnsureScriptProject( const filesystem::Path& scriptCore ) const -> filesystem::Path;
-        MKT_NODISCARD auto GetScriptProjectPath() const -> filesystem::Path;
-
-        MKT_NODISCARD auto GetLocation() const -> const filesystem::Path&;
-        MKT_NODISCARD auto GetScenePath() const -> const filesystem::Path&;
-        MKT_NODISCARD auto GetCacheDirectory() const -> const filesystem::Path&;
-        MKT_NODISCARD auto GetAssetsDirectory() const -> const filesystem::Path&;
-        MKT_NODISCARD auto GetSceneRendererSettings() const -> const renderer::SceneRenderSettings&;
 
     private:
         eastl::string mName{};

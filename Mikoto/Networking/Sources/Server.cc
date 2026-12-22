@@ -45,7 +45,11 @@ namespace mikoto::network {
             } );
         }
 
+    public:
+        asio::ip::tcp::socket mSocket;
+
     private:
+        // [Internal usage]
         auto ReadBodyOrDispatch() -> void {
             MKT_BEGIN_PROFILER();
             const std::string raw{ asio::buffers_begin( mInput.data() ), asio::buffers_end( mInput.data() ) };
@@ -133,9 +137,6 @@ namespace mikoto::network {
                 self->mSocket.close( ignored );
             } );
         }
-
-    public:
-        asio::ip::tcp::socket mSocket;
 
     private:
         HttpServer& mServer;

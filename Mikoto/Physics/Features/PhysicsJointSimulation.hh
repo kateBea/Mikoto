@@ -66,6 +66,12 @@ namespace mikoto::physics {
     public:
         static constexpr PhysicsCapabilityFlags kCapability{ PhysicsCapabilityFlagsBits::Joints };
 
+        /** Removes a joint and wakes the dynamic actors it held. */
+        virtual auto DestroyJoint( PhysicsJointID joint ) -> void = 0;
+
+        /** Removes a chain's links and restores its segments' collision. */
+        virtual auto DestroyChain( PhysicsChainID chain ) -> void = 0;
+
         /** @return The joint, or an invalid handle with @p error set from invalid settings. */
         MKT_NODISCARD virtual auto CreateJoint( const PhysicsJointDescription &description, eastl::string &error ) -> PhysicsJointID = 0;
 
@@ -81,14 +87,8 @@ namespace mikoto::physics {
          */
         MKT_NODISCARD virtual auto ReadJoint( PhysicsJointID joint, core::f32 &position ) const -> bool = 0;
 
-        /** Removes a joint and wakes the dynamic actors it held. */
-        virtual auto DestroyJoint( PhysicsJointID joint ) -> void = 0;
-
         /** Links consecutive segments, which then stop colliding with their neighbours. */
         MKT_NODISCARD virtual auto CreateChain( eastl::span<const PhysicsChainLink> links, core::u64 group ) -> PhysicsChainID = 0;
-
-        /** Removes a chain's links and restores its segments' collision. */
-        virtual auto DestroyChain( PhysicsChainID chain ) -> void = 0;
     };
 }// namespace mikoto::physics
 

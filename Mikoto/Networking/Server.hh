@@ -62,16 +62,19 @@ namespace mikoto::network {
          */
         auto PostDeferred( std::string_view path, DeferredHandler handler ) -> void;
 
+        auto Stop() -> void;
+
         MKT_NODISCARD auto IsListening() const -> bool;
         MKT_NODISCARD auto Listen( std::string_view address, core::u16 port ) -> bool;
-
-        auto Stop() -> void;
 
         ~HttpServer();
 
     private:
+        // [Internal types]
         class Session;
 
+    private:
+        // [Internal usage]
         auto AcceptNext() -> void;
         auto Unregister() -> void;
         auto Dispatch( const HttpRequest& request, const Responder& respond ) const -> void;

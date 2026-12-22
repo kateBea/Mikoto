@@ -37,13 +37,14 @@ namespace mikoto::memory {
     public:
         PoolAllocator(core::usize elementSize, core::usize elementCount, core::usize alignment);
 
-        MKT_NODISCARD auto Allocate(core::usize size, core::usize alignment) -> eastl::optional<Allocation> override;
         auto Free(const Allocation& allocation) -> void override;
 
         auto Reset() -> void override;
 
-        MKT_NODISCARD auto GetElementSize() const -> core::usize;
+        MKT_NODISCARD auto Allocate(core::usize size, core::usize alignment) -> eastl::optional<Allocation> override;
+
         MKT_NODISCARD auto GetCapacity() const -> core::usize;
+        MKT_NODISCARD auto GetElementSize() const -> core::usize;
 
     private:
         core::usize mElementSize{};

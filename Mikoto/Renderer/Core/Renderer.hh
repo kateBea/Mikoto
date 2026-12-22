@@ -19,10 +19,10 @@ namespace mikoto::renderer {
 
     class IRenderer {
     public:
-        virtual ~IRenderer() = default;
-
-        virtual auto Initialize() -> void = 0;
         virtual auto Shutdown() -> void = 0;
+        virtual auto Initialize() -> void = 0;
+
+        virtual ~IRenderer() = default;
     };
 }
 

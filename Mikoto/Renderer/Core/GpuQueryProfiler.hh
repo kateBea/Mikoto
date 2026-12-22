@@ -45,11 +45,6 @@ namespace mikoto::renderer {
     public:
         explicit GpuQueryProfiler( rhi::IGpuDevice* device );
 
-        MKT_NODISCARD auto IsEnabled() const -> bool;
-        MKT_NODISCARD auto GetDroppedSamples() const -> core::u64;
-        MKT_NODISCARD auto GetError() const -> eastl::string_view;
-        MKT_NODISCARD auto GetSnapshot() const -> const GpuQuerySnapshot&;
-
         // Detailed per-pass/pipeline queries are optional. Whole-graph timestamps
         // remain available independently for runtime frame-budget diagnostics.
         auto SetEnabled( bool enabled ) -> void;
@@ -62,8 +57,8 @@ namespace mikoto::renderer {
 
         auto EndPass( rhi::ICommandList& commands ) -> void;
         auto EndFrame( rhi::ICommandList& commands ) -> void;
-        auto BeginFrame( rhi::ICommandList& commands, rhi::FenceHandle completion ) -> void;
         auto BeginPass( rhi::ICommandList& commands, eastl::string_view name ) -> void;
+        auto BeginFrame( rhi::ICommandList& commands, rhi::FenceHandle completion ) -> void;
 
         /** Opens and closes the statistics range of one graphics command list of the frame. A query
          * cannot span command lists, so a frame split by async compute measures one range per list
@@ -73,7 +68,13 @@ namespace mikoto::renderer {
 
         auto Submitted( core::u64 value ) -> void;
 
+        MKT_NODISCARD auto IsEnabled() const -> bool;
+        MKT_NODISCARD auto GetDroppedSamples() const -> core::u64;
+        MKT_NODISCARD auto GetError() const -> eastl::string_view;
+        MKT_NODISCARD auto GetSnapshot() const -> const GpuQuerySnapshot&;
+
     private:
+        // [Internal types]
         struct Slot {
             core::u64 mCompletion{};
             rhi::FenceHandle mFence{};
@@ -91,21 +92,22 @@ namespace mikoto::renderer {
             bool mStatisticsOpen{};
         };
 
+        static constexpr core::u32 kMaxPasses{ 1023 };
+
+        // Graphics command lists a frame may span and still report statistics.
+        static constexpr core::u32 kMaxStatisticsRanges{ 8 };
+
     private:
+        // [Internal usage]
         auto Collect() -> void;
         auto InitializeSlot( Slot& slot ) -> void;
 
         /** Sums the slot's statistics ranges into @p result; false while any is still pending. */
         MKT_NODISCARD auto ReadStatistics( Slot& slot, rhi::QueryResult& result ) const -> bool;
 
-    private:
-        static constexpr core::u32 kMaxPasses{ 1023 };
-
-        // Graphics command lists a frame may span and still report statistics.
-        static constexpr core::u32 kMaxStatisticsRanges{ 8 };
-
         MKT_NODISCARD auto CapturesPasses() const -> bool;
 
+    private:
         Slot* mRecording{};
         rhi::IGpuDevice* mDevice{};
 

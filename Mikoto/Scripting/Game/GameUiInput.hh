@@ -35,16 +35,19 @@ namespace mikoto::scripting {
      */
     class GameUiInput final {
     public:
-        auto Update( scene::World &world, core::f32 deltaTime ) -> void;
         auto Reset() -> void;
+        auto Update( scene::World &world, core::f32 deltaTime ) -> void;
 
     private:
+        // [Internal types]
         struct Held {
             bool mDown{};
             core::f32 mRepeatIn{};
         };
 
         static constexpr core::usize kActionCount{ 10 };
+
+    private:
         eastl::array<Held, kActionCount> mHeld{};
     };
 

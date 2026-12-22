@@ -53,6 +53,8 @@ namespace mikoto::editor {
         MKT_NODISCARD auto TakeSelection() -> eastl::optional<ParticleItem>;
 
     private:
+        // [Internal types]
+
         // A node of the chain, in execution order.
         struct Node {
             ParticleItem mItem{};
@@ -65,29 +67,37 @@ namespace mikoto::editor {
             core::u32 mIndex{};
         };
 
-        auto Collect( const particles::ParticleEmitterDescription &description ) -> void;
-        auto DrawNode( particles::ParticleEmitterDescription &description, const Node &node, core::usize order ) -> bool;
+        static constexpr core::u64 kNoSelection{ ~core::u64{} };
+
+    private:
+        // [Internal usage]
         auto EditLinks( particles::ParticleEmitterDescription &description ) -> bool;
-        auto DrawModuleSearch( particles::ParticleEmitterDescription &description ) -> bool;
+        auto Collect( const particles::ParticleEmitterDescription &description ) -> void;
         auto CommitPositions( particles::ParticleEmitterDescription &description ) -> bool;
+        auto DrawModuleSearch( particles::ParticleEmitterDescription &description ) -> bool;
+        auto DrawNode( particles::ParticleEmitterDescription &description, const Node &node, core::usize order ) -> bool;
 
         MKT_NODISCARD auto FindNode( core::u64 key ) const -> const Node *;
         MKT_NODISCARD auto SlotAfter( const ParticleItem &item, const particles::ParticleEmitterDescription &description ) const -> eastl::optional<Slot>;
         MKT_NODISCARD auto SlotBefore( const ParticleItem &item, const particles::ParticleEmitterDescription &description ) const -> eastl::optional<Slot>;
 
+    private:
         imgui::NodeEditorContext mContext{};
         imgui::GraphNodeSearch mSearch{};
 
+        // Nodes as last laid out, and what they were built from.
         eastl::vector<Node> mNodes{};
         const void *mRevision{};
+
+        // Selection.
         eastl::optional<core::u64> mReselect{};// The node to select once it is laid out again.
         core::u64 mSelected{ kNoSelection };
         eastl::optional<ParticleItem> mSelection{};
+
+        // Frames left until the view fits, and requests for the next one.
         core::i32 mFitFrame{};
         bool mSearchPlaced{};// Whether a module from the search goes where the search was opened.
         bool mFit{ true };
-
-        static constexpr core::u64 kNoSelection{ ~core::u64{} };
     };
 
 }// namespace mikoto::editor

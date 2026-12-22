@@ -102,7 +102,12 @@ namespace mikoto::core {
     /** @brief Type-erased common interface used by the central CVar registry. */
     class ICVar {
     public:
-        virtual ~ICVar() = default;
+        /**
+         * @brief Parses and applies a console/command-line value.
+         * @param value Text to parse as this CVar's concrete type.
+         * @returns True when parsing and setting succeeded.
+         */
+        virtual auto SetFromString( eastl::string_view value ) -> bool = 0;
 
         /**
          * @brief Returns immutable metadata for this variable.
@@ -113,12 +118,7 @@ namespace mikoto::core {
          * @returns The current value as text. */
         MKT_NODISCARD virtual auto ToString() const -> eastl::string = 0;
 
-        /**
-         * @brief Parses and applies a console/command-line value.
-         * @param value Text to parse as this CVar's concrete type.
-         * @returns True when parsing and setting succeeded.
-         */
-        virtual auto SetFromString( eastl::string_view value ) -> bool = 0;
+        virtual ~ICVar() = default;
 
     protected:
         /**
@@ -145,23 +145,6 @@ namespace mikoto::core {
         CVar( CVarMetadata metadata, Type defaultValue, Type value, ChangedCallback callback ) :
             ICVar{ eastl::move( metadata ) }, mDefaultValue{ eastl::move( defaultValue ) },
             mValue{ eastl::move( value ) }, mCallback{ eastl::move( callback ) } { }
-
-        /**
-         * @brief Returns a copy of the current typed value.
-         * @returns The current value. */
-        MKT_NODISCARD auto GetValue() const -> Type {
-            MKT_BEGIN_PROFILER();
-            std::lock_guard lock{ mMutex };
-            return mValue;
-        }
-
-        /**
-         * @brief Returns the value registered before overrides were applied.
-         * @returns The typed default value. */
-        MKT_NODISCARD auto GetDefaultValue() const -> Type {
-            MKT_BEGIN_PROFILER();
-            return mDefaultValue;
-        }
 
         /**
          * @brief Updates the value and invokes its callback after releasing the value lock.
@@ -194,14 +177,6 @@ namespace mikoto::core {
         }
 
         /**
-         * @brief Converts the current value to text.
-         * @returns The current formatted value. */
-        MKT_NODISCARD auto ToString() const -> eastl::string override {
-            MKT_BEGIN_PROFILER();
-            return CVarTextCodec<Type>::Format( GetValue() );
-        }
-
-        /**
          * @brief Parses text as this CVar's type and applies it.
          * @param value Text supplied by a console or command line.
          * @returns True when parsing and setting succeeded.
@@ -210,6 +185,31 @@ namespace mikoto::core {
             MKT_BEGIN_PROFILER();
             Type parsedValue{};
             return CVarTextCodec<Type>::Parse( value, parsedValue ) && SetValue( eastl::move( parsedValue ) );
+        }
+
+        /**
+         * @brief Returns a copy of the current typed value.
+         * @returns The current value. */
+        MKT_NODISCARD auto GetValue() const -> Type {
+            MKT_BEGIN_PROFILER();
+            std::lock_guard lock{ mMutex };
+            return mValue;
+        }
+
+        /**
+         * @brief Returns the value registered before overrides were applied.
+         * @returns The typed default value. */
+        MKT_NODISCARD auto GetDefaultValue() const -> Type {
+            MKT_BEGIN_PROFILER();
+            return mDefaultValue;
+        }
+
+        /**
+         * @brief Converts the current value to text.
+         * @returns The current formatted value. */
+        MKT_NODISCARD auto ToString() const -> eastl::string override {
+            MKT_BEGIN_PROFILER();
+            return CVarTextCodec<Type>::Format( GetValue() );
         }
 
     private:
@@ -235,14 +235,6 @@ namespace mikoto::core {
         }
 
         /**
-         * @brief Retrieves the current typed value.
-         * @returns The value, or a value-initialized Type when invalid. */
-        MKT_NODISCARD auto Get() const -> Type {
-            MKT_BEGIN_PROFILER();
-            return mVariable != nullptr ? mVariable->GetValue() : Type{};
-        }
-
-        /**
          * @brief Attempts to update the referenced CVar.
          * @param value New typed value.
          * @returns True when the handle is valid and the change is allowed.
@@ -250,6 +242,14 @@ namespace mikoto::core {
         auto Set( Type value ) const -> bool {
             MKT_BEGIN_PROFILER();
             return mVariable != nullptr && mVariable->SetValue( eastl::move( value ) );
+        }
+
+        /**
+         * @brief Retrieves the current typed value.
+         * @returns The value, or a value-initialized Type when invalid. */
+        MKT_NODISCARD auto Get() const -> Type {
+            MKT_BEGIN_PROFILER();
+            return mVariable != nullptr ? mVariable->GetValue() : Type{};
         }
 
         /**
@@ -261,11 +261,14 @@ namespace mikoto::core {
         }
 
     private:
+        friend class CVarRegistry;
+
+    private:
+        // [Internal usage]
         explicit CVarRef( CVar<Type>* variable ) : mVariable{ variable } { }
 
+    private:
         CVar<Type>* mVariable{};
-
-        friend class CVarRegistry;
     };
 
     /**
@@ -277,7 +280,6 @@ namespace mikoto::core {
      */
     class CVarRegistry final : public Singleton<CVarRegistry> {
     public:
-
         /**
          * @brief Registers a strongly typed variable or returns its existing typed handle.
          * @tparam Type Supported CVar value type.
@@ -291,16 +293,6 @@ namespace mikoto::core {
         template<CVarValue Type>
         auto Register( eastl::string_view name, eastl::string_view description, Type defaultValue,
             CVarFlags flags = CVarFlags::eNone, typename CVar<Type>::ChangedCallback callback = {} ) -> CVarRef<Type>;
-
-        /**
-         * @brief Looks up a variable's current typed value.
-         * @tparam Type Expected CVar value type.
-         * @param name Stable dotted variable name.
-         * @param fallback Value returned for missing or differently typed variables.
-         * @returns The current typed value or @p fallback.
-         */
-        template<CVarValue Type>
-        MKT_NODISCARD auto GetValue( eastl::string_view name, Type fallback = {} ) const -> Type;
 
         /**
          * @brief Sets a variable through a type-safe lookup.
@@ -334,6 +326,16 @@ namespace mikoto::core {
         auto Toggle( eastl::string_view name ) -> bool;
 
         /**
+         * @brief Looks up a variable's current typed value.
+         * @tparam Type Expected CVar value type.
+         * @param name Stable dotted variable name.
+         * @param fallback Value returned for missing or differently typed variables.
+         * @returns The current typed value or @p fallback.
+         */
+        template<CVarValue Type>
+        MKT_NODISCARD auto GetValue( eastl::string_view name, Type fallback = {} ) const -> Type;
+
+        /**
          * @brief Converts a registered CVar to text for runtime-console inspection.
          * @param name Stable dotted variable name.
          * @param fallback Value returned for unknown CVars.
@@ -354,8 +356,10 @@ namespace mikoto::core {
         MKT_NODISCARD auto Contains( eastl::string_view name ) const -> bool;
 
     private:
+        // [Internal usage]
         MKT_NODISCARD auto Find( eastl::string_view name ) const -> ICVar*;
 
+    private:
         mutable std::mutex mMutex{};
         ankerl::unordered_dense::map<eastl::string, std::unique_ptr<ICVar>> mVariables{};
         ankerl::unordered_dense::map<eastl::string, eastl::string> mPendingValues{};
@@ -384,17 +388,17 @@ namespace mikoto::core {
             mReference{ CVarRegistry::Get().Register<Type>( name, description, eastl::move( defaultValue ), flags, eastl::move( callback ) ) } { }
 
         /**
-         * @brief Retrieves the current value without another registry lookup. @returns The current typed value. */
-        MKT_NODISCARD auto Get() const -> Type {
-            MKT_BEGIN_PROFILER();
-            return mReference.Get();
-        }
-
-        /**
          * @brief Attempts to update the cached variable. @param value New typed value. @returns True when allowed. */
         auto Set( Type value ) const -> bool {
             MKT_BEGIN_PROFILER();
             return mReference.Set( eastl::move( value ) );
+        }
+
+        /**
+         * @brief Retrieves the current value without another registry lookup. @returns The current typed value. */
+        MKT_NODISCARD auto Get() const -> Type {
+            MKT_BEGIN_PROFILER();
+            return mReference.Get();
         }
 
         /**

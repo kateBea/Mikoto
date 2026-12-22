@@ -58,27 +58,19 @@ namespace mikoto::ui {
     public:
         UiDataModel() = default;
         UiDataModel( const UiDataModel & ) = delete;
+
         auto operator=( const UiDataModel & ) -> UiDataModel & = delete;
 
         /** Declares the variables and lists on a fresh RmlUi model before its document loads. */
         auto Bind( Rml::DataModelConstructor constructor, const eastl::vector<eastl::string> &variables,
             const eastl::vector<eastl::string> &lists, const eastl::vector<eastl::string> &events ) -> void;
 
-        MKT_NODISCARD auto GetName() const -> const eastl::string & { return mName; }
         auto SetName( eastl::string name ) -> void { mName = eastl::move( name ); }
 
         auto SetValue( eastl::string_view name, Rml::Variant value ) -> void;
-        MKT_NODISCARD auto GetValue( eastl::string_view name ) const -> const Rml::Variant *;
 
         auto SetListCount( eastl::string_view list, core::u32 count ) -> void;
-        MKT_NODISCARD auto GetListCount( eastl::string_view list ) const -> core::u32;
         auto SetListValue( eastl::string_view list, core::u32 index, eastl::string_view field, Rml::Variant value ) -> void;
-        MKT_NODISCARD auto GetListValue( eastl::string_view list, core::u32 index, eastl::string_view field ) const -> const Rml::Variant *;
-
-        /** Takes the oldest queued call of a data-event callback; its arguments, comma separated,
-         * become the current argument. */
-        MKT_NODISCARD auto TakeEvent( eastl::string_view name ) -> bool;
-        MKT_NODISCARD auto GetEventArgument() const -> const eastl::string & { return mEventArgument; }
 
         /** Makes RmlUi re-read what changed since the last update, before it lays out. */
         auto Flush() -> void;
@@ -86,12 +78,26 @@ namespace mikoto::ui {
         /** Drops the RmlUi side ( the document closed ); values stay for a reload. */
         auto Unbind() -> void;
 
+        MKT_NODISCARD auto GetName() const -> const eastl::string & { return mName; }
+
+        MKT_NODISCARD auto GetValue( eastl::string_view name ) const -> const Rml::Variant *;
+
+        MKT_NODISCARD auto GetListCount( eastl::string_view list ) const -> core::u32;
+        MKT_NODISCARD auto GetListValue( eastl::string_view list, core::u32 index, eastl::string_view field ) const -> const Rml::Variant *;
+
+        /** Takes the oldest queued call of a data-event callback; its arguments, comma separated,
+         * become the current argument. */
+        MKT_NODISCARD auto TakeEvent( eastl::string_view name ) -> bool;
+        MKT_NODISCARD auto GetEventArgument() const -> const eastl::string & { return mEventArgument; }
+
     private:
+        // [Internal types]
         struct QueuedEvent {
             eastl::string mName{};
             eastl::string mArgument{};
         };
 
+    private:
         eastl::string mName{};
         Rml::DataModelHandle mHandle{};
         ankerl::unordered_dense::map<eastl::string, Rml::Variant> mValues{};

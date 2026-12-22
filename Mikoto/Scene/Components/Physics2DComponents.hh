@@ -31,13 +31,13 @@ namespace mikoto::scene {
      */
     class BoxCollider2DComponent final : public core::RevisionTracked {
     public:
+        auto SetTrigger( bool value ) -> void;
         auto SetSize( const core::float2 &value ) -> void;
         auto SetOffset( const core::float2 &value ) -> void;
-        auto SetTrigger( bool value ) -> void;
 
+        MKT_NODISCARD auto IsTrigger() const -> bool;
         MKT_NODISCARD auto GetSize() const -> const core::float2 &;
         MKT_NODISCARD auto GetOffset() const -> const core::float2 &;
-        MKT_NODISCARD auto IsTrigger() const -> bool;
 
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
@@ -49,13 +49,13 @@ namespace mikoto::scene {
 
     class CircleCollider2DComponent final : public core::RevisionTracked {
     public:
+        auto SetTrigger( bool value ) -> void;
         auto SetRadius( core::f32 value ) -> void;
         auto SetOffset( const core::float2 &value ) -> void;
-        auto SetTrigger( bool value ) -> void;
 
+        MKT_NODISCARD auto IsTrigger() const -> bool;
         MKT_NODISCARD auto GetRadius() const -> core::f32;
         MKT_NODISCARD auto GetOffset() const -> const core::float2 &;
-        MKT_NODISCARD auto IsTrigger() const -> bool;
 
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
@@ -68,13 +68,13 @@ namespace mikoto::scene {
     /** Upright when its height is the larger side, lying down otherwise ( Unity's CapsuleCollider2D ). */
     class CapsuleCollider2DComponent final : public core::RevisionTracked {
     public:
+        auto SetTrigger( bool value ) -> void;
         auto SetSize( const core::float2 &value ) -> void;
         auto SetOffset( const core::float2 &value ) -> void;
-        auto SetTrigger( bool value ) -> void;
 
+        MKT_NODISCARD auto IsTrigger() const -> bool;
         MKT_NODISCARD auto GetSize() const -> const core::float2 &;
         MKT_NODISCARD auto GetOffset() const -> const core::float2 &;
-        MKT_NODISCARD auto IsTrigger() const -> bool;
 
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
@@ -89,13 +89,13 @@ namespace mikoto::scene {
     public:
         PolygonCollider2DComponent();
 
-        auto SetPoints( const eastl::vector<core::float2> &value ) -> void;
-        auto SetOffset( const core::float2 &value ) -> void;
         auto SetTrigger( bool value ) -> void;
+        auto SetOffset( const core::float2 &value ) -> void;
+        auto SetPoints( const eastl::vector<core::float2> &value ) -> void;
 
-        MKT_NODISCARD auto GetPoints() const -> const eastl::vector<core::float2> &;
-        MKT_NODISCARD auto GetOffset() const -> const core::float2 &;
         MKT_NODISCARD auto IsTrigger() const -> bool;
+        MKT_NODISCARD auto GetOffset() const -> const core::float2 &;
+        MKT_NODISCARD auto GetPoints() const -> const eastl::vector<core::float2> &;
 
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
@@ -112,15 +112,15 @@ namespace mikoto::scene {
     public:
         EdgeCollider2DComponent();
 
-        auto SetPoints( const eastl::vector<core::float2> &value ) -> void;
         auto SetLoop( bool value ) -> void;
-        auto SetOffset( const core::float2 &value ) -> void;
         auto SetTrigger( bool value ) -> void;
+        auto SetOffset( const core::float2 &value ) -> void;
+        auto SetPoints( const eastl::vector<core::float2> &value ) -> void;
 
-        MKT_NODISCARD auto GetPoints() const -> const eastl::vector<core::float2> &;
         MKT_NODISCARD auto IsLoop() const -> bool;
-        MKT_NODISCARD auto GetOffset() const -> const core::float2 &;
         MKT_NODISCARD auto IsTrigger() const -> bool;
+        MKT_NODISCARD auto GetOffset() const -> const core::float2 &;
+        MKT_NODISCARD auto GetPoints() const -> const eastl::vector<core::float2> &;
 
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;
 
@@ -138,6 +138,7 @@ namespace mikoto::scene {
     class TilemapCollider2DComponent final : public core::RevisionTracked {
     public:
         auto SetTrigger( bool value ) -> void;
+
         MKT_NODISCARD auto IsTrigger() const -> bool;
 
         MKT_NODISCARD static auto GetColliderType() -> physics::ColliderType;

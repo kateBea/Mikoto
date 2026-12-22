@@ -52,6 +52,7 @@ namespace mikoto::asset {
         MKT_NODISCARD auto CreateSource() const -> audio::AudioSourceHandle;
 
         ~AudioClip() override;
+
     private:
         core::Ref<audio::Audio> mResource{};
     };

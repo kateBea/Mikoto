@@ -126,18 +126,19 @@ namespace mikoto::animation {
 
     class ControllerPlayback {
     public:
-        auto Start( const AnimationController& controller ) -> bool;
         auto Stop() -> void;
-
-        MKT_NODISCARD auto IsPlaying() const -> bool;
-        MKT_NODISCARD auto GetState() const -> ControllerID;
-        MKT_NODISCARD auto GetLastTransition() const -> ControllerID;
-        MKT_NODISCARD auto GetElapsed() const -> core::f64;
+        auto Start( const AnimationController& controller ) -> bool;
 
         // At most one transition per update, including cycles with unconditional edges.
         auto Advance( AnimationController& controller, core::f32 dt, core::f32 clipDuration ) -> bool;
 
+        MKT_NODISCARD auto IsPlaying() const -> bool;
+        MKT_NODISCARD auto GetElapsed() const -> core::f64;
+        MKT_NODISCARD auto GetState() const -> ControllerID;
+        MKT_NODISCARD auto GetLastTransition() const -> ControllerID;
+
     private:
+        // [Internal usage]
        MKT_NODISCARD static auto Matches( const ControllerParameter& parameter, const TransitionCondition& condition ) -> bool;
 
     private:

@@ -26,13 +26,10 @@ namespace mikoto::platform {
     class LinuxWindow final : public IWindow {
     public:
         explicit LinuxWindow( const WindowProperties& props );
-        ~LinuxWindow() override;
 
         auto Init() -> void override;
         auto Shutdown() -> void override;
         auto ProcessEvents() -> void override;
-
-        MKT_NODISCARD auto GetNativeWindow() const -> std::any override;
 
         auto SetScreenMode( ScreenMode mode ) -> void override;
 
@@ -40,6 +37,8 @@ namespace mikoto::platform {
         auto SetCursorType( CursorType type ) -> void override;
 
         auto ResetCursorType() -> void override;
+
+        MKT_NODISCARD auto GetNativeWindow() const -> std::any override;
 
         MKT_NODISCARD auto IsKeyPressed( platform::KeyCode keyCode ) const -> bool override;
         MKT_NODISCARD auto IsKeyReleased( platform::KeyCode keyCode ) const -> bool override;
@@ -53,6 +52,7 @@ namespace mikoto::platform {
 
         MKT_NODISCARD auto ShouldClose() const -> bool override;
 
+        ~LinuxWindow() override;
     };
 
 } // namespace Mikoto

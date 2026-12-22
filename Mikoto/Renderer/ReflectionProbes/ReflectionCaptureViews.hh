@@ -37,7 +37,11 @@ namespace mikoto::renderer {
     class ReflectionCaptureViews final : public core::INonCopyable {
     public:
         ReflectionCaptureViews();
-        ~ReflectionCaptureViews();
+
+        /** Keeps @p view for @p resolution and @p slot. */
+        auto Add( rhi::RenderResolution resolution, core::u32 slot, eastl::unique_ptr<ISceneRenderer> view ) -> void;
+
+        auto Shutdown() -> void;
 
         /** Whether a view for @p resolution and @p slot was added. */
         MKT_NODISCARD auto Contains( rhi::RenderResolution resolution, core::u32 slot ) const -> bool;
@@ -46,18 +50,18 @@ namespace mikoto::renderer {
          * or it already rendered this frame ( another world's capture, say ). */
         MKT_NODISCARD auto Acquire( rhi::RenderResolution resolution, core::u32 slot ) -> ISceneRenderer *;
 
-        /** Keeps @p view for @p resolution and @p slot. */
-        auto Add( rhi::RenderResolution resolution, core::u32 slot, eastl::unique_ptr<ISceneRenderer> view ) -> void;
-
-        auto Shutdown() -> void;
+        ~ReflectionCaptureViews();
 
     private:
+        // [Internal types]
         struct Entry {
             eastl::unique_ptr<ISceneRenderer> mView;
             core::u64 mFrame;// the render system frame it last rendered in
             bool mRendered;  // whether it rendered at all
         };
 
+    private:
+        // [Internal usage]
         MKT_NODISCARD static auto GetKey( rhi::RenderResolution resolution, core::u32 slot ) -> core::u64;
 
     private:

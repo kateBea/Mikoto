@@ -926,6 +926,7 @@ namespace mikoto::renderer::vulkan {
         MKT_NODISCARD auto GetAllocator() -> GpuMemoryAllocator*;
         MKT_NODISCARD auto GetPhysicalDevice() const -> const PhysicalDevice*;
         MKT_NODISCARD auto GetEnabledExtensions() const -> eastl::span<const eastl::string>;
+        MKT_NODISCARD auto GetMaxSceneMultisampling() const -> rhi::Multisampling override;
         MKT_NODISCARD auto SupportsSceneMultisampling( rhi::Multisampling samples ) const -> bool override;
 
         // Query the physical device features we have enabled ourselves

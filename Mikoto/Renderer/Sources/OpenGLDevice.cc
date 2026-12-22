@@ -846,6 +846,48 @@ namespace mikoto::renderer::opengl {
         return mState;
     }
 
+    auto Device::GetDenoiserInputSizes( const rhi::DenoiserDescription &description ) -> rhi::DenoiserInputSizes {
+        // No denoiser upscales here: inputs have the output's size.
+        return {
+            .mOptimal = description.mOutputSize,
+            .mMinimum = description.mOutputSize,
+            .mMaximum = description.mOutputSize,
+        };
+    }
+
+    auto Device::CreateDenoiser( const rhi::DenoiserDescription &description ) -> rhi::DenoiserHandle {
+        // Never ready; its error says the backend has no denoiser.
+        auto denoiser{ rhi::DenoiserHandle::New( description ) };
+        denoiser->Initialize( this );
+
+        return denoiser;
+    }
+
+    auto Device::CreateVideoDecoder( const rhi::VideoDecoderDescription & ) -> rhi::VideoDecoderHandle {
+        return {};
+    }
+
+    auto Device::SupportsPlacedResources() const -> bool {
+        return false;
+    }
+
+    auto Device::CreateMemoryBlock( const rhi::GpuMemoryBlockDescription & ) -> rhi::GpuMemoryBlockHandle {
+        return {};
+    }
+
+    auto Device::GetMemoryRequirements( const rhi::TextureCreateDescription & ) const -> rhi::GpuMemoryRequirements {
+        return {};
+    }
+
+    auto Device::CreatePlacedTexture( const rhi::TextureCreateDescription &description, rhi::GpuMemoryBlockHandle, core::usize ) -> rhi::TextureHandle {
+        // Without placement every texture has its own allocation.
+        return CreateTexture( description );
+    }
+
+    auto Device::GetMaxSceneMultisampling() const -> rhi::Multisampling {
+        return rhi::Multisampling::eMsaaX1;
+    }
+
     auto Device::SupportsSceneMultisampling( renderer::rhi::Multisampling samples ) const -> bool {
         return samples == renderer::rhi::Multisampling::eMsaaX1;
     }

@@ -1214,6 +1214,18 @@ namespace mikoto::renderer::vulkan {
         return mPhysicalDevice;
     }
 
+    auto Device::GetMaxSceneMultisampling() const -> rhi::Multisampling {
+        for ( auto index{ core::as<core::u32>( rhi::Multisampling::eMsaaX16 ) }; index > 0; --index ) {
+            const auto samples{ core::as<rhi::Multisampling>( index ) };
+
+            if ( SupportsSceneMultisampling( samples ) ) {
+                return samples;
+            }
+        }
+
+        return rhi::Multisampling::eMsaaX1;
+    }
+
     auto Device::SupportsSceneMultisampling( rhi::Multisampling samples ) const -> bool {
         const auto &color{ mPhysicalDevice->mSceneColorImageProperties };
         const auto &depth{ mPhysicalDevice->mSceneDepthImageProperties };
@@ -2258,8 +2270,14 @@ namespace mikoto::renderer::vulkan {
     // https://docs.vulkan.org/guide/latest/synchronization_examples.html
     auto Device::GetDenoiserInputSizes( const DenoiserDescription &description ) -> DenoiserInputSizes {
         if ( description.mType != ImageDenoiserType::eDlssRayReconstruction ) {
-            return IGpuDevice::GetDenoiserInputSizes( description );
+            // Only DLSS upscales: every other denoiser takes inputs of the output's size.
+            return {
+                .mOptimal = description.mOutputSize,
+                .mMinimum = description.mOutputSize,
+                .mMaximum = description.mOutputSize,
+            };
         }
+
         const auto sizes{ GetDlssContext().GetInputSizes( { description.mOutputSize.x, description.mOutputSize.y } ) };
         return {
             .mOptimal = { sizes.mOptimal.width, sizes.mOptimal.height },

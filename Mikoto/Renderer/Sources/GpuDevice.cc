@@ -32,54 +32,6 @@ namespace mikoto::renderer {
 
     using namespace mikoto::renderer::rhi;
 
-    auto rhi::IGpuDevice::GetDenoiserInputSizes( const DenoiserDescription &description ) -> DenoiserInputSizes {
-        return {
-            .mOptimal = description.mOutputSize,
-            .mMinimum = description.mOutputSize,
-            .mMaximum = description.mOutputSize,
-        };
-    }
-
-    auto rhi::IGpuDevice::CreateDenoiser( const DenoiserDescription &description ) -> DenoiserHandle {
-        auto denoiser{ DenoiserHandle::New( description ) };
-        denoiser->Initialize( this );
-        return denoiser;
-    }
-
-    auto rhi::IGpuDevice::CreateVideoDecoder( const VideoDecoderDescription& ) -> VideoDecoderHandle {
-        return {};
-    }
-
-    auto rhi::IGpuDevice::CreateMemoryBlock( const GpuMemoryBlockDescription& ) -> GpuMemoryBlockHandle {
-        return {};
-    }
-
-    auto rhi::IGpuDevice::CreatePlacedTexture( const TextureCreateDescription& description,
-        GpuMemoryBlockHandle, core::usize ) -> TextureHandle {
-        // No placement support: every transient keeps a dedicated allocation.
-        return CreateTexture( description );
-    }
-
-    auto rhi::IGpuDevice::SupportsPlacedResources() const -> bool {
-        return false;
-    }
-
-    auto rhi::IGpuDevice::GetMemoryRequirements( const TextureCreateDescription& ) const -> GpuMemoryRequirements {
-        return {};
-    }
-
-    auto renderer::rhi::IGpuDevice::GetMaxSceneMultisampling() const -> Multisampling {
-        for ( auto index{ core::as<core::u32>( Multisampling::eMsaaX16 ) }; index > 0; --index ) {
-            const auto samples{ core::as<Multisampling>( index ) };
-
-            if ( SupportsSceneMultisampling( samples ) ) {
-                return samples;
-            }
-        }
-
-        return Multisampling::eMsaaX1;
-    }
-
     auto renderer::rhi::IGpuDevice::Create( const renderer::rhi::GpuDeviceCreateInfo &createInfo ) -> eastl::unique_ptr<renderer::rhi::IGpuDevice> {
         MKT_BEGIN_PROFILER();
 

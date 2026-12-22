@@ -868,6 +868,9 @@ namespace mikoto::renderer::d3d12 {
         MKT_NODISCARD auto CreatePlacedTexture( const rhi::TextureCreateDescription& description,
             rhi::GpuMemoryBlockHandle block, core::usize offset ) -> rhi::TextureHandle override;
 
+        MKT_NODISCARD auto CreateDenoiser( const rhi::DenoiserDescription &description ) -> rhi::DenoiserHandle override;
+        MKT_NODISCARD auto GetDenoiserInputSizes( const rhi::DenoiserDescription &description ) -> rhi::DenoiserInputSizes override;
+
         MKT_NODISCARD auto CreateSampler( const rhi::SamplerCreateDescription& description ) -> rhi::SamplerHandle override;
 
         MKT_NODISCARD auto CreatePipeline( const rhi::ComputePipelineDescription& description ) -> rhi::PipelineHandle override;
@@ -911,6 +914,7 @@ namespace mikoto::renderer::d3d12 {
 
         MKT_NODISCARD auto CreateSwapChain( const rhi::SwapChainDescription& description ) -> rhi::SwapChainHandle override;
 
+        MKT_NODISCARD auto GetMaxSceneMultisampling() const -> rhi::Multisampling override;
         MKT_NODISCARD auto SupportsSceneMultisampling( renderer::rhi::Multisampling samples ) const -> bool override;
 
         MKT_NODISCARD auto GetQueue( rhi::QueueType type ) -> rhi::IQueue* override;

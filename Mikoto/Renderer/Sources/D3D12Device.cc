@@ -4606,6 +4606,35 @@ namespace mikoto::renderer::d3d12 {
         return rhi::SwapChainHandle::CreateEmpty();
     }
 
+    auto Device::GetDenoiserInputSizes( const rhi::DenoiserDescription &description ) -> rhi::DenoiserInputSizes {
+        // No denoiser upscales here: inputs have the output's size.
+        return {
+            .mOptimal = description.mOutputSize,
+            .mMinimum = description.mOutputSize,
+            .mMaximum = description.mOutputSize,
+        };
+    }
+
+    auto Device::CreateDenoiser( const rhi::DenoiserDescription &description ) -> rhi::DenoiserHandle {
+        // Never ready; its error says the backend has no denoiser.
+        auto denoiser{ rhi::DenoiserHandle::New( description ) };
+        denoiser->Initialize( this );
+
+        return denoiser;
+    }
+
+    auto Device::GetMaxSceneMultisampling() const -> rhi::Multisampling {
+        for ( auto index{ core::as<core::u32>( rhi::Multisampling::eMsaaX16 ) }; index > 0; --index ) {
+            const auto samples{ core::as<rhi::Multisampling>( index ) };
+
+            if ( SupportsSceneMultisampling( samples ) ) {
+                return samples;
+            }
+        }
+
+        return rhi::Multisampling::eMsaaX1;
+    }
+
     auto Device::SupportsSceneMultisampling( renderer::rhi::Multisampling samples ) const -> bool {
         // Both attachments must support the requested sample count.
         for ( const auto format: { DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_D32_FLOAT } ) {

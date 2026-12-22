@@ -137,7 +137,7 @@ namespace mikoto::renderer::rhi {
          *       until all GPU recordings using it have completed.
          * @see ICommandList::InitializeDenoiser(), ICommandList::DispatchDenoiser()
          */
-        MKT_NODISCARD virtual auto CreateDenoiser( const DenoiserDescription &description ) -> DenoiserHandle;
+        MKT_NODISCARD virtual auto CreateDenoiser( const DenoiserDescription &description ) -> DenoiserHandle = 0;
 
         /**
          * Queries recommended input dimensions for the requested output dimensions.
@@ -160,7 +160,7 @@ namespace mikoto::renderer::rhi {
          *       Other feature/backend combinations return the native-size fallback.
          * @see CreateDenoiser(), DenoiserInputSizes
          */
-        MKT_NODISCARD virtual auto GetDenoiserInputSizes( const DenoiserDescription &description ) -> DenoiserInputSizes;
+        MKT_NODISCARD virtual auto GetDenoiserInputSizes( const DenoiserDescription &description ) -> DenoiserInputSizes = 0;
 
         /**
          * Creates a hardware video decoder from parsed stream configuration.
@@ -175,7 +175,7 @@ namespace mikoto::renderer::rhi {
          *          video decoder implementation, no decode queue, or no configuration.
          * @note Unsupported stream parameters and backend initialization failures throw exceptions.
          */
-        MKT_NODISCARD virtual auto CreateVideoDecoder( const VideoDecoderDescription& description ) -> VideoDecoderHandle;
+        MKT_NODISCARD virtual auto CreateVideoDecoder( const VideoDecoderDescription& description ) -> VideoDecoderHandle = 0;
 
         /**
          * Creates a texture from an RHI description.
@@ -209,7 +209,7 @@ namespace mikoto::renderer::rhi {
          * @param description Size, alignment, memory types and resource category.
          * @returns The created block, or an empty handle when placed resources are unsupported.
          */
-        MKT_NODISCARD virtual auto CreateMemoryBlock( const GpuMemoryBlockDescription& description ) -> GpuMemoryBlockHandle;
+        MKT_NODISCARD virtual auto CreateMemoryBlock( const GpuMemoryBlockDescription& description ) -> GpuMemoryBlockHandle = 0;
 
         /**
          * Creates a texture inside an existing memory block, without its own allocation.
@@ -221,14 +221,14 @@ namespace mikoto::renderer::rhi {
          * @param offset Byte offset aligned to the texture's GpuMemoryRequirements.
          * @returns The created texture.
          */
-        MKT_NODISCARD virtual auto CreatePlacedTexture( const TextureCreateDescription& description, GpuMemoryBlockHandle block, core::usize offset ) -> TextureHandle;
+        MKT_NODISCARD virtual auto CreatePlacedTexture( const TextureCreateDescription& description, GpuMemoryBlockHandle block, core::usize offset ) -> TextureHandle = 0;
 
         /**
          * Reports whether textures can be placed in shared memory blocks.
          *
          * @returns True when CreateMemoryBlock and CreatePlacedTexture alias memory.
          */
-        MKT_NODISCARD virtual auto SupportsPlacedResources() const -> bool;
+        MKT_NODISCARD virtual auto SupportsPlacedResources() const -> bool = 0;
 
         /**
          * Queries the memory a texture would need when placed, without creating it.
@@ -236,7 +236,7 @@ namespace mikoto::renderer::rhi {
          * @param description Texture creation parameters.
          * @returns Size, alignment, memory types and category; zero size when unsupported.
          */
-        MKT_NODISCARD virtual auto GetMemoryRequirements( const TextureCreateDescription& description ) const -> GpuMemoryRequirements;
+        MKT_NODISCARD virtual auto GetMemoryRequirements( const TextureCreateDescription& description ) const -> GpuMemoryRequirements = 0;
 
         /**
          * Creates immutable sampler state from an RHI description.
@@ -490,7 +490,7 @@ namespace mikoto::renderer::rhi {
          * Tests both HDR color and depth through SupportsSceneMultisampling.
          * Returns eMsaaX1 when the backend cannot render a multisampled scene.
          */
-        MKT_NODISCARD auto GetMaxSceneMultisampling() const -> Multisampling;
+        MKT_NODISCARD virtual auto GetMaxSceneMultisampling() const -> Multisampling = 0;
 
         /**
          * Returns allocated GPU memory in bytes.

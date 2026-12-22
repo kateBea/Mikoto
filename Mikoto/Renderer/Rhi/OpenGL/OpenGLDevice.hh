@@ -450,6 +450,16 @@ namespace mikoto::renderer::opengl {
 
         MKT_NODISCARD auto CreateBuffer( const renderer::rhi::BufferCreateDescription &description ) -> renderer::rhi::BufferHandle override;
 
+        MKT_NODISCARD auto CreateDenoiser( const rhi::DenoiserDescription &description ) -> rhi::DenoiserHandle override;
+        MKT_NODISCARD auto GetDenoiserInputSizes( const rhi::DenoiserDescription &description ) -> rhi::DenoiserInputSizes override;
+
+        MKT_NODISCARD auto SupportsPlacedResources() const -> bool override;
+        MKT_NODISCARD auto CreateMemoryBlock( const rhi::GpuMemoryBlockDescription &description ) -> rhi::GpuMemoryBlockHandle override;
+        MKT_NODISCARD auto GetMemoryRequirements( const rhi::TextureCreateDescription &description ) const -> rhi::GpuMemoryRequirements override;
+        MKT_NODISCARD auto CreatePlacedTexture( const rhi::TextureCreateDescription &description, rhi::GpuMemoryBlockHandle block, core::usize offset ) -> rhi::TextureHandle override;
+
+        MKT_NODISCARD auto CreateVideoDecoder( const rhi::VideoDecoderDescription &description ) -> rhi::VideoDecoderHandle override;
+
         MKT_NODISCARD auto CreateSampler( const renderer::rhi::SamplerCreateDescription &description ) -> renderer::rhi::SamplerHandle override;
 
         MKT_NODISCARD auto CreatePipeline( const renderer::rhi::ComputePipelineDescription &description ) -> renderer::rhi::PipelineHandle override;
@@ -506,6 +516,7 @@ namespace mikoto::renderer::opengl {
         MKT_NODISCARD auto IsGraphicsApi( renderer::rhi::GraphicsAPI api ) const -> bool override;
 
         MKT_NODISCARD auto GetState() const -> eastl::shared_ptr<DeviceState>;
+        MKT_NODISCARD auto GetMaxSceneMultisampling() const -> rhi::Multisampling override;
         MKT_NODISCARD auto SupportsSceneMultisampling( renderer::rhi::Multisampling samples ) const -> bool override;
         MKT_NODISCARD auto CreateQueryPool( const renderer::rhi::QueryPoolDescription &description ) -> renderer::rhi::QueryPoolHandle override;
         MKT_NODISCARD auto GetQueryCapabilities( renderer::rhi::QueryType type, renderer::rhi::QueueType queue ) const -> renderer::rhi::QueryCapabilities override;

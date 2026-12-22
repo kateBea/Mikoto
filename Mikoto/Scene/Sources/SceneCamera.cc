@@ -37,6 +37,9 @@
 
 namespace mikoto::scene {
 
+    // Roll while Z or C is held, degrees per second; X levels the view.
+    static constexpr core::f32 kRollDegreesPerSecond{ 60.0f };
+
     using namespace mikoto::core;
     using namespace mikoto::platform;
 
@@ -138,9 +141,11 @@ namespace mikoto::scene {
         mPitch = glm::asin( glm::clamp( mForward.y, -1.0f, 1.0f ) );
         mTargetAngles = { mYaw, mPitch };
 
-        // Rebase both navigation modes on the displayed pose without residual motion.
+        // Rebase both navigation modes on the displayed pose without residual motion. A new pose
+        // is level: framing, view presets and resets clear the roll.
         mPositionVelocity = {};
         mAngleVelocity = {};
+        mRoll = mTargetRoll = mRollVelocity = 0.0f;
 
         mOrbitTarget = mTargetOrbitTarget = mPosition + mForward * mOrbitDistance;
         mTargetOrbitDistance = mOrbitDistance;
@@ -480,6 +485,23 @@ namespace mikoto::scene {
 
         const float speed{ mMovementSpeed * static_cast<float>( timeStep ) };
 
+        // Roll, in both navigation modes: a Dutch angle on the view's own axis.
+        const float rollStep{ glm::radians( kRollDegreesPerSecond ) * static_cast<float>( timeStep ) };
+
+        if ( mWindow->IsKeyPressed( platform::Key_Z ) ) {
+            mTargetRoll -= rollStep;
+        }
+
+        if ( mWindow->IsKeyPressed( platform::Key_C ) ) {
+            mTargetRoll += rollStep;
+        }
+
+        if ( mWindow->IsKeyPressed( platform::Key_X ) ) {
+            mTargetRoll = 0.0f;
+        }
+
+        mTargetRoll = std::remainder( mTargetRoll, glm::two_pi<float>() );
+
         if ( mNavigationMode == CameraNavigationMode::eOrbit ) {
             // Pan the pivot and eye together; dolly changes only radius. Mouse
             // rotation remains independent of both, even while inputs overlap.
@@ -540,7 +562,8 @@ namespace mikoto::scene {
     auto SceneCamera::Interpolate( const double timeStep ) -> void {
         MKT_BEGIN_PROFILER();
 
-        const bool rotationAtRest{ mYaw == mTargetAngles.x && mPitch == mTargetAngles.y && mAngleVelocity == core::float2{} };
+        const bool rotationAtRest{ mYaw == mTargetAngles.x && mPitch == mTargetAngles.y && mAngleVelocity == core::float2{} && mRoll == mTargetRoll &&
+                                   mRollVelocity == 0.0f };
         const bool positionAtRest{ mNavigationMode == CameraNavigationMode::eOrbit
             ? mOrbitTarget == mTargetOrbitTarget && mOrbitVelocity == core::float3{} &&
                   mOrbitDistance == mTargetOrbitDistance && mOrbitDistanceVelocity == 0.0f
@@ -556,6 +579,7 @@ namespace mikoto::scene {
         const float dt{ static_cast<float>( timeStep ) };
         mYaw = std::remainder( math::SmoothDampAngle( mYaw, mTargetAngles.x, mAngleVelocity.x, mSmoothTime, dt ), glm::two_pi<float>() );
         mPitch = math::SmoothDamp( mPitch, mTargetAngles.y, mAngleVelocity.y, mSmoothTime, dt );
+        mRoll = std::remainder( math::SmoothDampAngle( mRoll, mTargetRoll, mRollVelocity, mSmoothTime, dt ), glm::two_pi<float>() );
 
         const float cosPitch{ glm::cos( mPitch ) };
         mForward = { glm::sin( mYaw ) * cosPitch, glm::sin( mPitch ), -glm::cos( mYaw ) * cosPitch };
@@ -654,7 +678,9 @@ namespace mikoto::scene {
         // Build orientation at the origin before adding translation. At large
         // coordinates, position + a short direction can round into a vertical
         // or zero vector and make LookAt's basis degenerate.
-        const core::float3 viewUp{ glm::cross( mRightVector, mForward ) };
+        // Roll turns the level up about the view axis; positive leans it to the right.
+        const core::float3 levelUp{ glm::cross( mRightVector, mForward ) };
+        const core::float3 viewUp{ mRoll == 0.0f ? levelUp : glm::angleAxis( mRoll, glm::normalize( mForward ) ) * levelUp };
         mView = glm::translate( glm::lookAt( core::float3{ 0.0f }, mForward, viewUp ), -mPosition );
     }
 

@@ -41,6 +41,7 @@ namespace mikoto::scene {
         mMinPitch = glm::clamp( mMinPitch, -kSpringArmPitchLimit, kSpringArmPitchLimit );
         mMaxPitch = glm::clamp( mMaxPitch, mMinPitch, kSpringArmPitchLimit );
         mPitch = glm::clamp( mPitch, mMinPitch, mMaxPitch );
+        mRoll = glm::clamp( mRoll, -kSpringArmRollLimit, kSpringArmRollLimit );
 
         mRotationSpeed = glm::max( mRotationSpeed, 0.0f );
         mZoomSensitivity = glm::max( mZoomSensitivity, 0.0f );

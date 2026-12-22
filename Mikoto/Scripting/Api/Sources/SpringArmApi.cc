@@ -81,6 +81,14 @@ namespace mikoto::scripting::api {
         Modify( self, [value]( scene::SpringArmComponent &arm ) { arm.mPitch = value; } );
     }
 
+    auto SpringArm::GetRoll( scene::Actor &self ) -> core::f32 {
+        return RequireArm( self ).mRoll;
+    }
+
+    auto SpringArm::SetRoll( scene::Actor &self, core::f32 value ) -> void {
+        Modify( self, [value]( scene::SpringArmComponent &arm ) { arm.mRoll = value; } );
+    }
+
     auto SpringArm::GetShoulderOffset( scene::Actor &self ) -> core::f32 {
         return RequireArm( self ).mShoulderOffset;
     }

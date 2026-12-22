@@ -15,7 +15,9 @@
 #ifndef MIKOTO_EDITOR_SURFACE_PICK_HH
 #define MIKOTO_EDITOR_SURFACE_PICK_HH
 
+#include <EASTL/functional.h>
 #include <EASTL/optional.h>
+#include <EASTL/span.h>
 
 #include <entt/entity/entity.hpp>
 
@@ -38,13 +40,25 @@ namespace mikoto::editor {
     /**
      * The nearest surface a ray meets, for placing things on it ( decals ). Meshes are tested
      * triangle by triangle on the CPU, after their bounds; physics colliders ( terrain, collision
-     * shapes ) answer where no mesh does. Skinned meshes are tested in their bind pose.
+     * shapes ) answer where no mesh does. Skinned meshes are tested in their bind pose. Actors in
+     * @p ignore ( by id ) are looked through, as an actor being placed looks through itself.
      *
      * Triangles: Moller and Trumbore, "Fast, Minimum Storage Ray/Triangle Intersection", 1997.
      * https://www.graphics.cornell.edu/pubs/1997/MT97.pdf
      */
     MKT_NODISCARD auto PickSurface( scene::World &world, const core::float3 &origin, const core::float3 &direction,
-        core::f32 maxDistance ) -> eastl::optional<SurfaceHit>;
+        core::f32 maxDistance, eastl::span<const core::u64> ignore = {} ) -> eastl::optional<SurfaceHit>;
+
+    /** A world point's place on screen in pixels; false when it is behind the eye. */
+    using ScreenProjection = eastl::function<bool( const core::float3 &point, core::float2 &screen )>;
+
+    /**
+     * The mesh vertex of the actors in @p actors ( by id ) that shows nearest @p mouse on screen,
+     * within @p radius pixels, in world space ( skinned meshes in their bind pose ). For vertex
+     * snapping: every vertex is projected, so pass only the actors in play.
+     */
+    MKT_NODISCARD auto FindNearestVertex( scene::World &world, eastl::span<const core::u64> actors, const ScreenProjection &project,
+        const core::float2 &mouse, core::f32 radius ) -> eastl::optional<core::float3>;
 
     /** Rotation that puts a decal on a surface: its +Y along @p normal ( it projects along -Y ),
      * its X along @p right made perpendicular to the normal, so the image reads upright from there. */

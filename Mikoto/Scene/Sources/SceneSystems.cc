@@ -28,6 +28,7 @@
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
 #include <Scene/Systems/ReflectionProbeSystem.hh>
+#include <Scene/Systems/CameraShakeSystem.hh>
 #include <Scene/Systems/SpringArmSystem.hh>
 #include <Scene/Systems/SceneSystems.hh>
 #include <Scene/World.hh>
@@ -46,6 +47,7 @@ namespace mikoto::scene {
     static constexpr eastl::string_view kCaptureSystemName{ "Scene.Captures" };
     static constexpr eastl::string_view kReflectionProbeSystemName{ "Scene.ReflectionProbes" };
     static constexpr eastl::string_view kSpringArmSystemName{ "Scene.SpringArms" };
+    static constexpr eastl::string_view kCameraShakeSystemName{ "Scene.CameraShakes" };
 
     // Captures resolved without a heap allocation in the common case.
     static constexpr core::usize kInlineCaptureViews{ 4 };
@@ -450,11 +452,13 @@ namespace mikoto::scene {
         WorldSystemRegistry::Register( kCaptureSystemName, [] { return eastl::make_unique<CaptureSystem>(); } );
         WorldSystemRegistry::Register( kReflectionProbeSystemName, [] { return eastl::make_unique<ReflectionProbeSystem>(); } );
         WorldSystemRegistry::Register( kSpringArmSystemName, [] { return eastl::make_unique<SpringArmSystem>(); } );
+        // After the spring arms: shakes fade with the distance from the camera they placed.
+        WorldSystemRegistry::Register( kCameraShakeSystemName, [] { return eastl::make_unique<CameraShakeSystem>(); } );
         mediaplayer::VideoWorldSystem::Register();
     }
 
     auto UnregisterSceneSystems() -> void {
-        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kWindSystemName, kParticleSystemName, kAudioSystemName, kWaterSystemName, kCaptureSystemName, kReflectionProbeSystemName, kSpringArmSystemName } ) {
+        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kWindSystemName, kParticleSystemName, kAudioSystemName, kWaterSystemName, kCaptureSystemName, kReflectionProbeSystemName, kSpringArmSystemName, kCameraShakeSystemName } ) {
             WorldSystemRegistry::Unregister( name );
         }
 

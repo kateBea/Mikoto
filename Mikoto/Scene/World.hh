@@ -51,6 +51,7 @@
 #include <Physics/ContactEvents.hh>
 #include <Physics/PhysicsWorldDescription.hh>
 
+#include <Scene/CameraShake.hh>
 #include <Scene/Component.hh>
 #include <Scene/DebugDraw.hh>
 #include <Scene/Actor.hh>
@@ -417,6 +418,12 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetDebugDraw() -> DebugDrawList &;
         MKT_NODISCARD auto GetDebugDraw() const -> const DebugDrawList &;
 
+        /** The camera shakes playing in Play and their sum for the main camera this frame, which
+         * the game views add to its view ( CameraShakeSystem ); cleared when Play stops.
+         */
+        MKT_NODISCARD auto GetCameraShakes() -> CameraShakePlayer &;
+        MKT_NODISCARD auto GetCameraShakes() const -> const CameraShakePlayer &;
+
         /** FFT water surfaces the renderer read back, for buoyancy ( a thread-safe cache ). */
         MKT_NODISCARD auto GetWaterSurfaces() const -> const WaterSurfaceSnapshots &;
         MKT_NODISCARD auto IsSimulating() const -> bool;
@@ -588,6 +595,7 @@ namespace mikoto::scene {
         animation::AnimationWorld mAnimation{};
         WindField mWind{};
         DebugDrawList mDebugDraw{};
+        CameraShakePlayer mCameraShakes{};
         WaterSurfaceSnapshots mWaterSurfaces{};
         entt::registry mRegistry{};
         WorldState mWorldState{ WorldState::eIdle };

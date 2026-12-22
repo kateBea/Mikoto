@@ -2634,6 +2634,7 @@ namespace mikoto::scene {
         emitter << YAML::Key << "Pitch" << YAML::Value << arm.mPitch;
         emitter << YAML::Key << "MinPitch" << YAML::Value << arm.mMinPitch;
         emitter << YAML::Key << "MaxPitch" << YAML::Value << arm.mMaxPitch;
+        emitter << YAML::Key << "Roll" << YAML::Value << arm.mRoll;
         emitter << YAML::Key << "RotationSpeed" << YAML::Value << arm.mRotationSpeed;
         emitter << YAML::Key << "ZoomSensitivity" << YAML::Value << arm.mZoomSensitivity;
         emitter << YAML::Key << "ShoulderOffset" << YAML::Value << arm.mShoulderOffset;
@@ -2664,6 +2665,7 @@ namespace mikoto::scene {
         arm.mPitch = node["Pitch"].as<core::f32>( arm.mPitch );
         arm.mMinPitch = node["MinPitch"].as<core::f32>( arm.mMinPitch );
         arm.mMaxPitch = node["MaxPitch"].as<core::f32>( arm.mMaxPitch );
+        arm.mRoll = node["Roll"].as<core::f32>( arm.mRoll );
         arm.mRotationSpeed = node["RotationSpeed"].as<core::f32>( arm.mRotationSpeed );
         arm.mZoomSensitivity = node["ZoomSensitivity"].as<core::f32>( arm.mZoomSensitivity );
         arm.mShoulderOffset = node["ShoulderOffset"].as<core::f32>( arm.mShoulderOffset );
@@ -2696,6 +2698,115 @@ namespace mikoto::scene {
         emitter << YAML::Key << "ResolutionY" << YAML::Value << document.mResolution.y;
         emitter << YAML::Key << "Interactive" << YAML::Value << document.mInteractive;
         emitter << YAML::EndMap;
+    }
+
+    // A shake's layers as their channels' amplitudes and frequencies by axis, and their keys.
+    static auto SerializeCameraShake( const CameraShake &shake, YAML::Emitter &emitter ) -> void {
+        const auto axes{ []( const eastl::array<CameraShakeChannel, kCameraShakeAxes> &channels, bool amplitude ) {
+            return core::float3{ amplitude ? channels[0].mAmplitude : channels[0].mFrequency, amplitude ? channels[1].mAmplitude : channels[1].mFrequency,
+                amplitude ? channels[2].mAmplitude : channels[2].mFrequency };
+        } };
+
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "Duration" << YAML::Value << shake.mDuration;
+        emitter << YAML::Key << "BlendIn" << YAML::Value << shake.mBlendIn;
+        emitter << YAML::Key << "BlendOut" << YAML::Value << shake.mBlendOut;
+        emitter << YAML::Key << "Layers" << YAML::Value << YAML::BeginSeq;
+
+        for ( const auto &layer: shake.mLayers ) {
+            emitter << YAML::BeginMap;
+            emitter << YAML::Key << "Pattern" << YAML::Value << static_cast<core::u32>( layer.mPattern );
+            emitter << YAML::Key << "LocationAmplitude" << YAML::Value << axes( layer.mLocation, true );
+            emitter << YAML::Key << "LocationFrequency" << YAML::Value << axes( layer.mLocation, false );
+            emitter << YAML::Key << "RotationAmplitude" << YAML::Value << axes( layer.mRotation, true );
+            emitter << YAML::Key << "RotationFrequency" << YAML::Value << axes( layer.mRotation, false );
+            emitter << YAML::Key << "FieldOfViewAmplitude" << YAML::Value << layer.mFieldOfView.mAmplitude;
+            emitter << YAML::Key << "FieldOfViewFrequency" << YAML::Value << layer.mFieldOfView.mFrequency;
+            emitter << YAML::Key << "Keys" << YAML::Value << YAML::BeginSeq;
+
+            for ( const auto &key: layer.mKeys ) {
+                emitter << YAML::BeginMap;
+                emitter << YAML::Key << "Time" << YAML::Value << key.mTime;
+                emitter << YAML::Key << "Location" << YAML::Value << key.mLocation;
+                emitter << YAML::Key << "Rotation" << YAML::Value << key.mRotation;
+                emitter << YAML::Key << "FieldOfView" << YAML::Value << key.mFieldOfView;
+                emitter << YAML::EndMap;
+            }
+
+            emitter << YAML::EndSeq;
+            emitter << YAML::EndMap;
+        }
+
+        emitter << YAML::EndSeq;
+        emitter << YAML::EndMap;
+    }
+
+    static auto DeserializeCameraShake( const YAML::Node &node ) -> CameraShake {
+        CameraShake shake{};
+        shake.mDuration = node["Duration"].as<core::f32>( shake.mDuration );
+        shake.mBlendIn = node["BlendIn"].as<core::f32>( shake.mBlendIn );
+        shake.mBlendOut = node["BlendOut"].as<core::f32>( shake.mBlendOut );
+
+        const auto read{ []( const YAML::Node &value ) { return value ? value.as<core::float3>() : core::float3{}; } };
+
+        if ( const auto layers{ node["Layers"] }; layers && layers.IsSequence() ) {
+            for ( const auto &entry: layers ) {
+                CameraShakeLayer layer{};
+                layer.mPattern = static_cast<CameraShakePattern>( entry["Pattern"].as<core::u32>( 0 ) );
+                const auto locationAmplitude{ read( entry["LocationAmplitude"] ) };
+                const auto locationFrequency{ read( entry["LocationFrequency"] ) };
+                const auto rotationAmplitude{ read( entry["RotationAmplitude"] ) };
+                const auto rotationFrequency{ read( entry["RotationFrequency"] ) };
+
+                for ( core::u32 axis{}; axis < kCameraShakeAxes; ++axis ) {
+                    layer.mLocation[axis] = { .mAmplitude = locationAmplitude[axis], .mFrequency = locationFrequency[axis] };
+                    layer.mRotation[axis] = { .mAmplitude = rotationAmplitude[axis], .mFrequency = rotationFrequency[axis] };
+                }
+
+                layer.mFieldOfView = { .mAmplitude = entry["FieldOfViewAmplitude"].as<core::f32>( 0.0f ),
+                    .mFrequency = entry["FieldOfViewFrequency"].as<core::f32>( layer.mFieldOfView.mFrequency ) };
+
+                if ( const auto keys{ entry["Keys"] }; keys && keys.IsSequence() ) {
+                    for ( const auto &key: keys ) {
+                        layer.mKeys.push_back( { .mTime = key["Time"].as<core::f32>( 0.0f ), .mLocation = read( key["Location"] ),
+                            .mRotation = read( key["Rotation"] ), .mFieldOfView = key["FieldOfView"].as<core::f32>( 0.0f ) } );
+                    }
+                }
+
+                shake.mLayers.push_back( eastl::move( layer ) );
+            }
+        }
+
+        shake.Sanitize();
+        return shake;
+    }
+
+    static auto SerializeComponent( const CameraShakeSourceComponent &source, YAML::Emitter &emitter ) -> void {
+        emitter << YAML::BeginMap;
+        emitter << YAML::Key << "Scale" << YAML::Value << source.mScale;
+        emitter << YAML::Key << "InnerRadius" << YAML::Value << source.mInnerRadius;
+        emitter << YAML::Key << "OuterRadius" << YAML::Value << source.mOuterRadius;
+        emitter << YAML::Key << "Falloff" << YAML::Value << source.mFalloff;
+        emitter << YAML::Key << "PlayOnStart" << YAML::Value << source.mPlayOnStart;
+        emitter << YAML::Key << "Shake" << YAML::Value;
+        SerializeCameraShake( source.mShake, emitter );
+        emitter << YAML::EndMap;
+    }
+
+    static auto DeserializeCameraShakeSource( const YAML::Node &node ) -> CameraShakeSourceComponent {
+        CameraShakeSourceComponent source{};
+        source.mScale = node["Scale"].as<core::f32>( source.mScale );
+        source.mInnerRadius = node["InnerRadius"].as<core::f32>( source.mInnerRadius );
+        source.mOuterRadius = node["OuterRadius"].as<core::f32>( source.mOuterRadius );
+        source.mFalloff = node["Falloff"].as<core::f32>( source.mFalloff );
+        source.mPlayOnStart = node["PlayOnStart"].as<bool>( false );
+
+        if ( const auto shake{ node["Shake"] }; shake && shake.IsMap() ) {
+            source.mShake = DeserializeCameraShake( shake );
+        }
+
+        source.Sanitize();
+        return source;
     }
 
     static auto DeserializeUiDocument( const YAML::Node &node ) -> UiDocumentComponent {
@@ -3029,6 +3140,7 @@ namespace mikoto::scene {
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( DecalComponent, "DecalComponent" );
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( ReflectionProbeComponent, "ReflectionProbeComponent" );
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( SpringArmComponent, "SpringArmComponent" );
+        MKT_SERIALIZE_COMPONENT_IF_PRESENT( CameraShakeSourceComponent, "CameraShakeSourceComponent" );
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( UiDocumentComponent, "UiDocumentComponent" );
 
         if ( root->HasComponent<TextComponent>() ) {
@@ -3731,6 +3843,7 @@ namespace mikoto::scene {
             eastl::optional<DecalComponent> mDecal{};
             eastl::optional<ReflectionProbeComponent> mReflectionProbe{};
             eastl::optional<SpringArmComponent> mSpringArm{};
+            eastl::optional<CameraShakeSourceComponent> mCameraShakeSource{};
             eastl::optional<UiDocumentComponent> mUiDocument{};
             core::u32 mDecalLayers{ MeshComponent::kDecalLayersAutomatic };
             MeshComponent::DecalMeshMode mDecalMeshMode{ MeshComponent::DecalMeshMode::eNone };
@@ -4760,6 +4873,10 @@ namespace mikoto::scene {
                     record.mSpringArm = DeserializeSpringArm( arm );
                 }
 
+                if ( const auto shake{ object["CameraShakeSourceComponent"] } ) {
+                    record.mCameraShakeSource = DeserializeCameraShakeSource( shake );
+                }
+
                 if ( const auto ui{ object["UiDocumentComponent"] } ) {
                     record.mUiDocument = DeserializeUiDocument( ui );
                 }
@@ -5091,6 +5208,10 @@ namespace mikoto::scene {
 
                 if ( record.mSpringArm ) {
                     entity->AddComponent<SpringArmComponent>( *record.mSpringArm );
+                }
+
+                if ( record.mCameraShakeSource ) {
+                    entity->AddComponent<CameraShakeSourceComponent>( *record.mCameraShakeSource );
                 }
 
                 if ( record.mUiDocument ) {
@@ -5635,6 +5756,14 @@ namespace mikoto::scene {
         return mWind;
     }
 
+    auto World::GetCameraShakes() -> CameraShakePlayer & {
+        return mCameraShakes;
+    }
+
+    auto World::GetCameraShakes() const -> const CameraShakePlayer & {
+        return mCameraShakes;
+    }
+
     auto World::GetDebugDraw() -> DebugDrawList & {
         return mDebugDraw;
     }
@@ -5719,6 +5848,7 @@ namespace mikoto::scene {
             mTimeScale = 1.0f;
             mContactEvents.clear();
             mDebugDraw.Clear();
+            mCameraShakes.Clear();
         }
 
         mWorldState = state;
@@ -6893,6 +7023,7 @@ namespace mikoto::scene {
                 copy.template operator()<DecalComponent>();
                 copy.template operator()<ReflectionProbeComponent>();
                 copy.template operator()<SpringArmComponent>();
+                copy.template operator()<CameraShakeSourceComponent>();
                 copy.template operator()<UiDocumentComponent>();
                 // Instance copying shares the recipe but starts with no live particles.
                 copy.template operator()<ParticleSimulatorComponent>();

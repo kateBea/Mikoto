@@ -149,9 +149,10 @@ namespace mikoto::editor {
                 mGameCamera.SetViewportSize( mContext.mEditorState->mGamePreviewSize.x, mContext.mEditorState->mGamePreviewSize.y );
             }
 
+            // Camera shakes move the view only, on top of the camera actor's pose.
             const auto &world{ transform.GetWorldTransform() };
             const auto pose{ scene::Camera::ExtractRenderPose( world ) };
-            mGameCamera.SetRenderPose( pose );
+            scene::ApplyCameraShake( mGameCamera, pose, mContext.mEditorState->mActiveScene->GetCameraShakes().GetOffset() );
             mContext.mEditorState->mGameCamera = &mGameCamera;
 
             break;

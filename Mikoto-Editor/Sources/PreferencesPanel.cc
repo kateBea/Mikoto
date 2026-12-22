@@ -301,6 +301,13 @@ namespace mikoto::editor {
         mState->mCenterPivot = table["viewport"]["center_pivot"].value_or( true );
         mState->mTransformChildren = table["viewport"]["transform_children"].value_or( true );
 
+        auto &snap{ mState->mViewSettings.mSnap };
+        const TransformSnap defaults{};
+        snap.mMove = table["viewport"]["snap_move"].value_or( defaults.mMove );
+        snap.mRotate = table["viewport"]["snap_rotate"].value_or( defaults.mRotate );
+        snap.mScale = table["viewport"]["snap_scale"].value_or( defaults.mScale );
+        snap.mWorldGrid = table["viewport"]["snap_world_grid"].value_or( defaults.mWorldGrid );
+
         using ToolsLayout = EditorState::ViewSettings::ToolsLayout;
         using OrientationAnchor = EditorState::ViewSettings::OrientationAnchor;
         using VertexVisibility = EditorState::ViewSettings::SoftBodyVertexVisibility;
@@ -346,7 +353,7 @@ namespace mikoto::editor {
                                 { "show_status_date_time", mState->mShowStatusDateTime },
                                 { "header_gradient_color", toml::array{ color.r, color.g, color.b, color.a } },
                                 { "toolbar_buttons", std::move( toolbarButtons ) } } },
-            { "viewport", toml::table{ { "vsync", mVsync }, { "performance_overlay", mPerformanceOverlay }, { "utility_overlay", mUtilityOverlay }, { "center_pivot", mState->mCenterPivot }, { "transform_children", mState->mTransformChildren }, { "cloth_vertices", as<i32>( mState->mViewSettings.mSoftBodyVertexVisibility ) }, { "tools_layout", as<i32>( mState->mViewSettings.mToolsLayout ) }, { "orientation_anchor", as<i32>( mState->mViewSettings.mOrientationAnchor ) }, { "classic_orientation_anchor", as<i32>( mState->mViewSettings.mClassicOrientationAnchor ) } } }, { "scripting", toml::table{ { "editor", mState->mExternalEditor.GetC_Str() } } },
+            { "viewport", toml::table{ { "vsync", mVsync }, { "performance_overlay", mPerformanceOverlay }, { "utility_overlay", mUtilityOverlay }, { "center_pivot", mState->mCenterPivot }, { "transform_children", mState->mTransformChildren }, { "cloth_vertices", as<i32>( mState->mViewSettings.mSoftBodyVertexVisibility ) }, { "tools_layout", as<i32>( mState->mViewSettings.mToolsLayout ) }, { "orientation_anchor", as<i32>( mState->mViewSettings.mOrientationAnchor ) }, { "classic_orientation_anchor", as<i32>( mState->mViewSettings.mClassicOrientationAnchor ) }, { "snap_move", mState->mViewSettings.mSnap.mMove }, { "snap_rotate", mState->mViewSettings.mSnap.mRotate }, { "snap_scale", mState->mViewSettings.mSnap.mScale }, { "snap_world_grid", mState->mViewSettings.mSnap.mWorldGrid } } }, { "scripting", toml::table{ { "editor", mState->mExternalEditor.GetC_Str() } } },
             { "mcp", CaptureMcpSettings( mState->mMcpSettings ) }
         };
 

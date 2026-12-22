@@ -178,8 +178,10 @@ namespace mikoto::scene {
         const auto release{ 1.0f - std::exp( -kArmReleaseSpeed * dt ) };
         state.mLength = reach < state.mLength ? reach : state.mLength + ( reach - state.mLength ) * release;
 
-        // The camera: at the arm's end, looking along the arm ( Euler YXZ: yaw, then pitch ).
-        const auto rotation{ glm::angleAxis( yaw, kUp ) * glm::angleAxis( glm::radians( arm.mPitch ), core::float3{ 1.0f, 0.0f, 0.0f } ) };
+        // The camera: at the arm's end, looking along the arm ( Euler YXZ: yaw, then pitch ), rolled
+        // about its own view axis ( local -Z ), so a positive roll leans the view's up to the right.
+        const auto rotation{ glm::angleAxis( yaw, kUp ) * glm::angleAxis( glm::radians( arm.mPitch ), core::float3{ 1.0f, 0.0f, 0.0f } ) *
+                             glm::angleAxis( glm::radians( arm.mRoll ), core::float3{ 0.0f, 0.0f, -1.0f } ) };
         const auto scale{ camera->GetComponent<TransformComponent>().GetScale() };
         world.SetActorWorldPose( camera->Get(), pivot + core::double3{ direction * state.mLength }, rotation, scale );
 

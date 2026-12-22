@@ -24,6 +24,7 @@
 #include <EASTL/utility.h>
 #include <EASTL/vector.h>
 
+#include <Application/ModalTransform.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/SurfacePick.hh>
 
@@ -176,8 +177,29 @@ namespace mikoto::editor {
 
         auto DrawManipulationGizmos() -> void;
 
-        // One undo step per gizmo drag: the pose at the start, recorded on release.
-        auto BeginGizmoUndo( core::u64 id, bool screenText ) -> void;
+        /** Blender's G, R and S on @p actor, whose gizmo frame is @p frame; true while one runs,
+         * in place of the gizmo. */
+        auto UpdateModalTransform( scene::Actor &actor, const core::float4x4 &frame, const core::float3 &localCenter,
+            const core::float4x4 &parentWorld, bool screenText, const math::GizmoBounds &pivotBounds ) -> bool;
+
+        /** V held: the selection's vertex nearest the mouse is marked, and dragging it puts it on
+         * the nearest vertex of the mesh under the cursor ( Unity's vertex snapping ). True while V
+         * is held over the scene, in place of the gizmo. */
+        auto UpdateVertexSnap( scene::Actor &actor, const core::float4x4 &frame, const core::float3 &localCenter, const core::float4x4 &parentWorld,
+            bool screenText ) -> bool;
+
+        /** End: @p actor dropped onto what is below its pivot, its box ( @p pivotBounds, about the
+         * pivot ) resting there, as Unreal's End does. */
+        auto DropToSurface( scene::Actor &actor, const core::float4x4 &frame, const core::float3 &localCenter, const core::float4x4 &parentWorld,
+            const math::GizmoBounds &pivotBounds ) -> void;
+        MKT_NODISCARD auto GetModalTransformView() const -> ModalTransformView;
+
+        /** Writes an edited gizmo frame back to @p actor's local transform. */
+        auto ApplyGizmoFrame( scene::Actor &actor, const core::float4x4 &frame, const core::float3 &localCenter, const core::float4x4 &parentWorld ) -> void;
+
+        // One undo step per gizmo drag or modal transform: the pose at the start, recorded on
+        // release under @p labelKey ( "undo_move", "undo_rotate"... ).
+        auto BeginGizmoUndo( core::u64 id, bool screenText, core::cstr labelKey ) -> void;
         auto CommitGizmoUndo() -> void;
 
         MKT_NODISCARD auto IsDisplayTextureValid() const -> bool;
@@ -221,14 +243,36 @@ namespace mikoto::editor {
 
         imgui::GizmoType mGizmoType{ imgui::GizmoType::eTranslation };
         bool mUniversalRotating{};// The universal gizmo's held handle is its rotation ring.
+        bool mUniversalScaling{}; // or its scale handles.
         imgui::GizmoMode mGizmoMode{ imgui::GizmoMode::eLocal };
         bool mDraggingGizmo{};
         core::float3 mGizmoDragCenter{};
+        core::float3 mGizmoDragStart{};// the pivot where the drag began, for snapping moves to the grid
         core::RevisionTracked::Revision mGizmoDragRevision{};
+
+        // G, R or S running on mModalActor, about its local pivot; ImGui's frame of its last
+        // update, so a transform the viewport stopped updating ends. A right click that cancels
+        // it keeps the camera still until the button is up.
+        ModalTransform mModalTransform{};
+        core::u64 mModalActor{};
+        core::float3 mModalCenter{};
+        core::i32 mModalFrame{};
+        bool mModalHoldsRightMouse{};
+
+        // A vertex snap drag: the actor, its gizmo frame and grabbed vertex at the start.
+        struct VertexSnapDrag {
+            core::u64 mActor{};
+            core::float4x4 mStart{ 1.0f };
+            core::float3 mCenter{};
+            core::float3 mVertex{};
+        };
+
+        eastl::optional<VertexSnapDrag> mVertexSnap{};
 
         // The drag being recorded: the actor, its local pose and its children's at the start.
         // Screen-space text moves its text placement instead, so it is captured whole.
         core::u64 mGizmoUndoActor{};
+        core::cstr mGizmoUndoLabel{ "undo_transform" };
         eastl::vector<eastl::pair<core::u64, core::float4x4>> mGizmoUndoPoses{};
         eastl::optional<ActorSnapshot> mGizmoUndoText{};
 

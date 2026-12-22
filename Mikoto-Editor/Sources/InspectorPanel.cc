@@ -71,6 +71,7 @@
 #include <Application/DecalInspector.hh>
 #include <Application/ReflectionProbeInspector.hh>
 #include <Application/SceneUndo.hh>
+#include <Application/CameraShakeInspector.hh>
 #include <Application/SpringArmInspector.hh>
 #include <Application/UiDocumentInspector.hh>
 #include <Application/EditorState.hh>
@@ -4127,6 +4128,15 @@ namespace mikoto::editor {
         }
     }
 
+    // Camera shake sources: the section is CameraShakeInspector's; edits mark the scene unsaved.
+    auto InspectorPanel::DrawCameraShakeSourceComponentTab( scene::Actor &entity ) -> void {
+        const auto owner{ entity.GetComponent<scene::TagComponent>().GetGuid() };
+
+        if ( CameraShakeInspector::DrawSource( entity.GetComponent<scene::CameraShakeSourceComponent>(), mState->mActiveScene, owner ) ) {
+            mState->mHasUnsavedChanges = true;
+        }
+    }
+
     // UI documents: the section is UiDocumentInspector's; edits mark the scene unsaved.
     auto InspectorPanel::DrawUiDocumentComponentTab( scene::Actor &entity ) -> void {
         const auto owner{ entity.GetComponent<scene::TagComponent>().GetGuid() };
@@ -6088,6 +6098,7 @@ namespace mikoto::editor {
 
         RegisterComponent<scene::CameraComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_camera" ).c_str() ), ICON_MD_CAMERA_ALT ), &InspectorPanel::DrawCameraComponentTab, "Rendering" );
         RegisterComponent<scene::SpringArmComponent>( string::Format( "{} {}", ICON_MD_VIDEOCAM, MKT_LOC( "inspector_spring_arm" ) ), &InspectorPanel::DrawSpringArmComponentTab, "Rendering" );
+        RegisterComponent<scene::CameraShakeSourceComponent>( string::Format( "{} {}", ICON_MD_VIBRATION, MKT_LOC( "camera_shake_source" ) ), &InspectorPanel::DrawCameraShakeSourceComponentTab, "Rendering" );
 
         RegisterComponent<scene::BehaviourComponent>( string::Format( "{} {}", ICON_MD_CODE, MKT_LOC( "inspector_behaviours" ) ), &InspectorPanel::DrawBehavioursComponentTab, "Scripting" );
 

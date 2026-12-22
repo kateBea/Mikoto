@@ -90,6 +90,8 @@ namespace mikoto::editor {
         changed |= ImGui::DragFloat( MKT_LOC( "spring_arm_pitch" ).c_str(), &arm.mPitch, kAngleSpeed, arm.mMinPitch, arm.mMaxPitch );
         changed |= ImGui::DragFloat( MKT_LOC( "spring_arm_min_pitch" ).c_str(), &arm.mMinPitch, kAngleSpeed, -scene::kSpringArmPitchLimit, scene::kSpringArmPitchLimit );
         changed |= ImGui::DragFloat( MKT_LOC( "spring_arm_max_pitch" ).c_str(), &arm.mMaxPitch, kAngleSpeed, -scene::kSpringArmPitchLimit, scene::kSpringArmPitchLimit );
+        changed |= ImGui::DragFloat( MKT_LOC( "spring_arm_roll" ).c_str(), &arm.mRoll, kAngleSpeed, -scene::kSpringArmRollLimit, scene::kSpringArmRollLimit );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "spring_arm_roll_help" ).c_str() );
         changed |= ImGui::SliderFloat( MKT_LOC( "spring_arm_rotation_speed" ).c_str(), &arm.mRotationSpeed, 0.0f, kMaxSpeed );
 
         ImGui::SeparatorText( MKT_LOC( "spring_arm_shoulder" ).c_str() );

@@ -23,6 +23,7 @@ namespace mikoto::scene {
     // The shortest arm, and how far pitch may turn before the view flips.
     inline constexpr core::f32 kSpringArmMinLength{ 0.1f };
     inline constexpr core::f32 kSpringArmPitchLimit{ 89.0f };
+    inline constexpr core::f32 kSpringArmRollLimit{ 180.0f };
 
     // Orbit and Zoom steps at a speed of 1.
     inline constexpr core::f32 kOrbitDegreesPerPixel{ 0.15f };
@@ -50,6 +51,7 @@ namespace mikoto::scene {
         core::f32 mPitch{ -15.0f };
         core::f32 mMinPitch{ -70.0f };
         core::f32 mMaxPitch{ 60.0f };
+        core::f32 mRoll{};// degrees about the view axis ( a Dutch angle ); positive leans the view right
 
         // Orbit turns kOrbitDegreesPerPixel per mouse pixel and Zoom kZoomMetresPerNotch per wheel
         // notch, each times these.

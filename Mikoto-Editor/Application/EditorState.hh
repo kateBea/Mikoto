@@ -31,6 +31,7 @@
 #include <Application/AssetImportDialog.hh>
 #include <Application/ProjectCreationDialog.hh>
 #include <Application/TerrainTools.hh>
+#include <Application/TransformSnap.hh>
 #include <Application/UndoHistory.hh>
 #include <Application/WorkspaceOperation.hh>
 
@@ -199,6 +200,8 @@ namespace mikoto::editor {
             bool mExposureOverride{};
             core::f32 mExposure{ 1.0f };
             core::f32 mLineWidth{ 1.0f };
+            // Ctrl's steps for the gizmo and G, R, S.
+            TransformSnap mSnap{};
         } mViewSettings{};
 
         struct ToolbarSettings {

@@ -580,6 +580,11 @@ namespace mikoto::scene {
         core::float2 mAngleVelocity{};
         core::float2 mTargetAngles{};// yaw, pitch in radians
 
+        // Roll about the view axis ( Camera::mRoll is the shown one ), radians; positive leans the
+        // view's up to the right. Z and C turn it while navigating, X levels it.
+        core::f32 mTargetRoll{};
+        core::f32 mRollVelocity{};
+
         CameraNavigationMode mNavigationMode{ CameraNavigationMode::eFly };
         core::float3 mOrbitTarget{};
         core::float3 mTargetOrbitTarget{};

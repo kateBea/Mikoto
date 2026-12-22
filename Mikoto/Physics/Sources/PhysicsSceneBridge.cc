@@ -411,11 +411,14 @@ namespace mikoto::physics {
     }
 
     auto PhysicsSceneBridge::CastRay( const RayCast &ray, const bool staticOnly ) const -> RayCastHit {
+        return CastRay( ray, PhysicsQueryFilter{ .mStaticOnly = staticOnly } );
+    }
+
+    auto PhysicsSceneBridge::CastRay( const RayCast &ray, const PhysicsQueryFilter &filter ) const -> RayCastHit {
         MKT_BEGIN_PROFILER();
 
         // Rays and hits are relative to the world's origin, like the scene's float matrices.
-        const auto hit{ mWorld->CastRay( PhysicsRay{ .mOrigin = ToAbsolute( ray.GetOrigin() ), .mDirection = ray.GetDirection() },
-            PhysicsQueryFilter{ .mStaticOnly = staticOnly } ) };
+        const auto hit{ mWorld->CastRay( PhysicsRay{ .mOrigin = ToAbsolute( ray.GetOrigin() ), .mDirection = ray.GetDirection() }, filter ) };
 
         if ( !hit.mHit ) {
             return {};

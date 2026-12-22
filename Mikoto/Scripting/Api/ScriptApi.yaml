@@ -394,6 +394,20 @@ types:
         params: [ { name: center, type: Vector3 }, { name: radius, type: f32 }, { name: color, type: Color, default: "1, 1, 1, 1" }, { name: duration, type: f32, default: 0 } ]
         doc: Draws a sphere as three circles about its axes, as DrawLine ( Unity's Gizmos.DrawWireSphere ); for trigger and overlap radii.
 
+  - name: CameraShake
+    kind: static
+    doc: Shakes the game camera's view ( Unreal's Start Camera Shake ) with the default handheld jolt, for hits, landings and nearby explosions. The shake moves the view only, never the camera actor, and adds to any CameraShakeSource shakes playing. For a shake of your own ( patterns, keys, a reach in metres ) put a CameraShakeSource on an actor.
+    members:
+      - method: Play
+        params: [ { name: intensity, type: f32, default: 1 }, { name: duration, type: f32, default: 0.5 } ]
+        doc: Starts a shake scaled by intensity ( 1 is a firm jolt ) lasting duration seconds of gameplay time; 0 shakes until StopAll.
+      - method: StopAll
+        params: [ { name: immediately, type: bool, default: false } ]
+        doc: Fades every shake out over its blend out, or ends them at once.
+      - method: IsShaking
+        returns: bool
+        doc: Whether any shake is playing.
+
   - name: Input
     kind: static
     doc: Keyboard, mouse, gamepads and the project's input actions ( Project Settings ). Down and Up are true for exactly one frame. Everything reads as released while the game view does not have focus.
@@ -1234,6 +1248,9 @@ types:
       - property: Pitch
         type: f32
         doc: The arm's pitch in degrees, within its range; negative looks down.
+      - property: Roll
+        type: f32
+        doc: The view's roll about its own axis in degrees ( a Dutch angle, or banking into a turn ), -180 to 180; positive leans the view right.
       - property: ShoulderOffset
         type: f32
         doc: Metres the camera sits beside the target, on the shoulder RightShoulder picks.
@@ -1264,6 +1281,40 @@ types:
         params: [ { name: maxDistance, type: f32, default: 200 } ]
         returns: Vector3
         doc: The point under the centre of the screen, where an over-the-shoulder shot should go. The ray starts at the target's depth, so walls between the camera and the target don't count; with nothing hit, the point maxDistance metres along the view.
+
+  - name: CameraShakeSource
+    kind: object
+    component: true
+    doc: A camera shake made in the Inspector ( Unreal's Camera Shake Source ) - noise, wave or keyed layers with a blend in and out - that shakes the game camera from this actor. It reaches full strength within InnerRadius and fades out by OuterRadius, measured from the main camera.
+    members:
+      - property: Scale
+        type: f32
+        doc: Multiplies the shake's strength.
+      - property: InnerRadius
+        type: f32
+        doc: Metres within which the camera feels the whole shake.
+      - property: OuterRadius
+        type: f32
+        doc: Metres beyond which the camera feels nothing; 0 reaches everywhere at full strength.
+      - property: Falloff
+        type: f32
+        doc: How the strength drops between the radii; 1 is linear, higher drops sooner.
+      - property: Duration
+        type: f32
+        doc: The shake's length in seconds; 0 shakes until stopped.
+      - property: PlayOnStart
+        type: bool
+        doc: Whether the shake starts when Play starts.
+      - property: IsPlaying
+        type: bool
+        readonly: true
+        doc: Whether one of this source's shakes is playing.
+      - method: Play
+        params: [ { name: scale, type: f32, default: 1 } ]
+        doc: Starts the shake once more, times scale and Scale; shakes already playing go on.
+      - method: Stop
+        params: [ { name: immediately, type: bool, default: false } ]
+        doc: Fades this source's shakes out over the blend out, or ends them at once.
 
   - name: UiDocument
     kind: object

@@ -1,0 +1,3892 @@
+# Camera shake demo: shake sources, shake patterns, shakes from scripts and camera roll.
+{
+  "Version": 5,
+  "RelativeAssetPaths": true,
+  "Scene": "Camera_Shake",
+  "EnvironmentLightingSource": 0,
+  "ToneMapping": 0,
+  "Objects": [
+    {
+      "Type": 5,
+      "ID": 1,
+      "TagComponent": {
+        "Name": "Floor",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          -0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          26.0,
+          0.1,
+          28.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 0
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 3,
+      "ID": 2,
+      "TagComponent": {
+        "Name": "Sun",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 0,
+        "Directional": {
+          "Color": [
+            1,
+            0.96,
+            0.9
+          ],
+          "Direction": [
+            -0.35,
+            -0.75,
+            -0.55
+          ],
+          "Illuminance": 30000,
+          "CastShadows": true,
+          "AngularRadius": 0.266
+        }
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 3,
+      "TagComponent": {
+        "Name": "Sky light",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyLightComponent": {
+        "Enabled": true,
+        "Source": 0,
+        "Intensity": 0.5,
+        "OcclusionEnabled": true,
+        "OcclusionDistance": 45,
+        "OcclusionSamplesPerFrame": 2
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 4,
+      "TagComponent": {
+        "Name": "Daylight HDR skybox ( Animation Playground )",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0.1,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "SkyboxMaterialComponent": {
+        "MaterialPath": "../../Animation_Playground/Assets/Materials/Playground_Environment.mktmtl"
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 5,
+      "TagComponent": {
+        "Name": "Range control",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15.0,
+          0.0,
+          6.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ImpactRange",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 5,
+      "ID": 6,
+      "TagComponent": {
+        "Name": "Range / lane",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15.0,
+          0.01,
+          -9.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.06,
+          0.01,
+          15.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 7,
+      "TagComponent": {
+        "Name": "Impact 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.0,
+          0.015,
+          1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.015,
+          1.2
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      },
+      "CameraShakeSourceComponent": {
+        "Scale": 1.0,
+        "InnerRadius": 6.0,
+        "OuterRadius": 32.0,
+        "Falloff": 1.5,
+        "PlayOnStart": false,
+        "Shake": {
+          "Duration": 0.9,
+          "BlendIn": 0.02,
+          "BlendOut": 0.7,
+          "Layers": [
+            {
+              "Pattern": 0,
+              "LocationAmplitude": [
+                0.15,
+                0.15,
+                0.08
+              ],
+              "LocationFrequency": [
+                16,
+                16,
+                12
+              ],
+              "RotationAmplitude": [
+                3.0,
+                3.0,
+                2.0
+              ],
+              "RotationFrequency": [
+                14,
+                14,
+                10
+              ],
+              "FieldOfViewAmplitude": 1.5,
+              "FieldOfViewFrequency": 6.0,
+              "Keys": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 8,
+      "TagComponent": {
+        "Name": "Impact flash 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.0,
+          0.3,
+          1.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.005,
+          0.005,
+          0.005
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 9,
+      "TagComponent": {
+        "Name": "Impact 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -13.0,
+          0.015,
+          -5.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.015,
+          1.2
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      },
+      "CameraShakeSourceComponent": {
+        "Scale": 1.0,
+        "InnerRadius": 6.0,
+        "OuterRadius": 32.0,
+        "Falloff": 1.5,
+        "PlayOnStart": false,
+        "Shake": {
+          "Duration": 0.9,
+          "BlendIn": 0.02,
+          "BlendOut": 0.7,
+          "Layers": [
+            {
+              "Pattern": 0,
+              "LocationAmplitude": [
+                0.15,
+                0.15,
+                0.08
+              ],
+              "LocationFrequency": [
+                16,
+                16,
+                12
+              ],
+              "RotationAmplitude": [
+                3.0,
+                3.0,
+                2.0
+              ],
+              "RotationFrequency": [
+                14,
+                14,
+                10
+              ],
+              "FieldOfViewAmplitude": 1.5,
+              "FieldOfViewFrequency": 6.0,
+              "Keys": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 10,
+      "TagComponent": {
+        "Name": "Impact flash 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -13.0,
+          0.3,
+          -5.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.005,
+          0.005,
+          0.005
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 11,
+      "TagComponent": {
+        "Name": "Impact 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.0,
+          0.015,
+          -12.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.015,
+          1.2
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      },
+      "CameraShakeSourceComponent": {
+        "Scale": 1.0,
+        "InnerRadius": 6.0,
+        "OuterRadius": 32.0,
+        "Falloff": 1.5,
+        "PlayOnStart": false,
+        "Shake": {
+          "Duration": 0.9,
+          "BlendIn": 0.02,
+          "BlendOut": 0.7,
+          "Layers": [
+            {
+              "Pattern": 0,
+              "LocationAmplitude": [
+                0.15,
+                0.15,
+                0.08
+              ],
+              "LocationFrequency": [
+                16,
+                16,
+                12
+              ],
+              "RotationAmplitude": [
+                3.0,
+                3.0,
+                2.0
+              ],
+              "RotationFrequency": [
+                14,
+                14,
+                10
+              ],
+              "FieldOfViewAmplitude": 1.5,
+              "FieldOfViewFrequency": 6.0,
+              "Keys": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 12,
+      "TagComponent": {
+        "Name": "Impact flash 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.0,
+          0.3,
+          -12.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.005,
+          0.005,
+          0.005
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 13,
+      "TagComponent": {
+        "Name": "Impact 4",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -13.0,
+          0.015,
+          -20.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.015,
+          1.2
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 7
+      },
+      "CameraShakeSourceComponent": {
+        "Scale": 1.0,
+        "InnerRadius": 6.0,
+        "OuterRadius": 32.0,
+        "Falloff": 1.5,
+        "PlayOnStart": false,
+        "Shake": {
+          "Duration": 0.9,
+          "BlendIn": 0.02,
+          "BlendOut": 0.7,
+          "Layers": [
+            {
+              "Pattern": 0,
+              "LocationAmplitude": [
+                0.15,
+                0.15,
+                0.08
+              ],
+              "LocationFrequency": [
+                16,
+                16,
+                12
+              ],
+              "RotationAmplitude": [
+                3.0,
+                3.0,
+                2.0
+              ],
+              "RotationFrequency": [
+                14,
+                14,
+                10
+              ],
+              "FieldOfViewAmplitude": 1.5,
+              "FieldOfViewFrequency": 6.0,
+              "Keys": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 14,
+      "TagComponent": {
+        "Name": "Impact flash 4",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -13.0,
+          0.3,
+          -20.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          0.005,
+          0.005,
+          0.005
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Sphere.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 8
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 15,
+      "TagComponent": {
+        "Name": "range / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -15.0,
+          1.3,
+          9.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.7,
+          1.1,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 16,
+      "TagComponent": {
+        "Name": "range / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.45,
+          2.0500000000000003,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "1  Distance",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 17,
+      "TagComponent": {
+        "Name": "range / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -17.45,
+          1.7000000000000004,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Shells land down the range. Each impact has a Camera shake\nsource: full strength within 6 m of the camera, nothing past\n32 m. Stand at the front, then walk down the range and\nwatch the near and far impacts change places.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 18,
+      "TagComponent": {
+        "Name": "Pad / Handheld",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.2,
+          0.02,
+          3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.3,
+          0.02,
+          1.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 9
+      },
+      "CameraShakeSourceComponent": {
+        "Scale": 1.0,
+        "InnerRadius": 0.0,
+        "OuterRadius": 0.0,
+        "Falloff": 1.0,
+        "PlayOnStart": false,
+        "Shake": {
+          "Duration": 0.0,
+          "BlendIn": 0.5,
+          "BlendOut": 0.5,
+          "Layers": [
+            {
+              "Pattern": 0,
+              "LocationAmplitude": [
+                0.015,
+                0.015,
+                0.0
+              ],
+              "LocationFrequency": [
+                1.2,
+                1.2,
+                1.0
+              ],
+              "RotationAmplitude": [
+                0.6,
+                0.8,
+                0.4
+              ],
+              "RotationFrequency": [
+                0.8,
+                0.6,
+                0.5
+              ],
+              "FieldOfViewAmplitude": 0.0,
+              "FieldOfViewFrequency": 0.0,
+              "Keys": []
+            }
+          ]
+        }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ShakePad",
+          "Enabled": true,
+          "Fields": "{\"Radius\":1.3,\"Label\":\"Handheld\"}"
+        }
+      ]
+    },
+    {
+      "Type": 4,
+      "ID": 19,
+      "TagComponent": {
+        "Name": "Pad / Handheld / label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.5,
+          0.05,
+          4.85
+        ],
+        "Rotation": [
+          -90,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Handheld\nPerlin noise",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 20,
+      "TagComponent": {
+        "Name": "Pad / Ship deck",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.8,
+          0.02,
+          3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.3,
+          0.02,
+          1.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 10
+      },
+      "CameraShakeSourceComponent": {
+        "Scale": 1.0,
+        "InnerRadius": 0.0,
+        "OuterRadius": 0.0,
+        "Falloff": 1.0,
+        "PlayOnStart": false,
+        "Shake": {
+          "Duration": 0.0,
+          "BlendIn": 1.0,
+          "BlendOut": 1.0,
+          "Layers": [
+            {
+              "Pattern": 1,
+              "LocationAmplitude": [
+                0.0,
+                0.25,
+                0.0
+              ],
+              "LocationFrequency": [
+                0,
+                0.12,
+                0
+              ],
+              "RotationAmplitude": [
+                2.0,
+                0.0,
+                6.0
+              ],
+              "RotationFrequency": [
+                0.1,
+                0,
+                0.08
+              ],
+              "FieldOfViewAmplitude": 0.0,
+              "FieldOfViewFrequency": 0.0,
+              "Keys": []
+            }
+          ]
+        }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ShakePad",
+          "Enabled": true,
+          "Fields": "{\"Radius\":1.3,\"Label\":\"Ship deck\"}"
+        }
+      ]
+    },
+    {
+      "Type": 4,
+      "ID": 21,
+      "TagComponent": {
+        "Name": "Pad / Ship deck / label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.1,
+          0.05,
+          4.85
+        ],
+        "Rotation": [
+          -90,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Ship deck\nWave",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 22,
+      "TagComponent": {
+        "Name": "Pad / Recoil",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.2,
+          0.02,
+          -3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.3,
+          0.02,
+          1.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 11
+      },
+      "CameraShakeSourceComponent": {
+        "Scale": 1.0,
+        "InnerRadius": 0.0,
+        "OuterRadius": 0.0,
+        "Falloff": 1.0,
+        "PlayOnStart": false,
+        "Shake": {
+          "Duration": 0.0,
+          "BlendIn": 0.05,
+          "BlendOut": 0.1,
+          "Layers": [
+            {
+              "Pattern": 2,
+              "LocationAmplitude": [
+                0,
+                0,
+                0
+              ],
+              "LocationFrequency": [
+                0,
+                0,
+                0
+              ],
+              "RotationAmplitude": [
+                0,
+                0,
+                0
+              ],
+              "RotationFrequency": [
+                0,
+                0,
+                0
+              ],
+              "FieldOfViewAmplitude": 0.0,
+              "FieldOfViewFrequency": 0.0,
+              "Keys": [
+                {
+                  "Time": 0.0,
+                  "Location": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "Rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "FieldOfView": 0.0
+                },
+                {
+                  "Time": 0.04,
+                  "Location": [
+                    0,
+                    0.01,
+                    0.06
+                  ],
+                  "Rotation": [
+                    2.5,
+                    0.3,
+                    0.4
+                  ],
+                  "FieldOfView": -1.5
+                },
+                {
+                  "Time": 0.16,
+                  "Location": [
+                    0,
+                    0.0,
+                    0.01
+                  ],
+                  "Rotation": [
+                    0.4,
+                    0.0,
+                    0.0
+                  ],
+                  "FieldOfView": -0.2
+                },
+                {
+                  "Time": 0.25,
+                  "Location": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "Rotation": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "FieldOfView": 0.0
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ShakePad",
+          "Enabled": true,
+          "Fields": "{\"Radius\":1.3,\"Label\":\"Recoil\"}"
+        }
+      ]
+    },
+    {
+      "Type": 4,
+      "ID": 23,
+      "TagComponent": {
+        "Name": "Pad / Recoil / label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -8.5,
+          0.05,
+          -1.15
+        ],
+        "Rotation": [
+          -90,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Recoil\nKeyframes",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 24,
+      "TagComponent": {
+        "Name": "Pad / Earthquake",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.8,
+          0.02,
+          -3.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.3,
+          0.02,
+          1.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 12
+      },
+      "CameraShakeSourceComponent": {
+        "Scale": 1.0,
+        "InnerRadius": 0.0,
+        "OuterRadius": 0.0,
+        "Falloff": 1.0,
+        "PlayOnStart": false,
+        "Shake": {
+          "Duration": 0.0,
+          "BlendIn": 1.5,
+          "BlendOut": 1.0,
+          "Layers": [
+            {
+              "Pattern": 0,
+              "LocationAmplitude": [
+                0.05,
+                0.05,
+                0.05
+              ],
+              "LocationFrequency": [
+                9,
+                9,
+                9
+              ],
+              "RotationAmplitude": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "RotationFrequency": [
+                7,
+                7,
+                7
+              ],
+              "FieldOfViewAmplitude": 0.0,
+              "FieldOfViewFrequency": 0.0,
+              "Keys": []
+            },
+            {
+              "Pattern": 1,
+              "LocationAmplitude": [
+                0.0,
+                0.08,
+                0.0
+              ],
+              "LocationFrequency": [
+                0,
+                1.5,
+                0
+              ],
+              "RotationAmplitude": [
+                0.0,
+                0.0,
+                1.5
+              ],
+              "RotationFrequency": [
+                0,
+                0,
+                0.7
+              ],
+              "FieldOfViewAmplitude": 0.0,
+              "FieldOfViewFrequency": 0.0,
+              "Keys": []
+            }
+          ]
+        }
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ShakePad",
+          "Enabled": true,
+          "Fields": "{\"Radius\":1.3,\"Label\":\"Earthquake\"}"
+        }
+      ]
+    },
+    {
+      "Type": 4,
+      "ID": 25,
+      "TagComponent": {
+        "Name": "Pad / Earthquake / label",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -4.1,
+          0.05,
+          -1.15
+        ],
+        "Rotation": [
+          -90,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Earthquake\nNoise + wave",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 26,
+      "TagComponent": {
+        "Name": "pads / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -5.0,
+          1.3,
+          9.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.7,
+          1.1,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 27,
+      "TagComponent": {
+        "Name": "pads / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.45,
+          2.0500000000000003,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "2  Patterns",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 28,
+      "TagComponent": {
+        "Name": "pads / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -7.45,
+          1.7000000000000004,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Stand on a pad to play its shake, step off to fade it out.\nHandheld is Perlin noise, Ship deck slow waves, Recoil\nkeyframes and Earthquake two layers added. Select a pad\nto edit its layers live in the Inspector.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 29,
+      "TagComponent": {
+        "Name": "Tower / step 1",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          0.125,
+          4.7
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.125,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 30,
+      "TagComponent": {
+        "Name": "Tower / step 2",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          0.25,
+          4.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.25,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 31,
+      "TagComponent": {
+        "Name": "Tower / step 3",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          0.375,
+          3.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.375,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 32,
+      "TagComponent": {
+        "Name": "Tower / step 4",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          0.5,
+          2.9
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.5,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 33,
+      "TagComponent": {
+        "Name": "Tower / step 5",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          0.625,
+          2.3000000000000003
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.625,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 34,
+      "TagComponent": {
+        "Name": "Tower / step 6",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          0.75,
+          1.7000000000000002
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.75,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 35,
+      "TagComponent": {
+        "Name": "Tower / step 7",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          0.875,
+          1.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          0.875,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 36,
+      "TagComponent": {
+        "Name": "Tower / step 8",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          1.0,
+          0.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          1.0,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 37,
+      "TagComponent": {
+        "Name": "Tower / step 9",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          1.125,
+          -0.09999999999999964
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          1.125,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 38,
+      "TagComponent": {
+        "Name": "Tower / step 10",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          1.25,
+          -0.7000000000000002
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          1.25,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 39,
+      "TagComponent": {
+        "Name": "Tower / step 11",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          1.375,
+          -1.2999999999999998
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.2,
+          1.375,
+          0.3
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 40,
+      "TagComponent": {
+        "Name": "Tower / top",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          1.5,
+          -3.0999999999999996
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1.5,
+          1.5,
+          1.5
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 13
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 41,
+      "TagComponent": {
+        "Name": "Tower / landing pad",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          0.01,
+          -7.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.0,
+          0.01,
+          2.0
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 6
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 42,
+      "TagComponent": {
+        "Name": "script / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          5.0,
+          1.3,
+          9.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.7,
+          1.1,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 43,
+      "TagComponent": {
+        "Name": "script / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          2.55,
+          2.0500000000000003,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "3  From scripts",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 44,
+      "TagComponent": {
+        "Name": "script / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          2.55,
+          1.7000000000000004,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Press 1, 2 or 3 anywhere: CameraShake.Play( intensity,\nduration ) jolts the view; 0 stops every shake. Climb the\ntower and jump off: the landing shakes harder the farther\nyou fall ( LandingShake.cs ).",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 45,
+      "TagComponent": {
+        "Name": "Crooked room",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.0,
+          2.0,
+          -4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          18.0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 5,
+          "ID": 46,
+          "TagComponent": {
+            "Name": "Crooked room / left wall",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -3.1,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.1,
+              2.0,
+              5.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 14
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 47,
+          "TagComponent": {
+            "Name": "Crooked room / left rail",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -3.0,
+              0.6,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.03,
+              0.04,
+              5.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 15
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 48,
+          "TagComponent": {
+            "Name": "Crooked room / left frame -2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -3.0,
+              0.0,
+              -2.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.45,
+              0.65
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 15
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 49,
+          "TagComponent": {
+            "Name": "Crooked room / left frame +2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              -3.0,
+              0.0,
+              2.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.45,
+              0.65
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 15
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 50,
+          "TagComponent": {
+            "Name": "Crooked room / right wall",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3.1,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.1,
+              2.0,
+              5.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 14
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 51,
+          "TagComponent": {
+            "Name": "Crooked room / right rail",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3.0,
+              0.6,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.03,
+              0.04,
+              5.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 15
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 52,
+          "TagComponent": {
+            "Name": "Crooked room / right frame -2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3.0,
+              0.0,
+              -2.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.45,
+              0.65
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 15
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 53,
+          "TagComponent": {
+            "Name": "Crooked room / right frame +2",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              3.0,
+              0.0,
+              2.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              0.025,
+              0.45,
+              0.65
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 15
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 54,
+          "TagComponent": {
+            "Name": "Crooked room / ceiling",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              2.1,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              3.2,
+              0.1,
+              5.0
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 14
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 55,
+          "TagComponent": {
+            "Name": "Crooked room / back wall",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              -5.1
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              3.2,
+              2.0,
+              0.1
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 14
+          }
+        },
+        {
+          "Type": 5,
+          "ID": 56,
+          "TagComponent": {
+            "Name": "Crooked room / window",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0.3,
+              -5.0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1.1,
+              0.6,
+              0.025
+            ],
+            "Uniform Scale": false
+          },
+          "Children": [],
+          "MeshComponent": {
+            "MeshIndex": 0,
+            "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+          },
+          "MaterialComponent": {
+            "Reference": 15
+          }
+        }
+      ]
+    },
+    {
+      "Type": 3,
+      "ID": 57,
+      "TagComponent": {
+        "Name": "Crooked room / lamp",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.0,
+          3.2,
+          -4.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "LightComponent": {
+        "Type": 1,
+        "Point": {
+          "CastShadows": false,
+          "Color": [
+            1.0,
+            0.85,
+            0.7
+          ],
+          "LuminousPower": 753982,
+          "Radius": 9.0
+        }
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 58,
+      "TagComponent": {
+        "Name": "roll / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          15.0,
+          1.3,
+          9.5
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.7,
+          1.1,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 59,
+      "TagComponent": {
+        "Name": "roll / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.55,
+          2.0500000000000003,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "4  Roll",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 60,
+      "TagComponent": {
+        "Name": "roll / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          12.55,
+          1.7000000000000004,
+          9.6
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Hold Z or C to roll the view, X levels it ( SpringArm.Roll ).\nWalk into the crooked room: while you look down it, the\nview rolls with its 18° lean, so the room looks straight\nand the world tilts.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 5,
+      "ID": 61,
+      "TagComponent": {
+        "Name": "intro / wall",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          1.4,
+          15.0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2.8,
+          1.2,
+          0.08
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "MeshComponent": {
+        "MeshIndex": 0,
+        "ModelPath": "../../MaterialX_Guide/Assets/Models/Box.gltf"
+      },
+      "MaterialComponent": {
+        "Reference": 1
+      },
+      "BoxColliderComponent": {
+        "HalfExtents": [
+          1,
+          1,
+          1
+        ],
+        "Offset": [
+          0,
+          0,
+          0
+        ],
+        "Trigger": false
+      },
+      "RigidBodyComponent": {
+        "BodyType": 0,
+        "Mass": 1.0,
+        "UseGravity": false,
+        "Friction": 0.8,
+        "Restitution": 0.0
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 62,
+      "TagComponent": {
+        "Name": "intro / heading",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.55,
+          2.2499999999999996,
+          15.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Camera shake",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Bold.ttf",
+        "IsWorldText": true,
+        "Size": 0.2,
+        "WorldSize": 0.2,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          1.0,
+          0.82,
+          0.55,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 4,
+      "ID": 63,
+      "TagComponent": {
+        "Name": "intro / text",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          -2.55,
+          1.8999999999999997,
+          15.1
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "TextComponent": {
+        "Contents": "Shakes move the view, never the camera actor, so the game\nkeeps reading a steady camera. Walk to each station: shakes\nfrom places in the world, shake patterns, shakes started by\nscripts, and rolling the view. Scripts are in\nAssets/Scripts/CSharp.",
+        "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+        "IsWorldText": true,
+        "Size": 0.1,
+        "WorldSize": 0.1,
+        "ScreenSize": 32,
+        "Spacing": 0,
+        "WorldSpacing": 0,
+        "ScreenSpacing": 0,
+        "LineSpacing": 1.3,
+        "Alignment": 0,
+        "Backend": 1,
+        "Color": [
+          0.93,
+          0.95,
+          1.0,
+          1.0
+        ],
+        "OutlineWidth": 0.0,
+        "OutlineColor": [
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "Type": 0,
+      "ID": 64,
+      "TagComponent": {
+        "Name": "Player / WASD walk, Shift run, Space jump",
+        "Visibility": true,
+        "Tag": "Player"
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          0.0,
+          19.0
+        ],
+        "Rotation": [
+          0,
+          180,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [
+        {
+          "Type": 0,
+          "ID": 65,
+          "TagComponent": {
+            "Name": "Player visual",
+            "Visibility": true
+          },
+          "TransformComponent": {
+            "Position": [
+              0,
+              0,
+              0
+            ],
+            "Rotation": [
+              0,
+              0,
+              0
+            ],
+            "Scale": [
+              1,
+              1,
+              1
+            ],
+            "Uniform Scale": true
+          },
+          "Children": [
+            {
+              "Type": 5,
+              "ID": 66,
+              "TagComponent": {
+                "Name": "Player / joints",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 0,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 65
+              }
+            },
+            {
+              "Type": 5,
+              "ID": 67,
+              "TagComponent": {
+                "Name": "Player / body",
+                "Visibility": true
+              },
+              "TransformComponent": {
+                "Local Transform": [
+                  [
+                    0.009948707500316236,
+                    0,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0.009948707500316236,
+                    2.2090568264224143e-18,
+                    0
+                  ],
+                  [
+                    0,
+                    -2.2090568264224143e-18,
+                    0.009948707500316236,
+                    0
+                  ],
+                  [
+                    -2.6655413112378242e-08,
+                    0.0032145593396110607,
+                    -0.016524171460887357,
+                    1
+                  ]
+                ],
+                "Uniform Scale": false
+              },
+              "Children": [],
+              "MeshComponent": {
+                "MeshIndex": 1,
+                "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf"
+              },
+              "SkinnedMeshRenderer": {
+                "AnimatorID": 65
+              }
+            }
+          ],
+          "AnimatorComponent": {
+            "ID": 65,
+            "ModelPath": "../../Animation_Playground/Assets/Models/PlayerXbot.gltf",
+            "Clip": "Idle",
+            "Playing": true,
+            "ControllerPlaying": false
+          }
+        }
+      ],
+      "CharacterControllerComponent": {
+        "ControllerType": 0,
+        "Radius": 0.26,
+        "HalfHeight": 0.62,
+        "MaxSlopeAngle": 0.85,
+        "MaxStepHeight": 0.3,
+        "MaxStrength": 120,
+        "GravityFactor": 1,
+        "StickToFloor": true,
+        "Enabled": true
+      },
+      "Behaviours": [
+        {
+          "Id": 1,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ThirdPersonPlayer",
+          "Enabled": true,
+          "Fields": "{}"
+        },
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "LandingShake",
+          "Enabled": true,
+          "Fields": "{}"
+        }
+      ]
+    },
+    {
+      "Type": 6,
+      "ID": 68,
+      "TagComponent": {
+        "Name": "Orbit camera",
+        "Visibility": true,
+        "Tag": "MainCamera"
+      },
+      "TransformComponent": {
+        "Position": [
+          0.0,
+          2.3,
+          22.5
+        ],
+        "Rotation": [
+          -12.0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CameraComponent": {
+        "Projection": 1,
+        "Fov": 52,
+        "Near": 0.05,
+        "Far": 400,
+        "Main": true,
+        "FixedAspect": false,
+        "Viewport": [
+          1920,
+          1080,
+          0
+        ],
+        "ClearFlags": 1,
+        "ClearColor": [
+          0.025,
+          0.035,
+          0.05,
+          1
+        ],
+        "Gamma": 2.0,
+        "Exposure": 0.4,
+        "Vignette": {
+          "Enabled": false
+        },
+        "SkyboxBlur": 1
+      },
+      "AudioListenerComponent": {
+        "Enabled": true
+      },
+      "SpringArmComponent": {
+        "Target": 64,
+        "PivotHeight": 1.6,
+        "ArmLength": 3.5,
+        "MinArmLength": 1.5,
+        "MaxArmLength": 8.0,
+        "Yaw": 0.0,
+        "Pitch": -12.0,
+        "MinPitch": -70.0,
+        "MaxPitch": 60.0,
+        "Roll": 0.0,
+        "RotationSpeed": 1.0,
+        "ZoomSensitivity": 1.0,
+        "ShoulderOffset": 0.6,
+        "HeightNear": 0.0,
+        "HeightFar": 0.4,
+        "RightShoulder": true,
+        "AutoSwapShoulder": true,
+        "ShoulderSwapTime": 0.25,
+        "Collision": true,
+        "ProbeRadius": 0.2,
+        "FollowSpeed": 10.0,
+        "AimArmLength": 1.6,
+        "AimShoulderOffset": 0.75,
+        "AimFieldOfView": 45.0,
+        "AimBlendTime": 0.2,
+        "FieldOfView": 0.0
+      },
+      "Behaviours": [
+        {
+          "Id": 2,
+          "Language": "CSharp",
+          "Source": "Assets/Scripts/CSharp/Mikoto.Scripts.csproj",
+          "Class": "ShakeDemo",
+          "Enabled": true,
+          "Fields": "{\"RoomTilt\":18.0,\"RoomHalfWidth\":3.0,\"RoomHalfDepth\":5.0}"
+        }
+      ]
+    },
+    {
+      "Type": 0,
+      "ID": 69,
+      "TagComponent": {
+        "Name": "Shake HUD",
+        "Visibility": true
+      },
+      "TransformComponent": {
+        "Position": [
+          0,
+          0,
+          0
+        ],
+        "Rotation": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Uniform Scale": false
+      },
+      "Children": [],
+      "CanvasComponent": {
+        "Version": 2,
+        "Overlay": true,
+        "ReferenceSize": [
+          1920,
+          1080
+        ],
+        "WorldScale": 0.001,
+        "SortOrder": 10,
+        "Elements": [
+          {
+            "Id": 1,
+            "Parent": 0,
+            "Name": "Range",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              870
+            ],
+            "Size": [
+              420,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 2,
+            "Parent": 0,
+            "Name": "Pad",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              900
+            ],
+            "Size": [
+              420,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 3,
+            "Parent": 0,
+            "Name": "Script",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              930
+            ],
+            "Size": [
+              420,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 4,
+            "Parent": 0,
+            "Name": "Roll",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              960
+            ],
+            "Size": [
+              420,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              1.0,
+              0.82,
+              0.55,
+              1
+            ],
+            "Text": "",
+            "FontSize": 22,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          },
+          {
+            "Id": 5,
+            "Parent": 0,
+            "Name": "Help",
+            "Type": 3,
+            "Interactable": false,
+            "Visible": true,
+            "Enabled": true,
+            "Layout": 1,
+            "AnchorMin": [
+              0,
+              0
+            ],
+            "AnchorMax": [
+              0,
+              0
+            ],
+            "Pivot": [
+              0,
+              0
+            ],
+            "Position": [
+              40,
+              1030
+            ],
+            "Size": [
+              420,
+              30
+            ],
+            "Scale": [
+              1,
+              1
+            ],
+            "Rotation": 0,
+            "Color": [
+              0.93,
+              0.95,
+              1.0,
+              1
+            ],
+            "Text": "WASD: walk    Shift: run    Space: jump    Right mouse: orbit    1 / 2 / 3: jolt    0: stop    Z / C: roll    X: level",
+            "FontSize": 22,
+            "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
+            "Thickness": 1,
+            "Rounding": 0,
+            "Value": 0,
+            "OutlineWidth": 2.0,
+            "OutlineColor": [
+              0.02,
+              0.02,
+              0.03,
+              0.85
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "Materials": [
+    {
+      "MaterialPath": "../Assets/Materials/Floor.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Wall.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pedestal.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/CSharp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Lua.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Cpp.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Lane_Glow.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Crater.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Impact_Flash.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pad_Handheld.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pad_Ship.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pad_Recoil.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Pad_Quake.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Concrete.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Crooked_Room.mktmtl"
+    },
+    {
+      "MaterialPath": "../Assets/Materials/Room_Accent.mktmtl"
+    }
+  ],
+  "Atmosphere": {
+    "SunIlluminanceLux": 100000,
+    "UseDirectionalLight": true,
+    "GroundHeight": 0.1,
+    "WorldUnitsPerKilometer": 1000,
+    "MieScale": 1,
+    "GroundAlbedo": 0.17,
+    "AerialPerspective": false
+  }
+}

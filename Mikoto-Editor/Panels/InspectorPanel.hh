@@ -98,6 +98,7 @@ namespace mikoto::editor {
         auto DrawDecalComponentTab( scene::Actor &entity ) -> void;
         auto DrawReflectionProbeComponentTab( scene::Actor &entity ) -> void;
         auto DrawSpringArmComponentTab( scene::Actor &entity ) -> void;
+        auto DrawCameraShakeSourceComponentTab( scene::Actor &entity ) -> void;
         auto DrawUiDocumentComponentTab( scene::Actor &entity ) -> void;
         auto DrawTilemapComponentTab( scene::Actor &entity ) -> void;
         auto DrawAudioComponentTab( scene::Actor &entity ) -> void;

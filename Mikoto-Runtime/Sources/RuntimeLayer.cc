@@ -134,8 +134,9 @@ namespace mikoto::runtime {
 
         // Share the editor/renderer's orthonormal pose extraction: nested
         // nonuniformly scaled nodes must not introduce camera scale or shear.
+        // Camera shakes move the view only, on top of the camera actor's pose.
         const auto pose{ scene::Camera::ExtractRenderPose( transform->GetWorldTransform() ) };
-        mCamera.SetRenderPose( pose );
+        scene::ApplyCameraShake( mCamera, pose, mScene->GetCameraShakes().GetOffset() );
 
     }
 

@@ -29,6 +29,7 @@
 #include <Scene/Components/DecalComponent.hh>
 #include <Scene/Components/ReflectionProbeComponent.hh>
 #include <Scene/Components/SpringArmComponent.hh>
+#include <Scene/Components/CameraShakeSourceComponent.hh>
 #include <Scene/Components/UiDocumentComponent.hh>
 
 #endif// MIKOTO_SCENE_COMPONENT_HH

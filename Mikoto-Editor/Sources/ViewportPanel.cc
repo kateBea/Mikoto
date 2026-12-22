@@ -56,6 +56,7 @@
 #include <Application/AnimationAssignment.hh>
 #include <Application/DecalInspector.hh>
 #include <Application/SurfacePick.hh>
+#include <Application/TransformSnap.hh>
 #include <Application/EditorState.hh>
 
 #include <Logging/Logger.hh>
@@ -117,6 +118,49 @@ namespace mikoto::editor {
     // Decal box face handles: half the square's side and the pick radius, in pixels.
     static constexpr core::f32 kDecalHandleHalfSize{ 5.0f };
     static constexpr core::f32 kDecalHandlePickRadius{ 9.0f };
+    // The snapping steps' ranges in the view settings: metres, degrees and scale factor.
+    static constexpr core::f32 kMinMoveStep{ 0.01f };
+    static constexpr core::f32 kMaxMoveStep{ 10.0f };
+    static constexpr core::f32 kMinRotateStep{ 1.0f };
+    static constexpr core::f32 kMaxRotateStep{ 90.0f };
+    static constexpr core::f32 kMinScaleStep{ 0.01f };
+    static constexpr core::f32 kMaxScaleStep{ 1.0f };
+
+    // How far below its pivot End looks for something to drop the selection on, metres.
+    static constexpr core::f32 kDropDistance{ 10000.0f };
+
+    // An actor and every actor under it: what moves with it, and what surface snapping looks through.
+    static auto CollectActorTree( const scene::World &world, core::u64 root ) -> eastl::vector<core::u64> {
+        eastl::vector<core::u64> actors{ root };
+
+        for ( core::usize index{}; index < actors.size(); ++index ) {
+            if ( const auto *actor{ world.FindByID( actors[index] ) } ) {
+                for ( const auto child: actor->GetComponent<scene::RelationComponent>().GetChildren() ) {
+                    actors.push_back( child );
+                }
+            }
+        }
+
+        return actors;
+    }
+
+    // Vertex snapping: the selection's vertex is the nearest one to the mouse anywhere on screen;
+    // a target vertex counts within kVertexTargetRadius pixels of it. Markers are squares.
+    static constexpr core::f32 kVertexSourceRadius{ 100000.0f };
+    static constexpr core::f32 kVertexTargetRadius{ 48.0f };
+    static constexpr core::f32 kVertexMarkerHalfSize{ 5.0f };
+    static constexpr core::f32 kVertexMarkerThickness{ 2.0f };
+    static constexpr ImU32 kVertexSourceColor{ IM_COL32( 255, 170, 40, 255 ) };
+    static constexpr ImU32 kVertexTargetColor{ IM_COL32( 60, 220, 255, 255 ) };
+
+    static auto DrawVertexMarker( ImDrawList &drawList, const core::float2 &point, ImU32 color ) -> void {
+        drawList.AddRect( { point.x - kVertexMarkerHalfSize, point.y - kVertexMarkerHalfSize },
+            { point.x + kVertexMarkerHalfSize, point.y + kVertexMarkerHalfSize }, color, 0.0f, 0, kVertexMarkerThickness );
+    }
+
+    // The undo labels of G, R and S, by ModalTransformKind.
+    static constexpr eastl::array<core::cstr, 3> kModalUndoLabels{ "undo_move", "undo_rotate", "undo_scale" };
+
     // With Ctrl held, a dragged face snaps the box's extent along its axis to this step, in world units.
     static constexpr core::f32 kDecalHandleSnapStep{ 0.1f };
     static constexpr ImU32 kDecalHandleHoverColor{ IM_COL32( 255, 255, 255, 255 ) };
@@ -1175,7 +1219,7 @@ namespace mikoto::editor {
             };
 
             // The whole actor is recorded: the drag changes the decal's size as well as its pose.
-            BeginGizmoUndo( id, true );
+            BeginGizmoUndo( id, true, "undo_scale" );
             return true;
         }
 
@@ -1261,7 +1305,7 @@ namespace mikoto::editor {
         const auto parent{ transform.GetWorldTransform() * glm::inverse( transform.GetTransform() ) };
         const auto id{ static_cast<core::u64>( actor.GetComponent<scene::TagComponent>().GetGuid() ) };
 
-        BeginGizmoUndo( id, false );
+        BeginGizmoUndo( id, false, "undo_move" );
         transform.SetTransform( glm::inverse( parent ) * world );
         CommitGizmoUndo();
         mEditorState->mHasUnsavedChanges = true;
@@ -2692,7 +2736,15 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
         scene::Actor *currentSelection{ mEditorState->mSelectedEntity };
 
+        // A right click that cancelled G, R or S doesn't also turn the camera.
+        if ( mModalHoldsRightMouse ) {
+            mModalHoldsRightMouse = ImGui::IsMouseDown( ImGuiMouseButton_Right );
+            mPickingBlockedByOverlay |= mModalHoldsRightMouse;
+        }
+
         if ( currentSelection == nullptr || !currentSelection->IsValid() || currentSelection->HasComponent<scene::GroupComponent>() || !currentSelection->GetComponent<scene::TagComponent>().IsActive() ) {
+            mModalTransform.Reset();
+            mVertexSnap.reset();
             CommitGizmoUndo();
             mDraggingGizmo = false;
             mGizmoMeshBounds.clear();
@@ -2737,10 +2789,13 @@ namespace mikoto::editor {
         // Text alignment affects its anchor, but rotation always uses its bounds center.
         const bool centerText{ mGizmoType == imgui::GizmoType::eRotation && currentSelection->HasComponent<scene::TextComponent>() };
 
-        if ( ( mEditorState->mCenterPivot || centerText ) && !mDraggingGizmo ) {
-            core::float3 minimum{};
-            core::float3 maximum{};
-            bool hasBounds{};
+        // The selection's box in its own space: its centre is the pivot when Bounds center is on,
+        // and it is what rests on surfaces when G slides or End drops the selection.
+        core::float3 minimum{};
+        core::float3 maximum{};
+        bool hasBounds{};
+
+        if ( !mDraggingGizmo ) {
             const auto include = [&]( const core::float3 &point ) {
                 if ( !hasBounds ) {
                     minimum = maximum = point;
@@ -2866,7 +2921,7 @@ namespace mikoto::editor {
                 return entry.second.mFrame != mGizmoBoundsFrame;
             } );
 
-            if ( hasBounds ) {
+            if ( hasBounds && ( mEditorState->mCenterPivot || centerText ) ) {
                 localCenter = minimum * 0.5f + maximum * 0.5f;
             }
         }
@@ -2880,6 +2935,15 @@ namespace mikoto::editor {
         }
 
         core::float4x4 objectTransform{ math::MakeGizmoTransform( screenText ? text::ScreenTextModel( screenText->GetScreenPlacement() ) : parentWorld * transformComponent.GetTransform(), localCenter ) };
+
+        math::GizmoBounds pivotBounds{};
+        pivotBounds.mMinimum = minimum - localCenter;
+        pivotBounds.mMaximum = maximum - localCenter;
+
+        if ( UpdateModalTransform( *currentSelection, objectTransform, localCenter, parentWorld, screenText != nullptr, pivotBounds ) ||
+             UpdateVertexSnap( *currentSelection, objectTransform, localCenter, parentWorld, screenText != nullptr ) ) {
+            return;
+        }
 
         // Turning the universal gizmo off in the view settings falls back to moving.
         if ( mGizmoType == imgui::GizmoType::eUniversal && !mEditorState->mViewSettings.mAllowUniversalGizmo ) {
@@ -2914,6 +2978,7 @@ namespace mikoto::editor {
         // the drag, then the one held during it.
         if ( universal && !mDraggingGizmo ) {
             mUniversalRotating = ImGuizmo::IsOver( ImGuizmo::ROTATE );
+            mUniversalScaling = ImGuizmo::IsOver( ImGuizmo::SCALEU );
         }
 
         const bool rotating{ mGizmoType == imgui::GizmoType::eRotation || ( universal && mUniversalRotating ) };
@@ -2923,16 +2988,29 @@ namespace mikoto::editor {
             objectTransform = math::MakeGizmoRotationFrame( centeredObject );
         }
 
+        // Ctrl snaps rotation and scale by their steps ( ImGuizmo steps from the drag's start ).
+        // Moves land on the world grid where its handles are world axes; otherwise they also step.
+        const bool scaling{ !rotating && ( mGizmoType == imgui::GizmoType::eScale || ( universal && mUniversalScaling ) ) };
+        const auto &snap{ mEditorState->mViewSettings.mSnap };
+        const bool snapping{ ImGui::GetIO().KeyCtrl };
+        const bool gridMove{ snapping && !rotating && !scaling && snap.mWorldGrid && mode == ImGuizmo::WORLD && !screenText };
+        const core::float3 steps{ rotating ? snap.mRotate : scaling ? snap.mScale : snap.mMove };
+
+        if ( !mDraggingGizmo ) {
+            mGizmoDragStart = core::float3{ objectTransform[3] };
+        }
+
         core::float4x4 delta{ 1.0f };
         ImGuizmo::Enable( !mPickingBlockedByOverlay || ImGuizmo::IsUsing() );
         const bool manipulated{ ImGuizmo::Manipulate( glm::value_ptr( cameraView ), glm::value_ptr( cameraProjection ),
-            type, mode, glm::value_ptr( objectTransform ), glm::value_ptr( delta ) ) };
+            type, mode, glm::value_ptr( objectTransform ), glm::value_ptr( delta ), snapping && !gridMove ? glm::value_ptr( steps ) : nullptr ) };
         ImGuizmo::Enable( true );
 
         if ( ImGuizmo::IsUsing() && !mDraggingGizmo ) {
             mGizmoDragCenter = localCenter;
             mGizmoDragRevision = mEditorState->GetRevision();
-            BeginGizmoUndo( currentSelection->GetComponent<scene::TagComponent>().GetGuid(), screenText != nullptr );
+            BeginGizmoUndo( currentSelection->GetComponent<scene::TagComponent>().GetGuid(), screenText != nullptr,
+                rotating ? "undo_rotate" : scaling ? "undo_scale" : "undo_move" );
         }
 
         // Include the final changed frame on mouse release, but never rewrite a
@@ -2942,17 +3020,15 @@ namespace mikoto::editor {
                 objectTransform = delta * centeredObject;
             }
 
-            core::float4x4 local{};
+            if ( gridMove ) {
+                objectTransform[3] = core::float4{ SnapMove( mGizmoDragStart, core::float3{ objectTransform[3] }, snap ), 1.0f };
+            }
 
-            if ( math::GizmoToLocalTransform( objectTransform, localCenter, parentWorld, local ) ) {
-                if ( screenText ) {
-                    text::SetScreenTextModel( screenText->GetScreenPlacement(), local );
-                }
-                else {
-                    mEditorState->mActiveScene->SetLocalTransform(
-                        currentSelection->GetComponent<scene::TagComponent>().GetGuid(), local, mEditorState->mTransformChildren );
-                    mEditorState->mTransformEditRejected = currentSelection->GetComponent<scene::TransformComponent>().GetTransform() != local;
-                }
+            if ( core::float4x4 local{}; screenText && math::GizmoToLocalTransform( objectTransform, localCenter, parentWorld, local ) ) {
+                text::SetScreenTextModel( screenText->GetScreenPlacement(), local );
+            }
+            else if ( !screenText ) {
+                ApplyGizmoFrame( *currentSelection, objectTransform, localCenter, parentWorld );
             }
         }
 
@@ -2963,7 +3039,217 @@ namespace mikoto::editor {
         }
     }
 
-    auto ViewportPanel::BeginGizmoUndo( core::u64 id, bool screenText ) -> void {
+    auto ViewportPanel::GetModalTransformView() const -> ModalTransformView {
+        const auto *camera{ mEditorState->mActiveCamera };
+        return ModalTransformView{ .mView = camera->GetViewMatrix(), .mProjection = camera->GetProjection(),
+            .mViewport = { mViewport.mX, mViewport.mY, mViewport.mWidth, mViewport.mHeight } };
+    }
+
+    auto ViewportPanel::ApplyGizmoFrame( scene::Actor &actor, const core::float4x4 &frame, const core::float3 &localCenter, const core::float4x4 &parentWorld ) -> void {
+        core::float4x4 local{};
+
+        if ( !math::GizmoToLocalTransform( frame, localCenter, parentWorld, local ) ) {
+            return;
+        }
+
+        auto &transform{ actor.GetComponent<scene::TransformComponent>() };
+
+        if ( transform.GetTransform() == local ) {
+            mEditorState->mTransformEditRejected = false;
+            return;
+        }
+
+        mEditorState->mActiveScene->SetLocalTransform( actor.GetComponent<scene::TagComponent>().GetGuid(), local, mEditorState->mTransformChildren );
+        mEditorState->mTransformEditRejected = transform.GetTransform() != local;
+    }
+
+    // G, R and S over the scene, as in Blender ( ModalTransform ). While one runs it replaces the
+    // gizmo and owns the mouse: picking, the context menu and the camera wait for it.
+    auto ViewportPanel::DropToSurface( scene::Actor &actor, const core::float4x4 &frame, const core::float3 &localCenter, const core::float4x4 &parentWorld,
+        const math::GizmoBounds &pivotBounds ) -> void {
+        auto &world{ *mEditorState->mActiveScene };
+        const auto id{ actor.GetComponent<scene::TagComponent>().GetGuid() };
+        const auto ignore{ CollectActorTree( world, id ) };
+        constexpr core::float3 kUp{ 0.0f, 1.0f, 0.0f };
+        const auto hit{ PickSurface( world, core::float3{ frame[3] }, -kUp * kDropDistance, kDropDistance, ignore ) };
+
+        if ( !hit ) {
+            return;
+        }
+
+        BeginGizmoUndo( id, false, "undo_move" );
+        ApplyGizmoFrame( actor, RestOnSurface( frame, pivotBounds.mMinimum, pivotBounds.mMaximum, hit->mPosition, kUp ), localCenter, parentWorld );
+        CommitGizmoUndo();
+    }
+
+    auto ViewportPanel::UpdateVertexSnap( scene::Actor &actor, const core::float4x4 &frame, const core::float3 &localCenter, const core::float4x4 &parentWorld,
+        bool screenText ) -> bool {
+        auto &world{ *mEditorState->mActiveScene };
+        const auto id{ actor.GetComponent<scene::TagComponent>().GetGuid() };
+        const auto mouseImGui{ ImGui::GetMousePos() };
+        const core::float2 mouse{ mouseImGui.x, mouseImGui.y };
+        const auto view{ GetModalTransformView() };
+        const ScreenProjection project{ [&view]( const core::float3 &point, core::float2 &screen ) { return ProjectToScreen( view, point, screen ); } };
+        const auto tree{ CollectActorTree( world, id ) };
+        auto &drawList{ *ImGui::GetWindowDrawList() };
+
+        if ( !mVertexSnap ) {
+            const auto &io{ ImGui::GetIO() };
+            const bool available{ !screenText && ImGui::IsKeyDown( ImGuiKey_V ) && mSceneImageHovered && !mPickingBlockedByOverlay &&
+                                  ImGui::IsWindowHovered() && !IsViewportWidgetActive() && !io.WantTextInput && !io.KeyCtrl && !io.KeyAlt &&
+                                  !ImGui::IsMouseDown( ImGuiMouseButton_Right ) && !ImGuizmo::IsUsing() };
+
+            if ( !available ) {
+                return false;
+            }
+
+            // The vertex that would be grabbed; clicking takes it.
+            mPickingBlockedByOverlay = true;
+            const auto vertex{ FindNearestVertex( world, tree, project, mouse, kVertexSourceRadius ) };
+            core::float2 marker{};
+
+            if ( vertex && ProjectToScreen( view, *vertex, marker ) ) {
+                DrawVertexMarker( drawList, marker, kVertexSourceColor );
+
+                if ( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) ) {
+                    mVertexSnap = VertexSnapDrag{ .mActor = id, .mStart = frame, .mCenter = localCenter, .mVertex = *vertex };
+                    BeginGizmoUndo( id, false, "undo_move" );
+                }
+            }
+
+            return true;
+        }
+
+        mPickingBlockedByOverlay = true;
+        const auto drag{ *mVertexSnap };
+
+        // Escape or a right click puts it back; releasing the button keeps it.
+        if ( drag.mActor != id || ImGui::IsKeyPressed( ImGuiKey_Escape, false ) || ImGui::IsMouseClicked( ImGuiMouseButton_Right ) ) {
+            for ( const auto &[poseID, pose]: mGizmoUndoPoses ) {
+                world.SetLocalTransform( poseID, pose, false );
+            }
+
+            mModalHoldsRightMouse = ImGui::IsMouseDown( ImGuiMouseButton_Right );
+            mVertexSnap.reset();
+            CommitGizmoUndo();
+            return true;
+        }
+
+        if ( !ImGui::IsMouseDown( ImGuiMouseButton_Left ) ) {
+            mVertexSnap.reset();
+            CommitGizmoUndo();
+            return true;
+        }
+
+        // The target: a vertex of the mesh under the cursor near the mouse, else the surface point
+        // itself ( terrain and colliders have no vertices ).
+        core::float3 origin{}, direction{};
+        eastl::optional<core::float3> target{};
+
+        if ( GetCursorRay( origin, direction ) ) {
+            if ( const auto hit{ PickSurface( world, origin, direction, glm::length( direction ), tree ) } ) {
+                const auto &registry{ world.GetRegistry() };
+
+                if ( hit->mEntity != entt::null && registry.valid( hit->mEntity ) ) {
+                    const auto other{ static_cast<core::u64>( registry.get<scene::TagComponent>( hit->mEntity ).GetGuid() ) };
+                    target = FindNearestVertex( world, eastl::span<const core::u64>{ &other, 1 }, project, mouse, kVertexTargetRadius );
+                }
+
+                if ( !target ) {
+                    target = hit->mPosition;
+                }
+            }
+        }
+
+        if ( target ) {
+            auto moved{ drag.mStart };
+            moved[3] = core::float4{ core::float3{ drag.mStart[3] } + *target - drag.mVertex, 1.0f };
+            ApplyGizmoFrame( actor, moved, drag.mCenter, parentWorld );
+
+            core::float2 marker{};
+
+            if ( ProjectToScreen( view, *target, marker ) ) {
+                DrawVertexMarker( drawList, marker, kVertexTargetColor );
+            }
+        }
+
+        return true;
+    }
+
+    auto ViewportPanel::UpdateModalTransform( scene::Actor &actor, const core::float4x4 &frame, const core::float3 &localCenter,
+        const core::float4x4 &parentWorld, bool screenText, const math::GizmoBounds &pivotBounds ) -> bool {
+        const auto id{ actor.GetComponent<scene::TagComponent>().GetGuid() };
+        const auto mouse{ ImGui::GetMousePos() };
+        const auto frameCount{ ImGui::GetFrameCount() };
+
+        // One the viewport stopped updating ( another tool, another selection ) keeps where it got to.
+        if ( mModalTransform.IsActive() && ( id != mModalActor || frameCount - mModalFrame > 1 ) ) {
+            mModalTransform.Reset();
+            CommitGizmoUndo();
+        }
+
+        if ( !mModalTransform.IsActive() ) {
+            const auto &io{ ImGui::GetIO() };
+            const bool available{ !screenText && mSceneImageHovered && !mPickingBlockedByOverlay && ImGui::IsWindowHovered() &&
+                                  !IsViewportWidgetActive() && !io.WantTextInput && !io.KeyCtrl && !io.KeyAlt && !io.KeySuper &&
+                                  !ImGui::IsAnyMouseDown() && !ImGuizmo::IsUsing() };
+            if ( available && ImGui::IsKeyPressed( ImGuiKey_End, false ) ) {
+                DropToSurface( actor, frame, localCenter, parentWorld, pivotBounds );
+                return false;
+            }
+
+            const auto kind{ available ? ModalTransform::GetPressedKind() : eastl::nullopt };
+
+            if ( !kind ) {
+                return false;
+            }
+
+            mModalTransform.Begin( *kind, frame, { mouse.x, mouse.y }, pivotBounds.mMinimum, pivotBounds.mMaximum );
+            mModalActor = id;
+            mModalCenter = localCenter;
+            BeginGizmoUndo( id, false, kModalUndoLabels[static_cast<core::usize>( *kind )] );
+        }
+
+        mModalFrame = frameCount;
+        mPickingBlockedByOverlay = true;
+
+        // Sliding over surfaces looks through the actor and what moves with it.
+        const auto ignore{ CollectActorTree( *mEditorState->mActiveScene, id ) };
+        const SurfaceProbe probe{ [this, &ignore]( const core::float3 &origin, const core::float3 &direction ) {
+            return PickSurface( *mEditorState->mActiveScene, origin, direction, glm::length( direction ), ignore );
+        } };
+
+        const auto view{ GetModalTransformView() };
+        const auto state{ mModalTransform.Update( view, { mouse.x, mouse.y }, ImGui::GetIO().KeyCtrl, mEditorState->mViewSettings.mSnap, probe ) };
+        mGizmoUndoLabel = kModalUndoLabels[static_cast<core::usize>( mModalTransform.GetKind() )];
+
+        if ( state == ModalTransform::State::eCancelled ) {
+            // The poses from the start exactly, so the undo history gets nothing.
+            for ( const auto &[poseID, pose]: mGizmoUndoPoses ) {
+                mEditorState->mActiveScene->SetLocalTransform( poseID, pose, false );
+            }
+
+            if ( mGizmoUndoPoses.empty() ) {
+                ApplyGizmoFrame( actor, mModalTransform.GetStartFrame(), mModalCenter, parentWorld );
+            }
+
+            mModalHoldsRightMouse = ImGui::IsMouseDown( ImGuiMouseButton_Right );
+            CommitGizmoUndo();
+            return true;
+        }
+
+        ApplyGizmoFrame( actor, mModalTransform.GetFrame(), mModalCenter, parentWorld );
+
+        if ( state == ModalTransform::State::eConfirmed ) {
+            CommitGizmoUndo();
+            return true;
+        }
+
+        mModalTransform.Draw( *ImGui::GetWindowDrawList(), view, { mouse.x, mouse.y } );
+        return true;
+    }
+
+    auto ViewportPanel::BeginGizmoUndo( core::u64 id, bool screenText, core::cstr labelKey ) -> void {
         // A drag that moves on to another actor without a release still records the first.
         CommitGizmoUndo();
 
@@ -2974,6 +3260,7 @@ namespace mikoto::editor {
         }
 
         mGizmoUndoActor = id;
+        mGizmoUndoLabel = labelKey;
 
         if ( screenText ) {
             mGizmoUndoText = CaptureActors( *world, eastl::span<const core::u64>{ &id, 1 } );
@@ -2999,13 +3286,7 @@ namespace mikoto::editor {
             return;
         }
 
-        const core::cstr key{
-            mGizmoType == imgui::GizmoType::eTranslation ? "undo_move" :
-            mGizmoType == imgui::GizmoType::eRotation    ? "undo_rotate" :
-            mGizmoType == imgui::GizmoType::eScale       ? "undo_scale" : "undo_transform"
-        };
-
-        eastl::string label{ MKT_LOC( key ) };
+        eastl::string label{ MKT_LOC( mGizmoUndoLabel ) };
         label += " ";
         label += actor->GetComponent<scene::TagComponent>().GetTag();
 
@@ -3472,6 +3753,27 @@ namespace mikoto::editor {
                     mEditorState->mCenterPivot = pivot == 0;
                 }
 
+                ImGui::EndTable();
+            }
+
+            // Ctrl's steps while moving, turning or scaling with the gizmo or G, R and S.
+            if ( BeginViewSettingsGroup( "viewport_snap_settings" ) ) {
+                auto &snap{ view.mSnap };
+                ViewSettingsProperty( MKT_LOC( "viewport_snap_move" ).c_str() );
+                DrawFloatProperty( "##SnapMove", &snap.mMove, { kMinMoveStep, kMaxMoveStep }, "%.2f m", true );
+                ViewSettingsProperty( MKT_LOC( "viewport_snap_rotate" ).c_str() );
+                DrawFloatProperty( "##SnapRotate", &snap.mRotate, { kMinRotateStep, kMaxRotateStep }, "%.1f deg", true );
+                ViewSettingsProperty( MKT_LOC( "viewport_snap_scale" ).c_str() );
+                DrawFloatProperty( "##SnapScale", &snap.mScale, { kMinScaleStep, kMaxScaleStep }, "%.2f", true );
+
+                int moves{ snap.mWorldGrid ? 0 : 1 };
+                ViewSettingsProperty( MKT_LOC( "viewport_snap_moves" ).c_str() );
+
+                if ( ImGui::Combo( "##SnapMoves", &moves, MKT_LOC( "viewport_snap_moves_options" ).c_str() ) ) {
+                    snap.mWorldGrid = moves == 0;
+                }
+
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_snap_moves_help" ).c_str() );
                 ImGui::EndTable();
             }
 

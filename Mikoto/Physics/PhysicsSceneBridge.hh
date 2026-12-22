@@ -122,6 +122,8 @@ namespace mikoto::physics {
         MKT_NODISCARD auto GetBodyCount() const -> core::usize;
 
         MKT_NODISCARD auto CastRay( const RayCast &ray, bool staticOnly = false ) const -> RayCastHit;
+        /** The same, with @p filter choosing the bodies it may hit. */
+        MKT_NODISCARD auto CastRay( const RayCast &ray, const PhysicsQueryFilter &filter ) const -> RayCastHit;
 
         /** The body of the actor with @p guid ( its TagComponent id ), or an empty id. */
         MKT_NODISCARD auto FindActorBody( core::u64 guid ) const -> PhysicsActorID;

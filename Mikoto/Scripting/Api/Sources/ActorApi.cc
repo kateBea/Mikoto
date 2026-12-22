@@ -218,6 +218,7 @@ namespace mikoto::scripting::api {
             case ComponentType::eVideoPlayer: return visit.template operator()<scene::VideoComponent>();
             case ComponentType::eReflectionProbe: return visit.template operator()<scene::ReflectionProbeComponent>();
             case ComponentType::eSpringArm: return visit.template operator()<scene::SpringArmComponent>();
+            case ComponentType::eCameraShakeSource: return visit.template operator()<scene::CameraShakeSourceComponent>();
             case ComponentType::eUiDocument: return visit.template operator()<scene::UiDocumentComponent>();
             default: return false;
         }

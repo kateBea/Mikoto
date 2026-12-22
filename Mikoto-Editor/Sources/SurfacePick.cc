@@ -16,6 +16,8 @@
 #include <cstring>
 #include <limits>
 
+#include <EASTL/algorithm.h>
+
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
@@ -75,7 +77,17 @@ namespace mikoto::editor {
         return glm::dot( edge2, q ) * inverse;
     }
 
-    auto PickSurface( scene::World &world, const core::float3 &origin, const core::float3 &direction, core::f32 maxDistance ) -> eastl::optional<SurfaceHit> {
+    static auto Contains( eastl::span<const core::u64> actors, core::u64 id ) -> bool {
+        return eastl::find( actors.begin(), actors.end(), id ) != actors.end();
+    }
+
+    // Physics bodies carry their actor's id as user data.
+    static auto AcceptsBody( const void *context, core::u64 userData ) -> bool {
+        return !Contains( *static_cast<const eastl::span<const core::u64> *>( context ), userData );
+    }
+
+    auto PickSurface( scene::World &world, const core::float3 &origin, const core::float3 &direction, core::f32 maxDistance,
+        eastl::span<const core::u64> ignore ) -> eastl::optional<SurfaceHit> {
         if ( glm::dot( direction, direction ) < kParallelEpsilon ) {
             return eastl::nullopt;
         }
@@ -85,7 +97,7 @@ namespace mikoto::editor {
         core::f32 best{ maxDistance };
 
         for ( const auto [entity, tag, transform, mesh]: world.GetRegistry().view<scene::TagComponent, scene::TransformComponent, scene::MeshComponent>().each() ) {
-            const auto *node{ tag.IsActive() ? mesh.GetMesh() : nullptr };
+            const auto *node{ tag.IsActive() && !Contains( ignore, tag.GetGuid() ) ? mesh.GetMesh() : nullptr };
             const auto data{ node ? node->GetRenderData() : nullptr };
 
             if ( !data || data->GetIndices().empty() ) {
@@ -157,7 +169,8 @@ namespace mikoto::editor {
 
         // Colliders: terrain and shapes with no mesh of their own.
         if ( const auto *physics{ world.GetPhysics() } ) {
-            const auto hit{ physics->CastRay( physics::RayCast{ origin, ray * best } ) };
+            const physics::PhysicsQueryFilter filter{ .mAccept = ignore.empty() ? nullptr : &AcceptsBody, .mAcceptContext = &ignore };
+            const auto hit{ physics->CastRay( physics::RayCast{ origin, ray * best }, filter ) };
 
             if ( hit.HasHit() ) {
                 const auto distance{ glm::length( hit.GetPosition() - origin ) };
@@ -166,6 +179,51 @@ namespace mikoto::editor {
                     auto normal{ glm::length( hit.GetNormal() ) > kParallelEpsilon ? glm::normalize( hit.GetNormal() ) : -ray };
                     normal = glm::dot( normal, ray ) > 0.0f ? -normal : normal;
                     nearest = SurfaceHit{ .mPosition = hit.GetPosition(), .mNormal = normal, .mDistance = distance };
+                }
+            }
+        }
+
+        return nearest;
+    }
+
+    auto FindNearestVertex( scene::World &world, eastl::span<const core::u64> actors, const ScreenProjection &project,
+        const core::float2 &mouse, core::f32 radius ) -> eastl::optional<core::float3> {
+        eastl::optional<core::float3> nearest{};
+        auto best{ radius * radius };
+
+        for ( const auto [entity, tag, transform, mesh]: world.GetRegistry().view<scene::TagComponent, scene::TransformComponent, scene::MeshComponent>().each() ) {
+            const auto *node{ tag.IsActive() && Contains( actors, tag.GetGuid() ) ? mesh.GetMesh() : nullptr };
+            const auto data{ node ? node->GetRenderData() : nullptr };
+
+            if ( !data ) {
+                continue;
+            }
+
+            const auto attributes{ data->GetAttributes() };
+            const auto offset{ data->GetOffsets()[static_cast<core::usize>( renderer::MeshStream::Position )] };
+            const auto vertexCount{ data->GetVertexCount() };
+
+            if ( offset + static_cast<core::u64>( vertexCount ) * sizeof( core::float3 ) > attributes.size() ) {
+                continue;
+            }
+
+            const auto &toWorld{ transform.GetWorldTransform() };
+
+            for ( core::u32 index{}; index < vertexCount; ++index ) {
+                core::float3 local{};
+                std::memcpy( &local, attributes.data() + offset + static_cast<core::u64>( index ) * sizeof( core::float3 ), sizeof( local ) );
+                const core::float3 point{ toWorld * core::float4{ local, 1.0f } };
+                core::float2 screen{};
+
+                if ( !project( point, screen ) ) {
+                    continue;
+                }
+
+                const auto offsetOnScreen{ screen - mouse };
+
+                if ( const auto distance{ glm::dot( offsetOnScreen, offsetOnScreen ) }; distance < best ) {
+                    best = distance;
+                    nearest = point;
                 }
             }
         }

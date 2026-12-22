@@ -694,6 +694,71 @@ namespace mikoto::scripting::api {
         ForEachEmitter( self, []( particles::ParticleEmitterInstance &instance ) { instance.Restart(); } );
     }
 
+    // The effect's user parameter called name; the setters and getters each accept one kind.
+    static auto RequireParameter( scene::Actor &self, const eastl::string_view name, const particles::ParticleParameterKind kind, const char *kindName ) -> particles::ParticleSimulatorComponent & {
+        auto &simulator{ Require<particles::ParticleSimulatorComponent>( self, "ParticleSystem" ) };
+        const auto *parameter{ simulator.GetEffect() ? simulator.GetEffect()->FindParameter( name ) : nullptr };
+
+        if ( parameter == nullptr || parameter->mKind != kind ) {
+            ThrowScriptError( std::string{ "the particle effect has no " } + kindName + " parameter named '" + std::string{ name.data(), name.size() } + "'" );
+        }
+
+        return simulator;
+    }
+
+    auto ParticleSystem::SetFloat( scene::Actor &self, eastl::string_view name, core::f32 value ) -> void {
+        ( void )RequireParameter( self, name, particles::ParticleParameterKind::eFloat, "Float" ).SetParameter( name, { RequireFinite( value ), 0.0f, 0.0f, 0.0f } );
+    }
+
+    auto ParticleSystem::GetFloat( scene::Actor &self, eastl::string_view name ) -> core::f32 {
+        const auto value{ *RequireParameter( self, name, particles::ParticleParameterKind::eFloat, "Float" ).GetParameter( name ) };
+        return value.x;
+    }
+
+    auto ParticleSystem::SetInt( scene::Actor &self, eastl::string_view name, core::i32 value ) -> void {
+        ( void )RequireParameter( self, name, particles::ParticleParameterKind::eInteger, "Integer" ).SetParameter( name, { static_cast<core::f32>( value ), 0.0f, 0.0f, 0.0f } );
+    }
+
+    auto ParticleSystem::GetInt( scene::Actor &self, eastl::string_view name ) -> core::i32 {
+        const auto value{ *RequireParameter( self, name, particles::ParticleParameterKind::eInteger, "Integer" ).GetParameter( name ) };
+        return static_cast<core::i32>( value.x );
+    }
+
+    auto ParticleSystem::SetBool( scene::Actor &self, eastl::string_view name, bool value ) -> void {
+        ( void )RequireParameter( self, name, particles::ParticleParameterKind::eBool, "Bool" ).SetParameter( name, { value ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f } );
+    }
+
+    auto ParticleSystem::GetBool( scene::Actor &self, eastl::string_view name ) -> bool {
+        const auto value{ *RequireParameter( self, name, particles::ParticleParameterKind::eBool, "Bool" ).GetParameter( name ) };
+        return value.x != 0.0f;
+    }
+
+    auto ParticleSystem::SetVector( scene::Actor &self, eastl::string_view name, const core::float3 &value ) -> void {
+        ( void )RequireParameter( self, name, particles::ParticleParameterKind::eFloat3, "Vector" ).SetParameter( name, core::float4{ RequireFinite( value ), 0.0f } );
+    }
+
+    auto ParticleSystem::GetVector( scene::Actor &self, eastl::string_view name ) -> core::float3 {
+        const auto value{ *RequireParameter( self, name, particles::ParticleParameterKind::eFloat3, "Vector" ).GetParameter( name ) };
+        return core::float3{ value };
+    }
+
+    auto ParticleSystem::SetColor( scene::Actor &self, eastl::string_view name, const core::float4 &value ) -> void {
+        ( void )RequireParameter( self, name, particles::ParticleParameterKind::eColor, "Color" ).SetParameter( name, RequireFinite( value ) );
+    }
+
+    auto ParticleSystem::GetColor( scene::Actor &self, eastl::string_view name ) -> core::float4 {
+        const auto value{ *RequireParameter( self, name, particles::ParticleParameterKind::eColor, "Color" ).GetParameter( name ) };
+        return value;
+    }
+
+    auto ParticleSystem::HasParameter( scene::Actor &self, eastl::string_view name ) -> bool {
+        return Require<particles::ParticleSimulatorComponent>( self, "ParticleSystem" ).GetParameter( name ).has_value();
+    }
+
+    auto ParticleSystem::ResetParameter( scene::Actor &self, eastl::string_view name ) -> void {
+        Require<particles::ParticleSimulatorComponent>( self, "ParticleSystem" ).ResetParameter( name );
+    }
+
     // ---------------------------------------------------------------- Text
 
     static auto RequireText( scene::Actor &self ) -> scene::TextComponent & {

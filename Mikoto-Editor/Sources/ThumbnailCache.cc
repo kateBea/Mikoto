@@ -455,7 +455,8 @@ namespace mikoto::editor {
         eastl::vector<ParticleEmitterInstance> instances{};
         instances.reserve( effect.GetEmitters().size() );
 
-        for ( const auto& emitter: effect.GetEmitters() ) {
+        // With the user parameters at their defaults.
+        for ( const auto& emitter: effect.ResolveEmitters() ) {
             instances.emplace_back( emitter );
         }
 

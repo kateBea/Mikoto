@@ -93,6 +93,9 @@ namespace mikoto::particles {
         // Writes the version 2 emitter; the material is written by the effect, as a path.
         auto Serialize( YAML::Emitter &out ) const -> void;
 
+        // Whether any module takes a value from the effect's user parameters.
+        MKT_NODISCARD auto HasLinks() const -> bool;
+
         // Whether any particle update module needs the GPU ( depth collision ).
         MKT_NODISCARD auto UsesCollision() const -> bool;
 

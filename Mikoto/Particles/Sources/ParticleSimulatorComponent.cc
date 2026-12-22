@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <EASTL/algorithm.h>
+
 #include <Particles/ParticleSimulatorComponent.hh>
 
 namespace mikoto::particles {
@@ -26,20 +28,92 @@ namespace mikoto::particles {
 
         if ( effect ) {
             instances.reserve( effect->GetEmitters().size() );
-            for ( const auto &emitter: effect->GetEmitters() ) {
+            for ( const auto &emitter: effect->ResolveEmitters( GetOverrides() ) ) {
                 instances.emplace_back( emitter ).SetSimulationMode( mSimulationMode );
             }
         }
 
         mEffect = eastl::move( effect );
         mInstances = eastl::move( instances );
+        mParametersChanged = false;
+    }
+
+    auto ParticleSimulatorComponent::ApplyParameters() -> void {
+        mParametersChanged = false;
+
+        if ( !mEffect ) {
+            return;
+        }
+
+        auto emitters{ mEffect->ResolveEmitters( GetOverrides() ) };
+
+        for ( core::usize index{}; index < mInstances.size(); ++index ) {
+            mInstances[index].SetEmitter( eastl::move( emitters[index] ) );
+        }
+    }
+
+    auto ParticleSimulatorComponent::FindOverride( const eastl::string_view name ) const -> const ParticleParameterOverride * {
+        const auto found{ eastl::find_if( mOverrides.begin(), mOverrides.end(), [name]( const ParticleParameterOverride &entry ) { return entry.mName == name; } ) };
+        return found != mOverrides.end() ? &*found : nullptr;
+    }
+
+    auto ParticleSimulatorComponent::SetUserParameters( eastl::vector<ParticleUserParameter> parameters ) -> void {
+        mEffect = ParticleEffectHandle::New( mEffect ? mEffect->GetEmitters() : eastl::vector<ParticleEmitterHandle>{}, eastl::move( parameters ) );
+        ApplyParameters();
+    }
+
+    auto ParticleSimulatorComponent::SetOverrides( eastl::vector<ParticleParameterOverride> overrides ) -> void {
+        mOverrides = eastl::move( overrides );
+        mParametersChanged = true;
+    }
+
+    auto ParticleSimulatorComponent::SetParameter( const eastl::string_view name, const core::float4 &value ) -> bool {
+        const auto *parameter{ mEffect ? mEffect->FindParameter( name ) : nullptr };
+
+        if ( parameter == nullptr ) {
+            return false;
+        }
+
+        const auto clamped{ parameter->Clamp( value ) };
+        auto found{ eastl::find_if( mOverrides.begin(), mOverrides.end(), [name]( const ParticleParameterOverride &entry ) { return entry.mName == name; } ) };
+
+        if ( found == mOverrides.end() ) {
+            mOverrides.push_back( { .mName = parameter->mName, .mValue = clamped } );
+            mParametersChanged = true;
+        }
+        else if ( found->mValue != clamped ) {
+            found->mValue = clamped;
+            mParametersChanged = true;
+        }
+
+        return true;
+    }
+
+    auto ParticleSimulatorComponent::ResetParameter( const eastl::string_view name ) -> void {
+        const auto removed{ eastl::erase_if( mOverrides, [name]( const ParticleParameterOverride &entry ) { return entry.mName == name; } ) };
+        mParametersChanged |= removed > 0;
+    }
+
+    auto ParticleSimulatorComponent::GetOverrides() const -> eastl::span<const ParticleParameterOverride> {
+        return { mOverrides.data(), mOverrides.size() };
+    }
+
+    auto ParticleSimulatorComponent::GetParameter( const eastl::string_view name ) const -> eastl::optional<core::float4> {
+        const auto *parameter{ mEffect ? mEffect->FindParameter( name ) : nullptr };
+
+        if ( parameter == nullptr ) {
+            return {};
+        }
+
+        const auto *own{ FindOverride( name ) };
+        return own ? parameter->Clamp( own->mValue ) : parameter->mDefault;
     }
 
     auto ParticleSimulatorComponent::SetEmitter( core::usize index, ParticleEmitterHandle emitter ) -> void {
         auto emitters{ mEffect->GetEmitters() };
-        emitters.at( index ) = emitter;
-        mEffect = ParticleEffectHandle::New( eastl::move( emitters ) );
-        mInstances[index].SetEmitter( eastl::move( emitter ) );
+        emitters.at( index ) = eastl::move( emitter );
+        mEffect = ParticleEffectHandle::New( eastl::move( emitters ), mEffect->GetParameters() );
+        ApplyParameters();
     }
 
     auto ParticleSimulatorComponent::SetSimulationMode( ParticleSimulationMode mode ) -> void {
@@ -54,6 +128,10 @@ namespace mikoto::particles {
     }
 
     auto ParticleSimulatorComponent::Update( core::f32 timeStep, const core::float4x4 &world, core::u64 seed ) -> void {
+        if ( mParametersChanged ) {
+            ApplyParameters();
+        }
+
         for ( auto &instance: mInstances ) {
             instance.Update( timeStep, world, seed++ );
         }

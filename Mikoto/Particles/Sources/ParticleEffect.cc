@@ -81,8 +81,11 @@ namespace mikoto::particles {
         return material.As<particles::ParticleMaterial>();
     }
 
-    ParticleEffect::ParticleEffect( eastl::vector<particles::ParticleEmitterHandle> emitters )
-        : mEmitters{ eastl::move( emitters ) } {
+    ParticleEffect::ParticleEffect( eastl::vector<particles::ParticleEmitterHandle> emitters, eastl::vector<ParticleUserParameter> parameters )
+        : mEmitters{ eastl::move( emitters ) }, mParameters{ eastl::move( parameters ) } {
+        for ( auto &parameter: mParameters ) {
+            parameter.Sanitize();
+        }
     }
 
     auto ParticleEffect::Serialize( YAML::Emitter &out, const filesystem::Path &effectFile ) const -> void {
@@ -91,6 +94,17 @@ namespace mikoto::particles {
         const auto directory{ GetEffectDirectory( effectFile ) };
 
         out << YAML::BeginMap << YAML::Key << "Version" << YAML::Value << kFormatVersion;
+
+        if ( !mParameters.empty() ) {
+            out << YAML::Key << "Parameters" << YAML::Value << YAML::BeginSeq;
+
+            for ( const auto &parameter: mParameters ) {
+                parameter.Serialize( out );
+            }
+
+            out << YAML::EndSeq;
+        }
+
         out << YAML::Key << "Emitters" << YAML::Value << YAML::BeginSeq;
 
         for ( const auto &emitter: mEmitters ) {
@@ -126,7 +140,66 @@ namespace mikoto::particles {
             emitters.push_back( particles::ParticleEmitterHandle::New( eastl::move( description ) ) );
         }
 
-        return ParticleEffectHandle::New( eastl::move( emitters ) );
+        eastl::vector<ParticleUserParameter> parameters{};
+
+        if ( const auto list{ node["Parameters"] }; list && list.IsSequence() ) {
+            for ( const auto &entry: list ) {
+                parameters.push_back( ParticleUserParameter::Deserialize( entry ) );
+            }
+        }
+
+        return ParticleEffectHandle::New( eastl::move( emitters ), eastl::move( parameters ) );
+    }
+
+    auto ParticleEffect::GetParameters() const -> const eastl::vector<ParticleUserParameter> & {
+        return mParameters;
+    }
+
+    auto ParticleEffect::FindParameter( const eastl::string_view name ) const -> const ParticleUserParameter * {
+        const auto found{ eastl::find_if( mParameters.begin(), mParameters.end(), [name]( const ParticleUserParameter &parameter ) { return parameter.mName == name; } ) };
+        return found != mParameters.end() ? &*found : nullptr;
+    }
+
+    auto ParticleEffect::ResolveEmitters( const eastl::span<const ParticleParameterOverride> overrides ) const -> eastl::vector<ParticleEmitterHandle> {
+        MKT_BEGIN_PROFILER();
+
+        const auto resolve{ [&]( const ParticleParameterDescriptor &descriptor, ParticleParameter &target ) {
+            const auto *parameter{ FindParameter( target.mLink ) };
+
+            if ( !parameter || parameter->mKind != descriptor.mKind ) {
+                return;
+            }
+
+            const auto own{ eastl::find_if( overrides.begin(), overrides.end(), [parameter]( const ParticleParameterOverride &entry ) { return entry.mName == parameter->mName; } ) };
+            target.mValue = own != overrides.end() ? parameter->Clamp( own->mValue ) : parameter->mDefault;
+        } };
+
+        auto emitters{ mEmitters };
+
+        for ( auto &emitter: emitters ) {
+            if ( !emitter->GetDescription().HasLinks() ) {
+                continue;
+            }
+
+            auto description{ emitter->GetDescription() };
+
+            for ( auto &stack: description.mStacks ) {
+                for ( auto &module: stack ) {
+                    const auto parameters{ module.GetDescriptor().mParameters };
+
+                    for ( usize index{}; index < parameters.size(); ++index ) {
+                        if ( !module.mParameters[index].mLink.empty() ) {
+                            resolve( parameters[index], module.mParameters[index] );
+                        }
+                    }
+                }
+            }
+
+            // The new emitter clamps the values to the modules' own ranges.
+            emitter = ParticleEmitterHandle::New( eastl::move( description ) );
+        }
+
+        return emitters;
     }
 
     auto ParticleEffect::GetEmitters() const -> const eastl::vector<particles::ParticleEmitterHandle> & {
@@ -142,7 +215,7 @@ namespace mikoto::particles {
             }
         }
 
-        return { sizeof( *this ) + mEmitters.capacity() * sizeof( particles::ParticleEmitterHandle ) +
+        return { sizeof( *this ) + mParameters.capacity() * sizeof( ParticleUserParameter ) + mEmitters.capacity() * sizeof( particles::ParticleEmitterHandle ) +
             mEmitters.size() * sizeof( particles::ParticleEmitter ) + modules * sizeof( particles::ParticleModule ), 0 };
     }
 

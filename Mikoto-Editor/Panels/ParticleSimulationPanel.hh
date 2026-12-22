@@ -60,6 +60,7 @@ namespace mikoto::editor {
         auto DrawPreview( core::f32 timeStep ) -> void;
         auto DrawSettings() -> void;
         auto DrawDescription() -> void;
+        auto DrawUserParameters() -> void;
         auto DrawGraph() -> void;
         auto DrawStatistics() -> void;
         auto SetPreset( const particles::ParticleEmitterPreset& preset ) -> void;
@@ -69,13 +70,14 @@ namespace mikoto::editor {
         auto SaveAsset( bool saveAs ) -> void;
 
         // Emitters are immutable and every edit makes a new one, so an effect's state is the
-        // list of emitter handles: undo keeps them alive, no copies.
+        // list of emitter handles ( undo keeps them alive, no copies ) and the user parameters.
         struct UndoState {
             filesystem::Path mPath{};
             eastl::vector<particles::ParticleEmitterHandle> mEmitters{};
+            eastl::vector<particles::ParticleUserParameter> mParameters{};
 
             MKT_NODISCARD friend auto operator==( const UndoState &left, const UndoState &right ) -> bool {
-                return left.mPath.GetPath() == right.mPath.GetPath() && left.mEmitters.size() == right.mEmitters.size() &&
+                return left.mPath.GetPath() == right.mPath.GetPath() && left.mParameters == right.mParameters && left.mEmitters.size() == right.mEmitters.size() &&
                        eastl::equal( left.mEmitters.begin(), left.mEmitters.end(), right.mEmitters.begin(),
                            []( const auto &first, const auto &second ) { return first.GetPtr() == second.GetPtr(); } );
             }
@@ -92,6 +94,7 @@ namespace mikoto::editor {
         entt::entity mGround{ entt::null };
 
         eastl::vector<particles::ParticleEmitterHandle> mEmitters{};
+        eastl::vector<particles::ParticleUserParameter> mParameters{};// What the effect exposes.
         core::usize mSelectedEmitter{};
         particles::ParticleEmitterDescription mDescription{};// The selected emitter, as edited.
         particles::ParticleSimulationMode mMode{ particles::ParticleSimulationMode::eGpu };

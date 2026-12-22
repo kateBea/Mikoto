@@ -6438,6 +6438,8 @@ namespace mikoto::editor {
             return;
         }
 
+        DrawParticleOverrides( simulator );
+
         const auto label{ []( core::usize index ) {
             return string::Format( "{} {}", MKT_LOC( "particle_simulation_particle_emitter" ), index + 1 );
         } };
@@ -6464,7 +6466,7 @@ namespace mikoto::editor {
                 auto updated{ emitters };
                 updated.push_back( particles::ParticleEmitterHandle::New() );
                 mParticleEmitter = updated.size() - 1;
-                simulator.SetEffect( particles::ParticleEffectHandle::New( eastl::move( updated ) ) );
+                simulator.SetEffect( particles::ParticleEffectHandle::New( eastl::move( updated ), effect->GetParameters() ) );
             }
 
             ImGui::SameLine();
@@ -6473,7 +6475,7 @@ namespace mikoto::editor {
                 auto updated{ simulator.GetEffect()->GetEmitters() };
                 updated.erase( updated.begin() + mParticleEmitter );
                 mParticleEmitter = updated.empty() ? 0 : eastl::min( mParticleEmitter, updated.size() - 1 );
-                simulator.SetEffect( particles::ParticleEffectHandle::New( eastl::move( updated ) ) );
+                simulator.SetEffect( particles::ParticleEffectHandle::New( eastl::move( updated ), effect->GetParameters() ) );
             }
             ImGui::EndDisabled();
             ImGui::EndTable();
@@ -6488,7 +6490,7 @@ namespace mikoto::editor {
 
         try {
             bool changed{ DrawParticleEmitterMaterial( description.mMaterial, mState->mSandboxMode ) };
-            changed |= DrawParticleEmitterDescription( description );
+            changed |= DrawParticleEmitterDescription( description, simulator.GetEffect()->GetParameters() );
 
             if ( changed ) {
                 simulator.SetEmitter( mParticleEmitter, particles::ParticleEmitterHandle::New( eastl::move( description ) ) );

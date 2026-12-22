@@ -1715,6 +1715,19 @@ namespace mikoto::scene {
             emitter << YAML::BeginMap << YAML::Key << "Version" << YAML::Value << 2
                     << YAML::Key << "Emitters" << YAML::Value << YAML::BeginSeq << YAML::EndSeq << YAML::EndMap;
         }
+
+        // The actor's own values for the effect's user parameters, by name.
+        if ( const auto overrides{ component.GetOverrides() }; !overrides.empty() ) {
+            emitter << YAML::Key << "Parameters" << YAML::Value << YAML::BeginMap;
+
+            for ( const auto &entry: overrides ) {
+                const auto &value{ entry.mValue };
+                emitter << YAML::Key << entry.mName.c_str() << YAML::Value << YAML::Flow << YAML::BeginSeq << value.x << value.y << value.z << value.w << YAML::EndSeq;
+            }
+
+            emitter << YAML::EndMap;
+        }
+
         emitter << YAML::EndMap;
     }
 
@@ -3821,6 +3834,7 @@ namespace mikoto::scene {
             eastl::optional<AudioListenerComponent> mListener{};
             particles::ParticleSimulationMode mParticleSimulationMode{ particles::ParticleSimulationMode::eCpu };
             particles::ParticleEffectHandle mParticleEffect{};
+            eastl::vector<particles::ParticleParameterOverride> mParticleParameters{};
             eastl::optional<CloudComponent> mCloud{};
             eastl::optional<CloudInteractionComponent> mCloudInteraction{};
             eastl::optional<FogComponent> mFog{};
@@ -4480,6 +4494,18 @@ namespace mikoto::scene {
 
                 if ( const auto effect{ object["ParticleSimulatorComponent"] } ) {
                     record.mParticleEffect = particles::ParticleEffect::Deserialize( effect["Effect"] );
+
+                    if ( const auto parameters{ effect["Parameters"] }; parameters && parameters.IsMap() ) {
+                        for ( const auto &entry: parameters ) {
+                            const auto &value{ entry.second };
+
+                            if ( value.IsSequence() && value.size() == 4 ) {
+                                record.mParticleParameters.push_back( { .mName = entry.first.as<std::string>().c_str(),
+                                    .mValue = { value[0].as<float>(), value[1].as<float>(), value[2].as<float>(), value[3].as<float>() } } );
+                            }
+                        }
+                    }
+
                     const auto mode{ effect["SimulationMode"].as<core::u32>( 0 ) };
                     record.mParticleSimulationMode = mode == static_cast<core::u32>( particles::ParticleSimulationMode::eGpu )
                         ? particles::ParticleSimulationMode::eGpu : particles::ParticleSimulationMode::eCpu;
@@ -5264,6 +5290,7 @@ namespace mikoto::scene {
                 if ( record.mParticleEffect ) {
                     auto &simulator{ entity->AddComponent<particles::ParticleSimulatorComponent>() };
                     simulator.SetSimulationMode( record.mParticleSimulationMode );
+                    simulator.SetOverrides( record.mParticleParameters );
                     simulator.SetEffect( record.mParticleEffect );
                 }
 

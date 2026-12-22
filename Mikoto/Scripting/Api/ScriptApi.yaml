@@ -1146,6 +1146,48 @@ types:
         doc: Stops emitting; with clear, removes the live particles too.
       - method: Restart
         doc: Clears the particles and starts again from the beginning.
+      - method: SetFloat
+        params: [ { name: name, type: string }, { name: value, type: f32 } ]
+        doc: Gives this actor its own value for a Float user parameter of the effect. Spawn settings change for new particles, update settings for live ones too.
+      - method: GetFloat
+        params: [ { name: name, type: string } ]
+        returns: f32
+        doc: The value in use of a Float user parameter, this actor's own or the effect's default.
+      - method: SetInt
+        params: [ { name: name, type: string }, { name: value, type: i32 } ]
+        doc: Gives this actor its own value for an Integer user parameter of the effect. Spawn settings change for new particles, update settings for live ones too.
+      - method: GetInt
+        params: [ { name: name, type: string } ]
+        returns: i32
+        doc: The value in use of an Integer user parameter, this actor's own or the effect's default.
+      - method: SetBool
+        params: [ { name: name, type: string }, { name: value, type: bool } ]
+        doc: Gives this actor its own value for a Bool user parameter of the effect. Spawn settings change for new particles, update settings for live ones too.
+      - method: GetBool
+        params: [ { name: name, type: string } ]
+        returns: bool
+        doc: The value in use of a Bool user parameter, this actor's own or the effect's default.
+      - method: SetVector
+        params: [ { name: name, type: string }, { name: value, type: Vector3 } ]
+        doc: Gives this actor its own value for a Vector user parameter of the effect. Spawn settings change for new particles, update settings for live ones too.
+      - method: GetVector
+        params: [ { name: name, type: string } ]
+        returns: Vector3
+        doc: The value in use of a Vector user parameter, this actor's own or the effect's default.
+      - method: SetColor
+        params: [ { name: name, type: string }, { name: value, type: Color } ]
+        doc: Gives this actor its own value for a Color user parameter of the effect. Spawn settings change for new particles, update settings for live ones too.
+      - method: GetColor
+        params: [ { name: name, type: string } ]
+        returns: Color
+        doc: The value in use of a Color user parameter, this actor's own or the effect's default.
+      - method: HasParameter
+        params: [ { name: name, type: string } ]
+        returns: bool
+        doc: Whether the effect has a user parameter with this name, of any kind.
+      - method: ResetParameter
+        params: [ { name: name, type: string } ]
+        doc: Drops this actor's own value, back to the effect's default.
 
   - name: Text
     kind: object

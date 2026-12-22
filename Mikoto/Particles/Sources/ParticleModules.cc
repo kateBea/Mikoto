@@ -309,6 +309,10 @@ namespace mikoto::particles {
         return GetParticleModuleDescriptor( mType );
     }
 
+    auto ParticleModule::HasLinks() const -> bool {
+        return eastl::any_of( mParameters.begin(), mParameters.end(), []( const ParticleParameter &parameter ) { return !parameter.mLink.empty(); } );
+    }
+
     auto ParticleModule::GetFloat( u32 index ) const -> f32 {
         return mParameters[index].mValue.x;
     }
@@ -342,6 +346,9 @@ namespace mikoto::particles {
         mParameters[index].mCurve = curve;
         return *this;
     }
+
+    // The key of a linked value in files.
+    static constexpr core::cstr kLinkKey{ "Parameter" };
 
     // Colour channels stay within [0, max]; alpha within [0, 1].
     static auto ClampColor( float4 color, f32 maximum ) -> float4 {
@@ -417,6 +424,58 @@ namespace mikoto::particles {
         out << YAML::EndSeq;
     }
 
+    static auto ReadSequence( const YAML::Node &node, usize count, core::cstr key ) -> float4 {
+        if ( !node.IsSequence() || node.size() != count ) {
+            MKT_THROW_RUNTIME_ERROR( string::Format( "Particle parameter '{}' needs {} numbers.", key, count ).c_str() );
+        }
+
+        float4 value{};
+
+        for ( usize index{}; index < count; ++index ) {
+            value[static_cast<i32>( index )] = node[index].as<f32>();
+        }
+
+        return value;
+    }
+
+    auto WriteParticleValue( YAML::Emitter &out, ParticleParameterKind kind, const float4 &value ) -> void {
+        switch ( kind ) {
+            case Kind::eFloat:
+                out << value.x;
+                break;
+            case Kind::eInteger:
+                out << static_cast<i32>( value.x );
+                break;
+            case Kind::eFloat3:
+                EmitSequence( out, &value.x, 3 );
+                break;
+            case Kind::eColor:
+                EmitSequence( out, &value.x, 4 );
+                break;
+            case Kind::eBool:
+                out << ( value.x != 0.0f );
+                break;
+            default:
+                MKT_THROW_INVALID_ARGUMENT( "Curves and options are not plain particle values." );
+        }
+    }
+
+    auto ReadParticleValue( const YAML::Node &node, ParticleParameterKind kind, core::cstr key ) -> float4 {
+        switch ( kind ) {
+            case Kind::eFloat:
+            case Kind::eInteger:
+                return { node.as<f32>(), 0.0f, 0.0f, 0.0f };
+            case Kind::eFloat3:
+                return ReadSequence( node, 3, key );
+            case Kind::eColor:
+                return ReadSequence( node, 4, key );
+            case Kind::eBool:
+                return { node.as<bool>() ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+            default:
+                MKT_THROW_INVALID_ARGUMENT( "Curves and options are not plain particle values." );
+        }
+    }
+
     auto ParticleGraphPosition::Serialize( YAML::Emitter &out ) const -> void {
         if ( mPlaced ) {
             EmitSequence( out, &mPosition.x, 2 );
@@ -452,21 +511,18 @@ namespace mikoto::particles {
 
             out << YAML::Key << parameter.mKey << YAML::Value;
 
+            if ( const auto &link{ mParameters[index].mLink }; !link.empty() ) {
+                out << YAML::Flow << YAML::BeginMap << YAML::Key << kLinkKey << YAML::Value << link.c_str() << YAML::EndMap;
+                continue;
+            }
+
             switch ( parameter.mKind ) {
                 case Kind::eFloat:
-                    out << value.x;
-                    break;
                 case Kind::eInteger:
-                    out << static_cast<u32>( value.x );
-                    break;
                 case Kind::eFloat3:
-                    EmitSequence( out, &value.x, 3 );
-                    break;
                 case Kind::eColor:
-                    EmitSequence( out, &value.x, 4 );
-                    break;
                 case Kind::eBool:
-                    out << ( value.x != 0.0f );
+                    WriteParticleValue( out, parameter.mKind, value );
                     break;
                 case Kind::eEnum:
                     out << parameter.mOptions[static_cast<usize>( value.x )];
@@ -496,20 +552,6 @@ namespace mikoto::particles {
         }
 
         out << YAML::EndMap;
-    }
-
-    static auto ReadSequence( const YAML::Node &node, usize count, core::cstr key ) -> float4 {
-        if ( !node.IsSequence() || node.size() != count ) {
-            MKT_THROW_RUNTIME_ERROR( string::Format( "Particle parameter '{}' needs {} numbers.", key, count ).c_str() );
-        }
-
-        float4 value{};
-
-        for ( usize index{}; index < count; ++index ) {
-            value[static_cast<i32>( index )] = node[index].as<f32>();
-        }
-
-        return value;
     }
 
     auto ParticleModule::Deserialize( const YAML::Node &node ) -> ParticleModule {
@@ -544,19 +586,18 @@ namespace mikoto::particles {
 
             auto &target{ module.mParameters[index] };
 
+            if ( field.IsMap() && field[kLinkKey] ) {
+                target.mLink = field[kLinkKey].as<std::string>().c_str();
+                continue;
+            }
+
             switch ( parameter.mKind ) {
                 case Kind::eFloat:
                 case Kind::eInteger:
-                    target.mValue.x = field.as<f32>();
-                    break;
                 case Kind::eFloat3:
-                    target.mValue = ReadSequence( field, 3, parameter.mKey );
-                    break;
                 case Kind::eColor:
-                    target.mValue = ReadSequence( field, 4, parameter.mKey );
-                    break;
                 case Kind::eBool:
-                    target.mValue.x = field.as<bool>() ? 1.0f : 0.0f;
+                    target.mValue = ReadParticleValue( field, parameter.mKind, parameter.mKey );
                     break;
                 case Kind::eEnum: {
                     const auto option{ field.as<std::string>() };

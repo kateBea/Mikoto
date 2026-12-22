@@ -27,6 +27,7 @@
 
 #include <EASTL/fixed_vector.h>
 #include <EASTL/span.h>
+#include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
 #include <yaml-cpp/yaml.h>
@@ -207,10 +208,20 @@ namespace mikoto::particles {
         static constexpr core::u32 kFriction{ 2 };   // Fraction of the tangential speed lost by a bounce.
     };
 
+    // Numbers, vectors, colours and booleans in files, for module and user parameters alike.
+    auto WriteParticleValue( YAML::Emitter &out, ParticleParameterKind kind, const core::float4 &value ) -> void;
+
+    // Throws, naming @p key, when the node does not hold a value of this kind.
+    MKT_NODISCARD auto ReadParticleValue( const YAML::Node &node, ParticleParameterKind kind, core::cstr key ) -> core::float4;
+
     // A parameter value: curves use mCurve, every other kind mValue.
     struct ParticleParameter {
         core::float4 mValue{};
         ParticleCurve mCurve{};
+
+        // The effect's user parameter the value comes from; empty for a value of its own.
+        // A name the effect does not have, or of another kind, leaves mValue in place.
+        eastl::string mLink{};
 
         auto operator==( const ParticleParameter &other ) const -> bool = default;
     };
@@ -241,11 +252,13 @@ namespace mikoto::particles {
         // Clamps every parameter to its descriptor's range.
         auto Sanitize() -> void;
 
+        // A linked parameter is written as { Parameter: <name> }.
         auto Serialize( YAML::Emitter &out ) const -> void;
 
         auto SetValue( core::u32 index, const core::float4 &value ) -> ParticleModule &;
         auto SetCurve( core::u32 index, const ParticleCurve &curve ) -> ParticleModule &;
 
+        MKT_NODISCARD auto HasLinks() const -> bool;
         MKT_NODISCARD auto GetBool( core::u32 index ) const -> bool;
         MKT_NODISCARD auto GetFloat( core::u32 index ) const -> core::f32;
         MKT_NODISCARD auto GetOption( core::u32 index ) const -> core::u32;

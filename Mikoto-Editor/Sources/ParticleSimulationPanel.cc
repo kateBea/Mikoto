@@ -134,7 +134,7 @@ namespace mikoto::editor {
     auto ParticleSimulationPanel::RefreshPreview() -> void {
         if ( mScene && mSimulator != entt::null ) {
             auto &simulator{ mScene->GetRegistry().get<particles::ParticleSimulatorComponent>( mSimulator ) };
-            simulator.SetEffect( particles::ParticleEffectHandle::New( mEmitters ) );
+            simulator.SetEffect( particles::ParticleEffectHandle::New( mEmitters, mParameters ) );
         }
 
         mElapsed = 0.0f;
@@ -173,8 +173,10 @@ namespace mikoto::editor {
 
     auto ParticleSimulationPanel::EditEffect( const particles::ParticleEffectHandle &effect ) -> void {
         mEmitters.clear();
+        mParameters.clear();
         if ( effect ) {
             mEmitters = effect->GetEmitters();
+            mParameters = effect->GetParameters();
         }
 
         SelectEmitter( 0 );
@@ -209,7 +211,7 @@ namespace mikoto::editor {
         }
 
         if ( !path.IsEmpty() ) {
-            const auto effect{ particles::ParticleEffectHandle::New( mEmitters ) };
+            const auto effect{ particles::ParticleEffectHandle::New( mEmitters, mParameters ) };
             asset::AssetRegistryService::Get()->Save( *effect.GetPtr(), path );
             mPath = path;
             mUnsaved = false;
@@ -357,9 +359,13 @@ namespace mikoto::editor {
                         simulator.SetEmitter( index, mEmitters[index] );
                     }
                 }
+
+                if ( simulator.GetEffect()->GetParameters() != mParameters ) {
+                    simulator.SetUserParameters( mParameters );
+                }
             }
             else {
-                simulator.SetEffect( particles::ParticleEffectHandle::New( mEmitters ) );
+                simulator.SetEffect( particles::ParticleEffectHandle::New( mEmitters, mParameters ) );
             }
         }
 
@@ -483,11 +489,44 @@ namespace mikoto::editor {
         }
     }
 
+    auto ParticleSimulationPanel::DrawUserParameters() -> void {
+        if ( !ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_user_parameters", "UserParameters" ).c_str() ) ) {
+            return;
+        }
+
+        ImGui::TextWrapped( "%s", MKT_LOC( "particle_user_parameters_help" ).c_str() );
+
+        auto &simulator{ mScene->GetRegistry().get<particles::ParticleSimulatorComponent>( mSimulator ) };
+        eastl::optional<ParticleParameterRename> rename{};
+
+        if ( !DrawParticleUserParameters( mParameters, rename ) ) {
+            return;
+        }
+
+        // Links follow a new name in every emitter; removing a parameter drops them.
+        if ( rename ) {
+            for ( core::usize index{}; index < mEmitters.size(); ++index ) {
+                auto description{ mEmitters[index]->GetDescription() };
+
+                if ( RenameParticleLinks( description, *rename ) ) {
+                    mEmitters[index] = ParticleEmitterHandle::New( eastl::move( description ) );
+                    simulator.SetEmitter( index, mEmitters[index] );
+                }
+            }
+
+            mDescription = mEmitters[mSelectedEmitter]->GetDescription();
+        }
+
+        simulator.SetUserParameters( mParameters );
+        mUnsaved = true;
+    }
+
     auto ParticleSimulationPanel::DrawSettings() -> void {
         if ( mEmitters.empty() ) {
             return;
         }
 
+        DrawUserParameters();
         DrawEmitterMaterial();
         DrawDescription();
 
@@ -618,7 +657,7 @@ namespace mikoto::editor {
         const auto focus{ eastl::move( mFocus ) };
         mFocus.reset();
 
-        if ( DrawParticleEmitterDescription( description, focus ? &*focus : nullptr ) ) {
+        if ( DrawParticleEmitterDescription( description, mParameters, focus ? &*focus : nullptr ) ) {
             ReplaceEmitter( eastl::move( description ) );
         }
     }
@@ -654,7 +693,7 @@ namespace mikoto::editor {
         mPanelIsFocused = ImGui::IsWindowFocused( ImGuiFocusedFlags_ChildWindows );
         mPanelIsHovered = ImGui::IsWindowHovered( ImGuiHoveredFlags_ChildWindows );
 
-        const auto capture = [this]() -> eastl::optional<UndoState> { return UndoState{ .mPath = mPath, .mEmitters = mEmitters }; };
+        const auto capture = [this]() -> eastl::optional<UndoState> { return UndoState{ .mPath = mPath, .mEmitters = mEmitters, .mParameters = mParameters }; };
         mUndoGesture.Begin( mEditorState->mUndo, capture );
 
         try {
@@ -795,6 +834,7 @@ namespace mikoto::editor {
         }
 
         mEmitters = state.mEmitters;
+        mParameters = state.mParameters;
         mPath = state.mPath;
         SelectEmitter( mEmitters.empty() ? 0 : eastl::min( mSelectedEmitter, mEmitters.size() - 1 ) );
         RefreshPreview();

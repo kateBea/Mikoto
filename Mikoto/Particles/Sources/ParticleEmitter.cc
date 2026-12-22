@@ -190,6 +190,12 @@ namespace mikoto::particles {
         return lifetime;
     }
 
+    auto ParticleEmitterDescription::HasLinks() const -> bool {
+        return eastl::any_of( mStacks.begin(), mStacks.end(), []( const auto &stack ) {
+            return eastl::any_of( stack.begin(), stack.end(), []( const ParticleModule &module ) { return module.HasLinks(); } );
+        } );
+    }
+
     auto ParticleEmitterDescription::UsesCollision() const -> bool {
         const auto &stack{ GetStack( ParticleStage::eParticleUpdate ) };
 

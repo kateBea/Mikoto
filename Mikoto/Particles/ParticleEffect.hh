@@ -15,6 +15,8 @@
 #ifndef MIKOTO_PARTICLES_PARTICLE_EFFECT_HH
 #define MIKOTO_PARTICLES_PARTICLE_EFFECT_HH
 
+#include <EASTL/span.h>
+#include <EASTL/string_view.h>
 #include <EASTL/vector.h>
 
 #include <yaml-cpp/yaml.h>
@@ -22,6 +24,7 @@
 #include <Assets/Asset.hh>
 
 #include <Particles/ParticleEmitter.hh>
+#include <Particles/ParticleUserParameters.hh>
 
 namespace mikoto::particles {
 
@@ -38,7 +41,7 @@ namespace mikoto::particles {
         static constexpr asset::AssetType kType{ asset::AssetType::eParticle };
 
     public:
-        explicit ParticleEffect( eastl::vector<ParticleEmitterHandle> emitters );
+        explicit ParticleEffect( eastl::vector<ParticleEmitterHandle> emitters, eastl::vector<ParticleUserParameter> parameters = {} );
 
         // Writes the effect file; save through AssetRegistryService::Save so loaded copies refresh.
         auto Save( const filesystem::Path& path ) const -> void;
@@ -48,10 +51,20 @@ namespace mikoto::particles {
         MKT_NODISCARD auto GetResidentMemoryUsage() const -> asset::AssetMemoryUsage;
         MKT_NODISCARD auto GetEmitters() const -> const eastl::vector<ParticleEmitterHandle>&;
 
+        // What the effect exposes to components and scripts.
+        MKT_NODISCARD auto GetParameters() const -> const eastl::vector<ParticleUserParameter>&;
+        MKT_NODISCARD auto FindParameter( eastl::string_view name ) const -> const ParticleUserParameter*;
+
+        /** The emitters to simulate: linked module values replaced by their user parameters',
+         * from @p overrides where they name one. Emitters without links come back as they are.
+         */
+        MKT_NODISCARD auto ResolveEmitters( eastl::span<const ParticleParameterOverride> overrides = {} ) const -> eastl::vector<ParticleEmitterHandle>;
+
         MKT_NODISCARD static auto Deserialize( const YAML::Node& node, const filesystem::Path& effectFile = {} ) -> core::Ref<ParticleEffect>;
 
     private:
         eastl::vector<ParticleEmitterHandle> mEmitters{};
+        eastl::vector<ParticleUserParameter> mParameters{};
     };
 
     using ParticleEffectHandle = core::Ref<ParticleEffect>;

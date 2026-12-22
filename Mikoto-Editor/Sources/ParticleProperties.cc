@@ -14,6 +14,8 @@
 
 #include <cfloat>
 
+#include <cstdio>
+
 #include <EASTL/algorithm.h>
 #include <EASTL/array.h>
 
@@ -65,8 +67,76 @@ namespace mikoto::editor {
         return MKT_LOC( string::Format( "particle_module_{}", descriptor.mKey ) );
     }
 
-    static auto GetParameterRow( const particles::ParticleParameterDescriptor &descriptor ) -> eastl::string {
-        return ParticleControlRow( string::Format( "particle_parameter_{}", descriptor.mKey ).c_str() );
+    using UserParameters = eastl::span<const particles::ParticleUserParameter>;
+
+    static auto IsLinkTarget( const particles::ParticleUserParameter &candidate, const particles::ParticleParameterKind kind, const eastl::string_view name ) -> bool {
+        return candidate.mKind == kind && candidate.mName == name;
+    }
+
+    // The choices of a link: a value of its own, or a user parameter of the same kind.
+    static auto DrawLinkChoices( const particles::ParticleParameterKind kind, particles::ParticleParameter &parameter, const UserParameters userParameters ) -> bool {
+        bool changed{};
+        bool any{};
+
+        if ( ImGui::Selectable( MKT_LOC( "particle_link_own_value" ).c_str(), parameter.mLink.empty() ) ) {
+            changed = !parameter.mLink.empty();
+            parameter.mLink.clear();
+        }
+
+        ImGui::Separator();
+
+        for ( const auto &candidate: userParameters ) {
+            if ( candidate.mKind != kind ) {
+                continue;
+            }
+
+            any = true;
+
+            if ( ImGui::Selectable( candidate.mName.c_str(), parameter.mLink == candidate.mName ) ) {
+                changed = parameter.mLink != candidate.mName;
+                parameter.mLink = candidate.mName;
+            }
+        }
+
+        if ( !any ) {
+            ImGui::TextDisabled( "%s", MKT_LOC( "particle_link_none_of_kind" ).c_str() );
+        }
+
+        return changed;
+    }
+
+    // The row of a module value: a link button before the name when its kind can be linked.
+    static auto DrawParameterRow( const particles::ParticleParameterDescriptor &descriptor, particles::ParticleParameter &parameter, const UserParameters userParameters, bool &changed ) -> eastl::string {
+        const auto key{ string::Format( "particle_parameter_{}", descriptor.mKey ) };
+
+        if ( !particles::IsUserParameterKind( descriptor.mKind ) || ( userParameters.empty() && parameter.mLink.empty() ) ) {
+            return ParticleControlRow( key.c_str() );
+        }
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+
+        const ImVec2 size{ ImGui::GetFrameHeight(), ImGui::GetFrameHeight() };
+
+        if ( imgui::widget::IconButton( "##Link", parameter.mLink.empty() ? ICON_MD_LINK_OFF : ICON_MD_LINK, size ) ) {
+            ImGui::OpenPopup( "##LinkChoices" );
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "particle_link_tooltip" ).c_str() );
+
+        if ( ImGui::BeginPopup( "##LinkChoices" ) ) {
+            changed |= DrawLinkChoices( descriptor.mKind, parameter, userParameters );
+            ImGui::EndPopup();
+        }
+
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextWrapped( "%s", MKT_LOC( key.c_str() ).c_str() );
+
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth( -FLT_MIN );
+
+        return string::Format( "##{}", key );
     }
 
     // Curve editor: keys drawn over age ( left to right, 0 to 1 ). Click a key to select it and
@@ -268,10 +338,30 @@ namespace mikoto::editor {
         return changed;
     }
 
-    static auto DrawParticleParameter( const particles::ParticleParameterDescriptor &descriptor, particles::ParticleParameter &parameter ) -> bool {
+    static auto DrawParticleParameter( const particles::ParticleParameterDescriptor &descriptor, particles::ParticleParameter &parameter, const UserParameters userParameters ) -> bool {
         using Kind = particles::ParticleParameterKind;
 
-        const auto label{ GetParameterRow( descriptor ) };
+        bool linkChanged{};
+        const auto label{ DrawParameterRow( descriptor, parameter, userParameters, linkChanged ) };
+
+        // A linked value is edited where the parameter is: the row names it instead.
+        if ( linkChanged || !parameter.mLink.empty() ) {
+            const bool found{ eastl::any_of( userParameters.begin(), userParameters.end(), [&]( const auto &candidate ) {
+                return IsLinkTarget( candidate, descriptor.mKind, parameter.mLink );
+            } ) };
+
+            if ( found || parameter.mLink.empty() ) {
+                ImGui::TextDisabled( "%s", parameter.mLink.c_str() );
+            }
+            else {
+                ImGui::PushStyleColor( ImGuiCol_Text, ImVec4{ 1.0f, 0.6f, 0.3f, 1.0f } );
+                ImGui::TextWrapped( MKT_LOC( "particle_link_missing" ).c_str(), parameter.mLink.c_str() );
+                ImGui::PopStyleColor();
+            }
+
+            return linkChanged;
+        }
+
         const core::float2 bounds{ descriptor.mMin, descriptor.mMax };
         auto &value{ parameter.mValue };
 
@@ -329,7 +419,7 @@ namespace mikoto::editor {
     }
 
     // One stack: module headers with enable, reorder and remove, their parameters, and an add menu.
-    static auto DrawParticleStack( particles::ParticleStage stage, eastl::vector<particles::ParticleModule> &stack, const ParticleItem *focus ) -> bool {
+    static auto DrawParticleStack( particles::ParticleStage stage, eastl::vector<particles::ParticleModule> &stack, const UserParameters userParameters, const ParticleItem *focus ) -> bool {
         enum class Action {
             eNone,
             eMoveUp,
@@ -398,7 +488,7 @@ namespace mikoto::editor {
                 if ( BeginParticleSettingsRows( "##Parameters" ) ) {
                     for ( core::usize parameter{}; parameter < descriptor.mParameters.size(); ++parameter ) {
                         ImGui::PushID( static_cast<core::i32>( parameter ) );
-                        changed |= DrawParticleParameter( descriptor.mParameters[parameter], module.mParameters[parameter] );
+                        changed |= DrawParticleParameter( descriptor.mParameters[parameter], module.mParameters[parameter], userParameters );
                         ImGui::PopID();
                     }
 
@@ -517,7 +607,228 @@ namespace mikoto::editor {
         return focused;
     }
 
-    auto DrawParticleEmitterDescription( particles::ParticleEmitterDescription &description, const ParticleItem *focus ) -> bool {
+    // A user parameter's value, as its kind and range ask.
+    static auto DrawUserValue( const eastl::string &label, const particles::ParticleUserParameter &parameter, core::float4 &value ) -> bool {
+        using Kind = particles::ParticleParameterKind;
+        static constexpr core::f32 kDragSpeed{ 0.05f };
+
+        const core::float2 range{ parameter.mMin, parameter.mMax };
+
+        switch ( parameter.mKind ) {
+            case Kind::eFloat:
+                return parameter.mHasRange ? DrawFloatProperty( label, &value.x, range, "%.3f", true ) : ImGui::DragFloat( label.c_str(), &value.x, kDragSpeed, 0.0f, 0.0f, "%.3f" );
+
+            case Kind::eInteger: {
+                auto whole{ static_cast<core::i32>( value.x ) };
+                const bool changed{ parameter.mHasRange
+                                        ? ImGui::SliderInt( label.c_str(), &whole, static_cast<core::i32>( range.x ), static_cast<core::i32>( range.y ), "%d", ImGuiSliderFlags_AlwaysClamp )
+                                        : ImGui::DragInt( label.c_str(), &whole ) };
+                value.x = static_cast<core::f32>( whole );
+                return changed;
+            }
+
+            case Kind::eFloat3:
+                return ImGui::DragFloat3( label.c_str(), &value.x, kDragSpeed, parameter.mHasRange ? range.x : 0.0f, parameter.mHasRange ? range.y : 0.0f, "%.3f" );
+
+            case Kind::eColor:
+                return ImGui::ColorEdit4( label.c_str(), &value.x, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
+
+            case Kind::eBool: {
+                bool enabled{ value.x != 0.0f };
+                const bool changed{ imgui::ToggleSwitch( label, enabled ) };
+                value.x = enabled ? 1.0f : 0.0f;
+                return changed;
+            }
+
+            default:
+                return false;
+        }
+    }
+
+    static auto GetKindLabel( const particles::ParticleParameterKind kind ) -> eastl::string {
+        return MKT_LOC( string::Format( "particle_kind_{}", particles::GetUserParameterKindKey( kind ) ) );
+    }
+
+    static auto HasParameterNamed( const UserParameters parameters, const eastl::string_view name ) -> bool {
+        return eastl::any_of( parameters.begin(), parameters.end(), [name]( const auto &parameter ) { return parameter.mName == name; } );
+    }
+
+    // "Parameter", then "Parameter 2", "Parameter 3"...
+    static auto MakeParameterName( const UserParameters parameters ) -> eastl::string {
+        const eastl::string base{ "Parameter" };
+        auto name{ base };
+
+        for ( core::u32 number{ 2 }; HasParameterNamed( parameters, name ); ++number ) {
+            name = string::Format( "{} {}", base, number );
+        }
+
+        return name;
+    }
+
+    // The settings of one user parameter.
+    static auto DrawUserParameter( particles::ParticleUserParameter &parameter, const UserParameters all, eastl::optional<ParticleParameterRename> &rename ) -> bool {
+        using Kind = particles::ParticleParameterKind;
+        static constexpr core::usize kMaxNameLength{ 64 };
+
+        bool changed{};
+        char name[kMaxNameLength]{};
+        std::snprintf( name, sizeof( name ), "%s", parameter.mName.c_str() );
+
+        ImGui::InputText( ParticleControlRow( "particle_user_parameter_name" ).c_str(), name, sizeof( name ) );
+
+        // Taken once typing ends, so passing through another parameter's name does not join their links.
+        if ( ImGui::IsItemDeactivatedAfterEdit() && name[0] != '\0' && !HasParameterNamed( all, name ) ) {
+            rename = ParticleParameterRename{ .mFrom = parameter.mName, .mTo = name };
+            parameter.mName = name;
+            changed = true;
+        }
+
+        if ( ImGui::BeginCombo( ParticleControlRow( "particle_user_parameter_kind" ).c_str(), GetKindLabel( parameter.mKind ).c_str() ) ) {
+            for ( const auto kind: particles::GetUserParameterKinds() ) {
+                if ( ImGui::Selectable( GetKindLabel( kind ).c_str(), kind == parameter.mKind ) && kind != parameter.mKind ) {
+                    parameter.mKind = kind;
+                    parameter.mDefault = kind == Kind::eColor ? core::float4{ 1.0f } : core::float4{ 0.0f };
+                    changed = true;
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        changed |= DrawUserValue( ParticleControlRow( "particle_user_parameter_default" ), parameter, parameter.mDefault );
+
+        if ( parameter.mKind == Kind::eFloat || parameter.mKind == Kind::eInteger || parameter.mKind == Kind::eFloat3 ) {
+            changed |= imgui::ToggleSwitch( ParticleControlRow( "particle_user_parameter_limit" ), parameter.mHasRange );
+
+            if ( parameter.mHasRange ) {
+                ImGui::DragFloat2( ParticleControlRow( "particle_user_parameter_range" ).c_str(), &parameter.mMin, 0.05f, 0.0f, 0.0f, "%.3f" );
+
+                // Clamped when the drag or the typing ends, not halfway through a number.
+                changed |= ImGui::IsItemDeactivatedAfterEdit();
+            }
+        }
+
+        return changed;
+    }
+
+    auto DrawParticleUserParameters( eastl::vector<particles::ParticleUserParameter> &parameters, eastl::optional<ParticleParameterRename> &rename ) -> bool {
+        bool changed{};
+        eastl::optional<core::usize> removed{};
+
+        for ( core::usize index{}; index < parameters.size(); ++index ) {
+            auto &parameter{ parameters[index] };
+            ImGui::PushID( static_cast<core::i32>( index ) );
+
+            const auto rowEnd{ ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x };
+            const bool open{ ImGui::TreeNodeEx( "##Parameter", ImGuiTreeNodeFlags_AllowOverlap | ImGuiTreeNodeFlags_SpanAvailWidth, "%s", parameter.mName.c_str() ) };
+            const auto buttonSize{ ImGui::GetFrameHeight() };
+
+            ImGui::SameLine( rowEnd - buttonSize );
+
+            if ( imgui::widget::IconButton( "##Remove", ICON_MD_DELETE, { buttonSize, buttonSize } ) ) {
+                removed = index;
+            }
+
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "particle_user_parameter_remove" ).c_str() );
+
+            if ( open ) {
+                if ( BeginParticleSettingsRows( "##UserParameter" ) ) {
+                    if ( DrawUserParameter( parameter, parameters, rename ) ) {
+                        parameter.Sanitize();
+                        changed = true;
+                    }
+
+                    ImGui::EndTable();
+                }
+
+                ImGui::TreePop();
+            }
+
+            ImGui::PopID();
+        }
+
+        if ( removed ) {
+            rename = ParticleParameterRename{ .mFrom = parameters[*removed].mName };
+            parameters.erase( parameters.begin() + *removed );
+            changed = true;
+        }
+
+        if ( ImGui::Button( imgui::widget::LocalizedLabel( "particle_user_parameter_add", "AddUserParameter" ).c_str(), { -1, 0 } ) ) {
+            parameters.push_back( { .mName = MakeParameterName( parameters ), .mDefault = { 1.0f, 0.0f, 0.0f, 0.0f } } );
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    auto DrawParticleOverrides( particles::ParticleSimulatorComponent &simulator ) -> void {
+        const auto effect{ simulator.GetEffect() };
+
+        if ( !effect || effect->GetParameters().empty() ) {
+            return;
+        }
+
+        ImGui::SeparatorText( MKT_LOC( "particle_user_parameters" ).c_str() );
+
+        if ( !BeginParticleSettingsRows( "##ParticleOverrides" ) ) {
+            return;
+        }
+
+        const auto buttonSize{ ImGui::GetFrameHeight() };
+
+        for ( const auto &parameter: effect->GetParameters() ) {
+            const auto overrides{ simulator.GetOverrides() };
+            const bool isOwn{ eastl::any_of( overrides.begin(), overrides.end(), [&]( const auto &entry ) { return entry.mName == parameter.mName; } ) };
+            auto value{ simulator.GetParameter( parameter.mName ).value_or( parameter.mDefault ) };
+
+            ImGui::PushID( parameter.mName.c_str() );
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+
+            ImGui::BeginDisabled( !isOwn );
+
+            if ( imgui::widget::IconButton( "##Reset", ICON_MD_UNDO, { buttonSize, buttonSize } ) ) {
+                simulator.ResetParameter( parameter.mName );
+            }
+
+            ImGui::EndDisabled();
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "particle_user_parameter_reset" ).c_str() );
+
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextWrapped( "%s", parameter.mName.c_str() );
+
+            ImGui::TableNextColumn();
+            ImGui::SetNextItemWidth( -FLT_MIN );
+
+            if ( DrawUserValue( "##Value", parameter, value ) ) {
+                ( void )simulator.SetParameter( parameter.mName, value );
+            }
+
+            ImGui::PopID();
+        }
+
+        ImGui::EndTable();
+    }
+
+    auto RenameParticleLinks( particles::ParticleEmitterDescription &description, const ParticleParameterRename &rename ) -> bool {
+        bool changed{};
+
+        for ( auto &stack: description.mStacks ) {
+            for ( auto &module: stack ) {
+                for ( auto &parameter: module.mParameters ) {
+                    if ( !parameter.mLink.empty() && parameter.mLink == rename.mFrom ) {
+                        parameter.mLink = rename.mTo;
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        return changed;
+    }
+
+    auto DrawParticleEmitterDescription( particles::ParticleEmitterDescription &description, const UserParameters parameters, const ParticleItem *focus ) -> bool {
         using Kind = ParticleItem::Kind;
         bool changed{};
 
@@ -566,7 +877,7 @@ namespace mikoto::editor {
 
             if ( ImGui::CollapsingHeader( header.c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
                 ImGui::PushID( key.c_str() );
-                changed |= DrawParticleStack( stage, description.GetStack( stage ), inStage ? focus : nullptr );
+                changed |= DrawParticleStack( stage, description.GetStack( stage ), parameters, inStage ? focus : nullptr );
                 ImGui::PopID();
             }
         }

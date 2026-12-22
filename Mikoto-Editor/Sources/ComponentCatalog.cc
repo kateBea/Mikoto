@@ -28,9 +28,6 @@
 
 namespace mikoto::editor {
 
-    // New text components show something to select and size.
-    static constexpr core::f32 kDefaultTextSize{ 12.0f };
-    static constexpr core::f32 kDefaultTextSpacing{ 1.0f };
     static constexpr eastl::string_view kComponentSuffix{ "Component" };
 
     template<typename Component>
@@ -55,13 +52,7 @@ namespace mikoto::editor {
 
     template<typename Component>
     static auto AddComponent( scene::Actor &actor ) -> void {
-        auto &component{ actor.AddComponent<Component>() };
-
-        if constexpr ( eastl::is_same_v<Component, scene::TextComponent> ) {
-            component.SetSize( kDefaultTextSize );
-            component.SetContents( "Example" );
-            component.SetSpacing( kDefaultTextSpacing );
-        }
+        ( void )scene::AddDefaultComponent<Component>( actor );
     }
 
     template<typename Component>

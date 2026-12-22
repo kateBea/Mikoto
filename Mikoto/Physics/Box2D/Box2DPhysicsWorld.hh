@@ -94,6 +94,10 @@ namespace mikoto::physics {
         auto FinishStep() -> void override;
         MKT_NODISCARD auto IsStepping() const -> bool override;
 
+        /** The scene actor's GUID of a shape, also after Box2D destroyed it ( end events ); queries
+         * hand it to their filter. */
+        MKT_NODISCARD auto GetShapeUserData( b2ShapeId shape ) const -> core::u64;
+
     protected:
         MKT_NODISCARD auto FindFeature( PhysicsCapabilityFlags capability ) -> PhysicsFeature * override;
 
@@ -118,9 +122,6 @@ namespace mikoto::physics {
         auto DestroyShapes( Body &body ) -> void;
         auto ApplyMass( Body &body ) -> void;
         auto ReadEvents() -> void;
-
-        /** The scene actor's GUID of a shape, also after Box2D destroyed it ( end events ). */
-        MKT_NODISCARD auto GetShapeUserData( b2ShapeId shape ) const -> core::u64;
 
         static auto ShouldCollide( b2ShapeId shapeA, b2ShapeId shapeB, void *context ) -> bool;
 

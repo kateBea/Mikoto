@@ -370,7 +370,7 @@ types:
 
   - name: Debug
     kind: static
-    doc: Messages to the Console.
+    doc: Messages to the Console, and lines drawn in the scene while testing. Drawing shows in the editor only ( Play, the Scene and Game views ), depth tested against the scene; a built game skips it.
     members:
       - method: Log
         params: [ { name: message, type: string } ]
@@ -381,6 +381,18 @@ types:
       - method: LogError
         params: [ { name: message, type: string } ]
         doc: Logs an error.
+      - method: DrawLine
+        params: [ { name: start, type: Vector3 }, { name: end, type: Vector3 }, { name: color, type: Color, default: "1, 1, 1, 1" }, { name: duration, type: f32, default: 0 } ]
+        doc: Draws a line between two world points for duration seconds of gameplay time; with no duration, for this frame only, so call it every frame to keep it.
+      - method: DrawRay
+        params: [ { name: start, type: Vector3 }, { name: direction, type: Vector3 }, { name: color, type: Color, default: "1, 1, 1, 1" }, { name: duration, type: f32, default: 0 } ]
+        doc: Draws a line from start to start + direction, as DrawLine; a raycast's direction times its distance shows how far it reached.
+      - method: DrawBox
+        params: [ { name: center, type: Vector3 }, { name: size, type: Vector3 }, { name: rotation, type: Quaternion, default: "0, 0, 0, 1" }, { name: color, type: Color, default: "1, 1, 1, 1" }, { name: duration, type: f32, default: 0 } ]
+        doc: Draws the edges of a box of size ( full lengths, in metres ) centred on center and turned by rotation, as DrawLine ( Unity's Gizmos.DrawWireCube ).
+      - method: DrawSphere
+        params: [ { name: center, type: Vector3 }, { name: radius, type: f32 }, { name: color, type: Color, default: "1, 1, 1, 1" }, { name: duration, type: f32, default: 0 } ]
+        doc: Draws a sphere as three circles about its axes, as DrawLine ( Unity's Gizmos.DrawWireSphere ); for trigger and overlap radii.
 
   - name: Input
     kind: static
@@ -469,27 +481,52 @@ types:
 
   - name: Physics
     kind: static
-    doc: Queries against the world's physics bodies. Triggers are never hit.
+    doc: Queries against the world's physics bodies. Triggers are never hit, nor bodies whose actor's layer layerMask leaves out ( LayerMask; by default every layer but Ignore Raycast ).
     members:
       - property: Gravity
         type: Vector3
         doc: The world's gravity, in metres per second squared.
       - method: Raycast
-        params: [ { name: origin, type: Vector3 }, { name: direction, type: Vector3 }, { name: hit, type: RaycastHit, out: true }, { name: maxDistance, type: f32, default: 1000000 } ]
+        params: [ { name: origin, type: Vector3 }, { name: direction, type: Vector3 }, { name: hit, type: RaycastHit, out: true }, { name: maxDistance, type: f32, default: 1000000 }, { name: layerMask, type: i32, default: -3 } ]
         returns: bool
         doc: Casts a ray up to maxDistance metres along direction; true with the nearest hit.
       - method: RaycastStatic
-        params: [ { name: origin, type: Vector3 }, { name: direction, type: Vector3 }, { name: hit, type: RaycastHit, out: true }, { name: maxDistance, type: f32, default: 1000000 } ]
+        params: [ { name: origin, type: Vector3 }, { name: direction, type: Vector3 }, { name: hit, type: RaycastHit, out: true }, { name: maxDistance, type: f32, default: 1000000 }, { name: layerMask, type: i32, default: -3 } ]
         returns: bool
         doc: Raycast against static bodies only ( the level ), so moving bodies and characters never block it; for cameras and foot placement.
       - method: SphereCast
-        params: [ { name: origin, type: Vector3 }, { name: radius, type: f32 }, { name: direction, type: Vector3 }, { name: hit, type: RaycastHit, out: true }, { name: maxDistance, type: f32, default: 1000000 } ]
+        params: [ { name: origin, type: Vector3 }, { name: radius, type: f32 }, { name: direction, type: Vector3 }, { name: hit, type: RaycastHit, out: true }, { name: maxDistance, type: f32, default: 1000000 }, { name: layerMask, type: i32, default: -3 } ]
         returns: bool
         doc: Sweeps a sphere up to maxDistance metres along direction; true with the first body it touches.
       - method: OverlapSphere
-        params: [ { name: center, type: Vector3 }, { name: radius, type: f32 } ]
+        params: [ { name: center, type: Vector3 }, { name: radius, type: f32 }, { name: layerMask, type: i32, default: -3 } ]
         returns: Actor[]
         doc: The actors whose bodies touch the sphere, each once.
+
+  - name: LayerMask
+    kind: static
+    doc: Layer numbers and masks. A mask has bit n set for layer n ( 1 << n ), so masks combine with |; the layers' names are the project's ( Project Settings > Tags and layers ).
+    members:
+      - property: Everything
+        type: i32
+        readonly: true
+        doc: The mask of every layer.
+      - property: DefaultRaycastLayers
+        type: i32
+        readonly: true
+        doc: Every layer but Ignore Raycast; what physics queries use when given no mask.
+      - method: NameToLayer
+        params: [ { name: layerName, type: string } ]
+        returns: i32
+        doc: The layer with this name, or -1 when the project has none.
+      - method: LayerToName
+        params: [ { name: layer, type: i32 } ]
+        returns: string
+        doc: The name of layer ( 0 to 31 ); empty for an unused layer or one out of range.
+      - method: GetMask
+        params: [ { name: layerNames, type: string } ]
+        returns: i32
+        doc: The mask of the layers named, separated by commas ( "Ground, Water" ); names the project does not have add nothing.
 
   - name: Wind
     kind: static
@@ -520,6 +557,16 @@ types:
       - property: Name
         type: string
         doc: The actor's name, as the Hierarchy shows it.
+      - property: Tag
+        type: string
+        doc: The actor's tag ( Unity's GameObject.tag ), "Untagged" or one of the project's tags ( Project Settings > Tags and layers ); setting a tag the project lacks is an error.
+      - property: Layer
+        type: i32
+        doc: The actor's layer, 0 to 31, named in Project Settings > Tags and layers; physics queries skip the layers their mask leaves out. Setting one out of range is an error.
+      - method: CompareTag
+        params: [ { name: tag, type: string } ]
+        returns: bool
+        doc: Whether the actor's tag is tag ( "Untagged" for an actor without one ).
       - property: ActiveSelf
         type: bool
         readonly: true
@@ -540,6 +587,16 @@ types:
         params: [ { name: name, type: string } ]
         returns: Actor
         doc: The first actor with this name in the current world, or null.
+      - method: FindWithTag
+        static: true
+        params: [ { name: tag, type: string } ]
+        returns: Actor
+        doc: The first actor with this tag in the current world, or null ( Unity's GameObject.FindWithTag ).
+      - method: FindActorsWithTag
+        static: true
+        params: [ { name: tag, type: string } ]
+        returns: Actor[]
+        doc: Every actor with this tag in the current world, in creation order ( Unity's GameObject.FindGameObjectsWithTag ).
       - method: Destroy
         static: true
         params: [ { name: actor, type: Actor }, { name: delay, type: f32, default: 0 } ]
@@ -549,6 +606,14 @@ types:
         params: [ { name: type, type: ComponentType } ]
         returns: bool
         doc: Whether the actor has an engine component of this type; scripts usually call GetComponent instead.
+      - method: AddEngineComponent
+        params: [ { name: type, type: ComponentType } ]
+        returns: bool
+        doc: Gives the actor an engine component of this type, with the values the editor's Add Component menu starts with, unless it has one already; true when the actor has it afterwards. False for Transform ( every actor's ), Collider and Renderer ( which stand for several components ), and for physics components the scene's physics engine cannot simulate. Scripts usually call AddComponent instead.
+      - method: RemoveEngineComponent
+        params: [ { name: type, type: ComponentType } ]
+        returns: bool
+        doc: Removes the actor's engine component of this type; true when there was one. Transform, Collider and Renderer cannot be removed this way. Scripts usually call RemoveComponent instead.
       - method: Instantiate
         static: true
         params: [ { name: original, type: Actor }, { name: position, type: Vector3 }, { name: rotation, type: Quaternion }, { name: parent, type: Transform, default: null } ]

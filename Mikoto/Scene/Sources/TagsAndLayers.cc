@@ -1,0 +1,135 @@
+//    Copyright 2026 ケイト
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <string>
+
+#include <EASTL/algorithm.h>
+
+#include <yaml-cpp/yaml.h>
+
+#include <Scene/TagsAndLayers.hh>
+
+namespace mikoto::scene {
+
+    // The built-in layers' names, by layer.
+    static constexpr eastl::array<eastl::string_view, kFirstUserLayer> kBuiltInLayers{ "Default", "Ignore Raycast" };
+
+    // The tags a new project starts with ( Unity's, without EditorOnly, which strips actors from builds ).
+    static constexpr eastl::array<eastl::string_view, 5> kDefaultTags{ "Player", "MainCamera", "Respawn", "Finish", "GameController" };
+
+    auto TagsAndLayers::HasTag( const eastl::string_view tag ) const -> bool {
+        return tag == kUntagged || eastl::find( mTags.begin(), mTags.end(), tag ) != mTags.end();
+    }
+
+    auto TagsAndLayers::FindLayer( const eastl::string_view name ) const -> core::i32 {
+        if ( name.empty() ) {
+            return -1;
+        }
+
+        for ( core::u32 layer{}; layer < kLayerCount; ++layer ) {
+            if ( mLayers[layer] == name ) {
+                return core::as<core::i32>( layer );
+            }
+        }
+
+        return -1;
+    }
+
+    auto TagsAndLayers::Normalize() -> void {
+        for ( core::u32 layer{}; layer < kFirstUserLayer; ++layer ) {
+            mLayers[layer] = kBuiltInLayers[layer];
+        }
+
+        eastl::vector<eastl::string> tags{};
+
+        for ( auto &tag: mTags ) {
+            if ( !tag.empty() && tag != kUntagged && eastl::find( tags.begin(), tags.end(), tag ) == tags.end() ) {
+                tags.push_back( eastl::move( tag ) );
+            }
+        }
+
+        mTags = eastl::move( tags );
+    }
+
+    // Tags as a list; layers as a map of the named user layers, by number.
+    auto TagsAndLayers::Serialize( YAML::Emitter &out ) const -> void {
+        out << YAML::BeginMap;
+        out << YAML::Key << "Tags" << YAML::Value << YAML::BeginSeq;
+
+        for ( const auto &tag: mTags ) {
+            out << tag.c_str();
+        }
+
+        out << YAML::EndSeq;
+        out << YAML::Key << "Layers" << YAML::Value << YAML::BeginMap;
+
+        for ( core::u32 layer{ kFirstUserLayer }; layer < kLayerCount; ++layer ) {
+            if ( !mLayers[layer].empty() ) {
+                out << YAML::Key << layer << YAML::Value << mLayers[layer].c_str();
+            }
+        }
+
+        out << YAML::EndMap;
+        out << YAML::EndMap;
+    }
+
+    auto TagsAndLayers::Deserialize( const YAML::Node &node ) -> TagsAndLayers {
+        TagsAndLayers table{};
+
+        if ( const auto tags{ node["Tags"] }; tags && tags.IsSequence() ) {
+            for ( const auto &tag: tags ) {
+                table.mTags.push_back( tag.as<std::string>( "" ).c_str() );
+            }
+        }
+
+        if ( const auto layers{ node["Layers"] }; layers && layers.IsMap() ) {
+            for ( const auto &entry: layers ) {
+                const auto layer{ entry.first.as<core::u32>( kLayerCount ) };
+
+                if ( layer >= kFirstUserLayer && layer < kLayerCount ) {
+                    table.mLayers[layer] = entry.second.as<std::string>( "" ).c_str();
+                }
+            }
+        }
+
+        table.Normalize();
+        return table;
+    }
+
+    auto MakeDefaultTagsAndLayers() -> TagsAndLayers {
+        TagsAndLayers table{};
+
+        for ( const auto tag: kDefaultTags ) {
+            table.mTags.emplace_back( tag );
+        }
+
+        table.Normalize();
+        return table;
+    }
+
+    // Engine thread only, like the script API that reads it.
+    static auto ProjectTable() -> TagsAndLayers & {
+        static TagsAndLayers table{ MakeDefaultTagsAndLayers() };
+        return table;
+    }
+
+    auto ProjectTagsAndLayers::Set( const TagsAndLayers &table ) -> void {
+        ProjectTable() = table;
+        ProjectTable().Normalize();
+    }
+
+    auto ProjectTagsAndLayers::Get() -> const TagsAndLayers & {
+        return ProjectTable();
+    }
+}// namespace mikoto::scene

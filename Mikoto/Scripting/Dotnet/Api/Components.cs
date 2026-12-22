@@ -43,6 +43,25 @@ public sealed partial class Actor
         return null;
     }
 
+    /// <summary>
+    /// The actor's engine component of type T, added with the values the editor's Add Component
+    /// menu starts with when it has none; null when T cannot be added ( Transform, Collider,
+    /// Renderer, behaviours, or a physics component the scene's engine cannot simulate ).
+    /// </summary>
+    public T? AddComponent<T>() where T : Component
+    {
+        if (ComponentTypes.TryGet(typeof(T), out var kind, out var wrap))
+        {
+            return AddEngineComponent(kind) ? (T)wrap(Reference) : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>Removes the actor's engine component of type T; true when there was one.</summary>
+    public bool RemoveComponent<T>() where T : Component =>
+        ComponentTypes.TryGet(typeof(T), out var kind, out _) && RemoveEngineComponent(kind);
+
     /// <summary>GetComponent, for an if: true with the component when the actor has one.</summary>
     public bool TryGetComponent<T>(out T component) where T : Component
     {

@@ -129,8 +129,20 @@ namespace mikoto::physics {
         eVelocityChange
     };
 
+    /** Which bodies a query sees. Triggers are never hit. mAccept, when set, is asked about every
+     * other candidate by its user data ( the scene's actor id ), so the scene can filter by what
+     * physics does not know, such as actor layers.
+     */
     struct PhysicsQueryFilter {
-        bool mStaticOnly{};// Triggers are never hit.
+        using AcceptFunction = auto ( * )( const void *context, core::u64 userData ) -> bool;
+
+        bool mStaticOnly{};
+        AcceptFunction mAccept{};
+        const void *mAcceptContext{};
+
+        MKT_NODISCARD auto Accepts( const core::u64 userData ) const -> bool {
+            return mAccept == nullptr || mAccept( mAcceptContext, userData );
+        }
     };
 
     struct PhysicsRayHit {

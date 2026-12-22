@@ -30,19 +30,20 @@ namespace mikoto::physics::jolt {
 
     using namespace mikoto::core;
 
-    // Every query skips triggers; static-only queries skip moving bodies too.
+    // Every query skips triggers; static-only queries skip moving bodies too, and the filter's
+    // own test ( actor layers ) sees the rest.
     class QueryFilter final : public JPH::BodyFilter {
     public:
-        explicit QueryFilter( const bool staticOnly )
-            : mStaticOnly{ staticOnly } {
+        explicit QueryFilter( const PhysicsQueryFilter &filter )
+            : mFilter{ filter } {
         }
 
         auto ShouldCollideLocked( const JPH::Body &body ) const -> bool override {
-            return !body.IsSensor() && ( !mStaticOnly || body.IsStatic() );
+            return !body.IsSensor() && ( !mFilter.mStaticOnly || body.IsStatic() ) && mFilter.Accepts( body.GetUserData() );
         }
 
     private:
-        bool mStaticOnly{};
+        const PhysicsQueryFilter &mFilter;
     };
 
     auto JoltPhysicsWorld::CastRay( const PhysicsRay &ray, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit {
@@ -52,7 +53,7 @@ namespace mikoto::physics::jolt {
         const auto &system{ mSimulation->mPhysicsSystem };
         JPH::RayCastResult hit{};
 
-        if ( !system.GetNarrowPhaseQuery().CastRay( query, hit, {}, {}, QueryFilter{ filter.mStaticOnly } ) ) {
+        if ( !system.GetNarrowPhaseQuery().CastRay( query, hit, {}, {}, QueryFilter{ filter } ) ) {
             return {};
         }
 
@@ -86,7 +87,7 @@ namespace mikoto::physics::jolt {
         const JPH::RShapeCast cast{ &sphere, JPH::Vec3::sOne(), JPH::RMat44::sTranslation( origin ), ToJolt( ray.mDirection ) };
         const auto &system{ mSimulation->mPhysicsSystem };
         JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> collector{};
-        system.GetNarrowPhaseQuery().CastShape( cast, JPH::ShapeCastSettings{}, origin, collector, {}, {}, QueryFilter{ filter.mStaticOnly } );
+        system.GetNarrowPhaseQuery().CastShape( cast, JPH::ShapeCastSettings{}, origin, collector, {}, {}, QueryFilter{ filter } );
 
         if ( !collector.HadHit() ) {
             return {};
@@ -119,7 +120,7 @@ namespace mikoto::physics::jolt {
         const auto &system{ mSimulation->mPhysicsSystem };
         JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> collector{};
         system.GetNarrowPhaseQuery().CollideShape( &sphere, JPH::Vec3::sOne(), JPH::RMat44::sTranslation( origin ), JPH::CollideShapeSettings{}, origin, collector, {}, {},
-            QueryFilter{ filter.mStaticOnly } );
+            QueryFilter{ filter } );
 
         for ( const auto &hit: collector.mHits ) {
             const JPH::BodyLockRead lock{ system.GetBodyLockInterface(), hit.mBodyID2 };

@@ -481,6 +481,7 @@ namespace mikoto::physics {
 
     /** The nearest hit of a ray or a swept circle, honouring the query filter. */
     struct Box2DCastContext {
+        const Box2DPhysicsWorld *mWorld{};
         const PhysicsQueryFilter *mFilter{};
         b2Pos mOrigin{};
         b2ShapeId mShape{};
@@ -490,13 +491,13 @@ namespace mikoto::physics {
         bool mHit{};
     };
 
-    static auto IsQueried( const b2ShapeId shape, const PhysicsQueryFilter &filter ) -> bool {
+    static auto IsQueried( const Box2DPhysicsWorld &world, const b2ShapeId shape, const PhysicsQueryFilter &filter ) -> bool {
         // Triggers are never hit ( PhysicsQueryFilter ).
         if ( b2Shape_IsSensor( shape ) ) {
             return false;
         }
 
-        return !filter.mStaticOnly || b2Body_GetType( b2Shape_GetBody( shape ) ) == b2_staticBody;
+        return ( !filter.mStaticOnly || b2Body_GetType( b2Shape_GetBody( shape ) ) == b2_staticBody ) && filter.Accepts( world.GetShapeUserData( shape ) );
     }
 
     // Returning the fraction clips the cast there, so later calls only report nearer hits;
@@ -506,7 +507,7 @@ namespace mikoto::physics {
 
         // A ray leaves the shape it starts in without hitting it ( Unity's queriesStartInColliders
         // off ), so a character's ground ray from inside its own capsule finds the ground.
-        if ( !IsQueried( shape, *cast.mFilter ) || b2Shape_TestPoint( shape, cast.mOrigin ) ) {
+        if ( !IsQueried( *cast.mWorld, shape, *cast.mFilter ) || b2Shape_TestPoint( shape, cast.mOrigin ) ) {
             return -1.0f;
         }
 
@@ -537,7 +538,7 @@ namespace mikoto::physics {
     }
 
     auto Box2DPhysicsWorld::CastRay( const PhysicsRay &ray, const PhysicsQueryFilter &filter ) const -> PhysicsRayHit {
-        Box2DCastContext cast{ .mFilter = &filter, .mOrigin = ToPos( ray.mOrigin ) };
+        Box2DCastContext cast{ .mWorld = this, .mFilter = &filter, .mOrigin = ToPos( ray.mOrigin ) };
         ( void )b2World_CastRay( mWorld, ToPos( ray.mOrigin ), ToVec2( ray.mDirection ), kEverything, &OnCast, &cast );
         return MakeHit( cast, ray, cast.mHit ? GetShapeUserData( cast.mShape ) : 0 );
     }
@@ -546,12 +547,13 @@ namespace mikoto::physics {
         // A circle at the query origin ( proxies are relative to it ).
         const b2Vec2 centre{ 0.0f, 0.0f };
         const auto proxy{ b2MakeProxy( &centre, 1, radius ) };
-        Box2DCastContext cast{ .mFilter = &filter, .mOrigin = ToPos( ray.mOrigin ) };
+        Box2DCastContext cast{ .mWorld = this, .mFilter = &filter, .mOrigin = ToPos( ray.mOrigin ) };
         ( void )b2World_CastShape( mWorld, ToPos( ray.mOrigin ), &proxy, ToVec2( ray.mDirection ), kEverything, &OnCast, &cast );
         return MakeHit( cast, ray, cast.mHit ? GetShapeUserData( cast.mShape ) : 0 );
     }
 
     struct Box2DOverlapContext {
+        const Box2DPhysicsWorld *mWorld{};
         const PhysicsQueryFilter *mFilter{};
         eastl::vector<b2ShapeId> mShapes{};
     };
@@ -559,7 +561,7 @@ namespace mikoto::physics {
     static auto OnOverlap( const b2ShapeId shape, void *context ) -> bool {
         auto &overlap{ *static_cast<Box2DOverlapContext *>( context ) };
 
-        if ( IsQueried( shape, *overlap.mFilter ) ) {
+        if ( IsQueried( *overlap.mWorld, shape, *overlap.mFilter ) ) {
             overlap.mShapes.push_back( shape );
         }
 
@@ -570,7 +572,7 @@ namespace mikoto::physics {
     auto Box2DPhysicsWorld::OverlapSphere( const core::double3 &center, const core::f32 radius, const PhysicsQueryFilter &filter, eastl::vector<core::u64> &userData ) const -> void {
         const b2Vec2 origin{ 0.0f, 0.0f };
         const auto proxy{ b2MakeProxy( &origin, 1, radius ) };
-        Box2DOverlapContext overlap{ .mFilter = &filter };
+        Box2DOverlapContext overlap{ .mWorld = this, .mFilter = &filter };
         ( void )b2World_OverlapShape( mWorld, ToPos( center ), &proxy, kEverything, &OnOverlap, &overlap );
 
         for ( const auto shape: overlap.mShapes ) {

@@ -25,6 +25,7 @@
 #include <Math/Math.hh>
 
 #include <Scene/Components/CoreComponents.hh>
+#include <Scene/TagsAndLayers.hh>
 #include <Scene/World.hh>
 
 namespace mikoto::scene {
@@ -67,14 +68,16 @@ namespace mikoto::scene {
     }
 
     TagComponent::TagComponent( const TagComponent &other )
-        : mGuid{ other.mGuid }, mTag{ other.mTag }, mIsActive{ other.mIsActive }, mIsStatic{ other.mIsStatic } {
+        : mTag{ other.mTag }, mActorTag{ other.mActorTag }, mGuid{ other.mGuid }, mLayer{ other.mLayer }, mIsActive{ other.mIsActive }, mIsStatic{ other.mIsStatic } {
     }
 
     TagComponent::TagComponent( TagComponent &&other ) noexcept
         : GeometryChangeSource{ eastl::move( other ) },
           mScene{ other.mScene },
           mTag{ eastl::move( other.mTag ) },
+          mActorTag{ eastl::move( other.mActorTag ) },
           mGuid{ other.mGuid },
+          mLayer{ other.mLayer },
           mIsActive{ other.mIsActive },
           mIsStatic{ other.mIsStatic } {
         other.mScene = nullptr;
@@ -85,6 +88,8 @@ namespace mikoto::scene {
             // Assignment edits the destination entity; it must not subscribe to
             // the source scene or replace the GUID used by the owning scene map.
             SetTag( other.mTag );
+            mActorTag = other.mActorTag;
+            mLayer = other.mLayer;
             mIsActive = other.mIsActive;
             mIsStatic = other.mIsStatic;
             GeometryChangeSource::operator=( other );
@@ -101,6 +106,8 @@ namespace mikoto::scene {
             mScene = other.mScene;
             mGuid = other.mGuid;
             mTag = eastl::move( other.mTag );
+            mActorTag = eastl::move( other.mActorTag );
+            mLayer = other.mLayer;
             mIsActive = other.mIsActive;
             mIsStatic = other.mIsStatic;
             other.mScene = nullptr;
@@ -200,6 +207,22 @@ namespace mikoto::scene {
 
     auto TagComponent::IsStatic() const -> bool {
         return mIsStatic;
+    }
+
+    auto TagComponent::SetActorTag( const eastl::string_view tag ) -> void {
+        mActorTag = tag == kUntagged ? eastl::string_view{} : tag;
+    }
+
+    auto TagComponent::GetActorTag() const -> const eastl::string & {
+        return mActorTag;
+    }
+
+    auto TagComponent::SetLayer( const core::u32 layer ) -> void {
+        mLayer = layer < kLayerCount ? layer : kDefaultLayer;
+    }
+
+    auto TagComponent::GetLayer() const -> core::u32 {
+        return mLayer;
     }
 
     auto HighlightComponent::SetHighlighted( bool value ) -> void {

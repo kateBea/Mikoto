@@ -299,6 +299,33 @@ namespace mikoto::scriptgen {
                         }
 
                         out << "                return sol::make_object( lua, sol::lua_nil );\n            }";
+
+                        // AddComponent and RemoveComponent by type name too: actor:AddComponent( "Light" )
+                        // returns the component ( nil when it cannot be added ), RemoveComponent whether
+                        // there was one.
+                        out << ",\n            \"AddComponent\", []( const LuaActor &self, std::string_view name, sol::this_state state ) -> sol::object {\n"
+                            << "                auto &actor{ RequireActor( self.mReference ) };\n"
+                            << "                const sol::state_view lua{ state };\n";
+
+                        for ( const auto *component: schema.GetComponentTypes() ) {
+                            out << "                if ( name == \"" << component->mName << "\" ) {\n"
+                                << "                    return Actor::AddEngineComponent( actor, " << components->mName << "::" << EnumeratorName( component->mName ) << " ) ? sol::make_object( lua, "
+                                << HandleName( component->mName ) << "{ OwnerOf( self.mReference ) } ) : sol::make_object( lua, sol::lua_nil );\n"
+                                << "                }\n";
+                        }
+
+                        out << "                return sol::make_object( lua, sol::lua_nil );\n            }";
+
+                        out << ",\n            \"RemoveComponent\", []( const LuaActor &self, std::string_view name ) -> bool {\n"
+                            << "                auto &actor{ RequireActor( self.mReference ) };\n";
+
+                        for ( const auto *component: schema.GetComponentTypes() ) {
+                            out << "                if ( name == \"" << component->mName << "\" ) {\n"
+                                << "                    return Actor::RemoveEngineComponent( actor, " << components->mName << "::" << EnumeratorName( component->mName ) << " );\n"
+                                << "                }\n";
+                        }
+
+                        out << "                return false;\n            }";
                     }
 
                     // Components reach their actor and its transform, as in C#.

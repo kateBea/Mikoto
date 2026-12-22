@@ -94,6 +94,7 @@
 
 #include <Scene/World.hh>
 #include <Scene/SceneManager.hh>
+#include <Scene/TagsAndLayers.hh>
 
 #include <Scripting/ScriptingService.hh>
 #include <Scripting/Behaviour/ExecutionOrder.hh>
@@ -420,6 +421,7 @@ namespace mikoto::editor {
         }
 
         scripting::ExecutionOrderTable::Set( mContext.mProject->GetExecutionOrder() );
+        scene::ProjectTagsAndLayers::Set( mContext.mProject->GetTagsAndLayers() );
 
         mContext.mWorkflowError.clear();
 

@@ -790,6 +790,9 @@ namespace mikoto::project {
             out << YAML::EndMap;
         };
 
+        out << YAML::Key << "TagsAndLayers" << YAML::Value;
+        mTagsAndLayers.Serialize( out );
+
         out << YAML::Key << "GameClasses" << YAML::Value << YAML::BeginMap;
         writeClass( "GameInstance", mGameClasses.mGameInstance );
         writeClass( "GameMode", mGameClasses.mGameMode );
@@ -864,6 +867,11 @@ namespace mikoto::project {
                 loaded.mExecutionOrder.push_back( { .mClass = entry["Class"].as<std::string>( "" ).c_str(), .mOrder = entry["Order"].as<core::i32>( 0 ) } );
             }
         }
+        // A project saved before tags and layers existed gets the default table.
+        if ( const auto table{ document["TagsAndLayers"] }; table && table.IsMap() ) {
+            loaded.mTagsAndLayers = scene::TagsAndLayers::Deserialize( table );
+        }
+
         // Older projects name no game classes.
         if ( const auto classes{ document["GameClasses"] }; classes && classes.IsMap() ) {
             // A project may name only some of them ( the Kenney games name a Game Instance alone ).
@@ -899,6 +907,7 @@ namespace mikoto::project {
         project.mInputActions = eastl::move( loaded.mInputActions );
         project.mExecutionOrder = eastl::move( loaded.mExecutionOrder );
         project.mGameClasses = eastl::move( loaded.mGameClasses );
+        project.mTagsAndLayers = eastl::move( loaded.mTagsAndLayers );
         project.mSceneRendererSettings = loaded.mSceneRendererSettings;
 
         BumpRevision();
@@ -1002,6 +1011,19 @@ namespace mikoto::project {
 
     auto Project::GetGameClasses() const -> const scripting::GameClasses & {
         return mGameClasses;
+    }
+
+    auto Project::SetTagsAndLayers( scene::TagsAndLayers table ) -> void {
+        table.Normalize();
+
+        if ( mTagsAndLayers != table ) {
+            mTagsAndLayers = eastl::move( table );
+            BumpRevision();
+        }
+    }
+
+    auto Project::GetTagsAndLayers() const -> const scene::TagsAndLayers & {
+        return mTagsAndLayers;
     }
 
     auto Project::SetEnableSaveInterval( bool enable ) -> void {

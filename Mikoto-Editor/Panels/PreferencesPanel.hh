@@ -28,6 +28,7 @@
 #include <Platform/ActionManager.hh>
 
 #include <Application/InputActionsEditor.hh>
+#include <Application/TagsAndLayersEditor.hh>
 #include <Application/UndoGestureTracker.hh>
 
 #include <Panels/Panel.hh>
@@ -115,6 +116,7 @@ namespace mikoto::editor {
         bool mDirty{};
         UndoGestureTracker<eastl::string> mUndoGesture{};
         InputActionsEditor mInputActions{};
+        TagsAndLayersEditor mTagsAndLayers{};
 
         core::i32 mCategory{};
         core::i32 mPlatformPreview{};

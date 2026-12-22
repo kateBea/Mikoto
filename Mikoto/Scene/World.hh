@@ -52,6 +52,7 @@
 #include <Physics/PhysicsWorldDescription.hh>
 
 #include <Scene/Component.hh>
+#include <Scene/DebugDraw.hh>
 #include <Scene/Actor.hh>
 #include <Scene/Utility.hh>
 #include <Scene/WaterSurface.hh>
@@ -410,6 +411,12 @@ namespace mikoto::scene {
         MKT_NODISCARD auto GetWind() -> WindField &;
         MKT_NODISCARD auto GetWindField() const -> const WindField &;
 
+        /** Lines scripts draw while testing ( Debug.DrawLine ), expired at the start of each
+         * update and cleared when Play stops; the editor's overlay shows them.
+         */
+        MKT_NODISCARD auto GetDebugDraw() -> DebugDrawList &;
+        MKT_NODISCARD auto GetDebugDraw() const -> const DebugDrawList &;
+
         /** FFT water surfaces the renderer read back, for buoyancy ( a thread-safe cache ). */
         MKT_NODISCARD auto GetWaterSurfaces() const -> const WaterSurfaceSnapshots &;
         MKT_NODISCARD auto IsSimulating() const -> bool;
@@ -580,6 +587,7 @@ namespace mikoto::scene {
         // Declared before the registry so animator removal callbacks can always reach it.
         animation::AnimationWorld mAnimation{};
         WindField mWind{};
+        DebugDrawList mDebugDraw{};
         WaterSurfaceSnapshots mWaterSurfaces{};
         entt::registry mRegistry{};
         WorldState mWorldState{ WorldState::eIdle };

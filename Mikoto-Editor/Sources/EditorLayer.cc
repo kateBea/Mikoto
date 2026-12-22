@@ -117,6 +117,7 @@
 
 #include <Scene/World.hh>
 #include <Scene/SceneManager.hh>
+#include <Scene/TagsAndLayers.hh>
 
 #include <Scripting/ScriptingService.hh>
 #include <Scripting/Behaviour/BehaviourWorldSystem.hh>
@@ -699,6 +700,19 @@ namespace mikoto::editor {
 
             mContext.mProject->SetExecutionOrder( eastl::move( entries ) );
             scripting::ExecutionOrderTable::Set( mContext.mProject->GetExecutionOrder() );
+        };
+
+        mContext.mEditorState->mCommands.mGetTagsAndLayers = [this]() -> const scene::TagsAndLayers * {
+            return mContext.mProject ? &mContext.mProject->GetTagsAndLayers() : nullptr;
+        };
+
+        mContext.mEditorState->mCommands.mSetTagsAndLayers = [this]( scene::TagsAndLayers table ) {
+            if ( !mContext.mProject ) {
+                return;
+            }
+
+            mContext.mProject->SetTagsAndLayers( eastl::move( table ) );
+            scene::ProjectTagsAndLayers::Set( mContext.mProject->GetTagsAndLayers() );
         };
 
         mContext.mEditorState->mCommands.mGetGameClasses = [this]() -> const scripting::GameClasses * {

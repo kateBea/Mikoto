@@ -132,6 +132,41 @@ Behaviours find each other on an actor as they find components:
 
 Each lookup finds behaviours of its own language only. Across languages, behaviours talk through the scene: components, active actors, triggers or text.
 
+## Adding and removing components
+
+Scripts can give an actor engine components at runtime, with the values the Add Component menu starts with:
+
+| | C# | Lua | C++ |
+|---|---|---|---|
+| add | `actor.AddComponent<Light>()` | `actor:AddComponent( "Light" )` | `actor.AddComponent<Light>()` |
+| remove | `actor.RemoveComponent<Light>()` | `actor:RemoveComponent( "Light" )` | `actor.RemoveComponent<Light>()` |
+
+AddComponent returns the component, or the one the actor already has. It returns null ( nil, nothing ) for Transform, every actor's; for Collider and Renderer, which stand for several components; and for a physics component the scene's physics engine cannot simulate. Behaviours are not added this way yet.
+
+## Tags and layers
+
+Each actor has a tag and a layer, picked in the Inspector under its name. Project Settings > Tags and layers lists the project's tags and names its 32 layers. Layer 0 is Default; layer 1 is Ignore Raycast, which physics queries skip unless their mask asks for it.
+
+| | C# | Lua | C++ |
+|---|---|---|---|
+| compare | `actor.CompareTag("Player")` | `actor:CompareTag( "Player" )` | `actor.CompareTag( "Player" )` |
+| find | `Actor.FindWithTag("Player")` | `Actor.FindWithTag( "Player" )` | `Actor::FindWithTag( "Player" )` |
+| mask | `LayerMask.GetMask("Ground, Water")` | `LayerMask.GetMask( "Ground, Water" )` | `LayerMask::GetMask( "Ground, Water" )` |
+| query | `Physics.Raycast(origin, dir, out hit, 50, mask)` | `Physics.Raycast( origin, dir, 50, mask )` | `Physics::Raycast( origin, dir, hit, 50.0f, mask )` |
+
+A mask has bit n set for layer n, so masks combine with `|`. `Actor.FindActorsWithTag` returns every actor with a tag, and `LayerMask.NameToLayer` and `LayerToName` convert between numbers and names. Setting `Tag` to a tag the project lacks is an error.
+
+## Drawing while testing
+
+`Debug.DrawLine`, `DrawRay`, `DrawBox` and `DrawSphere` draw lines in the scene, depth tested, in the editor only; a built game skips them. Each takes a colour and a duration in seconds of gameplay time. With no duration a line lasts its frame, so draw it every frame to keep it:
+
+```csharp
+if (Physics.Raycast(Transform.Position, Transform.Forward, out var hit, 20))
+{
+    Debug.DrawLine(Transform.Position, hit.Point, Color.Red);
+}
+```
+
 ## Waiting: coroutines and async
 
 | | C# | Lua | C++ |

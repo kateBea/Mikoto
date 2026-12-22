@@ -22,9 +22,14 @@
 
 #include <Assets/Prefab.hh>
 
+#include <Physics/PhysicsComponentCapabilities.hh>
+#include <Physics/PhysicsSceneBridge.hh>
+
 #include <Scene/Actor.hh>
+#include <Scene/Component.hh>
+#include <Scene/TagsAndLayers.hh>
+#include <Scene/Utility.hh>
 #include <Scene/World.hh>
-#include <Scene/Components/CoreComponents.hh>
 
 #include <Scripting/Api/ScriptContext.hh>
 #include <Scripting/Behaviour/ProjectScripts.hh>
@@ -80,6 +85,36 @@ namespace mikoto::scripting::api {
         self.GetComponent<scene::TagComponent>().SetTag( value );
     }
 
+    // An actor stores no tag for Untagged; scripts see Unity's name for it.
+    auto Actor::GetTag( scene::Actor &self ) -> eastl::string {
+        const auto &tag{ self.GetComponent<scene::TagComponent>().GetActorTag() };
+        return tag.empty() ? eastl::string{ scene::kUntagged } : tag;
+    }
+
+    auto Actor::SetTag( scene::Actor &self, eastl::string_view value ) -> void {
+        if ( !scene::ProjectTagsAndLayers::Get().HasTag( value ) ) {
+            ThrowScriptError( std::string{ "the project has no tag \"" } + std::string{ value.data(), value.size() } + "\" ( Project Settings > Tags and layers )" );
+        }
+
+        self.GetComponent<scene::TagComponent>().SetActorTag( value );
+    }
+
+    auto Actor::GetLayer( scene::Actor &self ) -> core::i32 {
+        return core::as<core::i32>( self.GetComponent<scene::TagComponent>().GetLayer() );
+    }
+
+    auto Actor::SetLayer( scene::Actor &self, core::i32 value ) -> void {
+        if ( value < 0 || value >= core::as<core::i32>( scene::kLayerCount ) ) {
+            ThrowScriptError( "a layer is a number from 0 to 31" );
+        }
+
+        self.GetComponent<scene::TagComponent>().SetLayer( core::as<core::u32>( value ) );
+    }
+
+    auto Actor::CompareTag( scene::Actor &self, eastl::string_view tag ) -> bool {
+        return GetTag( self ) == tag;
+    }
+
     auto Actor::GetActiveSelf( scene::Actor &self ) -> bool {
         return self.GetComponent<scene::TagComponent>().IsActive();
     }
@@ -112,6 +147,35 @@ namespace mikoto::scripting::api {
         return ScriptContext::RequireCurrent().FindFirstByName( name );
     }
 
+    // Untagged matches actors that store no tag.
+    static auto HasActorTag( const scene::Actor &actor, eastl::string_view tag ) -> bool {
+        const auto &own{ actor.GetComponent<scene::TagComponent>().GetActorTag() };
+        return tag == scene::kUntagged ? own.empty() : own == tag;
+    }
+
+    // Actors in creation order, as Find walks them.
+    auto Actor::FindWithTag( eastl::string_view tag ) -> scene::Actor * {
+        for ( const auto &[id, actor]: ScriptContext::RequireCurrent().GetActors() ) {
+            if ( HasActorTag( *actor, tag ) ) {
+                return actor.get();
+            }
+        }
+
+        return nullptr;
+    }
+
+    auto Actor::FindActorsWithTag( eastl::string_view tag ) -> eastl::vector<scene::Actor *> {
+        eastl::vector<scene::Actor *> found{};
+
+        for ( const auto &[id, actor]: ScriptContext::RequireCurrent().GetActors() ) {
+            if ( HasActorTag( *actor, tag ) ) {
+                found.push_back( actor.get() );
+            }
+        }
+
+        return found;
+    }
+
     auto Actor::Destroy( scene::Actor *actor, core::f32 delay ) -> void {
         if ( actor == nullptr ) {
             return;
@@ -129,6 +193,67 @@ namespace mikoto::scripting::api {
 
     auto Actor::HasComponent( scene::Actor &self, ComponentType type ) -> bool {
         return HasComponentOf( self, type );
+    }
+
+    /** Calls @p visit with the engine component a script adds or removes for @p type. Transform
+     * is every actor's; Collider stands for several shape components and Renderer for a mesh's
+     * material, so none of them has one to add. Returns false for those.
+     */
+    template<typename Visitor>
+    static auto VisitScriptComponent( ComponentType type, Visitor &&visit ) -> bool {
+        switch ( type ) {
+            case ComponentType::eRigidbody: return visit.template operator()<scene::RigidBodyComponent>();
+            case ComponentType::eLight: return visit.template operator()<scene::LightComponent>();
+            case ComponentType::eCamera: return visit.template operator()<scene::CameraComponent>();
+            case ComponentType::eAudioSource: return visit.template operator()<scene::AudioSourceComponent>();
+            case ComponentType::eAnimator: return visit.template operator()<scene::AnimatorComponent>();
+            case ComponentType::eCharacterController: return visit.template operator()<scene::CharacterControllerComponent>();
+            case ComponentType::eVehicle: return visit.template operator()<scene::VehicleComponent>();
+            case ComponentType::eCanvas: return visit.template operator()<scene::CanvasComponent>();
+            case ComponentType::eParticleSystem: return visit.template operator()<scene::ParticleSimulatorComponent>();
+            case ComponentType::eText: return visit.template operator()<scene::TextComponent>();
+            case ComponentType::eSpriteRenderer: return visit.template operator()<scene::SpriteRendererComponent>();
+            case ComponentType::eTilemap: return visit.template operator()<scene::TilemapComponent>();
+            case ComponentType::eDecal: return visit.template operator()<scene::DecalComponent>();
+            case ComponentType::eVideoPlayer: return visit.template operator()<scene::VideoComponent>();
+            case ComponentType::eReflectionProbe: return visit.template operator()<scene::ReflectionProbeComponent>();
+            case ComponentType::eSpringArm: return visit.template operator()<scene::SpringArmComponent>();
+            case ComponentType::eUiDocument: return visit.template operator()<scene::UiDocumentComponent>();
+            default: return false;
+        }
+    }
+
+    // The component starts with the values the Add Component menu gives it; the world's
+    // observers ( physics, audio, rendering ) pick it up as they do an editor edit.
+    auto Actor::AddEngineComponent( scene::Actor &self, ComponentType type ) -> bool {
+        return VisitScriptComponent( type, [&self]<typename Component>() {
+            if ( self.HasComponent<Component>() ) {
+                return true;
+            }
+
+            // Physics components the scene's engine cannot simulate are refused, as the menu does.
+            if constexpr ( static_cast<bool>( physics::GetComponentCapability<Component>() ) ) {
+                const auto *bridge{ ScriptContext::RequireCurrent().GetPhysics() };
+
+                if ( bridge != nullptr && !physics::IsComponentSupported<Component>( bridge->GetCapabilities() ) ) {
+                    return false;
+                }
+            }
+
+            ( void )scene::AddDefaultComponent<Component>( self );
+            return true;
+        } );
+    }
+
+    auto Actor::RemoveEngineComponent( scene::Actor &self, ComponentType type ) -> bool {
+        return VisitScriptComponent( type, [&self]<typename Component>() {
+            if ( !self.HasComponent<Component>() ) {
+                return false;
+            }
+
+            self.RemoveComponent<Component>();
+            return true;
+        } );
     }
 
     // The world copies the actor with its children and components; behaviours are data, so the

@@ -87,6 +87,15 @@ namespace mikoto::scene {
         auto SetStatic( bool value ) -> void;
         MKT_NODISCARD auto IsStatic() const -> bool;
 
+        /** The actor's tag ( Unity's GameObject.tag ), one of the project's tags; empty is Untagged.
+         * Not to be confused with GetTag, the actor's name. */
+        auto SetActorTag( eastl::string_view tag ) -> void;
+        MKT_NODISCARD auto GetActorTag() const -> const eastl::string &;
+
+        /** The actor's layer ( 0 to kLayerCount - 1 ), which physics query masks filter. */
+        auto SetLayer( core::u32 layer ) -> void;
+        MKT_NODISCARD auto GetLayer() const -> core::u32;
+
         MKT_NODISCARD auto GetGuid() const -> core::u32;
         // Mutable identity access queues a pending renderer update.
         MKT_NODISCARD auto GetGuidObject() -> math::random::Guid &;
@@ -99,7 +108,9 @@ namespace mikoto::scene {
         World *mScene{};
 
         eastl::string mTag{};
+        eastl::string mActorTag{};
         math::random::Guid mGuid{};
+        core::u32 mLayer{};
 
         bool mIsActive{};
         bool mIsStatic{};

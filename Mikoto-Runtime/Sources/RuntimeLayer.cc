@@ -25,6 +25,7 @@
 #include <Renderer/Gui/CanvasInput.hh>
 
 #include <Scene/SceneManager.hh>
+#include <Scene/TagsAndLayers.hh>
 #include <Scene/World.hh>
 
 #include <Scripting/ScriptingService.hh>
@@ -72,6 +73,7 @@ namespace mikoto::runtime {
         }
 
         scripting::ExecutionOrderTable::Set( mProject->GetExecutionOrder() );
+        scene::ProjectTagsAndLayers::Set( mProject->GetTagsAndLayers() );
         scripting::GameFlowWorldSystem::SetProjectClasses( mProject->GetGameClasses() );
         scripting::GameFlowWorldSystem::SetStartScene( mProject->GetScenePath().GetC_Str() );
 

@@ -38,15 +38,17 @@
 
 namespace mikoto::scripting {
 
-    // The name a new script takes; a taken name gets a number ( Behaviour1, Behaviour2, ... ).
-    static constexpr std::string_view kDefaultScriptName{ "Behaviour" };
+    // The name a new script takes; a taken name gets a number ( NewBehaviour1, NewBehaviour2, ... ).
+    // Not Behaviour: a class of that name would hide the base class it derives from.
+    static constexpr std::string_view kDefaultScriptName{ "NewBehaviour" };
 
     // The templates spell the class name as {0}. Each shows the messages and a field, so a new
-    // script already does something visible: it turns its actor.
+    // script already does something visible: it turns its actor. The C# base is named in full,
+    // so a script its author calls Behaviour still derives from the engine's.
     static constexpr std::string_view kCSharpTemplate{ R"cs(using Mikoto;
 
 /// <summary>A behaviour ( Unity's MonoBehaviour ): add it to an actor in the Inspector.</summary>
-public sealed class {0} : Behaviour
+public sealed class {0} : Mikoto.Behaviour
 {{
     [Tooltip("Degrees per second about the actor's up axis.")]
     public float Speed = 90f;

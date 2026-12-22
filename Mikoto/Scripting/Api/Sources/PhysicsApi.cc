@@ -21,6 +21,7 @@
 #include <Physics/PhysicsWorld.hh>
 
 #include <Scene/Actor.hh>
+#include <Scene/TagsAndLayers.hh>
 #include <Scene/World.hh>
 #include <Scene/Components/CoreComponents.hh>
 #include <Scene/Components/PhysicsComponents.hh>
@@ -66,6 +67,31 @@ namespace mikoto::scripting::api {
         return true;
     }
 
+    // ScriptApi.yaml writes DefaultRaycastLayers out as the queries' layerMask default.
+    static_assert( core::as<core::i32>( scene::kDefaultRaycastLayers ) == -3, "the layerMask default in ScriptApi.yaml must stay DefaultRaycastLayers" );
+
+    // Whether the actor a body belongs to is on a layer the query's mask includes; bodies of
+    // actors the world no longer has are skipped.
+    static auto IsOnMaskedLayer( const void *context, core::u64 userData ) -> bool {
+        const auto &query{ *static_cast<const eastl::pair<scene::World *, core::u32> *>( context ) };
+        const auto *actor{ query.first->FindByID( userData ) };
+        return actor != nullptr && ( query.second & ( 1u << actor->GetComponent<scene::TagComponent>().GetLayer() ) ) != 0;
+    }
+
+    // A filter that asks IsOnMaskedLayer; @p query must outlive the query that uses it.
+    static auto MakeFilter( const eastl::pair<scene::World *, core::u32> &query, bool staticOnly ) -> physics::PhysicsQueryFilter {
+        // Every layer needs no test.
+        if ( query.second == scene::kAllLayers ) {
+            return { .mStaticOnly = staticOnly };
+        }
+
+        return { .mStaticOnly = staticOnly, .mAccept = &IsOnMaskedLayer, .mAcceptContext = &query };
+    }
+
+    static auto MakeQuery( core::i32 layerMask ) -> eastl::pair<scene::World *, core::u32> {
+        return { &ScriptContext::RequireCurrent(), core::as<core::u32>( layerMask ) };
+    }
+
     static auto FillHit( const physics::PhysicsRayHit &result, core::f32 maxDistance, abi::RaycastHit &hit ) -> bool {
         if ( !result.mHit ) {
             return false;
@@ -86,24 +112,29 @@ namespace mikoto::scripting::api {
         RequirePhysics().SetGravity( value );
     }
 
-    auto Physics::Raycast( const core::float3 &origin, const core::float3 &direction, abi::RaycastHit &hit, core::f32 maxDistance ) -> bool {
+    auto Physics::Raycast( const core::float3 &origin, const core::float3 &direction, abi::RaycastHit &hit, core::f32 maxDistance, core::i32 layerMask ) -> bool {
         physics::PhysicsRay ray{};
-        return MakeRay( origin, direction, maxDistance, ray ) && FillHit( RequirePhysics().GetWorld().CastRay( ray, {} ), maxDistance, hit );
+        const auto query{ MakeQuery( layerMask ) };
+        return MakeRay( origin, direction, maxDistance, ray ) && FillHit( RequirePhysics().GetWorld().CastRay( ray, MakeFilter( query, false ) ), maxDistance, hit );
     }
 
-    auto Physics::RaycastStatic( const core::float3 &origin, const core::float3 &direction, abi::RaycastHit &hit, core::f32 maxDistance ) -> bool {
+    auto Physics::RaycastStatic( const core::float3 &origin, const core::float3 &direction, abi::RaycastHit &hit, core::f32 maxDistance, core::i32 layerMask ) -> bool {
         physics::PhysicsRay ray{};
-        return MakeRay( origin, direction, maxDistance, ray ) && FillHit( RequirePhysics().GetWorld().CastRay( ray, { .mStaticOnly = true } ), maxDistance, hit );
+        const auto query{ MakeQuery( layerMask ) };
+        return MakeRay( origin, direction, maxDistance, ray ) && FillHit( RequirePhysics().GetWorld().CastRay( ray, MakeFilter( query, true ) ), maxDistance, hit );
     }
 
-    auto Physics::SphereCast( const core::float3 &origin, core::f32 radius, const core::float3 &direction, abi::RaycastHit &hit, core::f32 maxDistance ) -> bool {
+    auto Physics::SphereCast( const core::float3 &origin, core::f32 radius, const core::float3 &direction, abi::RaycastHit &hit, core::f32 maxDistance, core::i32 layerMask ) -> bool {
         physics::PhysicsRay ray{};
-        return radius > 0.0f && MakeRay( origin, direction, maxDistance, ray ) && FillHit( RequirePhysics().GetWorld().CastSphere( ray, radius, {} ), maxDistance, hit );
+        const auto query{ MakeQuery( layerMask ) };
+        return radius > 0.0f && MakeRay( origin, direction, maxDistance, ray ) &&
+               FillHit( RequirePhysics().GetWorld().CastSphere( ray, radius, MakeFilter( query, false ) ), maxDistance, hit );
     }
 
-    auto Physics::OverlapSphere( const core::float3 &center, core::f32 radius ) -> eastl::vector<scene::Actor *> {
+    auto Physics::OverlapSphere( const core::float3 &center, core::f32 radius, core::i32 layerMask ) -> eastl::vector<scene::Actor *> {
         eastl::vector<core::u64> ids{};
-        RequirePhysics().GetWorld().OverlapSphere( core::double3{ center }, radius, {}, ids );
+        const auto query{ MakeQuery( layerMask ) };
+        RequirePhysics().GetWorld().OverlapSphere( core::double3{ center }, radius, MakeFilter( query, false ), ids );
 
         eastl::vector<scene::Actor *> actors{};
         auto &world{ ScriptContext::RequireCurrent() };
@@ -115,6 +146,49 @@ namespace mikoto::scripting::api {
         }
 
         return actors;
+    }
+
+    // ---------------------------------------------------------------- LayerMask
+
+    auto LayerMask::GetEverything() -> core::i32 {
+        return core::as<core::i32>( scene::kAllLayers );
+    }
+
+    auto LayerMask::GetDefaultRaycastLayers() -> core::i32 {
+        return core::as<core::i32>( scene::kDefaultRaycastLayers );
+    }
+
+    auto LayerMask::NameToLayer( eastl::string_view layerName ) -> core::i32 {
+        return scene::ProjectTagsAndLayers::Get().FindLayer( layerName );
+    }
+
+    auto LayerMask::LayerToName( core::i32 layer ) -> eastl::string {
+        if ( layer < 0 || layer >= core::as<core::i32>( scene::kLayerCount ) ) {
+            return {};
+        }
+
+        return scene::ProjectTagsAndLayers::Get().mLayers[core::as<core::u32>( layer )];
+    }
+
+    // Names separated by commas, each trimmed of spaces.
+    auto LayerMask::GetMask( eastl::string_view layerNames ) -> core::i32 {
+        constexpr eastl::string_view kSpaces{ " \t" };
+        core::u32 mask{};
+
+        while ( !layerNames.empty() ) {
+            const auto comma{ layerNames.find( ',' ) };
+            auto name{ layerNames.substr( 0, comma ) };
+            layerNames = comma == eastl::string_view::npos ? eastl::string_view{} : layerNames.substr( comma + 1 );
+
+            const auto first{ name.find_first_not_of( kSpaces ) };
+            name = first == eastl::string_view::npos ? eastl::string_view{} : name.substr( first, name.find_last_not_of( kSpaces ) - first + 1 );
+
+            if ( const auto layer{ scene::ProjectTagsAndLayers::Get().FindLayer( name ) }; layer >= 0 ) {
+                mask |= 1u << core::as<core::u32>( layer );
+            }
+        }
+
+        return core::as<core::i32>( mask );
     }
 
     // ---------------------------------------------------------------- Rigidbody

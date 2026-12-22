@@ -917,6 +917,19 @@ namespace mikoto::editor {
 
                 ImGui::TextWrapped( MKT_LOC( "preferences_input_help" ).c_str() );
 
+                // Project data: actors keep tag names and layer numbers, scripts find and filter by them.
+                ImGui::SeparatorText( MKT_LOC( "preferences_tags_and_layers" ).c_str() );
+
+                if ( const auto *table{ mState->mCommands.mGetTagsAndLayers ? mState->mCommands.mGetTagsAndLayers() : nullptr } ) {
+                    const bool tableEditable{ !mState->mRuntimeActive && mState->mCommands.mSetTagsAndLayers };
+
+                    if ( auto edited{ mTagsAndLayers.Draw( *table, tableEditable ) } ) {
+                        mState->mCommands.mSetTagsAndLayers( eastl::move( *edited ) );
+                    }
+                }
+
+                ImGui::TextWrapped( MKT_LOC( "preferences_tags_and_layers_help" ).c_str() );
+
                 // Project data too: overrides the classes' ExecutionOrder attributes.
                 ImGui::SeparatorText( MKT_LOC( "preferences_execution_order" ).c_str() );
 

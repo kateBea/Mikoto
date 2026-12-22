@@ -80,6 +80,7 @@
 
 #include <Scene/Component.hh>
 #include <Scene/Actor.hh>
+#include <Scene/TagsAndLayers.hh>
 #include <Scene/World.hh>
 #include <Scene/Utility.hh>
 
@@ -1490,6 +1491,16 @@ namespace mikoto::scene {
         emitter << YAML::Key << "Name" << YAML::Value << tag.GetTag().c_str();
         emitter << YAML::Key << "Visibility" << YAML::Value << tag.IsActive();
         emitter << YAML::Key << "Static" << YAML::Value << tag.IsStatic();
+
+        // Untagged actors on the default layer, most of them, write neither.
+        if ( !tag.GetActorTag().empty() ) {
+            emitter << YAML::Key << "Tag" << YAML::Value << tag.GetActorTag().c_str();
+        }
+
+        if ( tag.GetLayer() != kDefaultLayer ) {
+            emitter << YAML::Key << "Layer" << YAML::Value << tag.GetLayer();
+        }
+
         emitter << YAML::EndMap;
     }
 
@@ -3668,6 +3679,8 @@ namespace mikoto::scene {
             core::i32 mParent{ -1 };
             ActorType mType{ ActorType::eEmpty };
             eastl::string mName;
+            eastl::string mActorTag{};
+            core::u32 mLayer{ kDefaultLayer };
             bool mActive{ true };
             bool mStatic{};
             TransformComponent mTransform{};
@@ -3824,6 +3837,8 @@ namespace mikoto::scene {
                 }
 
                 record.mStatic = tag["Static"].as<bool>( false );
+                record.mActorTag = tag["Tag"].as<std::string>( "" ).c_str();
+                record.mLayer = tag["Layer"].as<core::u32>( kDefaultLayer );
 
                 if ( object["Type"] ) {
                     // Preserve the numeric IDs used by existing scene files.
@@ -5008,6 +5023,8 @@ namespace mikoto::scene {
                 entity->GetComponent<TransformComponent>() = record.mTransform;
                 entity->GetComponent<TagComponent>().SetActive( record.mActive );
                 entity->GetComponent<TagComponent>().SetStatic( record.mStatic );
+                entity->GetComponent<TagComponent>().SetActorTag( record.mActorTag );
+                entity->GetComponent<TagComponent>().SetLayer( record.mLayer );
 
                 if ( record.mCameraDepthOfField ) {
                     auto &cameraComponent{ entity->AddComponent<CameraComponent>() };
@@ -5618,6 +5635,14 @@ namespace mikoto::scene {
         return mWind;
     }
 
+    auto World::GetDebugDraw() -> DebugDrawList & {
+        return mDebugDraw;
+    }
+
+    auto World::GetDebugDraw() const -> const DebugDrawList & {
+        return mDebugDraw;
+    }
+
     auto World::GetWaterSurfaces() const -> const WaterSurfaceSnapshots & {
         return mWaterSurfaces;
     }
@@ -5693,6 +5718,7 @@ namespace mikoto::scene {
             mTime = WorldTime{};
             mTimeScale = 1.0f;
             mContactEvents.clear();
+            mDebugDraw.Clear();
         }
 
         mWorldState = state;
@@ -5826,6 +5852,9 @@ namespace mikoto::scene {
         if ( mWorldState != WorldState::eIdle ) {
             mTime.mSimulationTime += mTime.mDelta;
         }
+
+        // Last frame's script lines go before this frame's scripts draw again.
+        mDebugDraw.Expire( mTime.mSimulationTime, mTime.mFrame );
 
         // The last steps' contacts, drained in every state so a stale batch never reaches
         // scripts, and kept for this update's systems only while playing.
@@ -6831,6 +6860,8 @@ namespace mikoto::scene {
                 result->GetComponent<TransformComponent>() = source->GetComponent<TransformComponent>();
                 result->GetComponent<TagComponent>().SetActive( source->GetComponent<TagComponent>().IsActive() );
                 result->GetComponent<TagComponent>().SetStatic( source->GetComponent<TagComponent>().IsStatic() );
+                result->GetComponent<TagComponent>().SetActorTag( source->GetComponent<TagComponent>().GetActorTag() );
+                result->GetComponent<TagComponent>().SetLayer( source->GetComponent<TagComponent>().GetLayer() );
 
                 const auto copy{ [&]<typename Component>() {
                     if ( source->HasComponent<Component>() ) {

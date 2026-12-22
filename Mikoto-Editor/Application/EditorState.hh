@@ -66,6 +66,7 @@
 #include <Scene/Actor.hh>
 #include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
+#include <Scene/TagsAndLayers.hh>
 
 #include <Mcp/McpSettings.hh>
 
@@ -147,6 +148,8 @@ namespace mikoto::editor {
         eastl::function<void( platform::InputActionMap )> mSetInputActions{};
         eastl::function<eastl::span<const scripting::ExecutionOrderEntry>()> mGetExecutionOrder{};
         eastl::function<void( eastl::vector<scripting::ExecutionOrderEntry> )> mSetExecutionOrder{};
+        eastl::function<const scene::TagsAndLayers *()> mGetTagsAndLayers{};
+        eastl::function<void( scene::TagsAndLayers )> mSetTagsAndLayers{};
         eastl::function<const scripting::GameClasses *()> mGetGameClasses{};
         eastl::function<void( const scripting::GameClasses & )> mSetGameClasses{};
     };

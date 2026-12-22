@@ -41,6 +41,7 @@
 #include <Scene/World.hh>
 #include <Scene/Camera.hh>
 #include <Scene/SceneManager.hh>
+#include <Scene/TagsAndLayers.hh>
 
 namespace mikoto::scene {
     class SceneCamera;
@@ -88,6 +89,10 @@ namespace mikoto::project {
          */
         auto SetGameClasses( const scripting::GameClasses &classes ) -> void;
         MKT_NODISCARD auto GetGameClasses() const -> const scripting::GameClasses &;
+
+        /** The project's tags and layer names ( Project Settings > Tags and layers ). */
+        auto SetTagsAndLayers( scene::TagsAndLayers table ) -> void;
+        MKT_NODISCARD auto GetTagsAndLayers() const -> const scene::TagsAndLayers &;
 
         auto SetLocation( const filesystem::Path &file ) -> void;
         auto SetScenePath( const filesystem::Path &file ) -> void;
@@ -146,6 +151,7 @@ namespace mikoto::project {
         platform::InputActionMap mInputActions{ platform::InputActionMap::CreateDefault() };
         eastl::vector<scripting::ExecutionOrderEntry> mExecutionOrder{};
         scripting::GameClasses mGameClasses{};
+        scene::TagsAndLayers mTagsAndLayers{ scene::MakeDefaultTagsAndLayers() };
 
         scene::WorldHandle mCurrentScene{};
         const scene::Camera* mMainCamera{};

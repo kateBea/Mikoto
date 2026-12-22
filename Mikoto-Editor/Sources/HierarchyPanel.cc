@@ -1368,6 +1368,18 @@ namespace mikoto::editor {
             ImGui::OpenPopup( "CreateProjectScript" );
         }
 
+        // The project's scripts in the editor chosen in Preferences ( VS Code by default ): Visual
+        // Studio opens the solution, VS Code its folder, so every language's scripts are there.
+        ImGui::SameLine();
+        ImGui::BeginDisabled( mEditorState->mScriptSolution.IsEmpty() );
+
+        if ( ImGui::Button( imgui::widget::LocalizedLabel( "preferences_open_script_project" ).c_str() ) &&
+             !filesystem::OpenInTextEditor( mEditorState->mScriptSolution, mEditorState->mExternalEditor ) ) {
+            engine::RuntimeConsole::Get()->Error( MKT_LOC( "preferences_script_project_open_failed" ).c_str() );
+        }
+
+        ImGui::EndDisabled();
+
         if ( ImGui::BeginPopup( "CreateProjectScript" ) ) {
             constexpr scripting::ScriptLanguage languages[]{ scripting::ScriptLanguage::eNative, scripting::ScriptLanguage::eLua, scripting::ScriptLanguage::eCSharp };
             const char *labels[]{ "Native (C++)", "Lua", "C# (.NET)" };
@@ -1435,6 +1447,14 @@ namespace mikoto::editor {
             if ( ImGui::Selectable( name.c_str(), selected, ImGuiSelectableFlags_AllowDoubleClick ) &&
                  ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
                 OpenScriptEditor( path );
+            }
+
+            if ( ImGui::BeginPopupContextItem( "ScriptRowMenu" ) ) {
+                if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "content_browser_open_in_script_editor" ).c_str(), nullptr, false, sourceFile ) ) {
+                    ( void )filesystem::OpenInTextEditor( path, mEditorState->mExternalEditor );
+                }
+
+                ImGui::EndPopup();
             }
 
             if ( state == asset::AssetState::eReady && ImGui::BeginDragDropSource() ) {

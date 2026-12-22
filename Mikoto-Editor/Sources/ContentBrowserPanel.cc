@@ -18,6 +18,7 @@
 #include <EASTL/utility.h>
 #include <EASTL/sort.h>
 #include <EASTL/algorithm.h>
+#include <EASTL/array.h>
 
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
@@ -146,6 +147,15 @@ namespace mikoto::editor {
         }
     }
 
+
+    // Script sources of every language scripts are written in: C#, Lua and C++ ( headers too ).
+    static constexpr eastl::array<eastl::string_view, 9> kScriptSourceExtensions{ "cs", "lua", "cpp", "cc", "cxx", "hh", "h", "hpp", "hxx" };
+
+    MKT_NODISCARD static auto IsScriptSource( const filesystem::Path &path ) -> bool {
+        const auto extension{ path.GetNormalizedExtension() };
+        return eastl::find( kScriptSourceExtensions.begin(), kScriptSourceExtensions.end(), eastl::string_view{ extension.data(), extension.size() } ) !=
+               kScriptSourceExtensions.end();
+    }
     static auto IsMaterialFile( const filesystem::Path &path ) -> bool {
         return path.GetNormalizedExtension() == "mktmtl";
     }
@@ -1315,6 +1325,10 @@ namespace mikoto::editor {
                     mEditorState->mCommands.mOpenProject( entry.mPath );
                 }
             }
+            // Scripts open in the editor chosen in Preferences ( VS Code by default ); it logs a failure.
+            else if ( IsScriptSource( entry.mPath ) && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
+                ( void )filesystem::OpenInTextEditor( entry.mPath, mEditorState->mExternalEditor );
+            }
         }
 
         const bool prefab{ entry.mType == filesystem::FileType::eMikoto_Prefab };
@@ -1611,6 +1625,12 @@ namespace mikoto::editor {
                             ExportMaterialXDocument( material, surface );
                             progress.Advance();
                         } );
+                    }
+                }
+
+                if ( mSelectedItem.IsFile() && IsScriptSource( mSelectedItem ) ) {
+                    if ( ImGui::MenuItem( MKT_LOC( "content_browser_open_in_script_editor" ).c_str() ) ) {
+                        ( void )filesystem::OpenInTextEditor( mSelectedItem, mEditorState->mExternalEditor );
                     }
                 }
 

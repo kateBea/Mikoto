@@ -350,6 +350,17 @@ namespace mikoto::scriptgen {
                                        "        auto GetComponent() const -> std::optional<T> {\n"
                                        "            return HasComponent( T::kComponentType ) ? std::optional<T>{ T{ mReference } } : std::nullopt;\n"
                                        "        }\n" );
+                    entries.push_back( "        /** The actor's component of type T, added with the editor's starting values when it has\n"
+                                       "         * none; nothing when T cannot be added ( AddEngineComponent ). */\n"
+                                       "        template<typename T>\n"
+                                       "        auto AddComponent() const -> std::optional<T> {\n"
+                                       "            return AddEngineComponent( T::kComponentType ) ? std::optional<T>{ T{ mReference } } : std::nullopt;\n"
+                                       "        }\n" );
+                    entries.push_back( "        /** Removes the actor's component of type T; true when there was one. */\n"
+                                       "        template<typename T>\n"
+                                       "        auto RemoveComponent() const -> bool {\n"
+                                       "            return RemoveEngineComponent( T::kComponentType );\n"
+                                       "        }\n" );
                 }
             }
 

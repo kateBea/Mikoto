@@ -97,6 +97,7 @@
 #include <Scene/Component.hh>
 #include <Scene/Actor.hh>
 #include <Scene/World.hh>
+#include <Scene/TagsAndLayers.hh>
 #include <Scene/Utility.hh>
 
 #include <Scripting/Behaviour/BehaviourRuntime.hh>
@@ -718,6 +719,66 @@ namespace mikoto::editor {
         }
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_static_help" ).c_str() );
+    }
+
+    // A layer as the pickers show it: its number, then its name when it has one.
+    MKT_NODISCARD static auto DescribeLayer( const scene::TagsAndLayers &table, core::u32 layer ) -> eastl::string {
+        const auto &name{ table.mLayers[layer] };
+        return name.empty() ? string::Format( "{}", layer ) : string::Format( "{}: {}", layer, name.c_str() );
+    }
+
+    // A combo that takes half the row, its label after it.
+    static auto BeginHalfRowCombo( core::cstr label, core::cstr preview, core::f32 width ) -> bool {
+        ImGui::SetNextItemWidth( width - ImGui::CalcTextSize( label, nullptr, true ).x - ImGui::GetStyle().ItemInnerSpacing.x );
+        return ImGui::BeginCombo( label, preview );
+    }
+
+    // The actor's tag and layer on one row under the name, where Unity's Inspector has them. The
+    // project's table lists them ( Project Settings > Tags and layers ); a tag the project no longer
+    // has stays on the actor until another is picked.
+    static auto DrawTagAndLayer( scene::Actor *entity ) -> void {
+        auto &tagComponent{ entity->GetComponent<scene::TagComponent>() };
+        const auto &table{ scene::ProjectTagsAndLayers::Get() };
+        const auto half{ ( ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x ) * 0.5f };
+
+        const auto &current{ tagComponent.GetActorTag() };
+        const eastl::string shown{ current.empty() ? eastl::string{ scene::kUntagged } : current };
+
+        if ( BeginHalfRowCombo( imgui::widget::LocalizedLabel( "inspector_tag" ).c_str(), shown.c_str(), half ) ) {
+            if ( ImGui::Selectable( scene::kUntagged.data(), current.empty() ) ) {
+                tagComponent.SetActorTag( scene::kUntagged );
+            }
+
+            for ( const auto &tag: table.mTags ) {
+                if ( ImGui::Selectable( tag.c_str(), tag == current ) ) {
+                    tagComponent.SetActorTag( tag );
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_tag_help" ).c_str() );
+        ImGui::SameLine();
+
+        const auto layer{ tagComponent.GetLayer() };
+
+        if ( BeginHalfRowCombo( imgui::widget::LocalizedLabel( "inspector_layer" ).c_str(), DescribeLayer( table, layer ).c_str(), half ) ) {
+            // Unnamed layers are not offered, as in Unity; the actor's own shows even when unnamed.
+            for ( core::u32 candidate{}; candidate < scene::kLayerCount; ++candidate ) {
+                if ( table.mLayers[candidate].empty() && candidate != layer ) {
+                    continue;
+                }
+
+                if ( ImGui::Selectable( DescribeLayer( table, candidate ).c_str(), candidate == layer ) ) {
+                    tagComponent.SetLayer( candidate );
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_layer_help" ).c_str() );
     }
 
     // The width the Static switch takes after the name: its pill, its label and the gap before it.
@@ -6150,6 +6211,7 @@ namespace mikoto::editor {
 
             ImGui::SameLine();
             DrawStaticCheckBox( selectedEntity );
+            DrawTagAndLayer( selectedEntity );
 
             if ( selectedEntity ) {
                 // Groups are created through World::CreateGroup, not by changing

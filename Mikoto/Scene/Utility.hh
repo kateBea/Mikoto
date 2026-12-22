@@ -15,6 +15,9 @@
 #ifndef MIKOTO_SCENE_UTILITY_HH
 #define MIKOTO_SCENE_UTILITY_HH
 
+#include <EASTL/string_view.h>
+#include <EASTL/type_traits.h>
+
 #include <entt/entity/registry.hpp>
 
 #include <Scene/Component.hh>
@@ -46,6 +49,31 @@ namespace mikoto::scene {
      */
     template<typename Callback, typename... ComponentTypes>
     auto ForEachGroup( const Callback &c ) -> void {
+    }
+
+    // New text components show something to select and size.
+    inline constexpr core::f32 kNewTextSize{ 12.0f };
+    inline constexpr core::f32 kNewTextSpacing{ 1.0f };
+    inline constexpr eastl::string_view kNewTextContents{ "Example" };
+
+    /**
+     * @brief Adds a component with the values new components start with, whoever adds it: the
+     * editor's Add Component menu, agents and scripts' AddComponent share it.
+     * @tparam Component Component type to add; replaces one the actor already has.
+     * @param actor Actor that receives the component.
+     * @returns The new component.
+     */
+    template<typename Component>
+    auto AddDefaultComponent( Actor &actor ) -> Component & {
+        auto &component{ actor.AddComponent<Component>() };
+
+        if constexpr ( eastl::is_same_v<Component, TextComponent> ) {
+            component.SetSize( kNewTextSize );
+            component.SetContents( kNewTextContents );
+            component.SetSpacing( kNewTextSpacing );
+        }
+
+        return component;
     }
 
     template<typename Visitor>

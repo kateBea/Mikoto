@@ -284,6 +284,17 @@ namespace mikoto::renderer {
         mVolumeLines.clear();
         const auto &settings{ mSceneVolumeSettings };
 
+        // Lines scripts draw ( Debug.DrawLine ) show whatever the overlay settings are.
+        if ( mScene && mCamera ) {
+            for ( const auto &line: mScene->GetDebugDraw().GetLines() ) {
+                if ( mVolumeLines.size() >= kMaxVolumeLines ) {
+                    break;
+                }
+
+                mVolumeLines.push_back( DebugLine{ { core::float4{ line.mFrom, 1.0f }, line.mColor }, { core::float4{ line.mTo, 1.0f }, line.mColor } } );
+            }
+        }
+
         if ( !mScene || !mCamera ||
              ( !mPostProcessVolumeDebugEnabled && !settings.mShowBounds && settings.mWindDebugView == WindDebugView::eDisabled &&
                  !settings.mShowCameraFrustums && !settings.mShowPointLightRanges && !settings.mShowSpotLightRanges ) ) {

@@ -95,7 +95,7 @@ void RenderDenoiserInputs( uint2 pixel ) {
     // subsurface paths, lens blur and primary media require different guide information.
     bool areSurfaceGuidesSupported = nrd.mEnabled != 0 && hasPrimarySurface && !IsTransmissiveGuide( s ) &&
                      s.mModel != MATERIAL_HAIR && !s.mIsEmissionOnly &&
-                     ( !isFullPathTracingEnabled || ( !doesPrimaryRayCrossMedium && GetViewEffects().mLensRight.w == 0 ) );
+                     ( !isFullPathTracingEnabled || ( !doesPrimaryRayCrossMedium && GetViewEffects().mLens.IsPinhole() ) );
     // Unsupported pixels keep their depth out of NRD's denoising range.
     if ( hasPrimarySurface ) {
         RayImages[nrd.mImages0.z][pixel] = NRD_FrontEnd_PackNormalAndRoughness( s.mNormal, s.mOpenPbr.mSpecularRoughness, 0 );
@@ -146,10 +146,9 @@ void RenderDenoiserInputs( uint2 pixel ) {
 
         if ( isCameraPathFallbackRequired ) {
             GenerateCameraRay( pixel, random.Get2D(), cameraOrigin, cameraDirection );
-            float4 lensRight = GetViewEffects().mLensRight;
-            if ( lensRight.w > 0 ) {
-                ApplyDepthOfField( lensRight, GetViewEffects().mLensUp, GetViewEffects().mLensForward.xyz,
-                    random.Get2D(), cameraOrigin, cameraDirection );
+            ThinLens lens = GetViewEffects().mLens;
+            if ( !lens.IsPinhole() ) {
+                ApplyDepthOfField( lens, random.Get2D(), cameraOrigin, cameraDirection );
             }
         }
 

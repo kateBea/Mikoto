@@ -12,44 +12,31 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Build coarser color/CoC inputs for wide bokeh gathers. CoC agreement controls which samples
-// can contribute to the reduced texel.
+// The next coarser level of the gather's source.
 
-#include "base/DepthOfField_Helpers.slang"
+#include "base/DepthOfField.slang"
 
-MKT_DECLARE_PUSH_CONSTANT( DepthOfFieldParameters, parameters );
+struct Parameters {
+    uint mInput;
+    uint mOutput;
+    uint mWidth;// of the output
+    uint mHeight;
+};
+
+MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
 
 [shader( "compute" )]
 [numthreads( kImageGroupWidth, kImageGroupHeight, 1 )]
 void main( uint3 thread : SV_DispatchThreadID ) {
-    if ( any( thread.xy >= uint2( parameters.mTargetWidth, parameters.mTargetHeight ) ) ) {
+    if ( any( thread.xy >= uint2( parameters.mWidth, parameters.mHeight ) ) ) {
         return;
     }
+
     float4 samples[kBilinearTapCount];
-    float minimum = kDoFMaxHalfFloat;
-    float maximum = -kDoFMaxHalfFloat;
-    for ( uint i = 0; i < kBilinearTapCount; ++i ) {
-        samples[i] = DoFLoad( parameters.mInputs[0], int2( thread.xy * 2 + uint2( i & 1, i >> 1 ) ) );
-        minimum = min( minimum, samples[i].a );
-        maximum = max( maximum, samples[i].a );
+
+    for ( uint index = 0; index < kBilinearTapCount; ++index ) {
+        samples[index] = DofLoad( parameters.mInput, int2( thread.xy * 2 + uint2( index & 1, index >> 1 ) ) );
     }
-    float referenceCoC = minimum < -0.25 ? minimum : maximum;
-    uint quarterWidth;
-    uint quarterHeight;
-    dofImages[parameters.mInputs[1]].GetDimensions( quarterWidth, quarterHeight );
-    float2 uv = ( float2( thread.xy ) + 0.5 ) * float( 1u << ( parameters.mMipLevel - 1 ) ) / float2( quarterWidth, quarterHeight );
-    float3 referenceColor = DoFSample( parameters.mInputs[1], parameters.mSampler, uv ).rgb;
-    float referenceLuminance = DoFLuminance( referenceColor );
-    float3 color = 0.0;
-    float sum = 0.0;
-    for ( uint i = 0; i < kBilinearTapCount; ++i ) {
-        float bilateral = saturate( 1.0 - abs( samples[i].a - referenceCoC ) / max( abs( referenceCoC ), 0.5 ) );
-        float hdrWeight = ( 1.0 + referenceLuminance ) / ( 1.0 + max( referenceLuminance, DoFLuminance( samples[i].rgb ) ) );
-        float weight = bilateral * hdrWeight;
-        color += samples[i].rgb * weight;
-        sum += weight;
-    }
-    // TODO: extract sprites once the foreground and background scatter draws are implemented.
-    // Keep every highlight in the gather mips; blacking them out here would lose their energy.
-    dofOutputs[parameters.mOutputs[0]][thread.xy] = float4( color / max( sum, 1e-5 ), referenceCoC );
+
+    dofOutputs[parameters.mOutput][thread.xy] = ReduceByCoC( samples, kDofFocusRadius );
 }

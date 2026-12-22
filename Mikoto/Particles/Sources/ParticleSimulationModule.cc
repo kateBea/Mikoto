@@ -27,6 +27,7 @@
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Particles/ParticleSimulationModule.hh>
+#include <Renderer/ForwardRenderer/Passes/DepthOfFieldModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 
@@ -51,6 +52,7 @@ namespace mikoto::particles {
     // Particle_Frag stages beyond the transparency grid's ( kTransparencyStage* ).
     static constexpr u32 kParticleStageAccumulate{ 3 };
     static constexpr u32 kParticleStageAdditive{ 4 };
+    static constexpr u32 kParticleStageAfterDepthOfField{ 5 };
     static constexpr u32 kArgumentWords{ 12 };
     static constexpr u32 kRecordCountWord{ 8 };
 
@@ -153,8 +155,10 @@ namespace mikoto::particles {
         mCamera = camera;
     }
 
-    // The passes drawing billboards: the sorted draw and the transparency grid's two stages.
-    static constexpr eastl::array<cstr, 3> kSurfacePasses{ "ParticleSimulation_Graphics", "ParticleSimulation_Transparency", "ParticleSimulation_Splat" };
+    // The passes drawing billboards: the sorted draw, the transparency grid's two stages, and the
+    // emitters drawn after depth of field.
+    static constexpr eastl::array<cstr, 4> kSurfacePasses{ "ParticleSimulation_Graphics", "ParticleSimulation_Transparency", "ParticleSimulation_Splat",
+        "ParticleSimulation_AfterDepthOfField" };
 
     auto ParticleSimulationModule::RegisterPasses( FrameGraph &graph, ViewFeatureStage stage, u32 transparencyStage ) -> void {
         switch ( stage ) {
@@ -169,6 +173,9 @@ namespace mikoto::particles {
                 break;
             case ViewFeatureStage::eAfterTransparencyResolve:
                 RegisterAdditivePass( graph );
+                break;
+            case ViewFeatureStage::eAfterDepthOfField:
+                RegisterAfterDepthOfField( graph );
                 break;
         }
     }
@@ -276,6 +283,10 @@ namespace mikoto::particles {
         // Bloom and gradient follow the material live, so a material edit shows on every particle.
         const auto bloom{ material && material->IsBloomEnabled() ? material->GetBloomIntensity() : 0.0f };
 
+        // Views without a pass after depth of field ( path tracing ) draw every emitter with the scene.
+        const bool afterDepthOfField{ mAfterDepthOfField && sprite.mAfterDepthOfField };
+        mDrawsAfterDepthOfField |= afterDepthOfField;
+
         ParticleSpriteRecord record{
             .mTint = emitter.GetTint(),
             .mAxisAspect = { sprite.mAxis, sprite.mAspect },
@@ -285,7 +296,7 @@ namespace mikoto::particles {
                 static_cast<u32>( sprite.mBlend ),
                 as<u32>( mGraphBindings.size() ),
                 static_cast<u32>( sprite.mFlipbookMode ) },
-            .mFlipbook = { sprite.mFlipbookColumns, sprite.mFlipbookRows, std::bit_cast<u32>( sprite.mFlipbookCycles ), 0 },
+            .mFlipbook = { sprite.mFlipbookColumns, sprite.mFlipbookRows, std::bit_cast<u32>( sprite.mFlipbookCycles ), afterDepthOfField ? 1u : 0u },
         };
 
         if ( material ) {
@@ -313,6 +324,7 @@ namespace mikoto::particles {
         mSprites.clear();
         mDescriptors.clear();
         mDroppedCount = 0;
+        mDrawsAfterDepthOfField = false;
         mSlotSprites.assign( mGpuWorld ? mGpuWorld->GetSlotCount() : 0, kInvalidGpuParticleSlot );
 
         if ( !mScene || !mCamera ) {
@@ -732,7 +744,7 @@ namespace mikoto::particles {
                         return;
                     }
 
-                    BeginScenePass( context, blackboard );
+                    BeginScenePass( context, blackboard, blackboard.Get<GeomShadingModuleInfo>().mColorImage );
 
                     // Alpha back to front from the sorted keys ( distance, record ), then additive in any order.
                     const auto &pipelines{ blackboard.Get<ParticleSimulationInfo>() };
@@ -809,19 +821,44 @@ namespace mikoto::particles {
                 }
 
                 // After the resolve, dimmed by the transparency in front ( Particle_Frag ).
-                BeginScenePass( context, blackboard );
+                BeginScenePass( context, blackboard, blackboard.Get<GeomShadingModuleInfo>().mColorImage );
                 DrawBillboards( context, blackboard, blackboard.Get<ParticleSimulationInfo>().mAdditivePipeline, false, kParticleStageAdditive );
                 context.EndRender();
             } ) );
     }
 
-    auto ParticleSimulationModule::BeginScenePass( RasterContext &context, const Blackboard &blackboard ) const -> void {
+    auto ParticleSimulationModule::RegisterAfterDepthOfField( FrameGraph &graph ) -> void {
+        mAfterDepthOfField = true;
+
+        auto task{ FGTask::Raster( "ParticleSimulation_AfterDepthOfField" ) };
+        UseBillboards( task, graph.GetData<ParticleSimulationInfo>(), graph.GetData<CameraModuleInfo>().mCameraData );
+
+        graph.AddTask( task.DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget, FGResourceAccess::eRead )
+            .ColorAttachment( graph.GetData<DepthOfFieldModuleInfo>().mColor )
+            .ColorAttachment( graph.GetData<PrepassModuleInfo>().mGBufferEmissiveTarget )
+            .Executes( [this]( RasterContext &context, Blackboard &blackboard ) {
+                const auto &depthOfField{ blackboard.Get<DepthOfFieldModuleInfo>() };
+
+                if ( !mDrawsAfterDepthOfField || depthOfField.mVisualized ) {
+                    return;
+                }
+
+                // Sorted in either method: the order-independent grid was resolved before the blur.
+                const auto &pipelines{ blackboard.Get<ParticleSimulationInfo>() };
+                BeginScenePass( context, blackboard, depthOfField.mColor );
+                DrawBillboards( context, blackboard, pipelines.mAlphaPipeline, true, kParticleStageAfterDepthOfField );
+                DrawBillboards( context, blackboard, pipelines.mAdditivePipeline, false, kParticleStageAfterDepthOfField );
+                context.EndRender();
+            } ) );
+    }
+
+    auto ParticleSimulationModule::BeginScenePass( RasterContext &context, const Blackboard &blackboard, const FGTextureHandle color ) const -> void {
         const auto [width, height]{ InferDimensions( mResolution ) };
 
         context.BeginRender( RenderBeginDescription{}
             .SetRenderArea( rhi::Rect{ static_cast<i32>( width ), static_cast<i32>( height ) } )
             .AddDepthTarget( blackboard.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad )
-            .AddRenderTarget( blackboard.Get<GeomShadingModuleInfo>().mColorImage, rhi::Color{}, rhi::LoadOp::eLoad )
+            .AddRenderTarget( color, rhi::Color{}, rhi::LoadOp::eLoad )
             .AddRenderTarget( blackboard.Get<PrepassModuleInfo>().mGBufferEmissiveTarget, rhi::Color{}, rhi::LoadOp::eLoad ) );
         context.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
     }

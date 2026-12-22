@@ -271,6 +271,14 @@ bool MaterialAlphaDiscard( MaterialParameters material, float alpha ) {
 // available for the environment mip count within the 128-byte push constants.
 static const uint PBR_TRANSPARENT_SURFACE_PASS = 1u << 28;
 
+// With PBR_TRANSPARENT_SURFACE_PASS: the pass that draws over the picture after depth of field.
+static const uint PBR_AFTER_DEPTH_OF_FIELD_PASS = 1u << 26;
+
+// Whether the material's blended surfaces belong to that pass; the other transparent passes skip them.
+bool MaterialDrawnAfterDepthOfField( MaterialParameters material ) {
+    return ( material.mFlags.y & MaterialAfterDepthOfFieldBit ) != 0;
+}
+
 // Decide whether this fragment belongs to the current opaque/transparent surface pass. Blend
 // classification and alpha cutoff are applied before expensive lighting.
 bool MaterialSurfaceDiscard( MaterialParameters material, float alpha, bool transparentPass ) {

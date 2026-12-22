@@ -73,6 +73,7 @@ namespace mikoto::renderer {
         core::u32 mInstanceSlotCount{};
         core::u32 mCoverageInstanceCount{};// mask + blend instances; zero skips coverage pipelines
         bool mHasStylizedContours{};
+        bool mHasAfterDepthOfField{};// some material draws after depth of field
         bool mMeshesVisible{ true };
     };
 
@@ -363,6 +364,7 @@ namespace mikoto::renderer {
         core::u64 mMaterialContentRevision{};
         core::u64 mMaterialAddress{};
         bool mHasStylizedContours{};
+        bool mHasAfterDepthOfField{};// some material draws after depth of field
 
         // Self-capture: a capture's own material samples its output, so this view substitutes it.
         ankerl::unordered_dense::map<core::u32, material::MaterialHandle> mCaptureMaterials{};

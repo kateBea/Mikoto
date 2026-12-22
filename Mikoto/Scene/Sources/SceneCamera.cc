@@ -391,7 +391,7 @@ namespace mikoto::scene {
         // Keep the focus plane beyond the focal length for thin-lens calculations.
         const core::f32 minimumFocus{ mDepthOfField.mFocalLength * 0.001f + 0.001f };
         mDepthOfField.mFocusDistance = sanitize( settings.mFocusDistance, defaults.mFocusDistance, minimumFocus, 100000.0f );
-        mDepthOfField.mMaxBlur = sanitize( settings.mMaxBlur, defaults.mMaxBlur, 0.0f, 64.0f );
+        mDepthOfField.mMaxBlurPercent = sanitize( settings.mMaxBlurPercent, defaults.mMaxBlurPercent, 0.0f, kMaxDepthOfFieldBlurPercent );
         mDepthOfField.mBladeCount = glm::clamp( settings.mBladeCount, 3u, 16u );
         mDepthOfField.mBladeCurvature = sanitize( settings.mBladeCurvature, defaults.mBladeCurvature, 0.0f, 1.0f );
         mDepthOfField.mBladeRotation = sanitize( settings.mBladeRotation, defaults.mBladeRotation, -180.0f, 180.0f );
@@ -423,11 +423,11 @@ namespace mikoto::scene {
         SetDepthOfFieldSettings( settings );
     }
 
-    auto SceneCamera::SetDepthOfFieldBlur( core::f32 value ) -> void {
+    auto SceneCamera::SetMaxBlur( core::f32 percent ) -> void {
         MKT_BEGIN_PROFILER();
 
         auto settings{ mDepthOfField };
-        settings.mMaxBlur = value;
+        settings.mMaxBlurPercent = percent;
         SetDepthOfFieldSettings( settings );
     }
 

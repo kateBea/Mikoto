@@ -927,6 +927,7 @@ namespace mikoto::renderer {
 
         mFrameTextures.clear();
         mHasStylizedContours = false;
+        mHasAfterDepthOfField = false;
 
         for ( u32 slot{}; slot < count; ++slot ) {
             const auto &state{ world.mMaterials[slot] };
@@ -969,6 +970,7 @@ namespace mikoto::renderer {
 
             FinishMaterialInfo( material );
             mHasStylizedContours |= state.mHasContours;
+            mHasAfterDepthOfField |= state.mAfterDepthOfField;
 
             if ( std::memcmp( &material, &mMaterials[slot], sizeof( material ) ) != 0 ) {
                 mMaterials[slot] = material;
@@ -1105,6 +1107,7 @@ namespace mikoto::renderer {
 
         info.mCoverageInstanceCount = coverage;
         info.mHasStylizedContours = mHasStylizedContours;
+        info.mHasAfterDepthOfField = mHasAfterDepthOfField;
     }
 
     auto GeometryModule::PrepareStreams( TransferContext &context, Blackboard &blackboard ) -> void {

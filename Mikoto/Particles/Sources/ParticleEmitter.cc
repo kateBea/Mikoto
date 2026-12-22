@@ -97,6 +97,7 @@ namespace mikoto::particles {
         out << YAML::BeginMap;
         WriteKey( out, "Facing", mFacing, kFacingKeys );
         WriteKey( out, "Blend", mBlend, kBlendKeys );
+        out << YAML::Key << "AfterDepthOfField" << YAML::Value << mAfterDepthOfField;
         out << YAML::Key << "Axis" << YAML::Value << YAML::Flow << YAML::BeginSeq << mAxis.x << mAxis.y << mAxis.z << YAML::EndSeq;
         out << YAML::Key << "Pivot" << YAML::Value << YAML::Flow << YAML::BeginSeq << mPivot.x << mPivot.y << YAML::EndSeq;
         out << YAML::Key << "Aspect" << YAML::Value << mAspect;
@@ -119,6 +120,7 @@ namespace mikoto::particles {
 
         ReadKey( node, "Facing", mFacing, kFacingKeys );
         ReadKey( node, "Blend", mBlend, kBlendKeys );
+        mAfterDepthOfField = node["AfterDepthOfField"].as<bool>( mAfterDepthOfField );
 
         if ( const auto axis{ node["Axis"] }; axis && axis.IsSequence() && axis.size() == 3 ) {
             mAxis = float3{ axis[0].as<f32>(), axis[1].as<f32>(), axis[2].as<f32>() };

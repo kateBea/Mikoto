@@ -94,6 +94,7 @@ namespace mikoto::material {
           mAlphaMode{ other.mAlphaMode },
           mAlphaCutoff{ other.mAlphaCutoff },
           mDoubleSided{ other.mDoubleSided },
+          mDrawnAfterDepthOfField{ other.mDrawnAfterDepthOfField },
           mNormalScale{ other.mNormalScale },
           mCoatNormalScale{ other.mCoatNormalScale },
           mOcclusionStrength{ other.mOcclusionStrength },
@@ -439,6 +440,14 @@ namespace mikoto::material {
         return mAlphaMode == AlphaMode::eBlend;
     }
 
+    auto SurfaceMaterial::SetDrawnAfterDepthOfField( const bool value ) -> void {
+        Assign( mDrawnAfterDepthOfField, value );
+    }
+
+    auto SurfaceMaterial::IsDrawnAfterDepthOfField() const -> bool {
+        return mDrawnAfterDepthOfField;
+    }
+
     auto SurfaceMaterial::SetNormalScale( const f32 value ) -> void {
         Assign( mNormalScale, value );
     }
@@ -769,6 +778,7 @@ namespace mikoto::material {
         surface["AlphaMode"] = kAlphaModeNames[static_cast<usize>( mAlphaMode )];
         surface["AlphaCutoff"] = mAlphaCutoff;
         surface["DoubleSided"] = mDoubleSided;
+        surface["DrawnAfterDepthOfField"] = mDrawnAfterDepthOfField;
         surface["NormalScale"] = mNormalScale;
         surface["CoatNormalScale"] = mCoatNormalScale;
         surface["OcclusionStrength"] = mOcclusionStrength;
@@ -881,6 +891,7 @@ namespace mikoto::material {
 
             SetAlphaCutoff( surface["AlphaCutoff"].as<f32>( mAlphaCutoff ) );
             SetDoubleSided( surface["DoubleSided"].as<bool>( mDoubleSided ) );
+            SetDrawnAfterDepthOfField( surface["DrawnAfterDepthOfField"].as<bool>( mDrawnAfterDepthOfField ) );
             SetNormalScale( surface["NormalScale"].as<f32>( mNormalScale ) );
             SetCoatNormalScale( surface["CoatNormalScale"].as<f32>( mCoatNormalScale ) );
             SetOcclusionStrength( surface["OcclusionStrength"].as<f32>( mOcclusionStrength ) );
@@ -1113,6 +1124,7 @@ namespace mikoto::material {
         mAlphaMode = other.mAlphaMode;
         mAlphaCutoff = other.mAlphaCutoff;
         mDoubleSided = other.mDoubleSided;
+        mDrawnAfterDepthOfField = other.mDrawnAfterDepthOfField;
         mNormalScale = other.mNormalScale;
         mCoatNormalScale = other.mCoatNormalScale;
         mOcclusionStrength = other.mOcclusionStrength;

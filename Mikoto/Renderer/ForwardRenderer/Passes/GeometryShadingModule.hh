@@ -138,6 +138,10 @@ namespace mikoto::renderer {
 
         // Not Opaque Passes
         auto RegisterTransparentPass( FrameGraph& graph ) -> void;
+
+        // Blended surfaces of materials drawn after depth of field, back to front over its result. One
+        // sample per pixel, also under MSAA.
+        auto RegisterAfterDepthOfField( FrameGraph& graph ) -> void;
         auto RegisterContours( FrameGraph& graph, bool rasterLighting = true ) -> void;
 
         /** @brief Supplies isolated skin diffuse lighting to the subsurface module. */
@@ -194,6 +198,7 @@ namespace mikoto::renderer {
         struct ShadingPass {
             bool mTransparent{};
             bool mOrderIndependent{};// transparent, into the transparency targets ( TransparencyModule )
+            bool mAfterDepthOfField{};// transparent, over the depth of field's result
             bool mSubsurface{};
             bool mContour{};
             WaterRefractionLayer mRefraction{};

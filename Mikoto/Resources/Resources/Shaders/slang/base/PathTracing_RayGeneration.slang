@@ -71,9 +71,7 @@ struct ViewEffectsRecord {
     AtmosphereData mAtmosphere;
     float4 mControl;
     float4 mBackground;
-    float4 mLensRight;
-    float4 mLensUp;
-    float4 mLensForward;
+    ThinLens mLens;
 };
 
 ViewEffectsRecord GetViewEffects() {

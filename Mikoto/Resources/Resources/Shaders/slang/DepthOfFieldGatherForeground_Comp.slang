@@ -12,59 +12,78 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Gather near-layer bokeh and estimate its coverage over the background. Output RGB is
-// premultiplied by opacity for later layer composition.
+// Gathers what is in front of the focus plane. Output is premultiplied by how much of the pixel
+// the blurred foreground covers.
 
-#include "base/DepthOfField_Helpers.slang"
+#include "base/DepthOfField.slang"
 
-MKT_DECLARE_PUSH_CONSTANT( DepthOfFieldParameters, parameters );
+struct Parameters {
+    uint4 mSource;// the gather's source and its three coarser levels
+    Pointer mFrame;
+    uint mTiles;
+    uint mOutput;
+};
 
-[shader( "compute" )]
-[numthreads( kImageGroupWidth, kImageGroupHeight, 1 )]
-void main( uint3 thread : SV_DispatchThreadID ) {
-    if ( any( thread.xy >= uint2( parameters.mTargetWidth, parameters.mTargetHeight ) ) ) { return; }
-    float4 bounds = DoFLoad( parameters.mInputs[kDoFTileBoundsInput], int2( thread.xy / kDoFTileSize ) );
-    float radius = max( -bounds.x, 0.0 );
-    if ( radius < 0.25 ) {
-        dofOutputs[parameters.mOutputs[0]][thread.xy] = 0.0;
-        return;
+MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
+
+float4 GatherForeground( float2 pixel, float4 tile, DofFrame frame ) {
+    float radius = -tile.x;
+    bool uniform = IsUniformForeground( tile );
+    uint mip = GetGatherMip( radius, uniform, frame );
+    float3 color = 0.0;
+
+    // Every sample's disk covers the pixel: a plain average.
+    if ( uniform && 2.0 * radius >= kDofLayerFadeEnd ) {
+        for ( uint sample = 0; sample < frame.mSampleCount; ++sample ) {
+            color += LoadGatherSource( parameters.mSource, pixel + LoadKernelOffset( parameters.mFrame, sample ) * radius, mip ).rgb;
+        }
+
+        return float4( color / float( frame.mSampleCount ), 1.0 );
     }
 
-    // Select a color mip from the gather radius and tile CoC range. Wide kernels can use
-    // coarser input while depth transitions retain finer source information.
-    uint mip = DoFGatherMip( radius, bounds, parameters );
-    uint rings = max( parameters.mRingCount, 1u );
-    float3 color = 0.0;
+    float spacing = GetRingSpacing( frame );
+    float softness = max( radius * spacing, 1.0 );
+    float sampleArea = radius * radius / float( frame.mSampleCount );
     float coverage = 0.0;
-    float weightSum = 0.0;
-    for ( uint ring = 0; ring < rings; ++ring ) {
-        uint count = 6 * ( ring + 1 );
-        float inner = float( ring ) / float( rings );
-        float outer = float( ring + 1 ) / float( rings );
-        // Equal-area radial midpoint; angles remain fixed because the renderer has no TAA.
-        float radial = sqrt( ( inner * inner + outer * outer ) * 0.5 );
-        float sampleArea = radius * radius * ( outer * outer - inner * inner ) / float( count );
-        for ( uint i = 0; i < count; ++i ) {
-            float angle = 2.0 * kDoFPi * ( ( i + 0.5 ) / float( count ) + ( ring & 1 ) * 0.5 / float( count ) );
-            float2 disk = float2( cos( angle ), sin( angle ) ) * radial;
-            float2 offset = DoFApertureSample( disk, parameters ) * radius;
-            float4 sample = DoFLoadMip( float2( thread.xy ) + offset, mip, parameters );
-            if ( sample.a >= -0.01 ) { continue; }
-            float oppositeCoC = DoFLoadMip( float2( thread.xy ) - offset, mip, parameters ).a;
-            // Foreground CoC is negative. The opposed sample widens the intersection
-            // footprint without importing background RGB into this layer.
-            float mirroredRadius = max( -min( sample.a, oppositeCoC ), 0.5 );
-            float intersection = saturate( mirroredRadius - radial * radius + 0.5 );
-            float weight = intersection * sampleArea / max( sample.a * sample.a, 0.25 );
-            color += sample.rgb * weight;
-            weightSum += weight;
+
+    for ( uint ring = 0; ring < frame.mRingCount; ++ring ) {
+        float distance = float( ring + 1 ) * spacing * radius;
+        uint first = GetRingFirstSample( ring );
+
+        for ( uint index = 0; index < GetRingSampleCount( ring ); ++index ) {
+            float2 offset = LoadKernelOffset( parameters.mFrame, first + index ) * radius;
+            float4 source = LoadGatherSource( parameters.mSource, pixel + offset, mip );
+
+            if ( source.a >= 0.0 ) {
+                continue;
+            }
+
+            // Two foreground samples on opposite sides close the gap between them: the wider blur
+            // of the pair decides whether they meet here.
+            float opposite = LoadGatherSource( parameters.mSource, pixel - offset, mip ).a;
+            float reach = max( -min( source.a, opposite ), 0.5 );
+
+            // A disk spreads its light over coc^2, and each sample stands for sampleArea of them.
+            float weight = GetIntersection( reach, distance, softness ) * GetLayerWeight( -2.0 * source.a ) * sampleArea / max( source.a * source.a, 0.25 );
+            color += source.rgb * weight;
             coverage += weight;
         }
     }
-    // Separate accumulated color normalization from foreground coverage. Premultiplying the
-    // output permits correct foreground-over-background composition at recombine time.
-    float opacity = saturate( coverage );
-    float3 normalized = color / max( weightSum, 1e-5 );
-    // Premultiplied RGB is required when this coverage later blends over the background.
-    dofOutputs[parameters.mOutputs[0]][thread.xy] = float4( DoFClampColor( normalized ) * opacity, opacity );
+
+    return float4( color / max( coverage, 1e-5 ), 1.0 ) * saturate( coverage );
+}
+
+[shader( "compute" )]
+[numthreads( kDofTileSize, kDofTileSize, 1 )]
+void main( uint3 thread : SV_DispatchThreadID, uint3 group : SV_GroupID ) {
+    DofFrame frame = LoadBufferValue<DofFrame>( parameters.mFrame, 0 );
+
+    if ( any( thread.xy >= uint2( frame.mHalfWidth, frame.mHalfHeight ) ) ) {
+        return;
+    }
+
+    // The group is a tile: all its pixels take the same path.
+    float4 tile = DofLoad( parameters.mTiles, int2( group.xy ) );
+    float4 result = -2.0 * tile.x > kDofLayerFadeStart ? GatherForeground( float2( thread.xy ), tile, frame ) : 0.0;
+    dofOutputs[parameters.mOutput][thread.xy] = float4( DofClampColor( result.rgb ), result.a );
 }

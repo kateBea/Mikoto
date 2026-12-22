@@ -37,6 +37,7 @@
 #include <Material/Bssrdf.hh>
 #include <Material/SurfaceMaterial.hh>
 
+#include <Renderer/Core/CameraLens.hh>
 #include <Renderer/Core/CommandContext.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
@@ -395,19 +396,18 @@ namespace mikoto::renderer {
 
         // PBRT's perspective camera samples a finite aperture and aims at a focus plane.
         // https://pbr-book.org/4ed/Cameras_and_Film/Projective_Camera_Models
-        mViewEffects.mLensUp = {};
-        mViewEffects.mLensRight = {};
-        mViewEffects.mLensForward = {};
+        mViewEffects.mLens = {};
 
-        const auto &lens{ camera.GetDepthOfFieldSettings() };
-        if ( mConfiguration.mPathTracingEnabled && lens.mEnabled && !camera.IsOrthographic() ) {
+        if ( const auto &settings{ camera.GetDepthOfFieldSettings() };
+             mConfiguration.mPathTracingEnabled && settings.mEnabled && !camera.IsOrthographic() ) {
             const auto pose{ glm::inverse( camera.GetViewMatrix() ) };
-            const f32 focalLength{ glm::clamp( lens.mFocalLength, 1.0f, 300.0f ) * 0.001f };
-            const f32 aperture{ glm::max( lens.mAperture, glm::max( lens.mMaxAperture, 0.7f ) ) };
-            const f32 focusDistance{ glm::max( lens.mFocusDistance, focalLength + 0.001f ) };
-            mViewEffects.mLensRight = float4{ glm::normalize( float3{ pose[0] } ), focalLength / ( 2.0f * aperture ) };
-            mViewEffects.mLensUp = float4{ glm::normalize( float3{ pose[1] } ), focusDistance };
-            mViewEffects.mLensForward = float4{ -glm::normalize( float3{ pose[2] } ), 0.0f };
+            const auto lens{ GetCameraLens( settings ) };
+            mViewEffects.mLens = {
+                .mRight = float4{ glm::normalize( float3{ pose[0] } ), lens.mApertureRadius },
+                .mUp = float4{ glm::normalize( float3{ pose[1] } ), lens.mFocusDistance },
+                .mForward = float4{ -glm::normalize( float3{ pose[2] } ), 0.0f },
+                .mAperture = float4{ lens.mBladeCount, lens.mBladeCurvature, lens.mBladeRotation, 0.0f },
+            };
         }
 
         // Camera, lens and transport changes invalidate the radiance averaged into this view.
@@ -425,9 +425,7 @@ namespace mikoto::renderer {
         Hash( viewHash, mConfiguration.mRayGiMaxBounces );
         Hash( viewHash, environmentScale );
         Hash( viewHash, core::float3{ mViewEffects.mBackground } );
-        Hash( viewHash, mViewEffects.mLensRight );
-        Hash( viewHash, mViewEffects.mLensUp );
-        Hash( viewHash, mViewEffects.mLensForward );
+        Hash( viewHash, mViewEffects.mLens );
         Hash( viewHash, mFrameConstants.mShutterInverseViewProjection );
         Hash( viewHash, mFrameConstants.mShutter );
 

@@ -12,14 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <array>
-#include <cstddef>
-#include <algorithm>
-
-#include <EASTL/functional.h>
-
-#include <glm/glm.hpp>
-
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 #include <Core/Profiler.hh>
@@ -30,7 +22,7 @@
 
 #include <Renderer/Rhi/Utility.hh>
 #include <Renderer/Core/CommandContext.hh>
-#include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
+#include <Renderer/ForwardRenderer/Passes/DepthOfFieldModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 
@@ -42,49 +34,6 @@ namespace mikoto::renderer {
 
     using namespace mikoto::core;
     using namespace mikoto::renderer::rhi;
-
-    // Shared push-constant layout.
-    // Keep scalar/array offsets identical to DepthOfField_Helpers.slang.
-    struct DepthOfFieldParameters {
-        eastl::array<core::u32, 8> mInputs{};
-        eastl::array<core::u32, 2> mOutputs{};
-
-        core::u32 mSampler{};
-        core::u32 mWidth{};
-        core::u32 mHeight{};
-        core::u32 mTargetWidth{};
-        core::u32 mTargetHeight{};
-        core::u32 mRingCount{};
-        core::f32 mCoCScale{};
-        core::f32 mFocusDistance{};
-        core::f32 mMaxRadius{};
-        core::f32 mBladeCount{};
-        core::f32 mBladeCurvature{};
-        core::f32 mBladeRotation{};
-        core::f32 mNearPlane{};
-        core::f32 mFarPlane{};
-        core::u32 mMipLevel{};
-        core::u32 mEnabled{};
-        core::u32 mVisualize{};
-        core::u32 mPadding{};
-    };
-
-    MKT_NODISCARD static auto DepthOfFieldTextureDescription( core::cstr name, core::u32 width, core::u32 height ) -> FGTextureDescription {
-        return FGTextureDescription{}
-            .SetName( name )
-            .SetWidth( width )
-            .SetHeight( height )
-            .SetFormat( rhi::Format::eRGBA16_FLOAT )
-            .SetUsage( rhi::TextureUsageFlagsBits::ShaderResource | rhi::TextureUsageFlagsBits::UnorderedAccess );
-    }
-
-    // Every depth-of-field intermediate (CoC, tiles, layers, LUTs) is rebuilt each
-    // frame and only read by later depth-of-field passes, so it aliases other
-    // per-frame memory. Recombine binds them even when the effect is off, but the
-    // shader then reads only the scene colour.
-    MKT_NODISCARD static auto CreateDepthOfFieldTexture( FrameGraph& graph, core::cstr name, core::u32 width, core::u32 height ) -> FGTextureHandle {
-        return graph.CreateTransient( DepthOfFieldTextureDescription( name, width, height ) );
-    }
 
     DisplayEffectsModule::DisplayEffectsModule( rhi::RenderResolution resolution )
         : mResolution{ resolution } {
@@ -101,263 +50,6 @@ namespace mikoto::renderer {
     }
 
     auto DisplayEffectsModule::SetMultisampling( rhi::Multisampling multisampling ) -> void {
-    }
-
-    auto DisplayEffectsModule::RegisterDepthOfField( FrameGraph& graph ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        // https://advances.realtimerendering.com/
-        // https://www.adriancourreges.com/blog/2018/12/02/ue4-optimized-post-effects/
-
-        // A Life of a Bokeh, Guillaume Abadie, SIGGRAPH 2018 (slides 17-126, 135, 161).
-        // https://www.advances.realtimerendering.com/s2018/2018-08-13-SIGGRAPH-A-Life-of-a-Bokeh.pptx
-        // No temporal AA: all sampling is deterministic. CoC is a signed radius:
-        // negative before the focus plane, positive behind it. Half/quarter refer to each dimension.
-        auto& info{ graph.GetOrCreate<DisplayEffectsModuleInfo>() };
-        const auto [resolutionWidth, resolutionHeight]{ InferDimensions( mResolution ) };
-
-        const core::u32 width{ std::max( 1u, static_cast<core::u32>( resolutionWidth ) ) };
-        const core::u32 height{ std::max( 1u, static_cast<core::u32>( resolutionHeight ) ) };
-        const core::u32 halfWidth{ ( width + 1 ) / 2 };
-        const core::u32 halfHeight{ ( height + 1 ) / 2 };
-        const core::u32 quarterWidth{ ( halfWidth + 1 ) / 2 };
-        const core::u32 quarterHeight{ ( halfHeight + 1 ) / 2 };
-        const core::u32 tileWidth{ ( halfWidth + 7 ) / 8 };
-        const core::u32 tileHeight{ ( halfHeight + 7 ) / 8 };
-
-        const auto sceneColor{ graph.GetOrCreate<GeomShadingModuleInfo>().mColorImage };
-
-        // This prepass is single-sampled even when the lighting targets use MSAA.
-        const auto depth{ graph.GetOrCreate<PrepassModuleInfo>().mPrepassDepthTarget };
-        const auto sampler{ graph.Create( FGSamplerDescription{}.SetName( "DepthOfField_LinearClamp" )
-            .SetFilter( rhi::SamplerFilter::eLinear )
-            .SetWrap( rhi::SamplerWrapMode::eClampToEdge ) ) };
-
-        const auto fullCoC{ CreateDepthOfFieldTexture( graph, "DepthOfField_FullCoC", width, height ) };
-        const auto setup{ CreateDepthOfFieldTexture( graph, "DepthOfField_HalfColorCoC", halfWidth, halfHeight ) };
-        const auto flattened{ CreateDepthOfFieldTexture( graph, "DepthOfField_TileCoC", tileWidth, tileHeight ) };
-        const auto dilatedMax{ CreateDepthOfFieldTexture( graph, "DepthOfField_TileMaxRadius", tileWidth, tileHeight ) };
-        const auto dilated{ CreateDepthOfFieldTexture( graph, "DepthOfField_TileBounds", tileWidth, tileHeight ) };
-        const auto quarter{ CreateDepthOfFieldTexture( graph, "DepthOfField_QuarterColorCoC", quarterWidth, quarterHeight ) };
-        const auto scatterLUT{ CreateDepthOfFieldTexture( graph, "DepthOfField_ScatterLUT", 64, 64 ) };
-        const auto gatherLUT{ CreateDepthOfFieldTexture( graph, "DepthOfField_GatherLUT", 64, 64 ) };
-        const auto recombineLUT{ CreateDepthOfFieldTexture( graph, "DepthOfField_RecombineLUT", 64, 64 ) };
-        const auto foreground{ CreateDepthOfFieldTexture( graph, "DepthOfField_Foreground", halfWidth, halfHeight ) };
-        const auto foregroundFiltered{ CreateDepthOfFieldTexture( graph, "DepthOfField_ForegroundFiltered", halfWidth, halfHeight ) };
-        const auto holeFilling{ CreateDepthOfFieldTexture( graph, "DepthOfField_HoleFilling", halfWidth, halfHeight ) };
-        const auto background{ CreateDepthOfFieldTexture( graph, "DepthOfField_Background", halfWidth, halfHeight ) };
-        const auto backgroundFiltered{ CreateDepthOfFieldTexture( graph, "DepthOfField_BackgroundFiltered", halfWidth, halfHeight ) };
-        const auto slightDefocus{ CreateDepthOfFieldTexture( graph, "DepthOfField_SlightDefocus", halfWidth, halfHeight ) };
-
-        // The result outlives the effect's passes (later effects and presentation read it).
-        info.mDepthOfFieldColor = graph.Create( DepthOfFieldTextureDescription( "DepthOfField_Color", width, height ) );
-        info.mVisualizeDepthOfField = false;
-
-        // Evaluate the camera at execution time; independent LUT passes need no CPU ordering dependency on Setup.
-        const eastl::function<DepthOfFieldParameters()> makeParameters{ [this, width, height]() {
-            DepthOfFieldParameters parameters{};
-            parameters.mWidth = width;
-            parameters.mHeight = height;
-            static constexpr std::array<core::u32, 5> rings{ 0, 3, 4, 5, 7 };
-            const auto quality{ std::min( static_cast<core::usize>( mDepthOfFieldQuality ), rings.size() - 1 ) };
-            parameters.mRingCount = rings[quality];
-
-            if ( mCamera ) {
-                const auto& lens{ mCamera->GetDepthOfFieldSettings() };
-                const float focalLength{ std::clamp( lens.mFocalLength, 1.0f, 300.0f ) * 0.001f };
-                const float aperture{ std::max( lens.mAperture, std::max( lens.mMaxAperture, 0.7f ) ) };
-                parameters.mFocusDistance = std::max( lens.mFocusDistance, focalLength + 0.001f );
-                parameters.mMaxRadius = std::clamp( lens.mMaxBlur, 0.0f, 64.0f );
-                // Thin-lens CoC diameter / 2, converted from sensor meters to screen pixels.
-                parameters.mCoCScale = focalLength * focalLength * width /
-                                       ( 2.0f * aperture * ( parameters.mFocusDistance - focalLength ) * std::max( lens.mSensorWidth * 0.001f, 0.001f ) );
-                parameters.mBladeCount = static_cast<float>( std::clamp( lens.mBladeCount, 3u, 16u ) );
-                const float opening{ std::clamp( lens.mMaxAperture / aperture, 0.0f, 1.0f ) };
-                // The editor defines roundness at maximum aperture; stopping down reveals the blades.
-                parameters.mBladeCurvature = std::clamp( lens.mBladeCurvature, 0.0f, 1.0f ) * opening * opening;
-                parameters.mBladeRotation = glm::radians( lens.mBladeRotation );
-                parameters.mNearPlane = mCamera->GetNearPlane();
-                parameters.mFarPlane = mCamera->GetFarPlane();
-                parameters.mEnabled = lens.mEnabled && quality != 0 && parameters.mMaxRadius > 0.0f && !mCamera->IsOrthographic();
-                parameters.mVisualize = parameters.mEnabled && mVisualizeDepthOfField;
-            }
-
-            return parameters;
-        } };
-
-        const auto dispatchDepthOfField{ []( ComputeContext& ctx, DepthOfFieldParameters parameters,
-            const std::array<FGTextureHandle, 8>& inputs, const std::array<FGTextureHandle, 2>& outputs,
-            FGSamplerHandle sampler, FGPipelineHandle pipeline, core::u32 width, core::u32 height, core::u32 mipLevel = 0 ) -> void {
-            for ( core::usize i{}; i < inputs.size(); ++i ) {
-                if ( inputs[i].mHandle ) {
-                    parameters.mInputs[i] = ctx.GetSRV( inputs[i] );
-                }
-            }
-
-            for ( core::usize i{}; i < outputs.size(); ++i ) {
-                if ( outputs[i].mHandle ) {
-                    parameters.mOutputs[i] = ctx.GetUAV( outputs[i] );
-                }
-            }
-
-            parameters.mSampler = ctx.GetSampler( sampler );
-            parameters.mTargetWidth = width;
-            parameters.mTargetHeight = height;
-            parameters.mMipLevel = mipLevel;
-
-            ctx.Bind( pipeline );
-            ctx.SetParameters( parameters );
-            ctx.Dispatch( ( width + 7 ) / 8, ( height + 7 ) / 8, 1 );
-        } };
-
-        const auto registerDepthOfFieldCompute{ [&graph, makeParameters, dispatchDepthOfField](
-            core::cstr name, core::cstr shader,
-            std::array<FGTextureHandle, 8> inputs, std::array<FGTextureHandle, 2> outputs,
-            FGSamplerHandle sampler, core::u32 width, core::u32 height, core::u32 mipLevel = 0, bool alwaysRun = false ) -> void {
-            const auto pipeline{ graph.Create( FGPipelineDescription{}
-                .SetName( name )
-                .SetPipelineType( rhi::PipelineType::eCompute )
-                .PushShader( shader, FGStageType::eCompute ) ) };
-
-            {
-                auto task{ FGTask::Compute( name ) };
-
-                for ( const auto input: inputs ) {
-                    if ( input.mHandle ) {
-                        task.Reads( input );
-                    }
-                }
-
-                for ( const auto output: outputs ) {
-                    if ( output.mHandle ) {
-                        task.Writes( output );
-                    }
-                }
-
-                graph.AddTask( task.Executes( [=]( ComputeContext& ctx, core::Blackboard& ) {
-                    const auto parameters{ makeParameters() };
-
-                    if ( parameters.mEnabled || alwaysRun ) {
-                        dispatchDepthOfField( ctx, parameters, inputs, outputs, sampler, pipeline, width, height, mipLevel );
-                    }
-                } ) );
-            }
-        } };
-
-        // Setup: full-resolution HDR color + depth + lens settings -> full CoC and half-resolution RGB/CoC.
-        // Bilateral downsampling keeps foreground colors from averaging into the background.
-        const auto setupPipeline{ graph.Create( FGPipelineDescription{}
-            .SetName( "DepthOfField_Setup" )
-            .SetPipelineType( rhi::PipelineType::eCompute )
-            .PushShader( "DepthOfFieldSetup_Comp.slang", FGStageType::eCompute ) ) };
-
-        graph.AddTask( FGTask::Compute( "DepthOfField_Setup" )
-            .Reads( sceneColor )
-            .Reads( depth )
-            .Writes( fullCoC )
-            .Writes( setup )
-            .Executes( [=]( ComputeContext& ctx, core::Blackboard& blackboard ) {
-                const auto parameters{ makeParameters() };
-                blackboard.Get<DisplayEffectsModuleInfo>().mVisualizeDepthOfField = parameters.mVisualize != 0;
-
-                if ( parameters.mEnabled ) {
-                    dispatchDepthOfField( ctx, parameters,
-                        { sceneColor, depth }, { fullCoC, setup },
-                        sampler, setupPipeline, width, height );
-                }
-            } ) );
-
-        // FlattenCoC: half-resolution CoC -> per-8x8-tile foreground/background minimum and maximum CoC.
-        // These bounds classify tiles and bound the radius of subsequent gathers.
-        registerDepthOfFieldCompute( "DepthOfField_FlattenCoC", "DepthOfFieldFlattenCoC_Comp.slang",
-            { setup }, { flattened }, sampler, tileWidth * 8, tileHeight * 8 );
-
-        // DilateCoCMinMax: local tile bounds -> largest foreground/background radii that can reach each tile.
-        // The shader visits the full required neighborhood, so no fixed iteration count limits large blurs.
-        registerDepthOfFieldCompute( "DepthOfField_DilateCoCMinMax", "DepthOfFieldDilateCoCMinMax_Comp.slang",
-            { flattened }, { dilatedMax }, sampler, tileWidth, tileHeight );
-
-        // DilateCoCMinAbs: local bounds + expanded radii -> complete bounds including the CoC closest to focus.
-        // This distinguishes uniform blur regions from depth discontinuities before choosing a gather mip.
-        registerDepthOfFieldCompute( "DepthOfField_DilateCoCMinAbs", "DepthOfFieldDilateCoCMinAbs_Comp.slang",
-            { flattened, dilatedMax }, { dilated }, sampler, tileWidth, tileHeight );
-
-        // Downsample: half-resolution RGB/CoC -> quarter-resolution reference for the bilateral mip reduction.
-        registerDepthOfFieldCompute( "DepthOfField_Downsample", "DepthOfFieldDownsample_Comp.slang",
-            { setup }, { quarter }, sampler, quarterWidth, quarterHeight );
-
-        // Reduce: half-resolution RGB/CoC + quarter reference -> bilateral color/CoC mip levels.
-        // TODO: extract highlights only once sprite scattering works; keep their energy in the mips for now.
-        // Separate images let the existing RHI bind each level as a UAV without adding mip-view APIs.
-        std::array<FGTextureHandle, 4> mips{ setup };
-
-        for ( core::u32 level{ 1 }; level < mips.size(); ++level ) {
-            const auto mipWidth{ std::max( 1u, ( halfWidth + ( 1u << level ) - 1 ) >> level ) };
-            const auto mipHeight{ std::max( 1u, ( halfHeight + ( 1u << level ) - 1 ) >> level ) };
-            const auto name{ string::Format( "DepthOfField_Reduce{}", level ) };
-            mips[level] = CreateDepthOfFieldTexture( graph, name.c_str(), mipWidth, mipHeight );
-            registerDepthOfFieldCompute( name.c_str(), "DepthOfFieldReduce_Comp.slang",
-                { mips[level - 1], quarter }, { mips[level] }, sampler, mipWidth, mipHeight, level );
-        }
-
-        // BuildBokehLUTScatter: blade count, curvature and rotation -> directional aperture radius/area lookup.
-        // Also used by the half-resolution slight-defocus gather, even while sprite scattering is unavailable.
-        registerDepthOfFieldCompute( "DepthOfField_BuildBokehLUTScatter", "DepthOfFieldBokehLUTScatter_Comp.slang",
-            {}, { scatterLUT }, sampler, 64, 64 );
-
-        // BuildBokehLUTGather: aperture parameters -> non-circular sample locations for the gather kernels.
-        registerDepthOfFieldCompute( "DepthOfField_BuildBokehLUTGather", "DepthOfFieldBokehLUTGather_Comp.slang",
-            {}, { gatherLUT }, sampler, 64, 64 );
-
-        // GatherForeground: bilateral mips + dilated CoC + aperture samples -> premultiplied half-resolution foreground RGBA.
-        // Mirrored CoC tests fill gaps within the foreground while alpha records blur coverage.
-        registerDepthOfFieldCompute( "DepthOfField_GatherForeground", "DepthOfFieldGatherForeground_Comp.slang",
-            { mips[0], mips[1], mips[2], mips[3], dilated, gatherLUT }, { foreground }, sampler, halfWidth, halfHeight );
-
-        // PostfilterForeground: noisy foreground RGBA -> component-wise 3x3 median-filtered RGBA.
-        registerDepthOfFieldCompute( "DepthOfField_PostfilterForeground", "DepthOfFieldPostfilterForeground_Comp.slang",
-            { foreground }, { foregroundFiltered }, sampler, halfWidth, halfHeight );
-
-        // ScatterForeground (not registered): would add extracted foreground highlight sprites to the filtered foreground.
-        // TODO: the RHI exposes alpha blending, not additive blending. Highlights stay in Reduce until then.
-
-        // GatherHoleFilling: half-resolution RGB/CoC + bounds + foreground coverage -> separate fill color/opacity.
-        // Approximate the background exposed at partially covered foreground edges; hidden geometry is unavailable.
-        registerDepthOfFieldCompute( "DepthOfField_GatherHoleFilling", "DepthOfFieldGatherHoleFilling_Comp.slang",
-            { setup, {}, {}, {}, dilated, gatherLUT, foregroundFiltered }, { holeFilling }, sampler, halfWidth, halfHeight );
-
-        // GatherBackground: scene mips + CoC bounds + aperture samples -> premultiplied background RGBA.
-        // Descending ring buckets let nearer background samples occlude farther ones.
-        // TODO: publish CoC mean/variance for scatter occlusion when that pass is available; allocate no unused target yet.
-        registerDepthOfFieldCompute( "DepthOfField_GatherBackground", "DepthOfFieldGatherBackground_Comp.slang",
-            { mips[0], mips[1], mips[2], mips[3], dilated, gatherLUT }, { background }, sampler, halfWidth, halfHeight );
-
-        // PostfilterBackground: noisy background RGBA -> component-wise 3x3 median-filtered RGBA.
-        registerDepthOfFieldCompute( "DepthOfField_PostfilterBackground", "DepthOfFieldPostfilterBackground_Comp.slang",
-            { background }, { backgroundFiltered }, sampler, halfWidth, halfHeight );
-
-        // ScatterBackground (not registered): would add extracted background sprites, attenuated using the background CoC moments.
-        // TODO: requires additive blending. Do not extract or discard highlight energy until this can be implemented.
-
-        // GatherSlightDefocus: original half-resolution RGB/CoC + aperture lookup -> local focus color/coverage.
-        // A brute-force radius-three kernel supplies bounds for the full-resolution gather in Recombine.
-        registerDepthOfFieldCompute( "DepthOfField_GatherSlightDefocus", "DepthOfFieldGatherSlightDefocus_Comp.slang",
-            { setup, dilated, scatterLUT }, { slightDefocus }, sampler, halfWidth, halfHeight );
-
-        // BuildBokehLUTRecombine: aperture parameters -> subpixel aperture distances for the full-resolution focus gather.
-        registerDepthOfFieldCompute( "DepthOfField_BuildBokehLUTRecombine", "DepthOfFieldBokehLUTRecombine_Comp.slang",
-            {}, { recombineLUT }, sampler, 64, 64 );
-
-        // Recombine: full scene/CoC + foreground/background/fill/focus layers -> full-resolution HDR color.
-        // Use fixed spatial samples because there is no TAA; disabling DoF copies the original scene unchanged.
-        registerDepthOfFieldCompute( "DepthOfField_Recombine", "DepthOfFieldRecombine_Comp.slang",
-            { sceneColor, fullCoC, foregroundFiltered, backgroundFiltered, holeFilling, slightDefocus, recombineLUT, setup },
-            { info.mDepthOfFieldColor }, sampler, width, height, 0, true );
-    }
-
-    auto DisplayEffectsModule::SetDepthOfFieldQuality( DepthOfFieldQuality quality, bool visualize ) -> void {
-        mDepthOfFieldQuality = quality;
-        mVisualizeDepthOfField = visualize;
     }
 
     auto DisplayEffectsModule::RegisterLensDirtPass( FrameGraph& graph ) -> void {
@@ -533,8 +225,8 @@ namespace mikoto::renderer {
                     auto& effects{ blackboard.Get<DisplayEffectsModuleInfo>() };
                     const auto* camera{ dynamic_cast<const scene::SceneCamera*>( mCamera ) };
 
-                    // This pass depends on tone mapping, so the current DoF visualization flag is ready.
-                    effects.mVignetteEnabled = effects.mVignetteEnabled && !effects.mVisualizeDepthOfField;
+                    // This pass depends on tone mapping, so this frame's depth of field has run.
+                    effects.mVignetteEnabled = effects.mVignetteEnabled && !blackboard.Get<DepthOfFieldModuleInfo>().mVisualized;
 
                     if ( !effects.mVignetteEnabled || !camera ) {
                         return;

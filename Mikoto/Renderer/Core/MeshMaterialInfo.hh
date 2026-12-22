@@ -37,6 +37,7 @@ namespace mikoto::renderer {
     inline constexpr core::u32 kMaterialTwoSidedEmissionBit{ 1u << 2 };
     inline constexpr core::u32 kMaterialPureEmitterBit{ 1u << 3 };
     inline constexpr core::u32 kMaterialBloomBit{ 1u << 4 };
+    inline constexpr core::u32 kMaterialAfterDepthOfFieldBit{ 1u << 5 };
     // The decal channels the material refuses ( material::kDecalChannelsAll minus the ones it takes ),
     // so the default, every channel taken, packs as zero.
     inline constexpr core::u32 kMaterialDecalRefusedShift{ 8 };

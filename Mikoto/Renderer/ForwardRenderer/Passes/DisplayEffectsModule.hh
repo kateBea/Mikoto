@@ -25,19 +25,7 @@
 
 namespace mikoto::renderer {
 
-    enum class DepthOfFieldQuality {
-        eOff,
-        eLow,
-        eMedium,
-        eHigh,
-        eCinematic,
-    };
-
     struct DisplayEffectsModuleInfo {
-        // DoF
-        FGTextureHandle mDepthOfFieldColor{};
-        bool mVisualizeDepthOfField{};
-
         // Camera vignette: shape mask followed by the color composite.
         FGTextureHandle mVignetteShapeTarget{};
         FGTextureHandle mVignetteCompositeTarget{};
@@ -61,18 +49,11 @@ namespace mikoto::renderer {
         auto RegisterMotionBlurrPass( FrameGraph& graph ) -> void;
         auto RegisterVignetteShapeRenderPass( FrameGraph& graph ) -> void;
         auto RegisterVignetteShapeCompositePass( FrameGraph& graph ) -> void;
-        auto RegisterDepthOfField( FrameGraph& graph ) -> void;
-
-        auto SetDepthOfFieldQuality( DepthOfFieldQuality quality, bool visualize ) -> void;
 
     private:
         const scene::World* mScene{};
         const scene::Camera* mCamera{};
         rhi::RenderResolution mResolution { rhi::RenderResolution::e1080P };
-        
-        // DoF
-        bool mVisualizeDepthOfField{};
-        DepthOfFieldQuality mDepthOfFieldQuality{ DepthOfFieldQuality::eHigh };
     };
 }// namespace mikoto::renderer
 

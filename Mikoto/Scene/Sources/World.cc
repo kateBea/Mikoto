@@ -2115,7 +2115,7 @@ namespace mikoto::scene {
             emitter << YAML::Key << "Aperture" << YAML::Value << settings.mAperture;
             emitter << YAML::Key << "FocalLength" << YAML::Value << settings.mFocalLength;
             emitter << YAML::Key << "FocusDistance" << YAML::Value << settings.mFocusDistance;
-            emitter << YAML::Key << "MaxBlur" << YAML::Value << settings.mMaxBlur;
+            emitter << YAML::Key << "MaxBlurPercent" << YAML::Value << settings.mMaxBlurPercent;
             emitter << YAML::Key << "MaxAperture" << YAML::Value << settings.mMaxAperture;
             emitter << YAML::Key << "SensorWidth" << YAML::Value << settings.mSensorWidth;
             emitter << YAML::Key << "UsePhysicalLens" << YAML::Value << settings.mUsePhysicalLens;
@@ -4187,7 +4187,7 @@ namespace mikoto::scene {
                         settings.mAperture = depthOfField["Aperture"].as<core::f32>( settings.mAperture );
                         settings.mFocalLength = depthOfField["FocalLength"].as<core::f32>( settings.mFocalLength );
                         settings.mFocusDistance = depthOfField["FocusDistance"].as<core::f32>( settings.mFocusDistance );
-                        settings.mMaxBlur = depthOfField["MaxBlur"].as<core::f32>( settings.mMaxBlur );
+                        settings.mMaxBlurPercent = depthOfField["MaxBlurPercent"].as<core::f32>( settings.mMaxBlurPercent );
                         settings.mMaxAperture = depthOfField["MaxAperture"].as<core::f32>(
                             glm::min( settings.mMaxAperture, settings.mAperture ) );
                         settings.mSensorWidth = depthOfField["SensorWidth"].as<core::f32>( settings.mSensorWidth );

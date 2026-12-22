@@ -40,6 +40,7 @@ namespace mikoto::renderer {
         eTransparencyGrid,        // the order-independent transparency grid's occupancy and splat stages
         eRender,                  // after the scene's own transparency, before tone mapping
         eAfterTransparencyResolve,// order-independent transparency: after its resolve
+        eAfterDepthOfField,       // raster views: over the depth of field's result ( DepthOfFieldModuleInfo )
     };
 
     /**

@@ -15,7 +15,8 @@
 // Blended meshes in the order-independent transparency grid ( TransparencyModule; base/
 // Transparency_Helpers ), after ZPass_Vert. Only the fragments the transparent pass would shade
 // take part: the material's alpha decides, as in PBR_Shading_Frag, and alpha-one pixels stay
-// with the opaque pass. Early depth testing keeps fragments behind opaque surfaces out.
+// with the opaque pass. Early depth testing keeps fragments behind opaque surfaces out. Surfaces
+// drawn after depth of field blend by themselves, outside the grid.
 //
 // - Occupancy stage: marks the fragment's virtual depth slice.
 // - Splat stage: adds its extinction -ln( 1 - alpha ), filtered by the base colour when the grid
@@ -61,6 +62,11 @@ void main( FSInput input, bool frontFacing : SV_IsFrontFace ) {
     }
 
     MaterialParameters material = LoadMaterial( parameters.mMaterialsPtr, input.mMaterialIndex );
+
+    if ( MaterialDrawnAfterDepthOfField( material ) ) {
+        discard;
+    }
+
     float2 graphUV = input.mUv0 * material.mUvTransform.xy + material.mUvTransform.zw;
     MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
         normalize( input.mGraphNormal ), input.mGraphColor,

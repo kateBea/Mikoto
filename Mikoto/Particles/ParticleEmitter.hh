@@ -40,6 +40,7 @@ namespace mikoto::particles {
     struct ParticleSpriteSettings {
         ParticleFacing mFacing{ ParticleFacing::eCamera };
         ParticleBlend mBlend{ ParticleBlend::eAlpha };
+        bool mAfterDepthOfField{};// Raster: drawn over the picture after depth of field, so it stays sharp.
 
         // Fixed-axis facing: the normal of the quad, in world space.
         core::float3 mAxis{ 0.0f, 1.0f, 0.0f };

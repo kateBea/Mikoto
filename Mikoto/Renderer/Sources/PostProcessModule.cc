@@ -41,6 +41,7 @@
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
+#include <Renderer/ForwardRenderer/Passes/DepthOfFieldModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 
@@ -1160,12 +1161,14 @@ namespace mikoto::renderer {
         const bool before{ stage == material::PostProcessStage::eBeforeToneMapping };
         const core::cstr prefix{ before ? "PostProcessMaterials_BeforeToneMapping" : "PostProcessMaterials_AfterToneMapping" };
 
-        const auto& geometry{ graph.GetOrCreate<GeomShadingModuleInfo>() };
-        const auto& effects{ graph.GetOrCreate<DisplayEffectsModuleInfo>() };
+        // Both kinds of view read these, also when nothing wrote them.
+        const auto depthOfFieldColor{ graph.GetOrCreate<DepthOfFieldModuleInfo>().mColor };
+        const auto tonemapColor{ graph.GetOrCreate<GeomShadingModuleInfo>().mTonemapColor };
+        graph.GetOrCreate<DisplayEffectsModuleInfo>();
         const bool fixedSource{ source.mHandle != FGResourceManager::kInvalidResourceHandle };
 
         if ( !fixedSource ) {
-            source = before ? effects.mDepthOfFieldColor : geometry.mTonemapColor;
+            source = before ? depthOfFieldColor : tonemapColor;
         }
 
         auto &post{ graph.GetOrCreate<PostProcessModuleInfo>() };
@@ -1242,6 +1245,8 @@ namespace mikoto::renderer {
             graph.AddTask( task.Executes( [this, stage, source, before, fixedSource]( RasterContext& ctx, core::Blackboard& b ) {
                 const auto& info{ GetMaterialStage( b.Get<PostProcessModuleInfo>(), stage ) };
                 const auto& effects{ b.Get<DisplayEffectsModuleInfo>() };
+                // The visualized blur amounts are shown as they are.
+                const bool visualized{ b.Get<DepthOfFieldModuleInfo>().mVisualized };
                 const auto dimensions{ InferDimensions( mResolution ) };
 
                 auto input{ source };
@@ -1274,10 +1279,10 @@ namespace mikoto::renderer {
                     .mMaterials = ctx.GetAddress( info.mMaterials ),
                     .mSceneImage = ctx.GetSRV( input ),
                     .mSampler = ctx.GetSampler( info.mSampler ),
-                    .mMaterialCount = effects.mVisualizeDepthOfField ? 0u : info.mMaterialCount,
+                    .mMaterialCount = visualized ? 0u : info.mMaterialCount,
                     .mStage = core::as<core::u32>( stage ),
                     .mElapsedSeconds = core::as<core::f32>( core::TimeService::Get()->GetTime() ),
-                    .mChromaticAberration = effects.mVisualizeDepthOfField ? core::float2{} : info.mChromaticAberration,
+                    .mChromaticAberration = visualized ? core::float2{} : info.mChromaticAberration,
                     .mCamera = hasDepth ? ctx.GetAddress( camera->mCameraData ) : 0u,
                     .mDepth = hasDepth ? ctx.GetSRV( prepass->mPrepassDepthTarget ) : 0u,
                     .mHasDepth = hasDepth ? 1u : 0u,

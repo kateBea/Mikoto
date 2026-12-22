@@ -313,6 +313,10 @@ namespace mikoto::material {
         MKT_NODISCARD auto IsOpaque() const -> bool;
         MKT_NODISCARD auto IsTransparent() const -> bool;
 
+        // Raster draws a blended surface over the picture after depth of field, so it stays sharp.
+        auto SetDrawnAfterDepthOfField( bool value ) -> void;
+        MKT_NODISCARD auto IsDrawnAfterDepthOfField() const -> bool;
+
         auto SetNormalScale( core::f32 value ) -> void;
         MKT_NODISCARD auto GetNormalScale() const -> core::f32;
         auto SetCoatNormalScale( core::f32 value ) -> void;
@@ -406,6 +410,7 @@ namespace mikoto::material {
         AlphaMode mAlphaMode{ AlphaMode::eOpaque };
         core::f32 mAlphaCutoff{ 0.5f };
         bool mDoubleSided{};
+        bool mDrawnAfterDepthOfField{};
         core::f32 mNormalScale{ 1.0f };
         core::f32 mCoatNormalScale{ 1.0f };
         core::f32 mOcclusionStrength{ 1.0f };

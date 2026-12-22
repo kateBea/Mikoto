@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include "Aperture.slang"
+
 // Shirley-Chiu concentric mapping of the unit square to the unit disk. It keeps
 // areas uniform (no clumping at the centre) and low distortion:
 //
@@ -50,20 +52,35 @@ float2 SampleConcentricDisk( float2 sample ) {
     return radius * float2( cos( angle ), sin( angle ) );
 }
 
+// The camera's lens; mirrors RayTracingModule::Lens.
+struct ThinLens {
+    float4 mRight;   // camera right, aperture radius in meters ( zero is a pinhole )
+    float4 mUp;      // camera up, focus distance in meters
+    float4 mForward; // camera forward
+    float4 mAperture;// blade count, blade curvature, blade rotation in radians
+
+    bool IsPinhole() {
+        return mRight.w <= 0.0;
+    }
+};
+
 // Thin lens: the pinhole ray meets the focal plane (perpendicular to forward,
 // at the focus distance f stored in up.w) at
 //
 //   focus = origin + d * f / ( d . forward )
 //
-// The origin moves to a point sampled on the aperture disk of radius right.w and
-// the ray is re-aimed at that focus point. A zero aperture keeps the pinhole ray.
+// The origin moves to a point sampled on the aperture of radius right.w and the ray is
+// re-aimed at that focus point. PBRT's aperture is a disk; here the diaphragm's blades cut
+// it into the shape out-of-focus highlights take: upright behind the focal plane, turned
+// upside down in front of it. A circular opening keeps PBRT's concentric mapping.
 //
 // Ref: https://pbr-book.org/4ed/Cameras_and_Film/Projective_Camera_Models
-void ApplyDepthOfField( float4 right, float4 up, float3 forward, float2 sample,
-    inout float3 origin, inout float3 direction ) {
-    float3 focus = origin + direction * ( up.w / max( dot( direction, forward ), 1e-6 ) );
-    float2 lens = right.w * SampleConcentricDisk( sample );
-    origin += right.xyz * lens.x + up.xyz * lens.y;
+void ApplyDepthOfField( ThinLens lens, float2 sample, inout float3 origin, inout float3 direction ) {
+    float3 focus = origin + direction * ( lens.mUp.w / max( dot( direction, lens.mForward.xyz ), 1e-6 ) );
+    Aperture aperture = Aperture( lens.mAperture.x, lens.mAperture.y, lens.mAperture.z );
+    float2 opening = aperture.mBladeCurvature >= 1.0 ? SampleConcentricDisk( sample ) : SampleAperture( sample, aperture );
+    opening *= lens.mRight.w;
+    origin += lens.mRight.xyz * opening.x + lens.mUp.xyz * opening.y;
     direction = normalize( focus - origin );
 }
 

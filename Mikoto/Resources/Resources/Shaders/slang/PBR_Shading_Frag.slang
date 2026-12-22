@@ -64,9 +64,9 @@ static const uint kAoBentNormalBit = 1u << 30;
 static const float kMinBentNormalLengthSquared = 0.25;
 
 // DrawParams::mPrefilterMipLevelsAndSkybox ( GeometryShadingModule ): the prefiltered sky's mip
-// count in the low bits, then the pass flags. Bit 27 is kPbrWaterRefractionPass and bit 28
-// PBR_TRANSPARENT_SURFACE_PASS ( their own headers ).
-static const uint kPbrPrefilterMipMask = 0x07FFFFFFu;
+// count in the low bits, then the pass flags. Bit 26 is PBR_AFTER_DEPTH_OF_FIELD_PASS, bit 27
+// kPbrWaterRefractionPass and bit 28 PBR_TRANSPARENT_SURFACE_PASS ( their own headers ).
+static const uint kPbrPrefilterMipMask = 0x03FFFFFFu;
 static const uint kPbrRaySpecularBit = 1u << 29;        // ray-traced reflections replace the environment's specular
 static const uint kPbrRayDiffuseBit = 1u << 30;         // ray-traced GI replaces the environment's diffuse
 static const uint kPbrEnvironmentLightingBit = 1u << 31;// the sky or atmosphere lights the surface
@@ -1275,6 +1275,12 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
     MaterialParameters material = LoadMaterial( parameters.mMaterialsPtr, input.mMaterialIndex );
     ApplyMaterialUvTransform( material, input, derivatives );
 
+    bool transparentPass = ( parameters.mPrefilterMipLevelsAndSkybox & PBR_TRANSPARENT_SURFACE_PASS ) != 0;
+    bool afterDepthOfField = ( parameters.mPrefilterMipLevelsAndSkybox & PBR_AFTER_DEPTH_OF_FIELD_PASS ) != 0;
+    if ( transparentPass && afterDepthOfField != MaterialDrawnAfterDepthOfField( material ) ) {
+        return false;
+    }
+
     float3 receiverNormal = EvaluateReceiverNormal( input, derivatives );
     float3 flatNormal = SurfaceFaceNormal( derivatives.mWorldDx, derivatives.mWorldDy, input.mNormal );
 
@@ -1291,7 +1297,6 @@ bool ShadePbrSurface( FSInput input, PbrSurfaceDerivatives derivatives, out FSOu
     uint shadingModel = GetSurfaceModel( material );
     bool stylized = SurfaceStylized( shadingModel );
     bool useRayLighting = !waterRefraction && shadingModel == SurfaceModelOpenPbr;
-    bool transparentPass = ( parameters.mPrefilterMipLevelsAndSkybox & PBR_TRANSPARENT_SURFACE_PASS ) != 0;
     bool environmentLighting = ( parameters.mPrefilterMipLevelsAndSkybox & kPbrEnvironmentLightingBit ) != 0u;
 
     CameraInfo camera = ( ( BufferReference<CameraInfo> )parameters.mCameraPtr )[0];

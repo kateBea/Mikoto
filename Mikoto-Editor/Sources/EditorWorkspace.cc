@@ -482,7 +482,11 @@ namespace mikoto::editor {
 
         // Metering, aperture and vignette set the brightness too; without a camera, those of a new one.
         editorCamera.SetVignetteSettings( primary ? primary->GetCamera().GetVignetteSettings() : scene::VignetteSettings{} );
-        editorCamera.SetDepthOfFieldSettings( primary ? primary->GetCamera().GetDepthOfFieldSettings() : scene::DepthOfFieldSettings{} );
+
+        // The scene's blur in the editor view's own framing: a linked lens would take over its field of view.
+        auto lens{ primary ? primary->GetCamera().GetDepthOfFieldSettings() : scene::DepthOfFieldSettings{} };
+        lens.mUsePhysicalLens = false;
+        editorCamera.SetDepthOfFieldSettings( lens );
         editorCamera.SetAutoExposureSettings( primary ? primary->GetCamera().GetAutoExposureSettings() : scene::kCameraAutoExposure );
     }
 

@@ -47,7 +47,7 @@ namespace mikoto::particles {
         core::float4 mAxisAspect{};   // Fixed axis, width over height.
         core::float4 mPivotSoftness{};// Pivot, procedural disc softness, bloom intensity.
         core::uint4 mOptions{};       // Facing, blend, material graph index, flipbook mode.
-        core::uint4 mFlipbook{};      // Columns, rows, cycles bits, 0.
+        core::uint4 mFlipbook{};      // Columns, rows, cycles bits, whether drawn after depth of field.
         core::uint4 mTextures{ kInvalidParticleTextureIndex };// Descriptors of the GPU texture slots.
         material::ColorGradientSettings mGradient{};
     };
@@ -107,6 +107,9 @@ namespace mikoto::particles {
         // Order-independent only: additive billboards after the transparency resolve.
         auto RegisterAdditivePass( renderer::FrameGraph &graph ) -> void;
 
+        // Billboards of emitters that stay sharp, over the depth of field's result.
+        auto RegisterAfterDepthOfField( renderer::FrameGraph &graph ) -> void;
+
         // After the world graph prepared: enables the sort passes this frame's particles need.
         auto PrepareFrame( renderer::FrameGraph &graph ) -> void override;
 
@@ -141,7 +144,7 @@ namespace mikoto::particles {
         auto GetDescriptor( renderer::TransferContext &context, const renderer::rhi::TextureHandle &texture ) -> core::u32;
 
         auto ImportWorld( renderer::FrameGraph &graph, ParticleGpuStorage storage ) -> renderer::FGBufferHandle;
-        auto BeginScenePass( renderer::RasterContext &context, const core::Blackboard &blackboard ) const -> void;
+        auto BeginScenePass( renderer::RasterContext &context, const core::Blackboard &blackboard, renderer::FGTextureHandle color ) const -> void;
         auto DrawBillboards( renderer::RasterContext &context, const core::Blackboard &blackboard, renderer::FGPipelineHandle pipeline,
             bool alpha, core::u32 stage ) const -> void;
 
@@ -158,6 +161,10 @@ namespace mikoto::particles {
         eastl::vector<core::u32> mSlotSprites{};// Sprite record per GPU emitter slot.
         eastl::hash_map<const void *, core::u32> mDescriptors{};// This frame's texture descriptors.
         core::u32 mDroppedCount{};
+
+        // The view has a pass after depth of field, and some emitter draws in it this frame.
+        bool mAfterDepthOfField{};
+        bool mDrawsAfterDepthOfField{};
 
         // One material graph binding per sprite record.
         renderer::MaterialGraphPayload mGraphPayload{};

@@ -16,6 +16,7 @@
 // Vehicle, Canvas, ParticleSystem, Text, Renderer ). The first eight keep what the earlier
 // bindings did.
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -202,6 +203,67 @@ namespace mikoto::scripting::api {
 
     auto Camera::GetIsMain( scene::Actor &self ) -> bool {
         return RequireCamera( self ).IsMainCamera();
+    }
+
+    // Changes one of the camera's depth of field settings; the camera keeps them in range.
+    template<typename Change>
+    static auto EditDepthOfField( scene::Actor &self, Change &&change ) -> void {
+        auto &camera{ RequireCamera( self ).GetCamera() };
+        auto settings{ camera.GetDepthOfFieldSettings() };
+        change( settings );
+        camera.SetDepthOfFieldSettings( settings );
+    }
+
+    static auto GetDepthOfFieldSettings( scene::Actor &self ) -> const scene::DepthOfFieldSettings & {
+        return RequireCamera( self ).GetCamera().GetDepthOfFieldSettings();
+    }
+
+    auto Camera::GetDepthOfField( scene::Actor &self ) -> bool {
+        return GetDepthOfFieldSettings( self ).mEnabled;
+    }
+
+    auto Camera::SetDepthOfField( scene::Actor &self, bool value ) -> void {
+        EditDepthOfField( self, [&]( scene::DepthOfFieldSettings &settings ) { settings.mEnabled = value; } );
+    }
+
+    auto Camera::GetFocusDistance( scene::Actor &self ) -> core::f32 {
+        return GetDepthOfFieldSettings( self ).mFocusDistance;
+    }
+
+    auto Camera::SetFocusDistance( scene::Actor &self, core::f32 value ) -> void {
+        EditDepthOfField( self, [&]( scene::DepthOfFieldSettings &settings ) { settings.mFocusDistance = RequireFinite( value ); } );
+    }
+
+    auto Camera::GetAperture( scene::Actor &self ) -> core::f32 {
+        return GetDepthOfFieldSettings( self ).mAperture;
+    }
+
+    auto Camera::SetAperture( scene::Actor &self, core::f32 value ) -> void {
+        EditDepthOfField( self, [&]( scene::DepthOfFieldSettings &settings ) { settings.mAperture = RequireFinite( value ); } );
+    }
+
+    auto Camera::GetFocalLength( scene::Actor &self ) -> core::f32 {
+        return GetDepthOfFieldSettings( self ).mFocalLength;
+    }
+
+    auto Camera::SetFocalLength( scene::Actor &self, core::f32 value ) -> void {
+        EditDepthOfField( self, [&]( scene::DepthOfFieldSettings &settings ) { settings.mFocalLength = RequireFinite( value ); } );
+    }
+
+    auto Camera::GetBladeCount( scene::Actor &self ) -> core::i32 {
+        return static_cast<core::i32>( GetDepthOfFieldSettings( self ).mBladeCount );
+    }
+
+    auto Camera::SetBladeCount( scene::Actor &self, core::i32 value ) -> void {
+        EditDepthOfField( self, [&]( scene::DepthOfFieldSettings &settings ) { settings.mBladeCount = static_cast<core::u32>( std::max( value, 0 ) ); } );
+    }
+
+    auto Camera::GetBladeCurvature( scene::Actor &self ) -> core::f32 {
+        return GetDepthOfFieldSettings( self ).mBladeCurvature;
+    }
+
+    auto Camera::SetBladeCurvature( scene::Actor &self, core::f32 value ) -> void {
+        EditDepthOfField( self, [&]( scene::DepthOfFieldSettings &settings ) { settings.mBladeCurvature = RequireFinite( value ); } );
     }
 
     // ---------------------------------------------------------------- AudioSource

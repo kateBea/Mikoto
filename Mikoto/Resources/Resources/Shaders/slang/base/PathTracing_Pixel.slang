@@ -215,9 +215,9 @@ void RenderRawLighting( uint2 pixel ) {
                 float shutterTime = Parameters.mShutter.w != 0.0 ? random.Get1D() : 1.0;
                 GenerateShutterCameraRay( pixel, jitter, shutterTime, origin, direction );
 
-                float4 lensRight = GetViewEffects().mLensRight;
-                if ( lensRight.w > 0.0 ) {
-                    ApplyDepthOfField( lensRight, GetViewEffects().mLensUp, GetViewEffects().mLensForward.xyz, random.Get2D(), origin, direction );
+                ThinLens lens = GetViewEffects().mLens;
+                if ( !lens.IsPinhole() ) {
+                    ApplyDepthOfField( lens, random.Get2D(), origin, direction );
                 }
             }
             else {

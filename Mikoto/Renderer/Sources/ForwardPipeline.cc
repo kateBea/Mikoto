@@ -465,7 +465,13 @@ namespace mikoto::renderer {
     }
 
     static auto RegisterDepthOfField( PipelineContext &context ) -> void {
-        context.mState.mDisplayEffectsModule.RegisterDepthOfField( context.mGraph );
+        context.mState.mDepthOfFieldModule.RegisterPasses( context.mGraph, context.mKey.mDepthOfField );
+    }
+
+    // Glass and particles that chose to stay sharp blend over the blurred picture.
+    static auto RegisterAfterDepthOfField( PipelineContext &context ) -> void {
+        context.mState.mGeometryShading.RegisterAfterDepthOfField( context.mGraph );
+        RegisterViewFeatures( context, ViewFeatureStage::eAfterDepthOfField );
     }
 
     static auto RegisterColorGradient( PipelineContext &context ) -> void {
@@ -499,9 +505,10 @@ namespace mikoto::renderer {
     }
 
     // Raster's counterpart: the resolved HDR scene colour once every surface, volume and particle
-    // is in, before depth of field, post effects and tone mapping, at the render size.
+    // is in and depth of field has blurred it, as the path tracer's lens does, before post effects
+    // and tone mapping, at the render size.
     static auto RegisterRasterReferenceCapture( PipelineContext &context ) -> void {
-        context.mState.mReferenceCapture.RegisterCapture( context.mGraph, context.mGraph.GetData<GeomShadingModuleInfo>().mColorImage,
+        context.mState.mReferenceCapture.RegisterCapture( context.mGraph, context.mGraph.GetData<DepthOfFieldModuleInfo>().mColor,
             rhi::GetRenderDimensions( context.mState.mTargetResolution ), ReferenceCaptureFormat::eRgba16Float );
     }
 
@@ -520,7 +527,7 @@ namespace mikoto::renderer {
         post.RegisterBloom( context.mGraph,
             context.mGraph.GetData<PrepassModuleInfo>().mGBufferEmissiveTarget,
             context.mGraph.GetData<PostProcessModuleInfo>().mBeforeToneMapping.mColorImage );
-        post.RegisterEyeAdaptationPass( context.mGraph, context.mGraph.GetData<DisplayEffectsModuleInfo>().mDepthOfFieldColor );
+        post.RegisterEyeAdaptationPass( context.mGraph, context.mGraph.GetData<DepthOfFieldModuleInfo>().mColor );
     }
 
     static auto RegisterPathTracedHdrEffects( PipelineContext &context ) -> void {
@@ -664,8 +671,9 @@ namespace mikoto::renderer {
         RegisterWater,
         RegisterTransparency,
         RegisterFeatureRender,
-        RegisterRasterReferenceCapture,
         RegisterDepthOfField,
+        RegisterAfterDepthOfField,
+        RegisterRasterReferenceCapture,
         RegisterColorGradient,
         RegisterRasterHdrEffects,
         RegisterTonemap,

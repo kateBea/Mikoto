@@ -37,7 +37,7 @@
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
-#include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
+#include <Renderer/ForwardRenderer/Passes/DepthOfFieldModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 
 #include <Scene/World.hh>
@@ -255,7 +255,6 @@ namespace mikoto::renderer {
             graph.AddTask( task.Executes( [this, sampler]( RasterContext& ctx, core::Blackboard& blackboard ) {
                 const auto& geometryData{ blackboard.Get<GeomShadingModuleInfo>() };
                 const auto& postProcessData{ blackboard.Get<PostProcessModuleInfo>() };
-                const auto& displayEffectsData{ blackboard.Get<DisplayEffectsModuleInfo>() };
 
                 struct DrawParams {
                     core::u32 mFinalImageID{};
@@ -292,7 +291,7 @@ namespace mikoto::renderer {
                     .mBloomSamplerID = ctx.GetSampler( postProcessData.mBloomSampler ),
                     .mBloomIntensity = postProcessData.mBloomSettings.mIntensity,
                     .mBloomEnabled = postProcessData.mBloomSettings.mEnabled && postProcessData.mBloomSettings.mIntensity > 0.0f ? 1u : 0u,
-                    .mVisualizeDepthOfField = displayEffectsData.mVisualizeDepthOfField ? 1u : 0u,
+                    .mVisualizeDepthOfField = blackboard.Get<DepthOfFieldModuleInfo>().mVisualized ? 1u : 0u,
                     .mExposureHistory = postProcessData.mExposureHistory.mHandle
                         ? ctx.GetAddress( postProcessData.mExposureHistory ) : 0u,
                     .mAutoExposureEnabled = postProcessData.mExposureSettings.mEnabled ? 1u : 0u,

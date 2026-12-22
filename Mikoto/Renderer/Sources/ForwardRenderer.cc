@@ -202,6 +202,7 @@ namespace mikoto::renderer {
             .mDisplayEncoding = settings.mDisplay.mEncoding,
             .mOcclusionCulling = settings.mOcclusionCullingEnabled,
             .mVisibilityBuffer = settings.mVisibilityBufferEnabled,
+            .mDepthOfField = settings.mDepthOfFieldQuality != DepthOfFieldQuality::eOff && !rayTracing.mPathTracingEnabled,
             .mAmbientOcclusion = settings.mAmbientOcclusion.mMethod,
             .mGtaoDenoisePasses = settings.mAmbientOcclusion.mGtao.mDenoisePasses,
             .mScreenSpaceReflections = settings.mScreenSpaceReflections.mEnabled,
@@ -702,6 +703,7 @@ namespace mikoto::renderer {
         state.mPostEffectsPasses.SetCamera( camera );
         state.mGeometryManagement.SetCamera( camera );
         state.mDisplayEffectsModule.SetCamera( camera );
+        state.mDepthOfFieldModule.SetCamera( camera );
         state.mWaterSimulation.SetCamera( camera );
         state.mTerrainModule.SetCamera( camera );
         state.mGrassModule.SetCamera( camera );
@@ -759,7 +761,7 @@ namespace mikoto::renderer {
         auto aberration{ mSettings.mChromaticAberration };
         aberration.mEnabled = aberration.mEnabled && !HasChromaticAberrationMaterial( mInputs.mWorld );
         state.mTonemapModule.SetChromaticAberration( aberration );
-        state.mDisplayEffectsModule.SetDepthOfFieldQuality( mSettings.mDepthOfFieldQuality, mSettings.mVisualizeDepthOfField );
+        state.mDepthOfFieldModule.SetQuality( mSettings.mDepthOfFieldQuality, mSettings.mVisualizeDepthOfField );
         state.mPostEffectsPasses.GetBloomSettings() = mSettings.mBloom;
         state.mPostEffectsPasses.SetInfiniteGridSettings( mSettings.mInfiniteGrid );
         const auto &occlusion{ mSettings.mAmbientOcclusion };

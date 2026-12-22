@@ -12,45 +12,36 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Convert scene depth into a signed circle of confusion and attach it to HDR color. Negative
-// radii identify foreground blur; positive radii identify background blur.
+// Half-resolution colour with its CoC, from the scene's colour and depth.
 
-#include "base/DepthOfField_Helpers.slang"
+#include "base/DepthOfField.slang"
 
-MKT_DECLARE_PUSH_CONSTANT( DepthOfFieldParameters, parameters );
+struct Parameters {
+    Pointer mFrame;
+    uint mColor;
+    uint mDepth;
+    uint mOutput;
+    uint mPadding;
+};
+
+MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
 
 [shader( "compute" )]
 [numthreads( kImageGroupWidth, kImageGroupHeight, 1 )]
 void main( uint3 thread : SV_DispatchThreadID ) {
-    uint2 pixel = thread.xy;
-    if ( any( pixel >= uint2( parameters.mWidth, parameters.mHeight ) ) ) { return; }
+    DofFrame frame = LoadBufferValue<DofFrame>( parameters.mFrame, 0 );
 
-    float coc = DoFCoC( DoFLoad( parameters.mInputs[1], int2( pixel ) ).x, parameters );
-    dofOutputs[parameters.mOutputs[0]][pixel] = float4( coc, 0, 0, 0 );
-
-    if ( any( pixel >= DoFHalfSize( parameters ) ) ) { return; }
+    if ( any( thread.xy >= uint2( frame.mHalfWidth, frame.mHalfHeight ) ) ) {
+        return;
+    }
 
     float4 samples[kBilinearTapCount];
-    float minimum = parameters.mMaxRadius;
-    float maximum = -parameters.mMaxRadius;
-    for ( uint i = 0; i < kBilinearTapCount; ++i ) {
-        int2 source = int2( pixel * 2 + uint2( i & 1, i >> 1 ) );
-        float sampleCoC = DoFCoC( DoFLoad( parameters.mInputs[1], source ).x, parameters );
-        samples[i] = float4( DoFClampColor( DoFLoad( parameters.mInputs[0], source ).rgb ), sampleCoC );
-        minimum = min( minimum, sampleCoC );
-        maximum = max( maximum, sampleCoC );
+
+    for ( uint index = 0; index < kBilinearTapCount; ++index ) {
+        int2 source = int2( thread.xy * 2 + uint2( index & 1, index >> 1 ) );
+        samples[index] = float4( DofClampColor( DofLoad( parameters.mColor, source ).rgb ), GetFullCoC( DofLoad( parameters.mDepth, source ).x, frame ) );
     }
 
-    // Retain the closest foreground surface at silhouettes. Within one layer,
-    // prefer the largest blur footprint so small foreground features survive reduction.
-    float referenceCoC = minimum < -0.5 ? minimum : maximum;
-    float3 color = 0.0;
-    float weightSum = 0.0;
-    for ( uint i = 0; i < kBilinearTapCount; ++i ) {
-        float weight = saturate( 1.0 - abs( samples[i].a - referenceCoC ) / max( abs( referenceCoC ), 1.0 ) );
-        color += samples[i].rgb * weight;
-        weightSum += weight;
-    }
-    // All reduced CoCs remain in HALF-resolution pixels, including subsequent mip levels.
-    dofOutputs[parameters.mOutputs[1]][pixel] = float4( color / max( weightSum, 1e-5 ), referenceCoC * 0.5 );
+    float4 reduced = ReduceByCoC( samples, 2.0 * kDofFocusRadius );
+    dofOutputs[parameters.mOutput][thread.xy] = float4( reduced.rgb, 0.5 * reduced.a );
 }

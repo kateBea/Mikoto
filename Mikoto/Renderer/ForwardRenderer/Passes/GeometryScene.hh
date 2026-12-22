@@ -163,6 +163,7 @@ namespace mikoto::renderer {
             core::u32 mClass{};                   // GeometryClass from the alpha mode
             core::u32 mFaceFlags{};               // double-sided, coverage attributes
             bool mHasContours{};
+            bool mAfterDepthOfField{};
             bool mHasGraph{};
             bool mWind{};
             bool mDisplacement{};

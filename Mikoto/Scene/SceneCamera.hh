@@ -520,11 +520,12 @@ namespace mikoto::scene {
 
 
         /**
-         * Limits the depth-of-field blur radius.
+         * Limits the depth of field's blur radius.
          *
-         * @param value Maximum radius in pixels, clamped to [0, 64]; zero disables defocus blur.
+         * @param percent Maximum radius in percent of the image's width, clamped to
+         * [0, kMaxDepthOfFieldBlurPercent]; zero disables the blur.
          */
-        auto SetDepthOfFieldBlur( core::f32 value ) -> void;
+        auto SetMaxBlur( core::f32 percent ) -> void;
 
     private:
         /**

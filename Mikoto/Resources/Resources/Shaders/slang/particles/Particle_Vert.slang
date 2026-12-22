@@ -28,6 +28,9 @@
 static const float kMinimumSpeed = 0.0001;
 static const float kNearlyVertical = 0.99;
 
+// Outside the clip volume.
+static const float4 kDroppedPosition = float4( 2.0, 2.0, 2.0, 1.0 );
+
 struct DrawParams {
     Pointer mRecords;
     Pointer mSprites;
@@ -36,6 +39,7 @@ struct DrawParams {
     uint64_t mAppearance;
     uint mSampler;
     uint mListStride;// Bytes per list entry; the record index is its last uint.
+    uint mStage;
 };
 
 struct VSOutput {
@@ -71,6 +75,11 @@ VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
     uint record = LoadBufferValue<uint>( parameters.mList, instanceID * parameters.mListStride + parameters.mListStride - sizeof( uint ) );
     ParticleRenderData p = LoadBufferValue<ParticleRenderData>( parameters.mRecords, record * sizeof( ParticleRenderData ) );
     ParticleSpriteRecord sprite = LoadBufferValue<ParticleSpriteRecord>( parameters.mSprites, p.mData.y * sizeof( ParticleSpriteRecord ) );
+
+    if ( ( parameters.mStage == kParticleStageAfterDepthOfField ) != ( sprite.mFlipbook.w != 0 ) ) {
+        o.mPosition = kDroppedPosition;
+        return o;
+    }
 
     float2 corner = corners[vertexID];
 

@@ -386,13 +386,19 @@ namespace mikoto::renderer {
             core::u32 mPadding[4]{};
         };
 
+        // Mirrors ThinLens ( base/PathTracing_Camera.slang ).
+        struct Lens {
+            core::float4 mRight{};   // camera right, aperture radius in meters ( zero is a pinhole )
+            core::float4 mUp{};      // camera up, focus distance in meters
+            core::float4 mForward{}; // camera forward
+            core::float4 mAperture{};// blade count, blade curvature, blade rotation in radians
+        };
+
         struct ViewEffects {
             AtmosphereData mAtmosphere{};
             core::float4 mControl{};   // atmosphere, reserved, near plane, far plane
             core::float4 mBackground{};// blur level, prefiltered mode, hidden, environment scale
-            core::float4 mLensRight{}; // camera right, aperture radius in meters
-            core::float4 mLensUp{};    // camera up, focus distance in meters
-            core::float4 mLensForward{};
+            Lens mLens{};
         };
 
         using CachedMeshGeometry = WorldRayTracingData::CachedMeshGeometry;

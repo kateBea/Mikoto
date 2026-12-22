@@ -45,6 +45,7 @@ static const uint MaterialAreaEmitterBit = 1u << 1;
 static const uint MaterialTwoSidedEmissionBit = 1u << 2;
 static const uint MaterialPureEmitterBit = 1u << 3;
 static const uint MaterialBloomBit = 1u << 4;
+static const uint MaterialAfterDepthOfFieldBit = 1u << 5;
 // The decal channels the material refuses ( kDecalChannel* bits ), from this bit up; 0 takes them all.
 static const uint MaterialDecalRefusedShift = 8;
 static const uint MaterialDecalRefusedMask = 0x3Fu;

@@ -224,6 +224,11 @@ namespace mikoto::scene {
         UpdateProjection();
     }
 
+    auto Camera::GetMatchingFocalLength() const -> core::f32 {
+        const core::f32 sensorHeight{ mDepthOfField.mSensorWidth / mAspectRatio };
+        return sensorHeight / ( 2.0f * glm::tan( glm::radians( mFov ) * 0.5f ) );
+    }
+
     auto Camera::UpdateProjection() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -257,8 +262,7 @@ namespace mikoto::scene {
         mFov = value;
 
         if ( mDepthOfField.mUsePhysicalLens ) {
-            const core::f32 sensorHeight{ mDepthOfField.mSensorWidth / mAspectRatio };
-            mDepthOfField.mFocalLength = glm::clamp( sensorHeight / ( 2.0f * glm::tan( glm::radians( value ) * 0.5f ) ), 1.0f, 300.0f );
+            mDepthOfField.mFocalLength = glm::clamp( GetMatchingFocalLength(), 1.0f, 300.0f );
             mDepthOfField.mFocusDistance = glm::max( mDepthOfField.mFocusDistance, mDepthOfField.mFocalLength * 0.001f + 0.001f );
         }
 

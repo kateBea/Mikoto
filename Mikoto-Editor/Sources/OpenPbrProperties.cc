@@ -355,6 +355,17 @@ namespace mikoto::editor {
             changed = true;
         }
 
+        bool afterDepthOfField{ material.IsDrawnAfterDepthOfField() };
+        ImGui::BeginDisabled( !material.IsTransparent() );
+
+        if ( imgui::ToggleSwitch( Label( "draw_after_depth_of_field" ).c_str(), afterDepthOfField ) ) {
+            material.SetDrawnAfterDepthOfField( afterDepthOfField );
+            changed = true;
+        }
+
+        mikoto::imgui::widget::ItemTooltip( "%s", MKT_LOC( "draw_after_depth_of_field_tooltip" ).c_str() );
+        ImGui::EndDisabled();
+
         auto normalScale{ material.GetNormalScale() };
 
         if ( DrawFloatProperty( Label( "openpbr_normal_scale" ), &normalScale, kNormalScaleRange, "%.3f", false ) ) {

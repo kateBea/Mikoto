@@ -1,0 +1,51 @@
+# Depth of field, path traced.
+{
+  "Version": 1,
+  "Project": "Depth_of_Field_PathTraced",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Depth_of_Field_PathTraced.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "PathTracing": true,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": false,
+    "ShadowDistance": 40,
+    "BloomEnabled": false,
+    "PathSamplesPerFrame": 2,
+    "PathMaxBounces": 10,
+    "PathMaxSamples": 4096
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      -36.0,
+      1.1,
+      4.0
+    ],
+    "Direction": [
+      0,
+      -0.03489949670250097,
+      -0.9993908270190958
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 22.89519252737121,
+    "NearPlane": 0.05,
+    "FarPlane": 100,
+    "MovementSpeed": 4,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  },
+  "TagsAndLayers": {
+    "Tags": [
+      "MainCamera"
+    ],
+    "Layers": {}
+  }
+}

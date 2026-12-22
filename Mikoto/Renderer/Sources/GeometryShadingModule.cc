@@ -36,6 +36,7 @@
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CloudsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
+#include <Renderer/ForwardRenderer/Passes/DepthOfFieldModule.hh>
 #include <Renderer/ForwardRenderer/Passes/ReflectionProbeModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/HairModule.hh>
@@ -970,6 +971,10 @@ namespace mikoto::renderer {
         RegisterShadingPass( graph, ShadingPass{ .mTransparent = true, .mOrderIndependent = orderIndependent } );
     }
 
+    auto GeometryShadingModule::RegisterAfterDepthOfField( FrameGraph &graph ) -> void {
+        RegisterShadingPass( graph, ShadingPass{ .mTransparent = true, .mAfterDepthOfField = true } );
+    }
+
     auto GeometryShadingModule::RegisterSubsurfaceLighting( FrameGraph &graph ) -> void {
 
         const auto dimensions{ InferDimensions( mResolution ) };
@@ -1165,6 +1170,7 @@ namespace mikoto::renderer {
         MKT_BEGIN_PROFILER_NAMED();
         const bool transparent{ pass.mTransparent };
         const bool orderIndependent{ pass.mOrderIndependent };
+        const bool afterDepthOfField{ pass.mAfterDepthOfField };
         const bool subsurface{ pass.mSubsurface };
         const bool contour{ pass.mContour };
         const auto layer{ pass.mRefraction };
@@ -1192,6 +1198,7 @@ namespace mikoto::renderer {
         const eastl::string pipelineName{ refraction ? string::Format( "WaterRefraction_PBR_{}", pass.mRefractionIndex ) : contour ? "Stylized_Contours_Pipeline"
                                                                                                     : subsurface ? "Subsurface_Lighting_Pipeline"
                                                                                                     : orderIndependent ? "PBR_TransparencyOit_Pipeline"
+                                                                                                    : afterDepthOfField ? "PBR_AfterDepthOfField_Pipeline"
                                                                                                     : transparent ? "PBR_Transparency_Pipeline"
                                                                                                                   : "PBR_Shading_Pipeline" };
         auto pipelineBuilder{ FGPipelineDescription{}
@@ -1202,7 +1209,7 @@ namespace mikoto::renderer {
 
                 // Diffusion uses one unambiguous material/instance per pixel. Its
                 // result is applied to MSAA geometry before the scene resolve.
-            .SetMultisampling( refraction || subsurface ? renderer::rhi::Multisampling::eMsaaX1 : mMultisampling )
+            .SetMultisampling( refraction || subsurface || afterDepthOfField ? renderer::rhi::Multisampling::eMsaaX1 : mMultisampling )
             .SetDepthFormat( renderer::rhi::Format::eD32 )
             .AddColorFormat( subsurface || orderIndependent ? renderer::rhi::Format::eRGBA32_FLOAT : renderer::rhi::Format::eRGBA16_FLOAT )
             .SetCullMode( renderer::rhi::CullMode::eNone )
@@ -1258,7 +1265,7 @@ namespace mikoto::renderer {
             const auto &prePassData{ graph.GetData<PrepassModuleInfo>() };
             const auto &finalCompData{ graph.GetData<GeomShadingModuleInfo>() };
 
-            auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Meshes_{}", pass.mRefractionIndex ).c_str() : contour ? "Stylized_Contours" : subsurface ? "Subsurface_Lighting" : orderIndependent ? "PBR_TransparencyOit" : transparent ? "PBR_Transparency" : "PBR_Radiance" ) };
+            auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Meshes_{}", pass.mRefractionIndex ).c_str() : contour ? "Stylized_Contours" : subsurface ? "Subsurface_Lighting" : orderIndependent ? "PBR_TransparencyOit" : afterDepthOfField ? "PBR_AfterDepthOfField" : transparent ? "PBR_Transparency" : "PBR_Radiance" ) };
 
             // Fragment shading reads camera position and clustering data as
             // well as the vertex transform; synchronize both consumers.
@@ -1309,7 +1316,9 @@ namespace mikoto::renderer {
                     .Reads( transparency.mOpaque );
             }
             else {
-                task.ColorAttachment( refraction ? layer.mColor : subsurface ? graph.GetData<SubsurfaceScatteringInfo>().mDiffuse : finalCompData.mRasterColorImage );
+                task.ColorAttachment( refraction ? layer.mColor : subsurface ? graph.GetData<SubsurfaceScatteringInfo>().mDiffuse
+                                                                     : afterDepthOfField ? graph.GetData<DepthOfFieldModuleInfo>().mColor
+                                                                                         : finalCompData.mRasterColorImage );
             }
 
             if ( subsurface ) {
@@ -1326,7 +1335,7 @@ namespace mikoto::renderer {
                     .ColorAttachment( reflections.mRasterEnvironmentSpecular );
             }
 
-            task.Uses( FGPipelineStage::eDepthTarget, refraction ? layer.mDepth : subsurface ? prePassData.mPrepassDepthTarget : finalCompData.mRasterDepthImage, !refraction && ( subsurface || contour || transparent || mMultisampling == renderer::rhi::Multisampling::eMsaaX1 ) ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
+            task.Uses( FGPipelineStage::eDepthTarget, refraction ? layer.mDepth : subsurface || afterDepthOfField ? prePassData.mPrepassDepthTarget : finalCompData.mRasterDepthImage, !refraction && ( subsurface || contour || transparent || mMultisampling == renderer::rhi::Multisampling::eMsaaX1 ) ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
 
             for ( const auto table: graph.GetData<OpenPbrTablesInfo>().mTables ) {
                 task.Reads( table );
@@ -1390,10 +1399,15 @@ namespace mikoto::renderer {
                 task.Reads( shadowMapData.mVisibilityDepth );
             }
 
-            graph.AddTask( task.Executes( [this, pipelines, transparent, orderIndependent, subsurface, contour, captureReflections, refraction, layer]( RasterContext &ctx, core::Blackboard &blackboard ) -> void {
+            graph.AddTask( task.Executes( [this, pipelines, transparent, orderIndependent, afterDepthOfField, subsurface, contour, captureReflections, refraction, layer]( RasterContext &ctx, core::Blackboard &blackboard ) -> void {
                 const auto &scene{ blackboard.Get<GeometrySceneInfo>() };
 
                 if ( contour && !scene.mHasStylizedContours ) {
+                    return;
+                }
+
+                // The view of blur amounts stays bare.
+                if ( afterDepthOfField && ( !scene.mHasAfterDepthOfField || blackboard.Get<DepthOfFieldModuleInfo>().mVisualized ) ) {
                     return;
                 }
 
@@ -1438,7 +1452,7 @@ namespace mikoto::renderer {
 
                     core::u32 mActiveLightCount{};
 
-                    // Low 27 bits: mip count; bit 27: water capture; bit 28: transparency;
+                    // Low 26 bits: mip count; bit 26: after depth of field; bit 27: water capture; bit 28: transparency;
                     // bits 29/30: RT specular/diffuse;
                     // bit 31: environment lighting enabled. Keep 128-byte ABI.
                     core::u32 mPrefilterMipLevelsAndSkybox{};
@@ -1506,9 +1520,10 @@ namespace mikoto::renderer {
                 // Opaque shading also visits BLEND meshes, retaining only
                 // alpha-one pixels; the blend pass takes the remainder.
                 constexpr core::u32 kTransparentSurfacePass{ 1u << 28 };
+                constexpr core::u32 kAfterDepthOfFieldPass{ 1u << 26 };
 
                 if ( transparent ) {
-                    params.mPrefilterMipLevelsAndSkybox |= kTransparentSurfacePass;
+                    params.mPrefilterMipLevelsAndSkybox |= kTransparentSurfacePass | ( afterDepthOfField ? kAfterDepthOfFieldPass : 0u );
                 }
 
                 if ( refraction ) {
@@ -1530,7 +1545,7 @@ namespace mikoto::renderer {
                 }
                 auto graphicsState{ RenderBeginDescription{}
                     .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
-                    .AddDepthTarget( refraction ? layer.mDepth : subsurface ? prePassData.mPrepassDepthTarget : finalCompData.mRasterDepthImage,
+                    .AddDepthTarget( refraction ? layer.mDepth : subsurface || afterDepthOfField ? prePassData.mPrepassDepthTarget : finalCompData.mRasterDepthImage,
                         refraction ? rhi::LoadOp::eClear : rhi::LoadOp::eLoad ) };
 
                 if ( orderIndependent ) {
@@ -1540,7 +1555,9 @@ namespace mikoto::renderer {
                         .AddRenderTarget( transparency.mExtinctionTarget, renderer::rhi::Color{ 0, 0, 0, 0 }, rhi::LoadOp::eLoad );
                 }
                 else {
-                    graphicsState.AddRenderTarget( refraction ? layer.mColor : subsurface ? blackboard.Get<SubsurfaceScatteringInfo>().mDiffuse : finalCompData.mRasterColorImage,
+                    graphicsState.AddRenderTarget( refraction ? layer.mColor : subsurface ? blackboard.Get<SubsurfaceScatteringInfo>().mDiffuse
+                                                                         : afterDepthOfField ? blackboard.Get<DepthOfFieldModuleInfo>().mColor
+                                                                                             : finalCompData.mRasterColorImage,
                         refraction || subsurface ? renderer::rhi::Color{ 0, 0, 0, 0 } : mClearColor, colorLoadOp );
                 }
 

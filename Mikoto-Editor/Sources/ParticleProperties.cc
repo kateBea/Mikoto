@@ -569,6 +569,8 @@ namespace mikoto::editor {
 
         changed |= DrawParticleEnum( "particle_sprite_facing", sprite.mFacing, "particle_facing_", kFacing );
         changed |= DrawParticleEnum( "particle_sprite_blend", sprite.mBlend, "particle_blend_", kBlend );
+        changed |= imgui::ToggleSwitch( ParticleControlRow( "draw_after_depth_of_field" ).c_str(), sprite.mAfterDepthOfField );
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "particle_draw_after_depth_of_field_tooltip" ).c_str() );
 
         if ( sprite.mFacing == particles::ParticleFacing::eFixedAxis ) {
             changed |= DrawFloatVectorProperty( ParticleControlRow( "particle_sprite_axis" ), &sprite.mAxis.x, 3, { -1, 1 }, "%.3f", true );

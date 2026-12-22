@@ -1,0 +1,48 @@
+# Depth of field, raster.
+{
+  "Version": 1,
+  "Project": "Depth_of_Field",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Depth_of_Field.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 40,
+    "BloomEnabled": false
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      -36.0,
+      1.1,
+      4.0
+    ],
+    "Direction": [
+      0,
+      -0.03489949670250097,
+      -0.9993908270190958
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 22.89519252737121,
+    "NearPlane": 0.05,
+    "FarPlane": 100,
+    "MovementSpeed": 4,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  },
+  "TagsAndLayers": {
+    "Tags": [
+      "MainCamera"
+    ],
+    "Layers": {}
+  }
+}

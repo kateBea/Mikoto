@@ -38,6 +38,7 @@
 #include <Renderer/ForwardRenderer/Passes/DebugOverlayModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DecalModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DenoiserModule.hh>
+#include <Renderer/ForwardRenderer/Passes/DepthOfFieldModule.hh>
 #include <Renderer/ForwardRenderer/Passes/DisplayEffectsModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
@@ -103,6 +104,7 @@ namespace mikoto::renderer {
         DisplayEncoding mDisplayEncoding{};// the tone-mapped target's format follows it
         bool mOcclusionCulling{ true };
         bool mVisibilityBuffer{ true };
+        bool mDepthOfField{ true };// any quality but Off: the levels share their passes
         AmbientOcclusionMethod mAmbientOcclusion{};
         core::u32 mGtaoDenoisePasses{};
         bool mScreenSpaceReflections{};
@@ -206,6 +208,7 @@ namespace mikoto::renderer {
         PostEffectsPass mPostEffectsPasses{ mTargetResolution };
         ShaderToyModule mShaderToyModule{ mTargetResolution };
         DisplayEffectsModule mDisplayEffectsModule{ mTargetResolution };
+        DepthOfFieldModule mDepthOfFieldModule{ mTargetResolution };
 
         HelperModule mHelperModule{};
         PresentationModule mPresentationModule{ mTargetResolution };

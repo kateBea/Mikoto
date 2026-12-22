@@ -1695,14 +1695,23 @@ namespace mikoto::editor {
                 settings.mSensorWidth, 0.1f, 1.0f, 100.0f, "%.2f mm" );
             changed |= drawValue( MKT_LOC( "inspector_focal_length" ).c_str(), MKT_LOC( "inspector_lens_focal_length_in_millimeters_when_linked_longer_focal_lengths" ).c_str(),
                 settings.mFocalLength, 1.0f, 1.0f, 300.0f, "%.1f mm" );
+
+            // An unlinked lens can blur like one focal length while the view frames like another.
+            if ( !settings.mUsePhysicalLens && perspective ) {
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex( 1 );
+                ImGui::TextDisabled( MKT_LOC( "inspector_view_matches_mm" ).c_str(), camera.GetMatchingFocalLength() );
+                mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_the_focal_length_whose_blur_fits_the_field_of_view" ).c_str() );
+            }
+
             changed |= drawValue( MKT_LOC( "inspector_max_aperture" ).c_str(), MKT_LOC( "inspector_minimum_f_stop_the_widest_opening_supported_by_the_lens" ).c_str(),
                 settings.mMaxAperture, 0.05f, 0.7f, 64.0f, "f/%.2f" );
             changed |= drawValue( MKT_LOC( "inspector_aperture" ).c_str(), MKT_LOC( "inspector_lens_opening_expressed_as_an_f_stop_lower_values_produce" ).c_str(),
                 settings.mAperture, 0.05f, settings.mMaxAperture, 64.0f, "f/%.2f" );
             changed |= drawValue( MKT_LOC( "inspector_focus_distance" ).c_str(), MKT_LOC( "inspector_distance_from_the_camera_to_the_sharp_focus_plane_in" ).c_str(),
                 settings.mFocusDistance, 0.05f, settings.mFocalLength * 0.001f + 0.001f, 100000.0f, "%.3f m" );
-            changed |= drawValue( MKT_LOC( "inspector_maximum_blur" ).c_str(), MKT_LOC( "inspector_limits_the_blur_radius_in_pixels_higher_values_allow_softer" ).c_str(),
-                settings.mMaxBlur, 0.25f, 0.0f, 64.0f, "%.1f px" );
+            changed |= drawValue( MKT_LOC( "inspector_maximum_blur" ).c_str(), MKT_LOC( "inspector_limits_the_blur_radius_as_a_share_of_the_image_width" ).c_str(),
+                settings.mMaxBlurPercent, 0.05f, 0.0f, scene::kMaxDepthOfFieldBlurPercent, "%.2f %%" );
 
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex( 0 );

@@ -221,10 +221,9 @@ void RenderDlssInputs( uint2 pixel ) {
         float3 cameraOrigin;
         float3 cameraDirection;
         GenerateCameraRay( pixel, offset, cameraOrigin, cameraDirection );
-        float4 lensRight = GetViewEffects().mLensRight;
-        if ( lensRight.w > 0 ) {
-            ApplyDepthOfField( lensRight, GetViewEffects().mLensUp, GetViewEffects().mLensForward.xyz,
-                random.Get2D(), cameraOrigin, cameraDirection );
+        ThinLens lens = GetViewEffects().mLens;
+        if ( !lens.IsPinhole() ) {
+            ApplyDepthOfField( lens, random.Get2D(), cameraOrigin, cameraDirection );
         }
         // RR receives RGB radiance: the film converts each sample's spectrum.
         color += lambda.ToRgb( TracePath( cameraOrigin, cameraDirection, random, Parameters.mFrame.z, true, ( PreviousVertex )0, lambda ) );

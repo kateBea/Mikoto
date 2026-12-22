@@ -35,6 +35,12 @@ static const uint kParticleAlphaInstances = 4;
 static const uint kParticleAdditiveInstances = 20;
 static const uint kParticleRecordCount = 32;
 
+// Billboard stages beyond the transparency grid's ( kTransparencyStage* ); the vertex shader
+// drops the billboards that belong to the other side of depth of field.
+static const uint kParticleStageAccumulate = 3;
+static const uint kParticleStageAdditive = 4;
+static const uint kParticleStageAfterDepthOfField = 5;
+
 struct ParticleRenderData {
     float4 mPositionSize;    // World position, size ( the quad's height ).
     float4 mColor;           // Straight alpha.
@@ -48,7 +54,7 @@ struct ParticleSpriteRecord {
     float4 mAxisAspect;    // Fixed axis, width over height.
     float4 mPivotSoftness; // Pivot, procedural disc softness, bloom intensity.
     uint4 mOptions;        // Facing, blend, material graph index, flipbook mode.
-    uint4 mFlipbook;       // Columns, rows, cycles bits, 0.
+    uint4 mFlipbook;       // Columns, rows, cycles bits, whether drawn after depth of field.
     uint4 mTextures;       // Descriptors of the GPU texture slots.
     ColorGradientSettings mGradient;
 };

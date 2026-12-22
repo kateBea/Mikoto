@@ -30,10 +30,6 @@
 #include "base/Camera_Helpers.slang"
 #include "base/Transparency_Helpers.slang"
 
-// Particle stages beyond the grid's ( kTransparencyStage* ).
-static const uint kParticleStageAccumulate = 3;
-static const uint kParticleStageAdditive = 4;
-
 struct DrawParams {
     Pointer mRecords;
     Pointer mSprites;
@@ -110,7 +106,7 @@ ParticleOutput main( FSInput input ) {
     output.mColor = float4( min( color.rgb * max( 1, input.mBloomIntensity ), 60000 ), color.a );
     output.mEmission = float4( min( color.rgb * max( input.mBloomIntensity, 0 ), 60000 ), color.a );
 
-    if ( parameters.mStage == kTransparencyStageShade ) {
+    if ( parameters.mStage == kTransparencyStageShade || parameters.mStage == kParticleStageAfterDepthOfField ) {
         return output;
     }
 

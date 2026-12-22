@@ -856,6 +856,7 @@ namespace mikoto::renderer {
         state.mClass = GetClass( surface.GetAlphaMode() );
         state.mFaceFlags = surface.IsDoubleSided() ? kGeometryDoubleSidedBit : 0u;
         state.mHasContours = stylized && surface.GetShading().mContourWidth > 0 && surface.GetAlphaMode() == material::AlphaMode::eOpaque;
+        state.mAfterDepthOfField = surface.IsTransparent() && surface.IsDrawnAfterDepthOfField();
         state.mHasGraph = !surface.GetGraph()->GetProgram().mInstructions.empty();
         state.mWind = surface.GetFoliageWind().mEnabled;
         state.mDisplacement = surface.GetHeightMapping().mMode == material::HeightMappingMode::eDisplacement &&

@@ -12,111 +12,152 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Reconstruct the sharp, slightly defocused, background and foreground layers at full
-// resolution. Signed CoC and coverage determine their ordering and blend weights.
+// Puts the sharp scene, its slight blur and the blurred layers together at full resolution.
 
-#include "base/DepthOfField_Helpers.slang"
+#include "base/DepthOfField.slang"
 
-// Maximum full-resolution gather radius in pixels; wider blur is resolved by the half-
-// resolution bokeh layers.
-static const int kDoFSmallGatherRadius = 4;
+struct Parameters {
+    Pointer mFrame;
+    uint mColor;
+    uint mDepth;
+    uint mHalf;// half-resolution colour and CoC
+    uint mTiles;
+    uint mForeground;
+    uint mBackground;
+    uint mHoleFill;
+    uint mOutput;
+    uint mEnabled;
+    uint mPadding;
+};
 
-MKT_DECLARE_PUSH_CONSTANT( DepthOfFieldParameters, parameters );
+MKT_DECLARE_PUSH_CONSTANT( Parameters, parameters );
 
-// Background upsampling is CoC-aware; foreground coverage must be allowed to cross silhouettes.
-// Reconstruct the half-resolution far layer with CoC-sensitive weights. The full-resolution
-// radius keeps sharp foreground pixels from importing blurred background indiscriminately.
-float4 UpsampleBackground( float2 halfPixel, float fullCoC ) {
+// The fill is interpolated from half-resolution pixels, some of them outside the foreground and
+// empty. This share of it is enough to go by.
+static const float kSolidFill = 0.25;
+
+static const float3 kInFocusColor = float3( 0.03, 0.03, 0.03 );
+static const float3 kForegroundColor = float3( 0.05, 1.0, 0.15 );
+static const float3 kBackgroundColor = float3( 0.05, 0.3, 1.0 );
+
+// A half-resolution layer at a full-resolution pixel, bilinear.
+float4 SampleLayer( uint image, float2 halfPixel ) {
     int2 origin = int2( floor( halfPixel ) );
-    float2 fraction = frac( halfPixel );
+    float2 fraction = halfPixel - float2( origin );
     float4 sum = 0.0;
-    float weightSum = 0.0;
-    for ( uint i = 0; i < kBilinearTapCount; ++i ) {
-        int2 delta = int2( i & 1, i >> 1 );
-        float2 axisWeight = lerp( 1.0 - fraction, fraction, float2( delta ) );
-        float coc = DoFLoad( parameters.mInputs[7], origin + delta ).a * 2.0;
-        float bilateral = rcp( 1.0 + abs( max( coc, 0.0 ) - max( fullCoC, 0.0 ) ) );
-        float weight = axisWeight.x * axisWeight.y * bilateral;
-        sum += DoFLoad( parameters.mInputs[3], origin + delta ) * weight;
-        weightSum += weight;
+
+    for ( uint tap = 0; tap < kBilinearTapCount; ++tap ) {
+        int2 delta = int2( tap & 1, tap >> 1 );
+        float2 weight = lerp( 1.0 - fraction, fraction, float2( delta ) );
+        sum += DofLoad( image, origin + delta ) * weight.x * weight.y;
     }
-    return sum / max( weightSum, 1e-5 );
+
+    return sum;
 }
 
-// Gather the small-defocus transition from the full-resolution source. This bridges sharp focus
-// and the separately gathered wide bokeh layers.
-float3 GatherFullResolutionFocus( int2 pixel, float4 original, float centerCoC ) {
-    if ( abs( centerCoC ) < 0.5 || abs( centerCoC ) >= 4.0 ) { return original.rgb; }
-
-    float3 color = 0.0;
-    float sum = 0.0;
-    // Fixed samples replace the presentation's stochastic sampling plus main TAA.
-    // Pixel centers and the soft aperture intersection retain subpixel blur radii.
-    for ( int y = -kDoFSmallGatherRadius; y <= kDoFSmallGatherRadius; ++y ) {
-        for ( int x = -kDoFSmallGatherRadius; x <= kDoFSmallGatherRadius; ++x ) {
-            float2 offset = float2( x, y );
-            if ( dot( offset, offset ) > 16.0 ) { continue; }
-            float sampleCoC = DoFLoad( parameters.mInputs[1], pixel + int2( x, y ) ).x;
-            float radius = abs( sampleCoC );
-            if ( radius >= 4.0 ) { continue; }
-            float2 lutUV = offset / 8.0 + 0.5;
-            // The LUT stores normalized aperture distance. Multiplication by four restores full pixels.
-            float distance = DoFSample( parameters.mInputs[6], parameters.mSampler, lutUV ).x * 4.0;
-            float intersection = saturate( max( radius, 0.5 ) - distance + 0.5 );
-            float depthWeight = saturate( 1.0 - max( sampleCoC - centerCoC, 0.0 ) / max( abs( centerCoC ), 1.0 ) );
-            float weight = intersection * depthWeight / max( radius * radius, 0.25 );
-            color += DoFLoad( parameters.mInputs[0], pixel + int2( x, y ) ).rgb * weight;
-            sum += weight;
-        }
-    }
-    float3 result = sum > 1e-5 ? color / sum : original.rgb;
-
-    // Keep this precise gather inside the stable half-resolution neighborhood's bounds.
-    float2 halfPixel = ( float2( pixel ) + 0.5 ) * 0.5 - 0.5;
+// The background, favouring half-resolution pixels as blurred as this one: a sharp edge in front
+// takes no blur from beside it.
+float4 SampleBackground( float2 halfPixel, float coc ) {
     int2 origin = int2( floor( halfPixel ) );
-    float3 low = original.rgb;
-    float3 high = original.rgb;
-    for ( uint i = 0; i < kBilinearTapCount; ++i ) {
-        float4 focus = DoFLoad( parameters.mInputs[5], origin + int2( i & 1, i >> 1 ) );
-        if ( focus.a > 0.0 ) {
-            low = min( low, focus.rgb );
-            high = max( high, focus.rgb );
+    float2 fraction = halfPixel - float2( origin );
+    float4 sum = 0.0;
+    float total = 0.0;
+
+    for ( uint tap = 0; tap < kBilinearTapCount; ++tap ) {
+        int2 delta = int2( tap & 1, tap >> 1 );
+        float2 bilinear = lerp( 1.0 - fraction, fraction, float2( delta ) );
+        float other = 2.0 * DofLoad( parameters.mHalf, origin + delta ).a;
+        float weight = bilinear.x * bilinear.y / ( 1.0 + abs( max( other, 0.0 ) - max( coc, 0.0 ) ) );
+        sum += DofLoad( parameters.mBackground, origin + delta ) * weight;
+        total += weight;
+    }
+
+    return sum / max( total, 1e-5 );
+}
+
+// Blur too small for the half-resolution layers, from every full-resolution neighbour whose disk
+// reaches the pixel.
+float3 GatherFocus( int2 pixel, float3 color, float coc, DofFrame frame ) {
+    float3 sum = 0.0;
+    float total = 0.0;
+
+    for ( int y = -kDofFocusReach; y <= kDofFocusReach; ++y ) {
+        for ( int x = -kDofFocusReach; x <= kDofFocusReach; ++x ) {
+            int2 offset = int2( x, y );
+
+            if ( dot( offset, offset ) > kDofFocusReach * kDofFocusReach ) {
+                continue;
+            }
+
+            float other = GetFullCoC( DofLoad( parameters.mDepth, pixel + offset ).x, frame );
+            float radius = abs( other );
+
+            if ( radius >= float( kDofFocusReach ) ) {
+                continue;
+            }
+
+            float distance = length( float2( offset ) ) * LoadNeighbourInverseRadius( parameters.mFrame, other < 0.0 ? offset : -offset );
+            float reaches = GetIntersection( max( radius, 0.5 ), distance, 1.0 );
+            // Surfaces behind this one stay behind it.
+            float front = saturate( 1.0 - max( other - coc, 0.0 ) / max( abs( coc ), 1.0 ) );
+            float weight = reaches * front / max( radius * radius, 0.25 );
+            sum += DofClampColor( DofLoad( parameters.mColor, pixel + offset ).rgb ) * weight;
+            total += weight;
         }
     }
-    return clamp( result, low, high );
+
+    return total > 0.0 ? sum / total : color;
 }
 
 [shader( "compute" )]
 [numthreads( kImageGroupWidth, kImageGroupHeight, 1 )]
 void main( uint3 thread : SV_DispatchThreadID ) {
-    uint2 pixel = thread.xy;
-    if ( any( pixel >= uint2( parameters.mWidth, parameters.mHeight ) ) ) { return; }
-    float4 original = DoFLoad( parameters.mInputs[0], int2( pixel ) );
+    DofFrame frame = LoadBufferValue<DofFrame>( parameters.mFrame, 0 );
+
+    if ( any( thread.xy >= uint2( frame.mWidth, frame.mHeight ) ) ) {
+        return;
+    }
+
+    int2 pixel = int2( thread.xy );
+    float4 scene = DofLoad( parameters.mColor, pixel );
+
     if ( parameters.mEnabled == 0 ) {
-        dofOutputs[parameters.mOutputs[0]][pixel] = original;
-        return;
-    }
-    float coc = DoFLoad( parameters.mInputs[1], int2( pixel ) ).x;
-    if ( parameters.mVisualize != 0 ) {
-        float amount = saturate( abs( coc ) / max( parameters.mMaxRadius, 1.0 ) );
-        float3 layerColor = coc < 0.0 ? float3( 0.05, 1.0, 0.15 ) : float3( 0.05, 0.3, 1.0 );
-        dofOutputs[parameters.mOutputs[0]][pixel] = float4( lerp( float3( 0.03 ), layerColor, amount ), 1 );
+        dofOutputs[parameters.mOutput][thread.xy] = scene;
         return;
     }
 
-    // Physical 2:1 coordinates also handle odd viewport dimensions without stretching the half-resolution grid.
+    float coc = GetFullCoC( DofLoad( parameters.mDepth, pixel ).x, frame );
+
+    if ( frame.mVisualize != 0 ) {
+        float amount = saturate( abs( coc ) / max( frame.mMaxRadius, 1.0 ) );
+        dofOutputs[parameters.mOutput][thread.xy] = float4( lerp( kInFocusColor, coc < 0.0 ? kForegroundColor : kBackgroundColor, amount ), 1.0 );
+        return;
+    }
+
+    float4 tile = DofLoad( parameters.mTiles, pixel / int( 2 * kDofTileSize ) );
+
+    if ( max( -tile.x, tile.w ) <= kDofFocusRadius ) {
+        dofOutputs[parameters.mOutput][thread.xy] = scene;
+        return;
+    }
+
+    // Two full-resolution pixels per half-resolution one, also when the size is odd.
     float2 halfPixel = ( float2( pixel ) + 0.5 ) * 0.5 - 0.5;
-    float2 halfUV = ( halfPixel + 0.5 ) / float2( DoFHalfSize( parameters ) );
-    float4 foreground = DoFSample( parameters.mInputs[2], parameters.mSampler, halfUV );
-    float4 background = UpsampleBackground( halfPixel, coc );
-    float4 fill = DoFSample( parameters.mInputs[kDoFTileBoundsInput], parameters.mSampler, halfUV );
-    float3 focus = GatherFullResolutionFocus( int2( pixel ), original, coc );
+    float3 color = abs( coc ) < float( kDofFocusReach ) ? GatherFocus( pixel, scene.rgb, coc, frame ) : scene.rgb;
 
-    float backgroundOpacity = saturate( background.a );
-    float3 backgroundColor = background.rgb / max( backgroundOpacity, 1e-5 );
-    float farBlur = smoothstep( 1.0, 4.0, max( coc, 0.0 ) );
-    float3 color = lerp( focus, backgroundColor, farBlur * backgroundOpacity );
-    color = lerp( color, fill.rgb, saturate( fill.a ) );
+    if ( coc > kDofLayerFadeStart ) {
+        float far = GetLayerWeight( coc );
+        float4 background = SampleBackground( halfPixel, coc );
+        color = color * ( 1.0 - far * background.a ) + background.rgb * far;
+    }
+    else if ( -coc > kDofLayerFadeEnd ) {
+        // The blurred foreground replaces this pixel; where it thins out, the fill shows instead.
+        float hidden = smoothstep( kDofLayerFadeEnd, float( kDofFocusReach ), -coc );
+        float4 fill = SampleLayer( parameters.mHoleFill, halfPixel );
+        color = lerp( color, fill.rgb / max( fill.a, 1e-5 ), hidden * saturate( fill.a / kSolidFill ) );
+    }
+
+    float4 foreground = SampleLayer( parameters.mForeground, halfPixel );
     color = foreground.rgb + color * ( 1.0 - saturate( foreground.a ) );
-    dofOutputs[parameters.mOutputs[0]][pixel] = float4( DoFClampColor( color ), original.a );
+    dofOutputs[parameters.mOutput][thread.xy] = float4( DofClampColor( color ), scene.a );
 }

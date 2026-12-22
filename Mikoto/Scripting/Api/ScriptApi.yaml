@@ -958,6 +958,24 @@ types:
         type: bool
         readonly: true
         doc: Whether the game renders through this camera.
+      - property: DepthOfField
+        type: bool
+        doc: Whether what is out of focus blurs. Focus and lens settings below take effect with it on.
+      - property: FocusDistance
+        type: f32
+        doc: The distance in metres to the plane in focus.
+      - property: Aperture
+        type: f32
+        doc: The f-stop. Lower opens the lens and blurs more; it never opens past the lens's widest aperture.
+      - property: FocalLength
+        type: f32
+        doc: The lens's focal length in millimetres; longer blurs more.
+      - property: BladeCount
+        type: i32
+        doc: The diaphragm's blades ( 3 to 16 ), which shape out-of-focus highlights.
+      - property: BladeCurvature
+        type: f32
+        doc: How round the blades leave the opening, from 0 ( a polygon ) to 1 ( a circle ).
 
   - name: AudioSource
     kind: object

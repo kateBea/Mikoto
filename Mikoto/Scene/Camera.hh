@@ -42,12 +42,15 @@ namespace mikoto::scene {
         ePerspective,
     };
 
+    // The gathers sample wider blurs too sparsely.
+    inline constexpr core::f32 kMaxDepthOfFieldBlurPercent{ 4.0f };
+
     struct DepthOfFieldSettings {
         bool mEnabled{ false };
         core::f32 mAperture{ 2.8f };
         core::f32 mFocalLength{ 50.0f };  // Millimeters.
         core::f32 mFocusDistance{ 10.0f };// World units (meters).
-        core::f32 mMaxBlur{ 12.0f };      // Maximum blur radius in pixels.
+        core::f32 mMaxBlurPercent{ 2.5f };// Maximum blur radius, of the image's width.
         core::f32 mMaxAperture{ 1.4f };   // Minimum f-stop (widest opening).
         core::f32 mSensorWidth{ 36.0f };  // Millimeters; height follows viewport aspect.
         bool mUsePhysicalLens{};        // Opt-in preserves existing scene framing.
@@ -137,6 +140,9 @@ namespace mikoto::scene {
 
         MKT_NODISCARD auto GetOrthographicHeight() const -> core::f32;
         MKT_NODISCARD auto GetDepthOfFieldSettings() const -> const DepthOfFieldSettings&;
+
+        // The focal length ( mm ) whose view this camera's field of view matches on its sensor.
+        MKT_NODISCARD auto GetMatchingFocalLength() const -> core::f32;
 
         auto SetFieldOfView( core::f32 value ) -> void;
 

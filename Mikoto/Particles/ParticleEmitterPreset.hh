@@ -12,24 +12,22 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_RENDERER_PARTICLE_PARTICLE_RECIPE_V1_HH
-#define MIKOTO_RENDERER_PARTICLE_PARTICLE_RECIPE_V1_HH
-
-#include <yaml-cpp/yaml.h>
+#ifndef MIKOTO_PARTICLES_PARTICLE_EMITTER_PRESET_HH
+#define MIKOTO_PARTICLES_PARTICLE_EMITTER_PRESET_HH
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Particle/ParticleEmitter.hh>
+#include <Particles/ParticleEmitter.hh>
 
-namespace mikoto::renderer {
+namespace mikoto::particles {
 
     /**
-     * The fixed emitter recipe of particle format version 1. Kept to read old effects and
-     * scenes, and as a short way to write presets: ToDescription builds the module stacks
-     * that reproduce it.
+     * An emitter in a few plain settings: a rate, a cone, a lifetime, and size and colour from
+     * start to end. New effects, the editor's presets and the material preview start from it;
+     * ToDescription builds the module stacks that reproduce it.
      */
-    struct ParticleRecipeV1 {
+    struct ParticleEmitterPreset {
         core::u32 mMaxParticles{ 2048 };
         core::u32 mBurstCount{};
         core::u32 mSeed{ 1 };
@@ -56,13 +54,10 @@ namespace mikoto::renderer {
         core::f32 mFadeIn{ 0.05f };// Fraction of particle lifetime.
         core::f32 mFadeOut{ 0.25f };
 
-        /** Reads a version 1 emitter node; fields it lacks keep their defaults. */
-        MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> ParticleRecipeV1;
-
-        /** The module stacks that reproduce this recipe. */
+        // The module stacks that reproduce this preset.
         MKT_NODISCARD auto ToDescription() const -> ParticleEmitterDescription;
     };
 
-}// namespace mikoto::renderer
+}// namespace mikoto::particles
 
-#endif// MIKOTO_RENDERER_PARTICLE_PARTICLE_RECIPE_V1_HH
+#endif// MIKOTO_PARTICLES_PARTICLE_EMITTER_PRESET_HH

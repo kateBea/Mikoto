@@ -640,7 +640,7 @@ namespace mikoto::editor {
             mContext.mPanelRegistry.Get<ParticleSimulationPanel>()->OpenAsset( path );
         };
 
-        mContext.mEditorState->mCommands.mEditParticleEffect = [this]( const asset::ParticleEffectHandle &effect ) {
+        mContext.mEditorState->mCommands.mEditParticleEffect = [this]( const particles::ParticleEffectHandle &effect ) {
             mContext.mPanelRegistry.Get<ParticleSimulationPanel>()->EditEffect( effect );
         };
 

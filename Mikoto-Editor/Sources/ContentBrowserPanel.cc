@@ -38,7 +38,7 @@
 #include <Material/TextMaterial.hh>
 #include <Material/VolumeMaterial.hh>
 #include <Material/SkyboxMaterial.hh>
-#include <Material/ParticleMaterial.hh>
+#include <Particles/ParticleMaterial.hh>
 #include <Material/PostProcessMaterial.hh>
 
 #include <Scripting/ScriptingService.hh>

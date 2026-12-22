@@ -26,7 +26,7 @@
 #include <Filesystem/Path.hh>
 
 #include <Assets/Image.hh>
-#include <Assets/AssetParticleEffect.hh>
+#include <Particles/ParticleEffect.hh>
 #include <Assets/AssetRegistryService.hh>
 
 #include <Material/TextMaterial.hh>
@@ -34,12 +34,12 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Core/ThumbnailRenderer.hh>
-#include <Renderer/Particle/ParticleEmitter.hh>
+#include <Particles/ParticleEmitter.hh>
 
 namespace mikoto::editor {
 
     /** Deterministic CPU snapshot of the whole effect with soft-disc billboards. */
-    auto RenderParticlePreview( const asset::ParticleEffect& effect ) -> asset::ImageHandle;
+    auto RenderParticlePreview( const particles::ParticleEffect& effect ) -> asset::ImageHandle;
 
 
     /** @brief Mesh used to evaluate surface materials in the preview scene. */

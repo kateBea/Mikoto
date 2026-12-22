@@ -75,7 +75,7 @@
 #include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/Gui/Canvas.hh>
-#include <Renderer/Particle/ParticleEmitter.hh>
+#include <Particles/ParticleEmitter.hh>
 #include <Renderer/Rhi/Types.hh>
 
 #include <Scene/Component.hh>
@@ -1703,7 +1703,7 @@ namespace mikoto::scene {
         return result;
     }
 
-    static auto SerializeComponent( const ParticleSimulatorComponent &component, YAML::Emitter &emitter ) -> void {
+    static auto SerializeComponent( const particles::ParticleSimulatorComponent &component, YAML::Emitter &emitter ) -> void {
         // Simulation is per entity, while a reusable effect remains backend neutral.
         emitter << YAML::BeginMap << YAML::Key << "SimulationMode" << YAML::Value
                 << static_cast<core::u32>( component.GetSimulationMode() )
@@ -3110,7 +3110,7 @@ namespace mikoto::scene {
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( AudioMixerComponent, "AudioMixerComponent" );
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( AudioMixerGroupComponent, "AudioMixerGroupComponent" );
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( AudioListenerComponent, "AudioListenerComponent" );
-        MKT_SERIALIZE_COMPONENT_IF_PRESENT( ParticleSimulatorComponent, "ParticleSimulatorComponent" );
+        MKT_SERIALIZE_COMPONENT_IF_PRESENT( particles::ParticleSimulatorComponent, "ParticleSimulatorComponent" );
         MKT_SERIALIZE_COMPONENT_IF_PRESENT( CloudInteractionComponent, "CloudInteractionComponent" );
 
         if ( root->HasComponent<CloudComponent>() ) {
@@ -3819,8 +3819,8 @@ namespace mikoto::scene {
             eastl::optional<RigidBodyComponent> mRigidBody{};
             eastl::optional<SphereColliderComponent> mSphere{};
             eastl::optional<AudioListenerComponent> mListener{};
-            renderer::ParticleSimulationMode mParticleSimulationMode{ renderer::ParticleSimulationMode::eCpu };
-            asset::ParticleEffectHandle mParticleEffect{};
+            particles::ParticleSimulationMode mParticleSimulationMode{ particles::ParticleSimulationMode::eCpu };
+            particles::ParticleEffectHandle mParticleEffect{};
             eastl::optional<CloudComponent> mCloud{};
             eastl::optional<CloudInteractionComponent> mCloudInteraction{};
             eastl::optional<FogComponent> mFog{};
@@ -4479,15 +4479,10 @@ namespace mikoto::scene {
                 }
 
                 if ( const auto effect{ object["ParticleSimulatorComponent"] } ) {
-                    // Accept the old inline effect payload as well as the new
-                    // component wrapper; old scenes retain CPU simulation.
-                    record.mParticleEffect = asset::ParticleEffect::Deserialize( effect["Effect"] ? effect["Effect"] : effect );
+                    record.mParticleEffect = particles::ParticleEffect::Deserialize( effect["Effect"] );
                     const auto mode{ effect["SimulationMode"].as<core::u32>( 0 ) };
-                    record.mParticleSimulationMode = mode == static_cast<core::u32>( renderer::ParticleSimulationMode::eGpu )
-                        ? renderer::ParticleSimulationMode::eGpu : renderer::ParticleSimulationMode::eCpu;
-                }
-                else if ( const auto legacyEmitter{ object["ParticleEmitterComponent"] } ) {
-                    record.mParticleEffect = asset::ParticleEffect::Deserialize( legacyEmitter );
+                    record.mParticleSimulationMode = mode == static_cast<core::u32>( particles::ParticleSimulationMode::eGpu )
+                        ? particles::ParticleSimulationMode::eGpu : particles::ParticleSimulationMode::eCpu;
                 }
 
                 if ( const auto node{ object["LandscapeComponent"] } ) {
@@ -5267,7 +5262,7 @@ namespace mikoto::scene {
                 }
 
                 if ( record.mParticleEffect ) {
-                    auto &simulator{ entity->AddComponent<ParticleSimulatorComponent>() };
+                    auto &simulator{ entity->AddComponent<particles::ParticleSimulatorComponent>() };
                     simulator.SetSimulationMode( record.mParticleSimulationMode );
                     simulator.SetEffect( record.mParticleEffect );
                 }
@@ -5951,8 +5946,8 @@ namespace mikoto::scene {
     }
 
     auto World::HasGpuParticleSimulators() const -> bool {
-        for ( const auto entity: mRegistry.view<ParticleSimulatorComponent>() ) {
-            if ( mRegistry.get<ParticleSimulatorComponent>( entity ).GetSimulationMode() == renderer::ParticleSimulationMode::eGpu ) {
+        for ( const auto entity: mRegistry.view<particles::ParticleSimulatorComponent>() ) {
+            if ( mRegistry.get<particles::ParticleSimulatorComponent>( entity ).GetSimulationMode() == particles::ParticleSimulationMode::eGpu ) {
                 return true;
             }
         }
@@ -7026,7 +7021,7 @@ namespace mikoto::scene {
                 copy.template operator()<CameraShakeSourceComponent>();
                 copy.template operator()<UiDocumentComponent>();
                 // Instance copying shares the recipe but starts with no live particles.
-                copy.template operator()<ParticleSimulatorComponent>();
+                copy.template operator()<particles::ParticleSimulatorComponent>();
                 copy.template operator()<CloudComponent>();
                 copy.template operator()<CloudInteractionComponent>();
                 copy.template operator()<FogComponent>();
@@ -7903,7 +7898,7 @@ namespace mikoto::scene {
         // CPU particles live in world space relative to the origin: they move with it.
         const core::float3 shift{ origin - mOrigin };
 
-        for ( auto [entity, simulator]: mRegistry.view<ParticleSimulatorComponent>().each() ) {
+        for ( auto [entity, simulator]: mRegistry.view<particles::ParticleSimulatorComponent>().each() ) {
             for ( auto &instance: simulator.GetInstances() ) {
                 instance.ShiftOrigin( shift );
             }

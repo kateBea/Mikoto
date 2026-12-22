@@ -19,8 +19,8 @@
 // additive list ( drawn in any order ). The draw arguments count the instances.
 
 #include "base/Camera_Helpers.slang"
-#include "base/Particle.slang"
-#include "base/ParticleGpu.slang"
+#include "Particle.slang"
+#include "ParticleGpu.slang"
 
 struct GatherParameters {
     Pointer mRecords;

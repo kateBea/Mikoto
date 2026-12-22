@@ -22,8 +22,8 @@
 // new module is one descriptor plus its evaluators.
 // =================================================
 
-#ifndef MIKOTO_RENDERER_PARTICLE_PARTICLE_MODULES_HH
-#define MIKOTO_RENDERER_PARTICLE_PARTICLE_MODULES_HH
+#ifndef MIKOTO_PARTICLES_PARTICLE_MODULES_HH
+#define MIKOTO_PARTICLES_PARTICLE_MODULES_HH
 
 #include <EASTL/fixed_vector.h>
 #include <EASTL/span.h>
@@ -34,9 +34,9 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Renderer/Particle/ParticleTypes.hh>
+#include <Particles/ParticleTypes.hh>
 
-namespace mikoto::renderer {
+namespace mikoto::particles {
 
     enum class ParticleModuleType : core::u16 {
         // Emitter spawn and update: how many particles are born.
@@ -75,7 +75,7 @@ namespace mikoto::renderer {
         eColorCurve,// Colour curve over normalised age.
     };
 
-    /** Shapes of the shape-location module; Blender's emission sources without meshes. */
+    // Shapes of the shape-location module; Blender's emission sources without meshes.
     enum class ParticleShape : core::u32 {
         ePoint,
         eSphere,
@@ -88,7 +88,7 @@ namespace mikoto::renderer {
         eRadial,// Outward from the emitter origin through the spawn position.
     };
 
-    /** What a particle does when it hits the depth buffer. */
+    // What a particle does when it hits the depth buffer.
     enum class ParticleCollisionResponse : core::u32 {
         eBounce,// Reflects, losing speed by restitution ( normal ) and friction ( tangent ).
         eStop,  // Rests on the surface.
@@ -207,7 +207,7 @@ namespace mikoto::renderer {
         static constexpr core::u32 kFriction{ 2 };   // Fraction of the tangential speed lost by a bounce.
     };
 
-    /** A parameter value: curves use mCurve, every other kind mValue. */
+    // A parameter value: curves use mCurve, every other kind mValue.
     struct ParticleParameter {
         core::float4 mValue{};
         ParticleCurve mCurve{};
@@ -215,13 +215,14 @@ namespace mikoto::renderer {
         auto operator==( const ParticleParameter &other ) const -> bool = default;
     };
 
-    /** Where the editor's emitter graph draws a node. The runtime ignores it; the editor lays out unplaced nodes. */
+    // Where the editor's emitter graph draws a node. The runtime ignores it; the editor lays out unplaced nodes.
     struct ParticleGraphPosition {
         core::float2 mPosition{};
         bool mPlaced{};
 
-        /** [ x, y ], or null when unplaced. */
+        // [ x, y ], or null when unplaced.
         auto Serialize( YAML::Emitter &out ) const -> void;
+
         MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> ParticleGraphPosition;
 
         auto operator==( const ParticleGraphPosition &other ) const -> bool = default;
@@ -237,33 +238,33 @@ namespace mikoto::renderer {
         // Carried by the module, so the node keeps its place when the stack is reordered.
         ParticleGraphPosition mGraph{};
 
-        /** A module of @p type with every parameter at its default. */
-        MKT_NODISCARD static auto Create( ParticleModuleType type ) -> ParticleModule;
-
-        MKT_NODISCARD auto GetDescriptor() const -> const ParticleModuleDescriptor &;
-
-        MKT_NODISCARD auto GetFloat( core::u32 index ) const -> core::f32;
-        MKT_NODISCARD auto GetFloat3( core::u32 index ) const -> core::float3;
-        MKT_NODISCARD auto GetColor( core::u32 index ) const -> core::float4;
-        MKT_NODISCARD auto GetBool( core::u32 index ) const -> bool;
-        MKT_NODISCARD auto GetOption( core::u32 index ) const -> core::u32;
-        MKT_NODISCARD auto GetCurve( core::u32 index ) const -> const ParticleCurve &;
-
-        auto SetValue( core::u32 index, const core::float4 &value ) -> ParticleModule &;
-        auto SetCurve( core::u32 index, const ParticleCurve &curve ) -> ParticleModule &;
-
-        /** Clamps every parameter to its descriptor's range. */
+        // Clamps every parameter to its descriptor's range.
         auto Sanitize() -> void;
 
         auto Serialize( YAML::Emitter &out ) const -> void;
 
-        /** Throws on an unknown module type or a malformed parameter. Missing parameters keep their defaults. */
+        auto SetValue( core::u32 index, const core::float4 &value ) -> ParticleModule &;
+        auto SetCurve( core::u32 index, const ParticleCurve &curve ) -> ParticleModule &;
+
+        MKT_NODISCARD auto GetBool( core::u32 index ) const -> bool;
+        MKT_NODISCARD auto GetFloat( core::u32 index ) const -> core::f32;
+        MKT_NODISCARD auto GetOption( core::u32 index ) const -> core::u32;
+        MKT_NODISCARD auto GetColor( core::u32 index ) const -> core::float4;
+        MKT_NODISCARD auto GetFloat3( core::u32 index ) const -> core::float3;
+        MKT_NODISCARD auto GetCurve( core::u32 index ) const -> const ParticleCurve &;
+
+        MKT_NODISCARD auto GetDescriptor() const -> const ParticleModuleDescriptor &;
+
+        // A module of @p type with every parameter at its default.
+        MKT_NODISCARD static auto Create( ParticleModuleType type ) -> ParticleModule;
+
+        // Throws on an unknown module type or a malformed parameter. Missing parameters keep their defaults.
         MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> ParticleModule;
 
         auto operator==( const ParticleModule &other ) const -> bool = default;
     };
 
-    /** The instance-local random stream: xorshift32, repeatable per seed without locks. */
+    // The instance-local random stream: xorshift32, repeatable per seed without locks.
     struct ParticleRandom {
         core::u32 mState{ 1 };
 
@@ -271,7 +272,7 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto Signed() -> core::f32;          // [-1, 1)
     };
 
-    /** What the particle spawn stack builds before the emitter transform is applied. */
+    // What the particle spawn stack builds before the emitter transform is applied.
     struct ParticleSpawnState {
         Particle mParticle{};
 
@@ -281,12 +282,12 @@ namespace mikoto::renderer {
         core::f32 mSpeed{};
     };
 
-    /** Runs one particle-spawn module. */
+    // Runs one particle-spawn module.
     auto EvaluateParticleSpawnModule( const ParticleModule &module, ParticleSpawnState &state, ParticleRandom &random ) -> void;
 
-    /** Runs one particle-update module for one step of @p timeStep seconds ( 0 right after spawn ). */
+    // Runs one particle-update module for one step of @p timeStep seconds ( 0 right after spawn ).
     auto EvaluateParticleUpdateModule( const ParticleModule &module, Particle &particle, core::f32 timeStep ) -> void;
 
-}// namespace mikoto::renderer
+}// namespace mikoto::particles
 
-#endif// MIKOTO_RENDERER_PARTICLE_PARTICLE_MODULES_HH
+#endif// MIKOTO_PARTICLES_PARTICLE_MODULES_HH

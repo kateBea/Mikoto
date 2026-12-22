@@ -28,6 +28,7 @@
 namespace mikoto::editor {
     using namespace core;
     using namespace renderer;
+    using namespace particles;
     namespace ed = ax::NodeEditor;
 
     using Kind = ParticleItem::Kind;

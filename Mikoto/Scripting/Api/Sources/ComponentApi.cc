@@ -669,29 +669,29 @@ namespace mikoto::scripting::api {
 
     template<typename Action>
     static auto ForEachEmitter( scene::Actor &self, Action &&action ) -> void {
-        for ( auto &instance: Require<scene::ParticleSimulatorComponent>( self, "ParticleSystem" ).GetInstances() ) {
+        for ( auto &instance: Require<particles::ParticleSimulatorComponent>( self, "ParticleSystem" ).GetInstances() ) {
             action( instance );
         }
     }
 
     auto ParticleSystem::Exists( scene::Actor &self ) -> bool {
-        return self.HasComponent<scene::ParticleSimulatorComponent>();
+        return self.HasComponent<particles::ParticleSimulatorComponent>();
     }
 
     auto ParticleSystem::Play( scene::Actor &self ) -> void {
-        ForEachEmitter( self, []( renderer::ParticleEmitterInstance &instance ) { instance.Play(); } );
+        ForEachEmitter( self, []( particles::ParticleEmitterInstance &instance ) { instance.Play(); } );
     }
 
     auto ParticleSystem::Pause( scene::Actor &self ) -> void {
-        ForEachEmitter( self, []( renderer::ParticleEmitterInstance &instance ) { instance.Pause(); } );
+        ForEachEmitter( self, []( particles::ParticleEmitterInstance &instance ) { instance.Pause(); } );
     }
 
     auto ParticleSystem::Stop( scene::Actor &self, bool clear ) -> void {
-        ForEachEmitter( self, [clear]( renderer::ParticleEmitterInstance &instance ) { instance.Stop( clear ); } );
+        ForEachEmitter( self, [clear]( particles::ParticleEmitterInstance &instance ) { instance.Stop( clear ); } );
     }
 
     auto ParticleSystem::Restart( scene::Actor &self ) -> void {
-        ForEachEmitter( self, []( renderer::ParticleEmitterInstance &instance ) { instance.Restart(); } );
+        ForEachEmitter( self, []( particles::ParticleEmitterInstance &instance ) { instance.Restart(); } );
     }
 
     // ---------------------------------------------------------------- Text

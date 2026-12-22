@@ -16,8 +16,8 @@
 #define MIKOTO_PANELS_PARTICLE_SIMULATION_PANEL_HH
 
 #include <Renderer/Core/SceneRenderer.hh>
-#include <Renderer/Particle/ParticleEmitter.hh>
-#include <Renderer/Particle/ParticleRecipeV1.hh>
+#include <Particles/ParticleEmitter.hh>
+#include <Particles/ParticleEmitterPreset.hh>
 
 #include <Scene/World.hh>
 #include <Scene/SceneCamera.hh>
@@ -50,7 +50,7 @@ namespace mikoto::editor {
         auto OnRender( core::f32 timeStep ) -> void override;
         /** Opens a saved recipe without retaining pointers into the active scene. */
         auto OpenAsset( const filesystem::Path& path ) -> void;
-        auto EditEffect( const asset::ParticleEffectHandle& effect ) -> void;
+        auto EditEffect( const particles::ParticleEffectHandle& effect ) -> void;
 
     private:
         auto InitializePreview() -> void;
@@ -62,8 +62,8 @@ namespace mikoto::editor {
         auto DrawDescription() -> void;
         auto DrawGraph() -> void;
         auto DrawStatistics() -> void;
-        auto SetRecipe( const renderer::ParticleRecipeV1& recipe ) -> void;
-        auto ReplaceEmitter( renderer::ParticleEmitterDescription description ) -> void;
+        auto SetPreset( const particles::ParticleEmitterPreset& preset ) -> void;
+        auto ReplaceEmitter( particles::ParticleEmitterDescription description ) -> void;
         auto SelectEmitter( core::usize index ) -> void;
         auto RefreshPreview() -> void;
         auto SaveAsset( bool saveAs ) -> void;
@@ -72,7 +72,7 @@ namespace mikoto::editor {
         // list of emitter handles: undo keeps them alive, no copies.
         struct UndoState {
             filesystem::Path mPath{};
-            eastl::vector<renderer::ParticleEmitterHandle> mEmitters{};
+            eastl::vector<particles::ParticleEmitterHandle> mEmitters{};
 
             MKT_NODISCARD friend auto operator==( const UndoState &left, const UndoState &right ) -> bool {
                 return left.mPath.GetPath() == right.mPath.GetPath() && left.mEmitters.size() == right.mEmitters.size() &&
@@ -91,10 +91,10 @@ namespace mikoto::editor {
         entt::entity mSimulator{ entt::null };
         entt::entity mGround{ entt::null };
 
-        eastl::vector<renderer::ParticleEmitterHandle> mEmitters{};
+        eastl::vector<particles::ParticleEmitterHandle> mEmitters{};
         core::usize mSelectedEmitter{};
-        renderer::ParticleEmitterDescription mDescription{};// The selected emitter, as edited.
-        renderer::ParticleSimulationMode mMode{ renderer::ParticleSimulationMode::eGpu };
+        particles::ParticleEmitterDescription mDescription{};// The selected emitter, as edited.
+        particles::ParticleSimulationMode mMode{ particles::ParticleSimulationMode::eGpu };
 
         ParticleGraphEditor mGraph{};
         eastl::optional<ParticleItem> mFocus{};// Selected in the graph: opened in the properties next frame.

@@ -16,7 +16,7 @@
 // request, takes a particle from the dead list ( within the emitter's capacity ), runs the
 // particle spawn stack, places the particle in world space and joins the next alive list.
 
-#include "base/ParticleGpu.slang"
+#include "ParticleGpu.slang"
 
 struct SpawnParameters {
     Pointer mPool;

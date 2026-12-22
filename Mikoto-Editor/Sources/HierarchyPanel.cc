@@ -121,7 +121,7 @@ namespace mikoto::editor {
             { ICON_MD_WB_CLOUDY, "Sky Light", entity.HasComponent<scene::SkyLightComponent>() },
             { ICON_MD_CLOUD, "volume_cloud", entity.HasComponent<scene::CloudComponent>() },
             { ICON_MD_BLUR_ON, "volume_fog", entity.HasComponent<scene::FogComponent>() },
-            { ICON_MD_GRAIN, "particle_simulator_component", entity.HasComponent<scene::ParticleSimulatorComponent>() },
+            { ICON_MD_GRAIN, "particle_simulator_component", entity.HasComponent<particles::ParticleSimulatorComponent>() },
             { ICON_MD_TEXT_FIELDS, "hierarchy_text", entity.HasComponent<scene::TextComponent>() },
             { ICON_MD_DASHBOARD, "hierarchy_canvas", entity.HasComponent<scene::CanvasComponent>() },
             { ICON_MD_MOVIE, "hierarchy_video", entity.HasComponent<scene::VideoComponent>() },

@@ -32,7 +32,7 @@ namespace mikoto::editor {
         ParticleMaterialPreview( renderer::rhi::IGpuDevice* device, const asset::ModelHandle& ground );
 
         MKT_NODISCARD auto Render(
-            const material::ParticleMaterialHandle& material,
+            const particles::ParticleMaterialHandle& material,
             const renderer::ThumbnailPreviewSettings& settings,
             const asset::AssetHandle<asset::Texture>& environment,
             core::f32 timeStep,
@@ -47,7 +47,7 @@ namespace mikoto::editor {
 
         scene::SceneCamera mCamera{};
 
-        material::ParticleMaterialHandle mMaterial{};
+        particles::ParticleMaterialHandle mMaterial{};
         renderer::rhi::TextureHandle mEnvironment{};
         core::Ref<material::SkyboxMaterial> mSkybox{};
         core::Ref<material::PostProcessMaterial> mPostProcess{};

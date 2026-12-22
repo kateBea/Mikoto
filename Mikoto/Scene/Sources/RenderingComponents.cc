@@ -170,61 +170,6 @@ namespace mikoto::scene {
         }
     }
 
-    ParticleSimulatorComponent::ParticleSimulatorComponent() {
-        SetEffect( asset::ParticleEffectHandle::New(
-            eastl::vector<renderer::ParticleEmitterHandle>{ renderer::ParticleEmitterHandle::New() } ) );
-    }
-
-    auto ParticleSimulatorComponent::SetEffect( asset::ParticleEffectHandle effect ) -> void {
-        eastl::vector<renderer::ParticleEmitterInstance> instances{};
-
-        if ( effect ) {
-            instances.reserve( effect->GetEmitters().size() );
-            for ( const auto &emitter: effect->GetEmitters() ) {
-                instances.emplace_back( emitter ).SetSimulationMode( mSimulationMode );
-            }
-        }
-
-        mEffect = eastl::move( effect );
-        mInstances = eastl::move( instances );
-    }
-
-    auto ParticleSimulatorComponent::SetEmitter( core::usize index, renderer::ParticleEmitterHandle emitter ) -> void {
-        auto emitters{ mEffect->GetEmitters() };
-        emitters.at( index ) = emitter;
-        mEffect = asset::ParticleEffectHandle::New( eastl::move( emitters ) );
-        mInstances[index].SetEmitter( eastl::move( emitter ) );
-    }
-
-    auto ParticleSimulatorComponent::SetSimulationMode( renderer::ParticleSimulationMode mode ) -> void {
-        mSimulationMode = mode == renderer::ParticleSimulationMode::eGpu ? mode : renderer::ParticleSimulationMode::eCpu;
-        for ( auto &instance: mInstances ) {
-            instance.SetSimulationMode( mSimulationMode );
-        }
-    }
-
-    auto ParticleSimulatorComponent::GetSimulationMode() const -> renderer::ParticleSimulationMode {
-        return mSimulationMode;
-    }
-
-    auto ParticleSimulatorComponent::Update( core::f32 timeStep, const core::float4x4 &world, core::u64 seed ) -> void {
-        for ( auto &instance: mInstances ) {
-            instance.Update( timeStep, world, seed++ );
-        }
-    }
-
-    auto ParticleSimulatorComponent::GetEffect() const -> const asset::ParticleEffectHandle & {
-        return mEffect;
-    }
-
-    auto ParticleSimulatorComponent::GetInstances() -> eastl::span<renderer::ParticleEmitterInstance> {
-        return { mInstances.data(), mInstances.size() };
-    }
-
-    auto ParticleSimulatorComponent::GetInstances() const -> eastl::span<const renderer::ParticleEmitterInstance> {
-        return { mInstances.data(), mInstances.size() };
-    }
-
     CanvasComponent::CanvasComponent( const scene::Camera *camera ) {
         mCanvas.SetCamera( camera );
     }

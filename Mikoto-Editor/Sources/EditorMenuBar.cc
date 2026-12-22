@@ -448,7 +448,7 @@ namespace mikoto::editor {
             if ( EditorBeginMenu( imgui::widget::LocalizedLabel( "editor_layer_effects", "Effects" ).c_str() ) ) {
                 if ( EditorMenuItem( MKT_LOC( "particle_simulator_component" ).c_str() ) ) {
                     if ( auto *entity{ mContext.mEditorState->mActiveScene->CreateActor( MKT_LOC( "particle_simulator_component" ) ) } ) {
-                        entity->AddComponent<scene::ParticleSimulatorComponent>();
+                        entity->AddComponent<particles::ParticleSimulatorComponent>();
                     }
                 }
 

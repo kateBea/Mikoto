@@ -16,6 +16,9 @@
 #define MIKOTO_RENDERER_WORLD_VIEW_STATE_HH
 
 #include <EASTL/array.h>
+#include <EASTL/hash_map.h>
+#include <EASTL/string.h>
+#include <EASTL/vector.h>
 #include <EASTL/unique_ptr.h>
 
 #include <Core/Core.hh>
@@ -24,6 +27,7 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/Renderer.hh>
 #include <Renderer/Core/SceneRenderer.hh>
+#include <Renderer/Core/ViewFeature.hh>
 #include <Renderer/ForwardRenderer/Passes/AtmosphereModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/CaptureModule.hh>
@@ -44,7 +48,6 @@
 #include <Renderer/ForwardRenderer/Passes/MaterialModule.hh>
 #include <Renderer/ForwardRenderer/Passes/MousePickingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/OutlineModule.hh>
-#include <Renderer/ForwardRenderer/Passes/ParticleSimulationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PathTracingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PostProcessModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
@@ -71,8 +74,6 @@ namespace mikoto::renderer {
 
     class WorldRenderState;
 
-    // Mesh-drawing passes the armature-only view hides ( ForwardRenderer kSurfacePasses ).
-    inline constexpr core::usize kArmatureHiddenPassCount{ 9 };
 
     /**
      * Everything the shape of a view's frame graph depends on: graph settings and what the
@@ -177,7 +178,9 @@ namespace mikoto::renderer {
         // Simulations
         WeatherModule mWeatherModule{ mTargetResolution };
         WaterSimulationModule mWaterSimulation{ mTargetResolution };
-        ParticleSimulationModule mParticleSimulation{ mTargetResolution };
+
+        // Features of other modules ( particles ), one each, from ViewFeatureRegistry.
+        eastl::vector<eastl::unique_ptr<IViewFeature>> mFeatures{ ViewFeatureRegistry::Create( mTargetResolution ) };
 
         // Scene shading
         AtmosphereModule mAtmosModule{ mTargetResolution };
@@ -215,7 +218,8 @@ namespace mikoto::renderer {
 
         // Debug passes
         bool mArmatureMeshesHidden{};
-        eastl::array<bool, kArmatureHiddenPassCount> mArmatureHiddenPasses{};// one per ForwardRenderer kSurfacePasses
+        // Whether each pass the armature-only view hid was alive before, by name.
+        eastl::hash_map<eastl::string, bool> mArmatureHiddenPasses{};
         DebugModule mDebugPasses{ mTargetResolution };
         MaterialModule mMaterialModule{ mTargetResolution };
         DebugOverlayModule mDebugOverlayModule{ mTargetResolution };

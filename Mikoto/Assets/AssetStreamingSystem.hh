@@ -42,7 +42,7 @@
 #include <Assets/AssetAnimation.hh>
 #include <Assets/AssetLoadRegistry.hh>
 #include <Assets/AssetScriptSource.hh>
-#include <Assets/AssetParticleEffect.hh>
+#include <Particles/ParticleEffect.hh>
 
 #include <Material/Material.hh>
 
@@ -164,7 +164,7 @@ namespace mikoto::asset {
             AssetLoadRegistry<Skeleton>,
             AssetLoadRegistry<Skybox>,
             AssetLoadRegistry<Sprite>,
-            AssetLoadRegistry<ParticleEffect>,
+            AssetLoadRegistry<particles::ParticleEffect>,
             AssetLoadRegistry<VideoClip>> mRegistries{};
 
         bool mAccepting{};

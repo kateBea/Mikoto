@@ -50,14 +50,14 @@
 #include <Assets/MeshFactory.hh>
 #include <Assets/FontFactory.hh>
 #include <Assets/AssetTexture.hh>
-#include <Assets/AssetParticleEffect.hh>
+#include <Particles/ParticleEffect.hh>
 #include <Assets/AssetStreamingSystem.hh>
 
 #include <Material/Graph/MaterialDocument.hh>
 #include <Material/Graph/MaterialParameterCollection.hh>
 #include <Material/SkyboxMaterial.hh>
 #include <Material/SurfaceMaterial.hh>
-#include <Material/ParticleMaterial.hh>
+#include <Particles/ParticleMaterial.hh>
 #include <Material/PostProcessMaterial.hh>
 
 #include <Audio/AudioClip.hh>
@@ -242,7 +242,7 @@ namespace mikoto::asset {
         MKT_NODISCARD auto CreateMaterial( const material::SurfaceMaterialDescription& spec) -> material::MaterialHandle;
         MKT_NODISCARD auto CreateMaterial( const material::SkyboxMaterialDescription& desc) -> material::MaterialHandle;
         MKT_NODISCARD auto CreateMaterial( const material::PostProcessMaterialDescription& desc) -> material::MaterialHandle;
-        MKT_NODISCARD auto CreateMaterial( const material::ParticleMaterialDescription& desc ) -> material::MaterialHandle;
+        MKT_NODISCARD auto CreateMaterial( const particles::ParticleMaterialDescription& desc ) -> material::MaterialHandle;
 
         MKT_NODISCARD auto SaveAssetMetadata( const AssetMetadata& metadata, const filesystem::Path& cacheRoot ) -> bool;
         MKT_NODISCARD auto LoadAssetMetadata( const filesystem::Path& path, AssetType type, const filesystem::Path& cacheRoot ) -> AssetMetadata;
@@ -320,7 +320,7 @@ namespace mikoto::asset {
         MKT_NODISCARD auto ImportAsset( const MaterialLoadDescription &description ) -> core::Ref<Material>;
         MKT_NODISCARD auto ImportAsset( const AnimationLoadDescription &description ) -> core::Ref<Animation>;
         MKT_NODISCARD auto ImportAsset( const SkeletonLoadDescription &description ) -> core::Ref<Skeleton>;
-        MKT_NODISCARD auto ImportAsset( const ParticleEffectLoadDescription &description ) -> core::Ref<ParticleEffect>;
+        MKT_NODISCARD auto ImportAsset( const particles::ParticleEffectLoadDescription &description ) -> core::Ref<particles::ParticleEffect>;
         MKT_NODISCARD auto ImportAsset( const SkyboxLoadDescription &description ) -> core::Ref<Skybox>;
         MKT_NODISCARD auto ImportAsset( const SpriteLoadDescription &description ) -> core::Ref<Sprite>;
 
@@ -337,7 +337,7 @@ namespace mikoto::asset {
         MKT_NODISCARD auto LoadFont( const asset::FontLoadDescription &description ) -> renderer::FontHandle;
 
         MKT_NODISCARD auto LoadMaterial( const filesystem::Path &uri ) -> material::MaterialHandle;
-        MKT_NODISCARD auto LoadParticleEffect( const ParticleEffectLoadDescription& description ) -> core::Ref<ParticleEffect>;
+        MKT_NODISCARD auto LoadParticleEffect( const particles::ParticleEffectLoadDescription& description ) -> core::Ref<particles::ParticleEffect>;
         MKT_NODISCARD auto RegisterMetadata( const filesystem::Path &path, AssetType type ) -> AssetID;
         MKT_NODISCARD auto CreateTextureResource( const filesystem::Path& path ) -> renderer::rhi::TextureHandle;
 

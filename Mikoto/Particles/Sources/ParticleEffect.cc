@@ -24,27 +24,26 @@
 
 #include <Filesystem/FileService.hh>
 
-#include <Assets/AssetParticleEffect.hh>
+#include <Particles/ParticleEffect.hh>
 #include <Assets/AssetRegistryService.hh>
 
-#include <Renderer/Particle/ParticleEmitter.hh>
-#include <Renderer/Particle/ParticleRecipeV1.hh>
+#include <Particles/ParticleEmitter.hh>
 
-namespace mikoto::asset {
+namespace mikoto::particles {
+
+    using namespace mikoto::asset;
 
     using namespace mikoto::core;
 
-    // Version 1 stored each emitter's fixed recipe under "Settings"; version 2 stores the
-    // emitter description ( module stacks ) under "Emitter".
-    static constexpr u32 kRecipeVersion{ 1 };
-    static constexpr u32 kStackVersion{ 2 };
+    // Each entry holds its emitter's description ( module stacks ) under "Emitter".
+    static constexpr u32 kFormatVersion{ 2 };
 
     static auto GetEffectDirectory( const filesystem::Path &effectFile ) -> std::filesystem::path {
         return effectFile.IsEmpty() ? std::filesystem::path{} : effectFile.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path();
     }
 
     // The material path, relative to the effect file when the effect has one.
-    static auto WriteMaterialPath( YAML::Emitter &out, const material::ParticleMaterialHandle &material, const std::filesystem::path &directory ) -> void {
+    static auto WriteMaterialPath( YAML::Emitter &out, const particles::ParticleMaterialHandle &material, const std::filesystem::path &directory ) -> void {
         const auto &source{ material->GetSourcePath() };
 
         if ( source.IsEmpty() ) {
@@ -59,7 +58,7 @@ namespace mikoto::asset {
             << eastl::string{ reinterpret_cast<const char *>( utf8.data() ), utf8.size() }.c_str();
     }
 
-    static auto ReadMaterial( const YAML::Node &entry, const filesystem::Path &effectFile ) -> material::ParticleMaterialHandle {
+    static auto ReadMaterial( const YAML::Node &entry, const filesystem::Path &effectFile ) -> particles::ParticleMaterialHandle {
         const auto materialPath{ entry["MaterialPath"] };
 
         if ( !materialPath ) {
@@ -75,14 +74,14 @@ namespace mikoto::asset {
         const auto asset{ AssetRegistryService::Get()->LoadNow<Material>( filesystem::Path{ path.lexically_normal() } ).Get() };
         const auto material{ asset ? asset->GetResource() : material::MaterialHandle{} };
 
-        if ( !dynamic_cast<const material::ParticleMaterial *>( material.GetPtr() ) ) {
+        if ( !dynamic_cast<const particles::ParticleMaterial *>( material.GetPtr() ) ) {
             MKT_THROW_RUNTIME_ERROR( "Particle emitter material must be a valid particle material asset." );
         }
 
-        return material.As<material::ParticleMaterial>();
+        return material.As<particles::ParticleMaterial>();
     }
 
-    ParticleEffect::ParticleEffect( eastl::vector<renderer::ParticleEmitterHandle> emitters )
+    ParticleEffect::ParticleEffect( eastl::vector<particles::ParticleEmitterHandle> emitters )
         : mEmitters{ eastl::move( emitters ) } {
     }
 
@@ -91,7 +90,7 @@ namespace mikoto::asset {
 
         const auto directory{ GetEffectDirectory( effectFile ) };
 
-        out << YAML::BeginMap << YAML::Key << "Version" << YAML::Value << kStackVersion;
+        out << YAML::BeginMap << YAML::Key << "Version" << YAML::Value << kFormatVersion;
         out << YAML::Key << "Emitters" << YAML::Value << YAML::BeginSeq;
 
         for ( const auto &emitter: mEmitters ) {
@@ -109,41 +108,28 @@ namespace mikoto::asset {
     }
 
     auto ParticleEffect::Deserialize( const YAML::Node &node, const filesystem::Path &effectFile ) -> ParticleEffectHandle {
-        eastl::vector<renderer::ParticleEmitterHandle> emitters{};
-        const auto entries{ node["Emitters"] };
-
-        // The first effect and scene formats stored one emitter's recipe directly.
-        if ( !entries ) {
-            emitters.push_back( renderer::ParticleEmitterHandle::New( renderer::ParticleRecipeV1::Deserialize( node ).ToDescription() ) );
-            return ParticleEffectHandle::New( eastl::move( emitters ) );
-        }
-
-        const auto version{ node["Version"].as<u32>( 0 ) };
-
-        if ( ( version != kRecipeVersion && version != kStackVersion ) || !entries.IsSequence() ) {
+        if ( !node || !node.IsMap() || node["Version"].as<u32>( 0 ) != kFormatVersion || !node["Emitters"] || !node["Emitters"].IsSequence() ) {
             MKT_THROW_RUNTIME_ERROR( "Invalid particle effect version or emitter list." );
         }
 
-        const auto key{ version == kRecipeVersion ? "Settings" : "Emitter" };
+        const auto entries{ node["Emitters"] };
+        eastl::vector<particles::ParticleEmitterHandle> emitters{};
         emitters.reserve( entries.size() );
 
         for ( const auto &entry: entries ) {
-            if ( !entry.IsMap() || !entry[key].IsMap() ) {
+            if ( !entry.IsMap() || !entry["Emitter"] ) {
                 MKT_THROW_RUNTIME_ERROR( "Missing particle emitter description." );
             }
 
-            auto description{ version == kRecipeVersion ?
-                renderer::ParticleRecipeV1::Deserialize( entry[key] ).ToDescription() :
-                renderer::ParticleEmitterDescription::Deserialize( entry[key] ) };
-
+            auto description{ particles::ParticleEmitterDescription::Deserialize( entry["Emitter"] ) };
             description.mMaterial = ReadMaterial( entry, effectFile );
-            emitters.push_back( renderer::ParticleEmitterHandle::New( eastl::move( description ) ) );
+            emitters.push_back( particles::ParticleEmitterHandle::New( eastl::move( description ) ) );
         }
 
         return ParticleEffectHandle::New( eastl::move( emitters ) );
     }
 
-    auto ParticleEffect::GetEmitters() const -> const eastl::vector<renderer::ParticleEmitterHandle> & {
+    auto ParticleEffect::GetEmitters() const -> const eastl::vector<particles::ParticleEmitterHandle> & {
         return mEmitters;
     }
 
@@ -156,8 +142,8 @@ namespace mikoto::asset {
             }
         }
 
-        return { sizeof( *this ) + mEmitters.capacity() * sizeof( renderer::ParticleEmitterHandle ) +
-            mEmitters.size() * sizeof( renderer::ParticleEmitter ) + modules * sizeof( renderer::ParticleModule ), 0 };
+        return { sizeof( *this ) + mEmitters.capacity() * sizeof( particles::ParticleEmitterHandle ) +
+            mEmitters.size() * sizeof( particles::ParticleEmitter ) + modules * sizeof( particles::ParticleModule ), 0 };
     }
 
     auto ParticleEffect::Save( const filesystem::Path &path ) const -> void {
@@ -181,4 +167,4 @@ namespace mikoto::asset {
         file->Write( eastl::string_view{ out.c_str(), out.size() } );
     }
 
-}// namespace mikoto::asset
+}// namespace mikoto::particles

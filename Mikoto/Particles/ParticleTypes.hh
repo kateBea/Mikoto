@@ -21,8 +21,8 @@
 // https://dev.epicgames.com/documentation/en-us/unreal-engine/overview-of-niagara-effects-for-unreal-engine
 // =================================================
 
-#ifndef MIKOTO_RENDERER_PARTICLE_PARTICLE_TYPES_HH
-#define MIKOTO_RENDERER_PARTICLE_PARTICLE_TYPES_HH
+#ifndef MIKOTO_PARTICLES_PARTICLE_TYPES_HH
+#define MIKOTO_PARTICLES_PARTICLE_TYPES_HH
 
 #include <type_traits>
 
@@ -31,7 +31,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-namespace mikoto::renderer {
+namespace mikoto::particles {
 
     inline constexpr core::u32 kMaxEmitterParticles{ 16384 };
     inline constexpr core::u32 kMaxRenderedParticles{ 65536 };
@@ -48,7 +48,7 @@ namespace mikoto::renderer {
         eGpu
     };
 
-    /** The four module stacks of an emitter, in execution order within a frame. */
+    // The four module stacks of an emitter, in execution order within a frame.
     enum class ParticleStage : core::u8 {
         eEmitterSpawn,  // Once, when the emitter starts.
         eEmitterUpdate, // Once per simulation step: decides how many particles spawn.
@@ -58,7 +58,7 @@ namespace mikoto::renderer {
 
     inline constexpr core::u32 kParticleStageCount{ 4 };
 
-    /** How the sprite renderer orients a particle's quad. */
+    // How the sprite renderer orients a particle's quad.
     enum class ParticleFacing : core::u32 {
         eCamera,   // Faces the camera; the particle rotation spins it in the view plane.
         eVelocity, // Stretched along the velocity on screen, like sparks; rotation is ignored.
@@ -70,7 +70,7 @@ namespace mikoto::renderer {
         eAdditive,// Adds light; order does not matter, so it is never sorted.
     };
 
-    /** Which cell of a sub-UV flipbook a particle shows. */
+    // Which cell of a sub-UV flipbook a particle shows.
     enum class ParticleFlipbookMode : core::u32 {
         eByAge, // Plays through the cells over the particle's life.
         eRandom,// One random cell per particle, kept for its whole life.
@@ -88,20 +88,21 @@ namespace mikoto::renderer {
         eastl::array<core::f32, kMaxKeys> mTimes{};
         eastl::array<core::float4, kMaxKeys> mValues{};
 
-        /** One key: the curve holds @p value over the whole life. */
-        MKT_NODISCARD static auto Constant( const core::float4 &value ) -> ParticleCurve;
-
-        /** Two keys: @p birth at age 0 to @p death at age 1. */
-        MKT_NODISCARD static auto Line( const core::float4 &birth, const core::float4 &death ) -> ParticleCurve;
-
-        /** Inserts a key in time order; ignored when the curve is full. */
-        auto AddKey( core::f32 time, const core::float4 &value ) -> void;
-        auto RemoveKey( core::u32 index ) -> void;
-
-        /** Puts keys back in time order and clamps times to [0, 1]. */
+        // Puts keys back in time order and clamps times to [0, 1].
         auto Sanitize() -> void;
 
+        auto RemoveKey( core::u32 index ) -> void;
+
+        // Inserts a key in time order; ignored when the curve is full.
+        auto AddKey( core::f32 time, const core::float4 &value ) -> void;
+
         MKT_NODISCARD auto Evaluate( core::f32 age ) const -> core::float4;
+
+        // One key: the curve holds @p value over the whole life.
+        MKT_NODISCARD static auto Constant( const core::float4 &value ) -> ParticleCurve;
+
+        // Two keys: @p birth at age 0 to @p death at age 1.
+        MKT_NODISCARD static auto Line( const core::float4 &birth, const core::float4 &death ) -> ParticleCurve;
 
         auto operator==( const ParticleCurve &other ) const -> bool;
     };
@@ -135,7 +136,7 @@ namespace mikoto::renderer {
     };
 
     /**
-     * One billboard, as the sprite renderer draws it ( base/Particle.slang ). CPU emitters
+     * One billboard, as the sprite renderer draws it ( particles/Particle.slang ). CPU emitters
      * write it raw; the gather pass finishes it on the GPU for every emitter alike: tint,
      * colour gradient, flipbook cell and the sort key.
      */
@@ -148,6 +149,6 @@ namespace mikoto::renderer {
         core::uint4 mData{ kInvalidParticleTextureIndex, 0, 0, 0 };
     };
 
-}// namespace mikoto::renderer
+}// namespace mikoto::particles
 
-#endif// MIKOTO_RENDERER_PARTICLE_PARTICLE_TYPES_HH
+#endif// MIKOTO_PARTICLES_PARTICLE_TYPES_HH

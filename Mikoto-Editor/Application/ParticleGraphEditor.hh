@@ -20,7 +20,7 @@
 
 #include <ImGui/GraphEditor.hh>
 
-#include <Renderer/Particle/ParticleEmitter.hh>
+#include <Particles/ParticleEmitter.hh>
 
 #include <Application/ParticleProperties.hh>
 
@@ -40,14 +40,14 @@ namespace mikoto::editor {
         auto Reset() -> void;
 
         /** Add module, auto layout, frame all. @return True when the description changed. */
-        auto DrawToolbar( renderer::ParticleEmitterDescription &description ) -> bool;
+        auto DrawToolbar( particles::ParticleEmitterDescription &description ) -> bool;
 
         /** Draws and edits the canvas.
          * @param revision Changes whenever the description is replaced ( the emitter's address ):
          * node positions are then taken from the description again.
          * @return True when the description changed.
          */
-        auto Render( renderer::ParticleEmitterDescription &description, const void *revision ) -> bool;
+        auto Render( particles::ParticleEmitterDescription &description, const void *revision ) -> bool;
 
         /** The node the user selected since the last call, once. */
         MKT_NODISCARD auto TakeSelection() -> eastl::optional<ParticleItem>;
@@ -61,19 +61,19 @@ namespace mikoto::editor {
 
         // Where a new or moved module goes: the stage, and its index in the stack.
         struct Slot {
-            renderer::ParticleStage mStage{};
+            particles::ParticleStage mStage{};
             core::u32 mIndex{};
         };
 
-        auto Collect( const renderer::ParticleEmitterDescription &description ) -> void;
-        auto DrawNode( renderer::ParticleEmitterDescription &description, const Node &node, core::usize order ) -> bool;
-        auto EditLinks( renderer::ParticleEmitterDescription &description ) -> bool;
-        auto DrawModuleSearch( renderer::ParticleEmitterDescription &description ) -> bool;
-        auto CommitPositions( renderer::ParticleEmitterDescription &description ) -> bool;
+        auto Collect( const particles::ParticleEmitterDescription &description ) -> void;
+        auto DrawNode( particles::ParticleEmitterDescription &description, const Node &node, core::usize order ) -> bool;
+        auto EditLinks( particles::ParticleEmitterDescription &description ) -> bool;
+        auto DrawModuleSearch( particles::ParticleEmitterDescription &description ) -> bool;
+        auto CommitPositions( particles::ParticleEmitterDescription &description ) -> bool;
 
         MKT_NODISCARD auto FindNode( core::u64 key ) const -> const Node *;
-        MKT_NODISCARD auto SlotAfter( const ParticleItem &item, const renderer::ParticleEmitterDescription &description ) const -> eastl::optional<Slot>;
-        MKT_NODISCARD auto SlotBefore( const ParticleItem &item, const renderer::ParticleEmitterDescription &description ) const -> eastl::optional<Slot>;
+        MKT_NODISCARD auto SlotAfter( const ParticleItem &item, const particles::ParticleEmitterDescription &description ) const -> eastl::optional<Slot>;
+        MKT_NODISCARD auto SlotBefore( const ParticleItem &item, const particles::ParticleEmitterDescription &description ) const -> eastl::optional<Slot>;
 
         imgui::NodeEditorContext mContext{};
         imgui::GraphNodeSearch mSearch{};

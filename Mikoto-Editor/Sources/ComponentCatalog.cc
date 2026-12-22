@@ -91,7 +91,7 @@ namespace mikoto::editor {
             MakeEntry<scene::WaterInteractorComponent>( eRendering, "WaterInteractorComponent", "Water interactor" ),
             MakeEntry<scene::WaterSimulationComponent>( eRendering, "WaterSimulationComponent", "Water simulation", "water_simulation" ),
             MakeEntry<scene::TextureRenderComponent>( eRendering, "TextureRenderComponent", "Texture Render", "component_menu_texture_render" ),
-            MakeEntry<scene::ParticleSimulatorComponent>( eRendering, "ParticleSimulatorComponent", "Particle effect", "particle_effect_asset" ),
+            MakeEntry<particles::ParticleSimulatorComponent>( eRendering, "ParticleSimulatorComponent", "Particle effect", "particle_effect_asset" ),
             MakeEntry<scene::GroomComponent>( eRendering, "GroomComponent", "Hair and fur", "component_menu_groom" ),
             MakeEntry<scene::SpriteRendererComponent>( eRendering, "SpriteRendererComponent", "Sprite renderer", "inspector_sprite_renderer" ),
             MakeEntry<scene::TilemapComponent>( eRendering, "TilemapComponent", "Tilemap", "inspector_tilemap" ),

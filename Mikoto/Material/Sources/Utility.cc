@@ -25,7 +25,7 @@
 #include <Material/VideoMaterial.hh>
 #include <Material/VolumeMaterial.hh>
 #include <Material/SkyboxMaterial.hh>
-#include <Material/ParticleMaterial.hh>
+#include <Particles/ParticleMaterial.hh>
 #include <Material/PostProcessMaterial.hh>
 
 namespace mikoto::material {
@@ -60,7 +60,7 @@ namespace mikoto::material {
             material = core::Ref<VolumeMaterial>::New();
         }
         else if ( type == "ParticleMaterial" ) {
-            material = core::Ref<ParticleMaterial>::New();
+            material = core::Ref<particles::ParticleMaterial>::New();
         }
         else if ( type == "TextMaterial" ) {
             material = core::Ref<TextMaterial>::New();
@@ -93,7 +93,7 @@ namespace mikoto::material {
             return value->GetSourcePath();
         }
 
-        if ( const auto* value{ dynamic_cast<const ParticleMaterial*>( &material ) } ) {
+        if ( const auto* value{ dynamic_cast<const particles::ParticleMaterial*>( &material ) } ) {
             return value->GetSourcePath();
         }
 
@@ -188,8 +188,8 @@ namespace mikoto::material {
             return SurfaceMaterialHandle::New( *value );
         }
 
-        if ( const auto* value{ dynamic_cast<const ParticleMaterial*>( &material ) } ) {
-            return ParticleMaterialHandle::New( *value );
+        if ( const auto* value{ dynamic_cast<const particles::ParticleMaterial*>( &material ) } ) {
+            return particles::ParticleMaterialHandle::New( *value );
         }
 
         if ( const auto* value{ dynamic_cast<const TextMaterial*>( &material ) } ) {

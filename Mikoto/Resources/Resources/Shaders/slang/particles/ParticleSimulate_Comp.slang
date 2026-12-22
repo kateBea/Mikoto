@@ -16,7 +16,7 @@
 // when it outlives its lifetime, when its emitter restarted ( a newer generation ) or went
 // away; the dead return to the dead list and survivors move to the next alive list.
 
-#include "base/ParticleGpu.slang"
+#include "ParticleGpu.slang"
 
 // Depth collision against the main view's depth of the previous frame. Hits closer than the
 // thickness behind the surface count; deeper ones passed behind the object.

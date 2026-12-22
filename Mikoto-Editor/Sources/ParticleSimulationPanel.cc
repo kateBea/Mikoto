@@ -46,13 +46,15 @@
 #include <Renderer/Core/GpuQueryProfiler.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/WorldRenderState.hh>
-#include <Renderer/Particle/ParticleEmitter.hh>
+#include <Particles/ParticleEmitter.hh>
+#include <Particles/ParticleGpu.hh>
 #include <Renderer/Passes/ThumbnailPasses.hh>
 
 namespace mikoto::editor {
     using namespace core;
     using namespace scene;
     using namespace renderer;
+    using namespace particles;
     using namespace renderer::rhi;
     using namespace filesystem;
 
@@ -76,7 +78,7 @@ namespace mikoto::editor {
         mScene = eastl::make_unique<scene::World>( "Particle Preview" );
         auto *entity{ mScene->CreateActor( "Preview simulator" ) };
         mSimulator = entity->Get();
-        entity->AddComponent<scene::ParticleSimulatorComponent>();
+        entity->AddComponent<particles::ParticleSimulatorComponent>();
         entity->GetComponent<scene::TransformComponent>().SetTranslation( { 0, renderer::kPreviewStageElevation, 0 } );
         RefreshPreview();
 
@@ -124,15 +126,15 @@ namespace mikoto::editor {
         EditRendererSettings( *renderer, []( renderer::SceneRenderSettings &settings ) {
             settings.mAmbientOcclusion.mMethod = renderer::AmbientOcclusionMethod::eNone;
         } );
-        entity->GetComponent<scene::ParticleSimulatorComponent>().SetSimulationMode( mMode );
+        entity->GetComponent<particles::ParticleSimulatorComponent>().SetSimulationMode( mMode );
         renderer->Initialize();
         mRenderer = eastl::move( renderer );
     }
 
     auto ParticleSimulationPanel::RefreshPreview() -> void {
         if ( mScene && mSimulator != entt::null ) {
-            auto &simulator{ mScene->GetRegistry().get<scene::ParticleSimulatorComponent>( mSimulator ) };
-            simulator.SetEffect( asset::ParticleEffectHandle::New( mEmitters ) );
+            auto &simulator{ mScene->GetRegistry().get<particles::ParticleSimulatorComponent>( mSimulator ) };
+            simulator.SetEffect( particles::ParticleEffectHandle::New( mEmitters ) );
         }
 
         mElapsed = 0.0f;
@@ -150,7 +152,7 @@ namespace mikoto::editor {
         auto emitter{ ParticleEmitterHandle::New( eastl::move( description ) ) };
 
         if ( mScene && mSimulator != entt::null ) {
-            mScene->GetRegistry().get<scene::ParticleSimulatorComponent>( mSimulator ).SetEmitter( mSelectedEmitter, emitter );
+            mScene->GetRegistry().get<particles::ParticleSimulatorComponent>( mSimulator ).SetEmitter( mSelectedEmitter, emitter );
         }
 
         mEmitters[mSelectedEmitter] = eastl::move( emitter );
@@ -158,18 +160,18 @@ namespace mikoto::editor {
         mUnsaved = true;
     }
 
-    auto ParticleSimulationPanel::SetRecipe( const ParticleRecipeV1 &recipe ) -> void {
+    auto ParticleSimulationPanel::SetPreset( const ParticleEmitterPreset &preset ) -> void {
         if ( mSelectedEmitter >= mEmitters.size() ) {
             return;
         }
 
         // A preset replaces the stacks and keeps the emitter's material.
-        auto description{ recipe.ToDescription() };
+        auto description{ preset.ToDescription() };
         description.mMaterial = mEmitters[mSelectedEmitter]->GetMaterial();
         ReplaceEmitter( eastl::move( description ) );
     }
 
-    auto ParticleSimulationPanel::EditEffect( const asset::ParticleEffectHandle &effect ) -> void {
+    auto ParticleSimulationPanel::EditEffect( const particles::ParticleEffectHandle &effect ) -> void {
         mEmitters.clear();
         if ( effect ) {
             mEmitters = effect->GetEmitters();
@@ -185,7 +187,7 @@ namespace mikoto::editor {
 
     auto ParticleSimulationPanel::OpenAsset( const filesystem::Path &path ) -> void {
         try {
-            const auto effect{ asset::AssetRegistryService::Get()->LoadNow<asset::ParticleEffect>( path ).Get() };
+            const auto effect{ asset::AssetRegistryService::Get()->LoadNow<particles::ParticleEffect>( path ).Get() };
             if ( !effect ) {
                 MKT_THROW_RUNTIME_ERROR( "Cannot load particle effect." );
             }
@@ -207,7 +209,7 @@ namespace mikoto::editor {
         }
 
         if ( !path.IsEmpty() ) {
-            const auto effect{ asset::ParticleEffectHandle::New( mEmitters ) };
+            const auto effect{ particles::ParticleEffectHandle::New( mEmitters ) };
             asset::AssetRegistryService::Get()->Save( *effect.GetPtr(), path );
             mPath = path;
             mUnsaved = false;
@@ -283,7 +285,7 @@ namespace mikoto::editor {
                 const char *names[]{ MKT_LOC( "particle_simulation_default" ).c_str(), "Fountain", "Sparks", "Smoke" };
 
                 if ( ImGui::Selectable( names[preset] ) ) {
-                    renderer::ParticleRecipeV1 settings{};
+                    particles::ParticleEmitterPreset settings{};
 
                     if ( preset == 1 ) {
                         settings.mSpeed = 5;
@@ -317,7 +319,7 @@ namespace mikoto::editor {
                         settings.mEndColor = { 0.5f, 0.5f, 0.52f, 0 };
                     }
 
-                    SetRecipe( settings );
+                    SetPreset( settings );
                 }
             }
 
@@ -338,17 +340,17 @@ namespace mikoto::editor {
 
         mEditorState->ValidateSelection();
         auto *selected{ mEditorState->mSelectedEntity };
-        const bool hasSimulator{ selected && selected->HasComponent<scene::ParticleSimulatorComponent>() };
+        const bool hasSimulator{ selected && selected->HasComponent<particles::ParticleSimulatorComponent>() };
         ImGui::SameLine();
         ImGui::BeginDisabled( !hasSimulator );
 
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "particle_simulation_copy_selected", "Copy selected" ).c_str() ) ) {
-            EditEffect( selected->GetComponent<scene::ParticleSimulatorComponent>().GetEffect() );
+            EditEffect( selected->GetComponent<particles::ParticleSimulatorComponent>().GetEffect() );
         }
 
         ImGui::SameLine();
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "particle_simulation_apply_to_selected", "Apply to selected" ).c_str() ) ) {
-            auto &simulator{ selected->GetComponent<scene::ParticleSimulatorComponent>() };
+            auto &simulator{ selected->GetComponent<particles::ParticleSimulatorComponent>() };
             if ( simulator.GetInstances().size() == mEmitters.size() && simulator.GetEffect() ) {
                 for ( core::usize index{}; index < mEmitters.size(); ++index ) {
                     if ( simulator.GetEffect()->GetEmitters()[index] != mEmitters[index] ) {
@@ -357,7 +359,7 @@ namespace mikoto::editor {
                 }
             }
             else {
-                simulator.SetEffect( asset::ParticleEffectHandle::New( mEmitters ) );
+                simulator.SetEffect( particles::ParticleEffectHandle::New( mEmitters ) );
             }
         }
 
@@ -366,7 +368,7 @@ namespace mikoto::editor {
     }
 
     auto ParticleSimulationPanel::DrawPreview( core::f32 timeStep ) -> void {
-        auto &simulator{ mScene->GetRegistry().get<scene::ParticleSimulatorComponent>( mSimulator ) };
+        auto &simulator{ mScene->GetRegistry().get<particles::ParticleSimulatorComponent>( mSimulator ) };
         const auto instances{ simulator.GetInstances() };
         const auto isPlaying{ []( const auto &instance ) {
             return instance.GetPlayback() == ParticlePlayback::ePlaying;
@@ -495,10 +497,10 @@ namespace mikoto::editor {
 
         if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_simulation_preview_scene", "Preview scene" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
             if ( BeginParticleSettingsRows( "##PreviewSettings" ) ) {
-                core::i32 mode{ mMode == renderer::ParticleSimulationMode::eGpu ? 1 : 0 };
+                core::i32 mode{ mMode == particles::ParticleSimulationMode::eGpu ? 1 : 0 };
 
                 if ( ImGui::Combo( ParticleControlRow( "particle_simulation_simulation" ).c_str(), &mode, MKT_LOC( "particle_simulation_cpu_gpu_compute_experimental" ).c_str() ) ) {
-                    mMode = mode ? renderer::ParticleSimulationMode::eGpu : renderer::ParticleSimulationMode::eCpu;
+                    mMode = mode ? particles::ParticleSimulationMode::eGpu : particles::ParticleSimulationMode::eCpu;
                     mElapsed = 0;
                 }
 
@@ -539,9 +541,9 @@ namespace mikoto::editor {
 
         ImGui::Text( MKT_LOC( "particle_simulation_preview_time_s" ).c_str(), mElapsed );
 
-        const auto &simulator{ mScene->GetRegistry().get<scene::ParticleSimulatorComponent>( mSimulator ) };
+        const auto &simulator{ mScene->GetRegistry().get<particles::ParticleSimulatorComponent>( mSimulator ) };
         auto *worldState{ mScene->GetRenderState().GetPtr() };
-        const auto *gpuWorld{ worldState ? worldState->FindParticles() : nullptr };
+        const auto *gpuWorld{ worldState ? worldState->FindExtension<particles::ParticleGpuWorld>() : nullptr };
 
         if ( ImGui::BeginTable( "##ParticleStatistics", kColumns, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp ) ) {
             for ( const auto header: kHeaders ) {
@@ -554,10 +556,10 @@ namespace mikoto::editor {
 
             for ( core::usize index{}; index < instances.size(); ++index ) {
                 const auto &instance{ instances[index] };
-                const bool gpu{ instance.GetSimulationMode() == renderer::ParticleSimulationMode::eGpu };
+                const bool gpu{ instance.GetSimulationMode() == particles::ParticleSimulationMode::eGpu };
 
                 // GPU counts are read back a frame or two late; CPU counts are exact.
-                const auto statistics{ gpu && gpuWorld ? gpuWorld->GetStatistics( instance.GetID() ) : renderer::ParticleGpuStatistics{} };
+                const auto statistics{ gpu && gpuWorld ? gpuWorld->GetStatistics( instance.GetID() ) : particles::ParticleGpuStatistics{} };
                 const auto count{ [&]( core::u64 value, bool known ) {
                     return known ? string::Format( "{}", value ) : eastl::string{ "-" };
                 } };

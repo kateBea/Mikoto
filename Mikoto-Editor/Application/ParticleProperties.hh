@@ -15,7 +15,7 @@
 #ifndef MIKOTO_APPLICATION_PARTICLE_PROPERTIES_HH
 #define MIKOTO_APPLICATION_PARTICLE_PROPERTIES_HH
 
-#include <Renderer/Particle/ParticleEmitter.hh>
+#include <Particles/ParticleEmitter.hh>
 
 namespace mikoto::editor {
 
@@ -32,7 +32,7 @@ namespace mikoto::editor {
         };
 
         Kind mKind{};
-        renderer::ParticleStage mStage{};
+        particles::ParticleStage mStage{};
         core::u32 mModule{};
 
         auto operator==( const ParticleItem &other ) const -> bool = default;
@@ -41,10 +41,10 @@ namespace mikoto::editor {
     /** Shared by the particle workspace and the inspector: emitter properties and the four module stacks.
      * @param focus Opens that section ( and module ) and scrolls it into view, for one frame.
      */
-    auto DrawParticleEmitterDescription( renderer::ParticleEmitterDescription &description, const ParticleItem *focus = nullptr ) -> bool;
-    auto DrawParticleEmitterMaterial( material::ParticleMaterialHandle& material, bool sandbox ) -> bool;
+    auto DrawParticleEmitterDescription( particles::ParticleEmitterDescription &description, const ParticleItem *focus = nullptr ) -> bool;
+    auto DrawParticleEmitterMaterial( particles::ParticleMaterialHandle& material, bool sandbox ) -> bool;
 
-    auto DrawParticleMaterial( material::ParticleMaterial& material ) -> bool;
+    auto DrawParticleMaterial( particles::ParticleMaterial& material ) -> bool;
 
 }// namespace mikoto::editor
 

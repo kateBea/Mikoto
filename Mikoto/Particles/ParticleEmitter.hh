@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_RENDERER_PARTICLE_PARTICLE_EMITTER_HH
-#define MIKOTO_RENDERER_PARTICLE_PARTICLE_EMITTER_HH
+#ifndef MIKOTO_PARTICLES_PARTICLE_EMITTER_HH
+#define MIKOTO_PARTICLES_PARTICLE_EMITTER_HH
 
 #include <EASTL/array.h>
 #include <EASTL/vector.h>
@@ -23,19 +23,19 @@
 #include <Core/Resource.hh>
 #include <Core/Types.hh>
 
-#include <Material/ParticleMaterial.hh>
+#include <Particles/ParticleMaterial.hh>
 
-#include <Renderer/Particle/ParticleModules.hh>
-#include <Renderer/Particle/ParticleTypes.hh>
+#include <Particles/ParticleModules.hh>
+#include <Particles/ParticleTypes.hh>
 
-namespace mikoto::renderer {
+namespace mikoto::particles {
 
     // References for the simulation and its GPU port:
     // https://alextardif.com/Particles.html
     // https://wickedengine.net/2017/11/gpu-based-particle-simulation/
     // https://github.com/GPUOpen-LibrariesAndSDKs/GPUParticles11/
 
-    /** How the sprite renderer draws an emitter's particles. */
+    // How the sprite renderer draws an emitter's particles.
     struct ParticleSpriteSettings {
         ParticleFacing mFacing{ ParticleFacing::eCamera };
         ParticleBlend mBlend{ ParticleBlend::eAlpha };
@@ -65,7 +65,7 @@ namespace mikoto::renderer {
         auto operator==( const ParticleSpriteSettings &other ) const -> bool = default;
     };
 
-    /** Everything that defines an emitter: its properties, its four module stacks and its material. */
+    // Everything that defines an emitter: its properties, its four module stacks and its material.
     struct ParticleEmitterDescription {
         static constexpr core::u32 kFormatVersion{ 2 };
 
@@ -76,7 +76,7 @@ namespace mikoto::renderer {
 
         ParticleSpriteSettings mSprite{};
         eastl::array<eastl::vector<ParticleModule>, kParticleStageCount> mStacks{};
-        material::ParticleMaterialHandle mMaterial{};
+        particles::ParticleMaterialHandle mMaterial{};
 
         // Editor layout of the graph's fixed nodes: the emitter, one head per stage, the sprite
         // renderer ( the module nodes carry their own ).
@@ -87,41 +87,42 @@ namespace mikoto::renderer {
 
         eastl::array<ParticleGraphPosition, kGraphFixedNodes> mGraph{};
 
-        /** The emitter a new effect starts with ( the version 1 default recipe ). */
-        MKT_NODISCARD static auto MakeDefault() -> ParticleEmitterDescription;
+        // Clamps properties and parameters, and drops modules that do not belong to their stack.
+        auto Sanitize() -> void;
+
+        // Writes the version 2 emitter; the material is written by the effect, as a path.
+        auto Serialize( YAML::Emitter &out ) const -> void;
+
+        // Whether any particle update module needs the GPU ( depth collision ).
+        MKT_NODISCARD auto UsesCollision() const -> bool;
+
+        // The longest a particle can live, from the particle spawn stack's lifetime module.
+        MKT_NODISCARD auto GetMaxLifetime() const -> core::f32;
 
         MKT_NODISCARD auto GetStack( ParticleStage stage ) -> eastl::vector<ParticleModule> &;
         MKT_NODISCARD auto GetStack( ParticleStage stage ) const -> const eastl::vector<ParticleModule> &;
 
-        /** Clamps properties and parameters, and drops modules that do not belong to their stack. */
-        auto Sanitize() -> void;
+        // The emitter a new effect starts with ( the ParticleEmitterPreset defaults ).
+        MKT_NODISCARD static auto MakeDefault() -> ParticleEmitterDescription;
 
-        /** The longest a particle can live, from the particle spawn stack's lifetime module. */
-        MKT_NODISCARD auto GetMaxLifetime() const -> core::f32;
-
-        /** Whether any particle update module needs the GPU ( depth collision ). */
-        MKT_NODISCARD auto UsesCollision() const -> bool;
-
-        /** Writes the version 2 emitter; the material is written by the effect, as a path. */
-        auto Serialize( YAML::Emitter &out ) const -> void;
         MKT_NODISCARD static auto Deserialize( const YAML::Node &node ) -> ParticleEmitterDescription;
     };
 
-    /** An emitter recipe. Immutable: editing creates a new emitter, so instances never see half an edit. */
+    // An emitter recipe. Immutable: editing creates a new emitter, so instances never see half an edit.
     class ParticleEmitter final : public core::Resource {
     public:
         explicit ParticleEmitter( ParticleEmitterDescription description = ParticleEmitterDescription::MakeDefault() );
 
-        MKT_NODISCARD auto GetDescription() const -> const ParticleEmitterDescription &;
-        MKT_NODISCARD auto GetMaterial() const -> const material::ParticleMaterialHandle &;
-        MKT_NODISCARD auto GetTint() const -> core::float4;
-        MKT_NODISCARD auto GetTexture() const -> rhi::TextureHandle;
-
         ~ParticleEmitter() override;
 
+        MKT_NODISCARD auto GetTint() const -> core::float4;
+        MKT_NODISCARD auto GetTexture() const -> renderer::rhi::TextureHandle;
+        MKT_NODISCARD auto GetDescription() const -> const ParticleEmitterDescription &;
+        MKT_NODISCARD auto GetMaterial() const -> const particles::ParticleMaterialHandle &;
+
     private:
-        auto Initialize() -> void override;
         auto Destroy() -> void override;
+        auto Initialize() -> void override;
 
     private:
         ParticleEmitterDescription mDescription{};
@@ -129,7 +130,7 @@ namespace mikoto::renderer {
 
     using ParticleEmitterHandle = core::Ref<ParticleEmitter>;
 
-    /** What a GPU-target instance asks of the world's GPU simulation since it last asked. */
+    // What a GPU-target instance asks of the world's GPU simulation since it last asked.
     struct ParticleGpuWork {
         core::float4x4 mWorld{ 1.0f };
         core::u32 mSteps{};    // Fixed steps to integrate the live particles by.
@@ -167,15 +168,16 @@ namespace mikoto::renderer {
         auto Restart() -> void;
         auto Stop( bool clear = true ) -> void;
 
-        // Live particles keep their attributes; the new stacks apply from the next step.
-        auto SetEmitter( ParticleEmitterHandle emitter ) -> void;
-        auto SetSimulationMode( ParticleSimulationMode mode ) -> void;
-        auto Update( core::f32 timeStep, const core::float4x4 &world, core::u64 entitySeed ) -> void;
-
         /** The world's origin moved by @p shift: CPU particles and the emitter's last place
          * stay where they were in absolute terms.
          */
         auto ShiftOrigin( const core::float3 &shift ) -> void;
+
+        // Live particles keep their attributes; the new stacks apply from the next step.
+        auto SetEmitter( ParticleEmitterHandle emitter ) -> void;
+
+        auto SetSimulationMode( ParticleSimulationMode mode ) -> void;
+        auto Update( core::f32 timeStep, const core::float4x4 &world, core::u64 entitySeed ) -> void;
 
         MKT_NODISCARD auto IsEmitting() const -> bool;
         MKT_NODISCARD auto GetID() const -> core::u64;
@@ -183,41 +185,42 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetRestartRevision() const -> core::u64;
         MKT_NODISCARD auto GetSimulationMode() const -> ParticleSimulationMode;
 
+        MKT_NODISCARD auto GetAppliedSeed() const -> core::u32;
+        MKT_NODISCARD auto GetTextureSlotCount() const -> core::u32;
+
+        // Statistics: particles spawned since the last restart ( requested, on the GPU target ).
+        MKT_NODISCARD auto GetSpawnedParticles() const -> core::u64;
+
+        // Statistics: the CPU time of the last update.
+        MKT_NODISCARD auto GetUpdateMilliseconds() const -> core::f32;
+
+        MKT_NODISCARD auto GetEmitter() const -> const ParticleEmitterHandle &;
+        MKT_NODISCARD auto GetParticles() const -> const eastl::vector<Particle> &;
+        MKT_NODISCARD auto GetParticleTexture( core::u32 index ) const -> renderer::rhi::TextureHandle;
+
+        // Hands the queued GPU work over and clears it; called once a frame by the world's GPU simulation.
+        MKT_NODISCARD auto TakeGpuWork() const -> ParticleGpuWork;
+
         MKT_NODISCARD auto GetPlayback() const -> ParticlePlayback;
         MKT_NODISCARD auto GetDroppedParticles() const -> core::u64;
 
-        // Statistics: particles spawned since the last restart ( requested, on the GPU target ),
-        // and the CPU time of the last update.
-        MKT_NODISCARD auto GetSpawnedParticles() const -> core::u64;
-        MKT_NODISCARD auto GetUpdateMilliseconds() const -> core::f32;
-        MKT_NODISCARD auto GetEmitter() const -> const ParticleEmitterHandle &;
-        MKT_NODISCARD auto GetParticles() const -> const eastl::vector<Particle> &;
-        MKT_NODISCARD auto GetParticleTexture( core::u32 index ) const -> rhi::TextureHandle;
-        MKT_NODISCARD auto GetTextureSlotCount() const -> core::u32;
-        MKT_NODISCARD auto GetAppliedSeed() const -> core::u32;
-
-        /** Hands the queued GPU work over and clears it; called once a frame by the world's GPU simulation. */
-        MKT_NODISCARD auto TakeGpuWork() const -> ParticleGpuWork;
-
     private:
-        MKT_NODISCARD static auto AllocateID() -> core::u64;
         auto BindSpawnTexture() -> void;
         auto Spawn( const core::float4x4 &world, core::u32 count ) -> void;
 
-        // CPU particles, or GPU work to queue on the GPU target.
         auto Emit( const core::float4x4 &world, core::u32 count ) -> void;
-        MKT_NODISCARD auto IsGpu() const -> bool;
         auto Step( core::f32 timeStep, const core::float4x4 &world ) -> void;
 
-        // The particles the emitter update stack asks for in this step.
+        auto UpdateParticle( Particle &particle, core::f32 timeStep ) const -> void;
+
+        MKT_NODISCARD auto IsGpu() const -> bool;
         MKT_NODISCARD auto CountSpawns( core::f32 timeStep, core::f32 emissionTime, core::f32 distance ) -> core::u32;
 
-        // Resets size and colour to their base, runs the particle update stack, then integrates.
-        auto UpdateParticle( Particle &particle, core::f32 timeStep ) const -> void;
+        MKT_NODISCARD static auto AllocateID() -> core::u64;
 
     private:
         struct TextureSlot {
-            rhi::TextureHandle mTexture{};
+            renderer::rhi::TextureHandle mTexture{};
             core::u32 mLiveCount{};// CPU target.
 
             // GPU target: particle counts stay on the GPU, so a slot frees once the last
@@ -264,6 +267,6 @@ namespace mikoto::renderer {
         bool mEmitting{ true };
     };
 
-}// namespace mikoto::renderer
+}// namespace mikoto::particles
 
-#endif// MIKOTO_RENDERER_PARTICLE_PARTICLE_EMITTER_HH
+#endif// MIKOTO_PARTICLES_PARTICLE_EMITTER_HH

@@ -16,9 +16,9 @@
 
 #include <Application/ParticleMaterialPreview.hh>
 
-#include <Assets/AssetParticleEffect.hh>
+#include <Particles/ParticleEffect.hh>
 
-#include <Renderer/Particle/ParticleRecipeV1.hh>
+#include <Particles/ParticleEmitterPreset.hh>
 
 #include <Core/Exception.hh>
 
@@ -36,7 +36,7 @@ namespace mikoto::editor {
 
         auto *simulator{ mScene->CreateActor( "Preview emitter" ) };
         mSimulator = simulator->Get();
-        simulator->AddComponent<scene::ParticleSimulatorComponent>();
+        simulator->AddComponent<particles::ParticleSimulatorComponent>();
         simulator->GetComponent<scene::TransformComponent>().SetTranslation( { 0, renderer::kPreviewStageElevation, 0 } );
 
         if ( ground ) {
@@ -105,33 +105,33 @@ namespace mikoto::editor {
     }
 
     auto ParticleMaterialPreview::Render(
-        const material::ParticleMaterialHandle &material,
+        const particles::ParticleMaterialHandle &material,
         const renderer::ThumbnailPreviewSettings &settings,
         const asset::AssetHandle<asset::Texture> &environment,
         core::f32 timeStep,
         core::u32 width,
         core::u32 height ) -> renderer::rhi::TextureHandle {
-        auto &simulator{ mScene->GetRegistry().get<scene::ParticleSimulatorComponent>( mSimulator ) };
+        auto &simulator{ mScene->GetRegistry().get<particles::ParticleSimulatorComponent>( mSimulator ) };
         const auto emitterWorld{ glm::translate( core::float4x4{ 1 }, core::float3{ 0, renderer::kPreviewStageElevation, 0 } ) };
 
         if ( mMaterial != material ) {
-            renderer::ParticleRecipeV1 recipe{};
+            particles::ParticleEmitterPreset preset{};
 
-            recipe.mEmissionRate = 45;
-            recipe.mLifetime = 1.6f;
+            preset.mEmissionRate = 45;
+            preset.mLifetime = 1.6f;
 
-            recipe.mSpeed = 1.3f;
-            recipe.mAcceleration = { 0, 0.1f, 0 };
-            recipe.mDrag = 0.25f;
+            preset.mSpeed = 1.3f;
+            preset.mAcceleration = { 0, 0.1f, 0 };
+            preset.mDrag = 0.25f;
 
-            recipe.mStartColor = { 1, 1, 1, 1 };
-            recipe.mEndColor = { 1, 1, 1, 1 };
-            recipe.mStartSize = 0.22f;
-            recipe.mEndSize = 0.35f;
+            preset.mStartColor = { 1, 1, 1, 1 };
+            preset.mEndColor = { 1, 1, 1, 1 };
+            preset.mStartSize = 0.22f;
+            preset.mEndSize = 0.35f;
 
-            auto description{ recipe.ToDescription() };
+            auto description{ preset.ToDescription() };
             description.mMaterial = material;
-            simulator.SetEmitter( 0, renderer::ParticleEmitterHandle::New( eastl::move( description ) ) );
+            simulator.SetEmitter( 0, particles::ParticleEmitterHandle::New( eastl::move( description ) ) );
             mMaterial = material;
 
             // Populate the first preview immediately. Later edits keep its playback clock.

@@ -25,12 +25,13 @@
 #include <Core/Profiler.hh>
 #include <Core/String.hh>
 
-#include <Renderer/Particle/ParticleEmitter.hh>
-#include <Renderer/Particle/ParticleRecipeV1.hh>
+#include <Particles/ParticleEmitter.hh>
+#include <Particles/ParticleEmitterPreset.hh>
 
-namespace mikoto::renderer {
+namespace mikoto::particles {
 
     using namespace mikoto::core;
+    using namespace mikoto::renderer;
 
     static constexpr f32 kMinDuration{ 0.02f };
     static constexpr f32 kMaxDuration{ 3600.0f };
@@ -145,7 +146,7 @@ namespace mikoto::renderer {
     // =================================================
 
     auto ParticleEmitterDescription::MakeDefault() -> ParticleEmitterDescription {
-        return ParticleRecipeV1{}.ToDescription();
+        return ParticleEmitterPreset{}.ToDescription();
     }
 
     auto ParticleEmitterDescription::GetStack( ParticleStage stage ) -> eastl::vector<ParticleModule> & {
@@ -319,7 +320,7 @@ namespace mikoto::renderer {
         return mDescription;
     }
 
-    auto ParticleEmitter::GetMaterial() const -> const material::ParticleMaterialHandle & {
+    auto ParticleEmitter::GetMaterial() const -> const particles::ParticleMaterialHandle & {
         return mDescription.mMaterial;
     }
 
@@ -796,4 +797,4 @@ namespace mikoto::renderer {
         mUpdateMilliseconds = std::chrono::duration<f32, std::milli>( std::chrono::steady_clock::now() - start ).count();
     }
 
-}// namespace mikoto::renderer
+}// namespace mikoto::particles

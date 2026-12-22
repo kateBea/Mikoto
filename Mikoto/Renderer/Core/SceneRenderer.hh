@@ -48,7 +48,6 @@
 #include <Renderer/ForwardRenderer/Passes/ShadowMappingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TonemapModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
-#include <Renderer/Particle/ParticleEmitter.hh>
 #include <Renderer/Postprocess/AmbientOcclusion.hh>
 #include <Renderer/RayTracing/PathShaderSpecialization.hh>
 #include <Renderer/RayTracing/RayTracing.hh>

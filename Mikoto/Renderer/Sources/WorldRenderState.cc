@@ -41,8 +41,8 @@ namespace mikoto::renderer {
         if ( mWater ) {
             mWater->Invalidate();
         }
-        if ( mParticles ) {
-            mParticles->Invalidate();
+        for ( auto &[key, extension]: mExtensions ) {
+            extension->Invalidate();
         }
         if ( mHair ) {
             mHair->Invalidate();
@@ -86,17 +86,6 @@ namespace mikoto::renderer {
 
     auto WorldRenderState::GetLights() -> WorldLightData & {
         return mLights;
-    }
-
-    auto WorldRenderState::GetParticles() -> ParticleGpuWorld & {
-        if ( !mParticles ) {
-            mParticles = eastl::make_unique<ParticleGpuWorld>( mGeometry.mGraphWorld );
-        }
-        return *mParticles;
-    }
-
-    auto WorldRenderState::FindParticles() -> ParticleGpuWorld * {
-        return mParticles.get();
     }
 
     auto WorldRenderState::GetHair() -> HairWorld & {

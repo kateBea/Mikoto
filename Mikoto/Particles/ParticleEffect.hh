@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_ASSETS_ASSET_PARTICLE_EFFECT_HH
-#define MIKOTO_ASSETS_ASSET_PARTICLE_EFFECT_HH
+#ifndef MIKOTO_PARTICLES_PARTICLE_EFFECT_HH
+#define MIKOTO_PARTICLES_PARTICLE_EFFECT_HH
 
 #include <EASTL/vector.h>
 
@@ -21,13 +21,13 @@
 
 #include <Assets/Asset.hh>
 
-#include <Renderer/Particle/ParticleEmitter.hh>
+#include <Particles/ParticleEmitter.hh>
 
-namespace mikoto::asset {
+namespace mikoto::particles {
 
     struct ParticleEffectLoadDescription {
         filesystem::Path mPath{};
-        LoadPriority mPriority{ LoadPriority::eNormal };
+        asset::LoadPriority mPriority{ asset::LoadPriority::eNormal };
     };
 
     // TODO: Like other assets impleemtn serialization interface (ISerializable)
@@ -35,24 +35,25 @@ namespace mikoto::asset {
     class ParticleEffect final : public core::ReferenceCounted<ParticleEffect> {
     public:
         using Description = ParticleEffectLoadDescription;
-        static constexpr AssetType kType{ AssetType::eParticle };
+        static constexpr asset::AssetType kType{ asset::AssetType::eParticle };
 
     public:
-        explicit ParticleEffect( eastl::vector<renderer::ParticleEmitterHandle> emitters );
+        explicit ParticleEffect( eastl::vector<ParticleEmitterHandle> emitters );
 
-        /** Writes the effect file; save through AssetRegistryService::Save so loaded copies refresh. */
+        // Writes the effect file; save through AssetRegistryService::Save so loaded copies refresh.
         auto Save( const filesystem::Path& path ) const -> void;
+
         auto Serialize( YAML::Emitter& out, const filesystem::Path& effectFile = {} ) const -> void;
 
-        MKT_NODISCARD auto GetResidentMemoryUsage() const -> AssetMemoryUsage;
-        MKT_NODISCARD auto GetEmitters() const -> const eastl::vector<renderer::ParticleEmitterHandle>&;
+        MKT_NODISCARD auto GetResidentMemoryUsage() const -> asset::AssetMemoryUsage;
+        MKT_NODISCARD auto GetEmitters() const -> const eastl::vector<ParticleEmitterHandle>&;
 
         MKT_NODISCARD static auto Deserialize( const YAML::Node& node, const filesystem::Path& effectFile = {} ) -> core::Ref<ParticleEffect>;
 
     private:
-        eastl::vector<renderer::ParticleEmitterHandle> mEmitters{};
+        eastl::vector<ParticleEmitterHandle> mEmitters{};
     };
 
     using ParticleEffectHandle = core::Ref<ParticleEffect>;
-}// namespace mikoto::asset
-#endif// MIKOTO_ASSETS_ASSET_PARTICLE_EFFECT_HH
+}// namespace mikoto::particles
+#endif// MIKOTO_PARTICLES_PARTICLE_EFFECT_HH

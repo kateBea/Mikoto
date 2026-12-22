@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef MIKOTO_MATERIAL_PARTICLE_MATERIAL_HH
-#define MIKOTO_MATERIAL_PARTICLE_MATERIAL_HH
+#ifndef MIKOTO_PARTICLES_PARTICLE_MATERIAL_HH
+#define MIKOTO_PARTICLES_PARTICLE_MATERIAL_HH
 
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
@@ -33,7 +33,7 @@
 #include <Material/Material.hh>
 #include <Material/Graph/MaterialGraphState.hh>
 
-namespace mikoto::material {
+namespace mikoto::particles {
 
     struct ParticleMaterialDescription {
         core::float4 mColor{ 1.0f };
@@ -42,28 +42,29 @@ namespace mikoto::material {
         core::f32 mBloomIntensity{ 4.0f };
     };
 
-    class ParticleMaterial final : public IMaterial {
+    class ParticleMaterial final : public material::IMaterial {
     public:
-
-        auto SetCompressionEnabled( bool enabled ) -> void override;
-        auto SetColorGradient( const ColorGradientSettings &settings ) -> void;
-
         explicit ParticleMaterial( eastl::string_view name = "ParticleMaterial" );
         explicit ParticleMaterial( const ParticleMaterialDescription &description );
 
         ParticleMaterial( const ParticleMaterial &other );
 
-        auto Deserialize( const filesystem::Path &filename ) -> void override;
-        auto Serialize( const filesystem::Path &filename ) const -> void override;
+        auto ApplyGraph() -> void override;
+
+        auto SetBloomEnabled( bool enabled ) -> void;
+        auto SetColor( const core::float4 &value ) -> void;
+        auto SetBloomIntensity( core::f32 intensity ) -> void;
+        auto SetName( eastl::string_view newName ) -> void override;
+        auto SetTexture( asset::AssetHandle<asset::Texture> texture ) -> void;
+
+        auto SetCompressionEnabled( bool enabled ) -> void override;
+        auto SetColorGradient( const material::ColorGradientSettings &settings ) -> void;
 
         auto Deserialize( filesystem::FileHandle file ) -> void override;
         auto Serialize( filesystem::FileHandle file ) const -> void override;
 
-        auto SetBloomEnabled( bool enabled ) -> void;
-        auto SetBloomIntensity( core::f32 intensity ) -> void;
-        auto SetColor( const core::float4 &value ) -> void;
-        auto SetName( eastl::string_view newName ) -> void override;
-        auto SetTexture( asset::AssetHandle<asset::Texture> texture ) -> void;
+        auto Deserialize( const filesystem::Path &filename ) -> void override;
+        auto Serialize( const filesystem::Path &filename ) const -> void override;
 
         MKT_NODISCARD auto IsBloomEnabled() const -> bool;
         MKT_NODISCARD auto GetBloomIntensity() const -> core::f32;
@@ -71,29 +72,28 @@ namespace mikoto::material {
         MKT_NODISCARD auto GetTexturePath() const -> filesystem::Path;
         MKT_NODISCARD auto IsCompressionEnabled() const -> bool override;
         MKT_NODISCARD auto GetTexture() const -> renderer::rhi::TextureHandle;
-        MKT_NODISCARD auto GetColorGradient() const -> const ColorGradientSettings &;
-
-        auto ApplyGraph() -> void override;
-        MKT_NODISCARD auto GetGraph() -> graph::MaterialGraphState * override;
-        MKT_NODISCARD auto GetGraph() const -> const graph::MaterialGraphState * override;
+        MKT_NODISCARD auto GetColorGradient() const -> const material::ColorGradientSettings &;
 
         MKT_NODISCARD auto GetName() const -> const eastl::string & override;
 
         MKT_NODISCARD auto GetSourcePath() const -> const filesystem::Path &;
 
-    private:
+        MKT_NODISCARD auto GetGraph() -> material::graph::MaterialGraphState * override;
+        MKT_NODISCARD auto GetGraph() const -> const material::graph::MaterialGraphState * override;
 
+    private:
         // [Internal usage]
         auto RestoreProperties( const YAML::Node &node ) -> void;
+
         MKT_NODISCARD auto SerializeProperties( bool includeGraph = true ) const -> YAML::Node;
 
     private:
         eastl::string mName{};
-        ColorGradientSettings mColorGradient{ .mOptions = core::uint4{ 0u, 5u, 2u, 0u } };
+        material::ColorGradientSettings mColorGradient{ .mOptions = core::uint4{ 0u, 5u, 2u, 0u } };
         core::float4 mColor{ 1.0f };
         bool mBloomEnabled{};
         core::f32 mBloomIntensity{ 4.0f };
-        graph::MaterialGraphState mGraph{ graph::MaterialDomain::eParticle };
+        material::graph::MaterialGraphState mGraph{ material::graph::MaterialDomain::eParticle };
 
         // The bilboarded texture.
         asset::AssetHandle<asset::Texture> mTexture{};
@@ -102,5 +102,5 @@ namespace mikoto::material {
     };
 
     using ParticleMaterialHandle = core::Ref<ParticleMaterial>;
-}// namespace mikoto::material
+}// namespace mikoto::particles
 #endif

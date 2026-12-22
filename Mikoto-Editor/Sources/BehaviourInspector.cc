@@ -292,7 +292,7 @@ namespace mikoto::editor {
             case Type::eCharacterController: ( void )actor.AddComponent<scene::CharacterControllerComponent>(); break;
             case Type::eVehicle: ( void )actor.AddComponent<scene::VehicleComponent>(); break;
             case Type::eCanvas: ( void )actor.AddComponent<scene::CanvasComponent>(); break;
-            case Type::eParticleSystem: ( void )actor.AddComponent<scene::ParticleSimulatorComponent>(); break;
+            case Type::eParticleSystem: ( void )actor.AddComponent<particles::ParticleSimulatorComponent>(); break;
             default: break;
         }
     }

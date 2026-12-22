@@ -636,35 +636,6 @@ namespace mikoto::scene {
         material::MaterialHandle mMaterial{};
     };
 
-    class ParticleSimulatorComponent {
-    public:
-        explicit ParticleSimulatorComponent();
-
-        ParticleSimulatorComponent( const ParticleSimulatorComponent &other ) = default;
-        ParticleSimulatorComponent( ParticleSimulatorComponent &&other ) noexcept = default;
-
-        auto operator=( const ParticleSimulatorComponent &other ) -> ParticleSimulatorComponent & = default;
-        auto operator=( ParticleSimulatorComponent &&other ) noexcept -> ParticleSimulatorComponent & = default;
-
-        auto SetEffect( asset::ParticleEffectHandle effect ) -> void;
-        auto SetEmitter( core::usize index, renderer::ParticleEmitterHandle emitter ) -> void;
-        /** Switching simulation restarts this component's emitter instances only. */
-        auto SetSimulationMode( renderer::ParticleSimulationMode mode ) -> void;
-        auto Update( core::f32 timeStep, const core::float4x4 &world, core::u64 seed ) -> void;
-
-        MKT_NODISCARD auto GetSimulationMode() const -> renderer::ParticleSimulationMode;
-
-        MKT_NODISCARD auto GetEffect() const -> const asset::ParticleEffectHandle &;
-        MKT_NODISCARD auto GetInstances() -> eastl::span<renderer::ParticleEmitterInstance>;
-        MKT_NODISCARD auto GetInstances() const -> eastl::span<const renderer::ParticleEmitterInstance>;
-
-    private:
-        // GPU by default; the CPU target stays as the fallback.
-        renderer::ParticleSimulationMode mSimulationMode{ renderer::ParticleSimulationMode::eGpu };
-        asset::ParticleEffectHandle mEffect{};
-        eastl::vector<renderer::ParticleEmitterInstance> mInstances{};
-    };
-
     class CanvasComponent {
     public:
         explicit CanvasComponent( const scene::Camera *camera = nullptr );

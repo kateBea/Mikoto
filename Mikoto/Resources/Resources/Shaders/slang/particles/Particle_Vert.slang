@@ -23,7 +23,7 @@
 
 #include "base/Camera_Helpers.slang"
 #include "base/Memory_Helpers.slang"
-#include "base/Particle.slang"
+#include "Particle.slang"
 
 static const float kMinimumSpeed = 0.0001;
 static const float kNearlyVertical = 0.99;

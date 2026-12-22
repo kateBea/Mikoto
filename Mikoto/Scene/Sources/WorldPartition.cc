@@ -148,7 +148,7 @@ namespace mikoto::scene {
     // Content a cell is for: what is drawn, collided with or lit.
     static auto IsSpatialContent( const entt::registry &registry, const entt::entity entity ) -> bool {
         return HasCollider( registry, entity ) ||
-               HasAny<MeshComponent, LightComponent, ParticleSimulatorComponent, TextComponent, AudioSourceComponent, VideoComponent, GroomComponent>( registry, entity );
+               HasAny<MeshComponent, LightComponent, particles::ParticleSimulatorComponent, TextComponent, AudioSourceComponent, VideoComponent, GroomComponent>( registry, entity );
     }
 
     auto WorldPartition::IsSpatiallyLoaded( const World &world, const Actor &root ) -> bool {

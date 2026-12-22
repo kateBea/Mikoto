@@ -46,7 +46,7 @@
 #include <Application/DecalInspector.hh>
 #include <Application/EditorState.hh>
 
-#include <Material/ParticleMaterial.hh>
+#include <Particles/ParticleMaterial.hh>
 #include <Material/PostProcessMaterial.hh>
 #include <Material/SkyboxMaterial.hh>
 #include <Material/TextMaterial.hh>
@@ -233,7 +233,7 @@ namespace mikoto::editor {
         const auto capture = [this]() -> eastl::optional<UndoState> { return CaptureUndoState(); };
         mUndoGesture.Begin( mEditorState->mUndo, capture );
 
-        const bool particlePreview{ dynamic_cast<const material::ParticleMaterial *>( mMaterialResource.GetPtr() ) != nullptr };
+        const bool particlePreview{ dynamic_cast<const particles::ParticleMaterial *>( mMaterialResource.GetPtr() ) != nullptr };
         const bool flatPreview{ dynamic_cast<const material::TextMaterial *>( mMaterialResource.GetPtr() ) ||
                                 dynamic_cast<const material::PostProcessMaterial *>( mMaterialResource.GetPtr() ) ||
                                 dynamic_cast<const material::VideoMaterial *>( mMaterialResource.GetPtr() ) ||
@@ -511,8 +511,8 @@ namespace mikoto::editor {
         auto *selected{ mEditorState ? mEditorState->mSelectedEntity : nullptr };
         material::MaterialHandle selectedMaterial{};
 
-        const bool particleMaterial{ dynamic_cast<const material::ParticleMaterial *>( mMaterialResource.GetPtr() ) != nullptr };
-        const bool particleTarget{ selected && selected->HasComponent<scene::ParticleSimulatorComponent>() };
+        const bool particleMaterial{ dynamic_cast<const particles::ParticleMaterial *>( mMaterialResource.GetPtr() ) != nullptr };
+        const bool particleTarget{ selected && selected->HasComponent<particles::ParticleSimulatorComponent>() };
         if ( particleMaterial && particleTarget ) {
             const auto entityID{ selected->GetComponent<scene::TagComponent>().GetGuid() };
             if ( mParticleTargetScene != mEditorState->mActiveScene || mParticleTargetEntity != entityID ) {
@@ -520,7 +520,7 @@ namespace mikoto::editor {
                 mParticleTargetEntity = entityID;
                 mParticleTargetEmitter = 0;
             }
-            const auto &simulator{ selected->GetComponent<scene::ParticleSimulatorComponent>() };
+            const auto &simulator{ selected->GetComponent<particles::ParticleSimulatorComponent>() };
             if ( const auto &effect{ simulator.GetEffect() }; effect && !effect->GetEmitters().empty() ) {
                 const auto &emitters{ effect->GetEmitters() };
                 mParticleTargetEmitter = eastl::min( mParticleTargetEmitter, emitters.size() - 1 );
@@ -568,7 +568,7 @@ namespace mikoto::editor {
         const bool canApply{ selected && !mEditorState->mRuntimeActive &&
                              ( ( mMaterial && selected->HasComponent<scene::MaterialComponent>() ) ||
                                  ( particleMaterial && particleTarget &&
-                                     !selected->GetComponent<scene::ParticleSimulatorComponent>().GetInstances().empty() ) ||
+                                     !selected->GetComponent<particles::ParticleSimulatorComponent>().GetInstances().empty() ) ||
                                  ( dynamic_cast<material::TerrainMaterial*>( mMaterialResource.GetPtr() ) && selected->HasComponent<scene::LandscapeComponent>() ) ||
                                  ( dynamic_cast<material::VolumeMaterial *>( mMaterialResource.GetPtr() ) &&
                                      ( selected->HasComponent<scene::CloudComponent>() || selected->HasComponent<scene::FogComponent>() ) ) ||
@@ -597,7 +597,7 @@ namespace mikoto::editor {
             } };
 
             create( MKT_LOC( "material_editor_particle_material" ).c_str(), [] {
-                return core::Ref<ParticleMaterial>::New().As<material::IMaterial>();
+                return core::Ref<particles::ParticleMaterial>::New().As<material::IMaterial>();
             } );
             create( "Terrain material", [] {
                 return core::Ref<material::TerrainMaterial>::New().As<material::IMaterial>();
@@ -684,11 +684,11 @@ namespace mikoto::editor {
                     selected->GetComponent<scene::MaterialComponent>().SetMaterial( material::SurfaceMaterialHandle::New( *mMaterial ) );
                 }
                 else if ( particleMaterial && particleTarget ) {
-                    auto &simulator{ selected->GetComponent<scene::ParticleSimulatorComponent>() };
+                    auto &simulator{ selected->GetComponent<particles::ParticleSimulatorComponent>() };
                     const auto emitter{ simulator.GetEffect()->GetEmitters()[mParticleTargetEmitter] };
                     auto description{ emitter->GetDescription() };
-                    description.mMaterial = mMaterialResource.As<material::ParticleMaterial>();
-                    simulator.SetEmitter( mParticleTargetEmitter, renderer::ParticleEmitterHandle::New( eastl::move( description ) ) );
+                    description.mMaterial = mMaterialResource.As<particles::ParticleMaterial>();
+                    simulator.SetEmitter( mParticleTargetEmitter, particles::ParticleEmitterHandle::New( eastl::move( description ) ) );
                 }
                 else {
                     auto clone{ CloneMaterial( *mMaterialResource ) };
@@ -743,7 +743,7 @@ namespace mikoto::editor {
     }
 
     auto MaterialEditorPanel::DrawPreview( core::f32 timeStep ) -> void {
-        const auto *particle{ dynamic_cast<const material::ParticleMaterial *>( mMaterialResource.GetPtr() ) };
+        const auto *particle{ dynamic_cast<const particles::ParticleMaterial *>( mMaterialResource.GetPtr() ) };
         const auto *text{ dynamic_cast<const material::TextMaterial *>( mMaterialResource.GetPtr() ) };
         const auto *post{ dynamic_cast<const material::PostProcessMaterial *>( mMaterialResource.GetPtr() ) };
         const bool meshPreview{ !text && !post };
@@ -819,7 +819,7 @@ namespace mikoto::editor {
                     mPreview.mDistance = glm::clamp( mPreview.mDistance - ImGui::GetIO().MouseWheel * 0.3f, 2.0f, 20.0f );
                 }
                 if ( const auto image{ mParticlePreview->Render(
-                         mMaterialResource.As<material::ParticleMaterial>(), mPreview, mPreviewEnvironmentAsset,
+                         mMaterialResource.As<particles::ParticleMaterial>(), mPreview, mPreviewEnvironmentAsset,
                          timeStep, width, height ) } ) {
                     ImGui::GetWindowDrawList()->AddImage( imgui::ImGuiService::Get()->GetTextureID( image ),
                         origin, { origin.x + available.x, origin.y + available.y } );
@@ -996,7 +996,7 @@ namespace mikoto::editor {
         else if ( dynamic_cast<material::TextMaterial *>( mMaterialResource.GetPtr() ) ) {
             domain = 2;
         }
-        else if ( dynamic_cast<ParticleMaterial *>( mMaterialResource.GetPtr() ) ) {
+        else if ( dynamic_cast<particles::ParticleMaterial *>( mMaterialResource.GetPtr() ) ) {
             domain = 3;
         }
         else if ( dynamic_cast<material::SkyboxMaterial *>( mMaterialResource.GetPtr() ) ) {
@@ -1035,7 +1035,7 @@ namespace mikoto::editor {
                         selected = core::Ref<material::TextMaterial>::New().As<material::IMaterial>();
                         break;
                     case 3:
-                        selected = core::Ref<ParticleMaterial>::New().As<material::IMaterial>();
+                        selected = core::Ref<particles::ParticleMaterial>::New().As<material::IMaterial>();
                         break;
                     case 4:
                         selected = core::Ref<material::SkyboxMaterial>::New().As<material::IMaterial>();
@@ -1312,7 +1312,7 @@ namespace mikoto::editor {
 
             ImGui::TextWrapped( "%s", MKT_LOC( "material_editor_used_by_msdf_and_slug_text_the_component_tint_multiplies" ).c_str() );
         }
-        else if ( auto *particle{ dynamic_cast<ParticleMaterial *>( mMaterialResource.GetPtr() ) } ) {
+        else if ( auto *particle{ dynamic_cast<particles::ParticleMaterial *>( mMaterialResource.GetPtr() ) } ) {
             try {
                 changed = DrawParticleMaterial( *particle );
             } catch ( const std::exception &error ) {

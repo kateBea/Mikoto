@@ -84,7 +84,9 @@
 
 namespace mikoto::engine {
 #if MIKOTO_MODULE_SHADERS
-    // The vendored RTXDI headers ( Shaders/slang/vendor/rtxdi ), relative to the working directory.
+    // The shader root, so shaders in feature folders ( particles/ ) include "base/..." as the
+    // root's own do, and the vendored RTXDI headers; both relative to the working directory.
+    static constexpr auto kShaderRootDirectory{ "Resources/Shaders/slang" };
     static constexpr auto kRtxdiShaderIncludeDirectory{ "Resources/Shaders/slang/vendor/rtxdi" };
 #endif
 
@@ -224,6 +226,7 @@ namespace mikoto::engine {
                 // the shader root ( ShaderLibraryDescription::mRootPath ).
                 PushService<shaders::ShaderCompiler>( false, shaders::ShaderCompilerDescription{
                     .mSearchPaths = {
+                        eastl::string{ std::filesystem::absolute( kShaderRootDirectory ).generic_string().c_str() },
                         eastl::string{ std::filesystem::absolute( kRtxdiShaderIncludeDirectory ).generic_string().c_str() },
 #if MIKOTO_ENABLE_NRD
                         MIKOTO_NRD_SHADER_INCLUDE_DIR,

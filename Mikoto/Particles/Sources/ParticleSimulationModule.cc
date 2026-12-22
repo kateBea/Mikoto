@@ -26,7 +26,7 @@
 #include <Renderer/Core/WorldRenderState.hh>
 #include <Renderer/ForwardRenderer/Passes/CameraModule.hh>
 #include <Renderer/ForwardRenderer/Passes/GeometryShadingModule.hh>
-#include <Renderer/ForwardRenderer/Passes/ParticleSimulationModule.hh>
+#include <Particles/ParticleSimulationModule.hh>
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/TransparencyModule.hh>
 
@@ -34,9 +34,12 @@
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
 
-namespace mikoto::renderer {
+#include <Particles/ParticleSimulationModule.hh>
+
+namespace mikoto::particles {
 
     using namespace mikoto::core;
+    using namespace mikoto::renderer;
 
     // Two triangles per billboard, expanded in Particle_Vert.
     static constexpr u32 kBillboardVertices{ 6 };
@@ -143,11 +146,35 @@ namespace mikoto::renderer {
     auto ParticleSimulationModule::SetScene( const scene::World *scene ) -> void {
         mScene = scene;
         mWorldState = scene ? scene->GetRenderState().GetPtr() : nullptr;
-        mGpuWorld = mWorldState ? mWorldState->FindParticles() : nullptr;
+        mGpuWorld = mWorldState ? mWorldState->FindExtension<ParticleGpuWorld>() : nullptr;
     }
 
     auto ParticleSimulationModule::SetCamera( const scene::Camera *camera ) -> void {
         mCamera = camera;
+    }
+
+    // The passes drawing billboards: the sorted draw and the transparency grid's two stages.
+    static constexpr eastl::array<cstr, 3> kSurfacePasses{ "ParticleSimulation_Graphics", "ParticleSimulation_Transparency", "ParticleSimulation_Splat" };
+
+    auto ParticleSimulationModule::RegisterPasses( FrameGraph &graph, ViewFeatureStage stage, u32 transparencyStage ) -> void {
+        switch ( stage ) {
+            case ViewFeatureStage::eSimulation:
+                RegisterSimulationPasses( graph );
+                break;
+            case ViewFeatureStage::eTransparencyGrid:
+                RegisterTransparency( graph, transparencyStage );
+                break;
+            case ViewFeatureStage::eRender:
+                RegisterRenderPass( graph );
+                break;
+            case ViewFeatureStage::eAfterTransparencyResolve:
+                RegisterAdditivePass( graph );
+                break;
+        }
+    }
+
+    auto ParticleSimulationModule::GetSurfacePasses() const -> eastl::span<const cstr> {
+        return { kSurfacePasses.data(), kSurfacePasses.size() };
     }
 
     auto ParticleSimulationModule::GetVisibleCount() const -> u32 {
@@ -163,7 +190,7 @@ namespace mikoto::renderer {
             return;
         }
 
-        auto *world{ &mWorldState->GetParticles() };
+        auto *world{ &mWorldState->GetExtension<ParticleGpuWorld>() };
         mGpuWorld = world;
 
         mWorldState->GetRenderGraph().AddWork( "Particles",
@@ -181,7 +208,7 @@ namespace mikoto::renderer {
         u32 cpuParticles{};
 
         if ( mScene ) {
-            for ( const auto [entity, simulator, tag]: mScene->GetRegistry().view<scene::ParticleSimulatorComponent, scene::TagComponent>().each() ) {
+            for ( const auto [entity, simulator, tag]: mScene->GetRegistry().view<particles::ParticleSimulatorComponent, scene::TagComponent>().each() ) {
                 for ( const auto &instance: simulator.GetInstances() ) {
                     cpuParticles += tag.IsActive() ? as<u32>( instance.GetParticles().size() ) : 0;
                 }
@@ -293,7 +320,7 @@ namespace mikoto::renderer {
         }
 
         for ( const auto [entity, simulator, tag]:
-            mScene->GetRegistry().view<scene::ParticleSimulatorComponent, scene::TagComponent>().each() ) {
+            mScene->GetRegistry().view<particles::ParticleSimulatorComponent, scene::TagComponent>().each() ) {
             if ( !tag.IsActive() ) {
                 continue;
             }
@@ -424,7 +451,7 @@ namespace mikoto::renderer {
 
     auto ParticleSimulationModule::RegisterGatherPasses( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
-        info.mGatherPipeline = CreateComputePipeline( graph, "ParticleSimulation_GatherPipeline", "ParticleGather_Comp.slang" );
+        info.mGatherPipeline = CreateComputePipeline( graph, "ParticleSimulation_GatherPipeline", "particles/ParticleGather_Comp.slang" );
 
         graph.AddTask( FGTask::Compute( "ParticleSimulation_Gather" )
             .Reads( info.mSprites )
@@ -470,7 +497,7 @@ namespace mikoto::renderer {
 
     auto ParticleSimulationModule::RegisterSortPasses( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
-        info.mSortPipeline = CreateComputePipeline( graph, "ParticleSimulation_SortPipeline", "ParticleSort_Comp.slang" );
+        info.mSortPipeline = CreateComputePipeline( graph, "ParticleSimulation_SortPipeline", "particles/ParticleSort_Comp.slang" );
 
         // Every pass is registered for the largest list; PrepareFrame enables those the size needs.
         const auto add{ [this, &graph, &info]( eastl::string name, SortMode mode, u32 stage, u32 stride ) {
@@ -513,7 +540,7 @@ namespace mikoto::renderer {
 
     auto ParticleSimulationModule::RegisterCollisionPasses( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<ParticleSimulationInfo>() };
-        info.mCollisionPipeline = CreateComputePipeline( graph, "ParticleSimulation_CollisionPipeline", "ParticleCollisionDepth_Comp.slang" );
+        info.mCollisionPipeline = CreateComputePipeline( graph, "ParticleSimulation_CollisionPipeline", "particles/ParticleCollisionDepth_Comp.slang" );
 
         // A new graph starts with every pass enabled.
         mCollisionPassesEnabled = true;
@@ -587,8 +614,8 @@ namespace mikoto::renderer {
             .SetDepthTest( true )
             .SetDepthWrite( false )
             .SetDepthFormat( rhi::Format::eD32 )
-            .PushShader( "Particle_Vert.slang", FGStageType::eVertex )
-            .PushShader( "Particle_Frag.slang", FGStageType::ePixel );
+            .PushShader( "particles/Particle_Vert.slang", FGStageType::eVertex )
+            .PushShader( "particles/Particle_Frag.slang", FGStageType::ePixel );
     }
 
     // Declares what the billboard shaders read.
@@ -805,4 +832,4 @@ namespace mikoto::renderer {
         context.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
     }
 
-}// namespace mikoto::renderer
+}// namespace mikoto::particles

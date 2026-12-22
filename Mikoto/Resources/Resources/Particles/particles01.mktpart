@@ -1,6 +1,66 @@
-ParticleEmitter:
-  Version: 1
-  EmissionRate: 80
-  Lifetime: 3
-  StartColor: [0.15, 0.55, 1, 0.8]
-  EndColor: [0.1, 0.2, 0.8, 0]
+ParticleEffect:
+  Version: 2
+  Emitters:
+    - Emitter:
+        Version: 2
+        Capacity: 2048
+        Seed: 1
+        Duration: 5.0
+        Looping: true
+        Sprite:
+          Softness: 0.8
+        Stacks:
+          emitter_spawn: []
+          emitter_update:
+            - Type: spawn_rate
+              Enabled: true
+              rate: 80
+          particle_spawn:
+            - Type: shape_location
+              Enabled: true
+              shape: sphere
+              radius: 0.15
+              extent: [0.5, 0.5, 0.5]
+              surface_only: false
+            - Type: initial_velocity
+              Enabled: true
+              mode: cone
+              direction: [0, 1, 0]
+              cone_angle: 20.0
+              speed: 2.0
+              speed_variation: 0.5
+            - Type: initial_lifetime
+              Enabled: true
+              lifetime: 3
+              variation: 0.25
+            - Type: initial_size
+              Enabled: true
+              size: 0.15
+              variation: 0
+            - Type: initial_color
+              Enabled: true
+              color: [0.15, 0.55, 1, 0.8]
+            - Type: initial_rotation
+              Enabled: true
+              minimum: 0
+              maximum: 360
+          particle_update:
+            - Type: acceleration
+              Enabled: true
+              acceleration: [0, -0.5, 0]
+            - Type: drag
+              Enabled: true
+              drag: 0.1
+            - Type: size_over_life
+              Enabled: true
+              size: [[0, 0.15], [1, 0.45]]
+            - Type: color_over_life
+              Enabled: true
+              color: [[0, 0.15, 0.55, 1, 0.8], [1, 0.1, 0.2, 0.8, 0]]
+            - Type: alpha_fade
+              Enabled: true
+              fade_in: 0.05
+              fade_out: 0.25
+            - Type: rotation_rate
+              Enabled: true
+              speed: 0.5

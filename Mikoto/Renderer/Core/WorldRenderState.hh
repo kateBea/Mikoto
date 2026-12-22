@@ -15,6 +15,7 @@
 #ifndef MIKOTO_RENDERER_WORLD_RENDER_STATE_HH
 #define MIKOTO_RENDERER_WORLD_RENDER_STATE_HH
 
+#include <EASTL/hash_map.h>
 #include <EASTL/optional.h>
 #include <EASTL/unique_ptr.h>
 
@@ -26,9 +27,9 @@
 #include <Renderer/ForwardRenderer/Passes/PrepassModule.hh>
 #include <Renderer/ForwardRenderer/Passes/RayTracingModule.hh>
 #include <Renderer/ForwardRenderer/Passes/WaterSimulationModule.hh>
+#include <Renderer/Core/WorldRenderExtension.hh>
 #include <Renderer/Core/WorldRenderGraph.hh>
 #include <Renderer/Hair/HairWorld.hh>
-#include <Renderer/Particle/ParticleGpu.hh>
 #include <Renderer/ReflectionProbes/ReflectionCaptureViews.hh>
 #include <Renderer/ReflectionProbes/ReflectionProbeWorld.hh>
 #include <Renderer/Water/WaterWorld.hh>
@@ -77,11 +78,25 @@ namespace mikoto::renderer {
         /** The ocean FFT simulation shared by every view of this world, created on first use. */
         MKT_NODISCARD auto GetWater() -> WaterWorld &;
 
-        /** The GPU particle simulation, created when the scene first has a GPU emitter. */
-        MKT_NODISCARD auto GetParticles() -> ParticleGpuWorld &;
+        /** A feature module's state for this world ( IWorldRenderExtension ), made with
+         * T( *this ) on first use. */
+        template<typename T>
+        MKT_NODISCARD auto GetExtension() -> T & {
+            auto &extension{ mExtensions[&T::kExtensionKey] };
 
-        /** The GPU particle simulation, or null before the scene had a GPU emitter. */
-        MKT_NODISCARD auto FindParticles() -> ParticleGpuWorld *;
+            if ( !extension ) {
+                extension = eastl::make_unique<T>( *this );
+            }
+
+            return static_cast<T &>( *extension );
+        }
+
+        /** The extension of type T, or null before its first use. */
+        template<typename T>
+        MKT_NODISCARD auto FindExtension() -> T * {
+            const auto found{ mExtensions.find( &T::kExtensionKey ) };
+            return found != mExtensions.end() ? static_cast<T *>( found->second.get() ) : nullptr;
+        }
 
         /** Strand hair, created when the scene first has a groom. */
         MKT_NODISCARD auto GetHair() -> HairWorld &;
@@ -113,7 +128,7 @@ namespace mikoto::renderer {
         GeometryWorld mGeometry{};
         WorldRenderGraph mGraph{};
         eastl::optional<WorldRayTracingData> mRayTracing{};
-        eastl::unique_ptr<ParticleGpuWorld> mParticles{};
+        eastl::hash_map<const void *, eastl::unique_ptr<IWorldRenderExtension>> mExtensions{};
         eastl::unique_ptr<HairWorld> mHair{};
         eastl::unique_ptr<ReflectionProbeWorld> mReflectionProbes{};
         eastl::unique_ptr<ReflectionCaptureViews> mReflectionCaptureViews{};

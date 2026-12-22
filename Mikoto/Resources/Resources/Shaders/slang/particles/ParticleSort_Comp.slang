@@ -22,7 +22,7 @@
 // order when ( i & s ) == 0, ascending otherwise. Strides inside one group's block of
 // kParticleSortBlock entries run in group shared memory; larger strides run one per pass.
 
-#include "base/Particle.slang"
+#include "Particle.slang"
 
 static const uint kParticleSortThreads = 512;
 static const uint kParticleSortBlock = kParticleSortThreads * 2;

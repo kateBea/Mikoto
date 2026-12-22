@@ -17,8 +17,8 @@
 
 #pragma once
 
-#include "ColorGradient_Helpers.slang"
-#include "Memory_Helpers.slang"
+#include "base/ColorGradient_Helpers.slang"
+#include "base/Memory_Helpers.slang"
 
 static const uint kInvalidParticleTextureIndex = 0xffffffffu;
 

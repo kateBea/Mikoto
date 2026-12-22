@@ -25,7 +25,7 @@
 
 #pragma once
 
-#include "base/Particle.slang"
+#include "Particle.slang"
 #include "base/MaterialGraph_Helpers.slang"
 #include "base/Camera_Helpers.slang"
 #include "base/Transparency_Helpers.slang"

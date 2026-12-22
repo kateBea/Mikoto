@@ -25,15 +25,17 @@
 #include <Renderer/Core/FrameGraph.hh>
 #include <Renderer/Core/FrameGraphResourceManager.hh>
 #include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Particle/ParticleEmitter.hh>
-#include <Renderer/Particle/ParticleGpu.hh>
+#include <Renderer/Core/WorldRenderState.hh>
+#include <Particles/ParticleEmitter.hh>
+#include <Particles/ParticleGpu.hh>
 
 #include <Scene/Component.hh>
 #include <Scene/World.hh>
 
-namespace mikoto::renderer {
+namespace mikoto::particles {
 
     using namespace mikoto::core;
+    using namespace mikoto::renderer;
 
     // A view that stopped publishing its depth for this many frames no longer drives collisions.
     static constexpr u64 kCollisionStaleFrames{ 2 };
@@ -111,6 +113,10 @@ namespace mikoto::renderer {
 
     static auto AsRow( u32 x, u32 y = 0, u32 z = 0, u32 w = 0 ) -> float4 {
         return float4{ std::bit_cast<f32>( x ), std::bit_cast<f32>( y ), std::bit_cast<f32>( z ), std::bit_cast<f32>( w ) };
+    }
+
+    ParticleGpuWorld::ParticleGpuWorld( WorldRenderState &state )
+        : ParticleGpuWorld( state.GetGeometry().mGraphWorld ) {
     }
 
     ParticleGpuWorld::ParticleGpuWorld( const scene::World *world )
@@ -286,7 +292,7 @@ namespace mikoto::renderer {
 
         mEmitters.resize( mSlots.size() );
 
-        for ( const auto [entity, simulator, tag]: mWorld->GetRegistry().view<scene::ParticleSimulatorComponent, scene::TagComponent>().each() ) {
+        for ( const auto [entity, simulator, tag]: mWorld->GetRegistry().view<particles::ParticleSimulatorComponent, scene::TagComponent>().each() ) {
             if ( !tag.IsActive() ) {
                 continue;
             }
@@ -395,9 +401,9 @@ namespace mikoto::renderer {
             } );
         }
 
-        info.mFramePipeline = CreatePipeline( graph, "ParticleGpu_FramePipeline", "ParticleFrame_Comp.slang" );
-        info.mSimulatePipeline = CreatePipeline( graph, "ParticleGpu_SimulatePipeline", "ParticleSimulate_Comp.slang" );
-        info.mSpawnPipeline = CreatePipeline( graph, "ParticleGpu_SpawnPipeline", "ParticleSpawn_Comp.slang" );
+        info.mFramePipeline = CreatePipeline( graph, "ParticleGpu_FramePipeline", "particles/ParticleFrame_Comp.slang" );
+        info.mSimulatePipeline = CreatePipeline( graph, "ParticleGpu_SimulatePipeline", "particles/ParticleSimulate_Comp.slang" );
+        info.mSpawnPipeline = CreatePipeline( graph, "ParticleGpu_SpawnPipeline", "particles/ParticleSpawn_Comp.slang" );
 
         using enum ParticleGpuStorage;
 
@@ -539,4 +545,4 @@ namespace mikoto::renderer {
             } ) );
     }
 
-}// namespace mikoto::renderer
+}// namespace mikoto::particles

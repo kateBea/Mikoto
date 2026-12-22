@@ -66,15 +66,6 @@ namespace mikoto::scene {
         auto OnClear( World &world ) -> void override;
     };
 
-    /** Advances CPU emitters while playing or simulating. Renderers only read snapshots, so
-     * extra views never advance an emitter twice.
-     */
-    class ParticleSystem final : public WorldSystem {
-    public:
-        MKT_NODISCARD auto GetPhase() const -> WorldPhase override;
-        auto Update( WorldFrame &frame ) -> void override;
-    };
-
     /** Mixer volumes and routing, then listener and source positions. */
     class AudioSystem final : public WorldSystem {
     public:

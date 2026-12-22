@@ -28,6 +28,8 @@
 #include <Scene/Actor.hh>
 #include <Scene/Component.hh>
 #include <Scene/Systems/ReflectionProbeSystem.hh>
+#include <Particles/Particles.hh>
+
 #include <Scene/Systems/CameraShakeSystem.hh>
 #include <Scene/Systems/SpringArmSystem.hh>
 #include <Scene/Systems/SceneSystems.hh>
@@ -41,7 +43,6 @@ namespace mikoto::scene {
     static constexpr eastl::string_view kPartitionSystemName{ "Scene.Partition" };
     static constexpr eastl::string_view kAnimationSystemName{ "Scene.Animation" };
     static constexpr eastl::string_view kWindSystemName{ "Scene.Wind" };
-    static constexpr eastl::string_view kParticleSystemName{ "Scene.Particles" };
     static constexpr eastl::string_view kAudioSystemName{ "Scene.Audio" };
     static constexpr eastl::string_view kWaterSystemName{ "Scene.Water" };
     static constexpr eastl::string_view kCaptureSystemName{ "Scene.Captures" };
@@ -204,31 +205,6 @@ namespace mikoto::scene {
 
     auto WindSystem::OnClear( World &world ) -> void {
         world.GetWind().Clear();
-    }
-
-    // =================================================
-    // ParticleSystem
-    // =================================================
-
-    auto ParticleSystem::GetPhase() const -> WorldPhase {
-        return WorldPhase::eSimulation;
-    }
-
-    auto ParticleSystem::Update( WorldFrame &frame ) -> void {
-        MKT_BEGIN_PROFILER();
-
-        if ( frame.mState == WorldState::eIdle ) {
-            return;
-        }
-
-        // Script and animation transforms were published before this phase. Simulated bodies
-        // still show last update's pose: their step is running alongside this phase.
-        for ( auto [entity, simulator, transform, tag]:
-            frame.mWorld.GetRegistry().view<ParticleSimulatorComponent, TransformComponent, TagComponent>().each() ) {
-            if ( tag.IsActive() ) {
-                simulator.Update( frame.mTime.mDelta, transform.GetWorldTransform(), tag.GetGuid() );
-            }
-        }
     }
 
     // =================================================
@@ -446,7 +422,7 @@ namespace mikoto::scene {
         WorldSystemRegistry::Register( kPartitionSystemName, [] { return eastl::make_unique<WorldPartitionSystem>(); } );
         WorldSystemRegistry::Register( kAnimationSystemName, [] { return eastl::make_unique<AnimationWorldSystem>(); } );
         WorldSystemRegistry::Register( kWindSystemName, [] { return eastl::make_unique<WindSystem>(); } );
-        WorldSystemRegistry::Register( kParticleSystemName, [] { return eastl::make_unique<ParticleSystem>(); } );
+        particles::RegisterParticles();
         WorldSystemRegistry::Register( kAudioSystemName, [] { return eastl::make_unique<AudioSystem>(); } );
         WorldSystemRegistry::Register( kWaterSystemName, [] { return eastl::make_unique<WaterSystem>(); } );
         WorldSystemRegistry::Register( kCaptureSystemName, [] { return eastl::make_unique<CaptureSystem>(); } );
@@ -458,10 +434,11 @@ namespace mikoto::scene {
     }
 
     auto UnregisterSceneSystems() -> void {
-        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kWindSystemName, kParticleSystemName, kAudioSystemName, kWaterSystemName, kCaptureSystemName, kReflectionProbeSystemName, kSpringArmSystemName, kCameraShakeSystemName } ) {
+        for ( const auto name: { kPartitionSystemName, kAnimationSystemName, kWindSystemName, kAudioSystemName, kWaterSystemName, kCaptureSystemName, kReflectionProbeSystemName, kSpringArmSystemName, kCameraShakeSystemName } ) {
             WorldSystemRegistry::Unregister( name );
         }
 
+        particles::UnregisterParticles();
         mediaplayer::VideoWorldSystem::Unregister();
     }
 }// namespace mikoto::scene

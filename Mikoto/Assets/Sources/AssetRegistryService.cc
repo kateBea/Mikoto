@@ -54,7 +54,7 @@
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/GpuDevice.hh>
 #include <Renderer/Core/RenderSystem.hh>
-#include <Renderer/Particle/ParticleEmitter.hh>
+#include <Particles/ParticleEmitter.hh>
 
 namespace mikoto::asset {
 
@@ -652,9 +652,9 @@ namespace mikoto::asset {
         }
     }
 
-    auto AssetRegistryService::CreateMaterial( const material::ParticleMaterialDescription& desc ) -> material::MaterialHandle {
+    auto AssetRegistryService::CreateMaterial( const particles::ParticleMaterialDescription& desc ) -> material::MaterialHandle {
         MKT_BEGIN_PROFILER();
-        return core::Ref<ParticleMaterial>::New( desc ).As<material::IMaterial>();
+        return core::Ref<particles::ParticleMaterial>::New( desc ).As<material::IMaterial>();
     }
 
     auto AssetRegistryService::CreateMaterial( const material::SurfaceMaterialDescription& desc ) -> material::MaterialHandle {
@@ -905,7 +905,7 @@ namespace mikoto::asset {
         return DeSerializeMaterial( path );
     }
 
-    auto AssetRegistryService::LoadParticleEffect( const ParticleEffectLoadDescription& description ) -> core::Ref<ParticleEffect> {
+    auto AssetRegistryService::LoadParticleEffect( const particles::ParticleEffectLoadDescription& description ) -> core::Ref<particles::ParticleEffect> {
         MKT_BEGIN_PROFILER();
 
         const filesystem::File file{ description.mPath };
@@ -916,11 +916,7 @@ namespace mikoto::asset {
         }
 
         if ( const auto effect{ root["ParticleEffect"] } ) {
-            return ParticleEffect::Deserialize( effect, description.mPath );
-        }
-
-        if ( const auto emitter{ root["ParticleEmitter"] } ) {
-            return ParticleEffect::Deserialize( emitter );
+            return particles::ParticleEffect::Deserialize( effect, description.mPath );
         }
 
         MKT_THROW_RUNTIME_ERROR( "Missing particle effect data." );
@@ -1016,7 +1012,7 @@ namespace mikoto::asset {
         return core::Ref<Skeleton>::New( eastl::move( model ), description );
     }
 
-    auto AssetRegistryService::ImportAsset( const ParticleEffectLoadDescription &description ) -> core::Ref<ParticleEffect> {
+    auto AssetRegistryService::ImportAsset( const particles::ParticleEffectLoadDescription &description ) -> core::Ref<particles::ParticleEffect> {
         return LoadParticleEffect( description );
     }
 

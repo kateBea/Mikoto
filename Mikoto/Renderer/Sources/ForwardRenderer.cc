@@ -43,9 +43,9 @@
 namespace mikoto::renderer {
 
     // Passes that draw meshes; armature-only mode hides them and restores each one's state after.
-    static constexpr eastl::array<core::cstr, kArmatureHiddenPassCount> kSurfacePasses{
-        "Terrain_RenderGeometry", "WaterSimulation_Render", "Grass_Render", "Hair_Render", "Hair_Splat", "Hair_Depth", "ParticleSimulation_Graphics",
-        "ParticleSimulation_Transparency", "ParticleSimulation_Splat"
+    // The view features add theirs ( IViewFeature::GetSurfacePasses ).
+    static constexpr eastl::array<core::cstr, 6> kSurfacePasses{
+        "Terrain_RenderGeometry", "WaterSimulation_Render", "Grass_Render", "Hair_Render", "Hair_Splat", "Hair_Depth"
     };
 
     static constexpr core::cstr kWireframePass{ "WireframePass" };
@@ -613,11 +613,17 @@ namespace mikoto::renderer {
         ApplyFrameSettings( mEnvironment );
 
         // The world's own graph prepares first: this view imports the storages it sizes.
-        mState->mParticleSimulation.PrepareWorldGraph();
+        for ( const auto &feature: mState->mFeatures ) {
+            feature->PrepareWorldGraph();
+        }
+
         mState->mHairModule.PrepareWorldGraph();
         mState->mWaterSimulation.PrepareWorldGraph();
         mState->mGeometryManagement.PrepareWorldGraph( RenderSystem::Get().GetFrameIndex() );
-        mState->mParticleSimulation.PrepareFrame( *mState->mFrameGraph );
+
+        for ( const auto &feature: mState->mFeatures ) {
+            feature->PrepareFrame( *mState->mFrameGraph );
+        }
 
         mState->mFrameGraph->PrepareResources(
             [this]( FGResourcePreparationContext &context, core::Blackboard &blackboard ) {
@@ -660,7 +666,11 @@ namespace mikoto::renderer {
         state.mGrassModule.SetTerrain( &state.mTerrainModule );
         state.mHairModule.SetScene( scene );
         state.mTextRendering.SetScene( scene );
-        state.mParticleSimulation.SetScene( scene );
+
+        for ( const auto &feature: state.mFeatures ) {
+            feature->SetScene( scene );
+        }
+
         state.mDisplayEffectsModule.SetScene( scene );
         state.mGeometryShading.SetScene( scene );
 
@@ -682,7 +692,11 @@ namespace mikoto::renderer {
         state.mRenderPrepass.SetCamera( camera );
         state.mDecalModule.SetCamera( camera );
         state.mTextRendering.SetCamera( camera );
-        state.mParticleSimulation.SetCamera( camera );
+
+        for ( const auto &feature: state.mFeatures ) {
+            feature->SetCamera( camera );
+        }
+
         state.mShadowMapping.SetCamera( camera );
         state.mDebugOverlayModule.SetCamera( camera );
         state.mPostEffectsPasses.SetCamera( camera );
@@ -816,22 +830,30 @@ namespace mikoto::renderer {
 
         // Armature-only hides the procedural draws and restores each one's state after;
         // simulations, background, grid, lights and UI keep running.
-        for ( core::usize index{}; index < kSurfacePasses.size(); ++index ) {
-            const auto name{ kSurfacePasses[index] };
-
+        const auto hide = [&]( core::cstr name ) {
             if ( !graph.IsPassPresent( name ) ) {
-                continue;
+                return;
             }
 
             if ( !meshesVisible ) {
                 if ( !state.mArmatureMeshesHidden ) {
-                    state.mArmatureHiddenPasses[index] = graph.GetNodeControl().mNodes.at( name ).mIsAlive;
+                    state.mArmatureHiddenPasses[name] = graph.GetNodeControl().mNodes.at( name ).mIsAlive;
                 }
 
                 graph.DisablePass( name );
             }
-            else if ( state.mArmatureMeshesHidden && state.mArmatureHiddenPasses[index] ) {
+            else if ( state.mArmatureMeshesHidden && state.mArmatureHiddenPasses[name] ) {
                 graph.EnablePass( name );
+            }
+        };
+
+        for ( const auto name: kSurfacePasses ) {
+            hide( name );
+        }
+
+        for ( const auto &feature: state.mFeatures ) {
+            for ( const auto name: feature->GetSurfacePasses() ) {
+                hide( name );
             }
         }
 

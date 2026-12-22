@@ -1,12 +1,66 @@
-ParticleEmitter:
-  Version: 1
-  EmissionRate: 140
-  Lifetime: 1.2
-  Speed: 1.5
-  Radius: 0.18
-  ConeAngle: 12
-  Acceleration: [0, 1, 0]
-  StartSize: 0.3
-  EndSize: 0.65
-  StartColor: [3, 0.7, 0.05, 0.8]
-  EndColor: [0.35, 0.04, 0.01, 0]
+ParticleEffect:
+  Version: 2
+  Emitters:
+    - Emitter:
+        Version: 2
+        Capacity: 2048
+        Seed: 1
+        Duration: 5.0
+        Looping: true
+        Sprite:
+          Softness: 0.8
+        Stacks:
+          emitter_spawn: []
+          emitter_update:
+            - Type: spawn_rate
+              Enabled: true
+              rate: 140
+          particle_spawn:
+            - Type: shape_location
+              Enabled: true
+              shape: sphere
+              radius: 0.18
+              extent: [0.5, 0.5, 0.5]
+              surface_only: false
+            - Type: initial_velocity
+              Enabled: true
+              mode: cone
+              direction: [0, 1, 0]
+              cone_angle: 12
+              speed: 1.5
+              speed_variation: 0.5
+            - Type: initial_lifetime
+              Enabled: true
+              lifetime: 1.2
+              variation: 0.25
+            - Type: initial_size
+              Enabled: true
+              size: 0.3
+              variation: 0
+            - Type: initial_color
+              Enabled: true
+              color: [3, 0.7, 0.05, 0.8]
+            - Type: initial_rotation
+              Enabled: true
+              minimum: 0
+              maximum: 360
+          particle_update:
+            - Type: acceleration
+              Enabled: true
+              acceleration: [0, 1, 0]
+            - Type: drag
+              Enabled: true
+              drag: 0.1
+            - Type: size_over_life
+              Enabled: true
+              size: [[0, 0.3], [1, 0.65]]
+            - Type: color_over_life
+              Enabled: true
+              color: [[0, 3, 0.7, 0.05, 0.8], [1, 0.35, 0.04, 0.01, 0]]
+            - Type: alpha_fade
+              Enabled: true
+              fade_in: 0.05
+              fade_out: 0.25
+            - Type: rotation_rate
+              Enabled: true
+              speed: 0.5

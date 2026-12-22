@@ -112038,105 +112038,304 @@
           },
           "Children": [],
           "ParticleSimulatorComponent": {
-            "Version": 1,
-            "Emitters": [
-              {
-                "Settings": {
-                  "Version": 1,
-                  "MaxParticles": 96,
-                  "BurstCount": 6,
-                  "Seed": 1301,
-                  "EmissionRate": 4.0,
-                  "Lifetime": 6.0,
-                  "LifetimeVariation": 0.12,
-                  "Speed": 0.35,
-                  "SpeedVariation": 0.3,
-                  "Radius": 0.7,
-                  "ConeAngle": 30,
-                  "Direction": [
-                    0,
-                    -1,
-                    0
-                  ],
-                  "Acceleration": [
-                    0.09,
-                    -0.12,
-                    0.035
-                  ],
-                  "Drag": 0.17,
-                  "Duration": 12,
-                  "StartSize": 0.25,
-                  "EndSize": 0.2,
-                  "StartColor": [
-                    1,
-                    1,
-                    1,
-                    0.92
-                  ],
-                  "EndColor": [
-                    1,
-                    1,
-                    1,
-                    0.92
-                  ],
-                  "AngularSpeed": 1.5,
-                  "Softness": 0.03,
-                  "Looping": true,
-                  "FadeEnabled": true,
-                  "FadeIn": 0.07,
-                  "FadeOut": 0.3
+            "SimulationMode": 0,
+            "Effect": {
+              "Version": 2,
+              "Emitters": [
+                {
+                  "Emitter": {
+                    "Version": 2,
+                    "Capacity": 96,
+                    "Seed": 1301,
+                    "Duration": 12,
+                    "Looping": true,
+                    "Sprite": {
+                      "Softness": 0.03
+                    },
+                    "Stacks": {
+                      "emitter_spawn": [
+                        {
+                          "Type": "spawn_burst",
+                          "Enabled": true,
+                          "count": 6,
+                          "time": 0
+                        }
+                      ],
+                      "emitter_update": [
+                        {
+                          "Type": "spawn_rate",
+                          "Enabled": true,
+                          "rate": 4.0
+                        }
+                      ],
+                      "particle_spawn": [
+                        {
+                          "Type": "shape_location",
+                          "Enabled": true,
+                          "shape": "sphere",
+                          "radius": 0.7,
+                          "extent": [
+                            0.5,
+                            0.5,
+                            0.5
+                          ],
+                          "surface_only": false
+                        },
+                        {
+                          "Type": "initial_velocity",
+                          "Enabled": true,
+                          "mode": "cone",
+                          "direction": [
+                            0,
+                            -1,
+                            0
+                          ],
+                          "cone_angle": 30,
+                          "speed": 0.35,
+                          "speed_variation": 0.3
+                        },
+                        {
+                          "Type": "initial_lifetime",
+                          "Enabled": true,
+                          "lifetime": 6.0,
+                          "variation": 0.12
+                        },
+                        {
+                          "Type": "initial_size",
+                          "Enabled": true,
+                          "size": 0.25,
+                          "variation": 0
+                        },
+                        {
+                          "Type": "initial_color",
+                          "Enabled": true,
+                          "color": [
+                            1,
+                            1,
+                            1,
+                            0.92
+                          ]
+                        },
+                        {
+                          "Type": "initial_rotation",
+                          "Enabled": true,
+                          "minimum": 0,
+                          "maximum": 360
+                        }
+                      ],
+                      "particle_update": [
+                        {
+                          "Type": "acceleration",
+                          "Enabled": true,
+                          "acceleration": [
+                            0.09,
+                            -0.12,
+                            0.035
+                          ]
+                        },
+                        {
+                          "Type": "drag",
+                          "Enabled": true,
+                          "drag": 0.17
+                        },
+                        {
+                          "Type": "size_over_life",
+                          "Enabled": true,
+                          "size": [
+                            [
+                              0,
+                              0.25
+                            ],
+                            [
+                              1,
+                              0.2
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "color_over_life",
+                          "Enabled": true,
+                          "color": [
+                            [
+                              0,
+                              1,
+                              1,
+                              1,
+                              0.92
+                            ],
+                            [
+                              1,
+                              1,
+                              1,
+                              1,
+                              0.92
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "alpha_fade",
+                          "Enabled": true,
+                          "fade_in": 0.07,
+                          "fade_out": 0.3
+                        },
+                        {
+                          "Type": "rotation_rate",
+                          "Enabled": true,
+                          "speed": 1.5
+                        }
+                      ]
+                    }
+                  },
+                  "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
                 },
-                "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
-              },
-              {
-                "Settings": {
-                  "Version": 1,
-                  "MaxParticles": 96,
-                  "BurstCount": 6,
-                  "Seed": 1302,
-                  "EmissionRate": 4.0,
-                  "Lifetime": 6.0,
-                  "LifetimeVariation": 0.12,
-                  "Speed": 0.35,
-                  "SpeedVariation": 0.3,
-                  "Radius": 0.7,
-                  "ConeAngle": 30,
-                  "Direction": [
-                    0,
-                    -1,
-                    0
-                  ],
-                  "Acceleration": [
-                    0.09,
-                    -0.12,
-                    0.035
-                  ],
-                  "Drag": 0.17,
-                  "Duration": 12,
-                  "StartSize": 0.2,
-                  "EndSize": 0.16,
-                  "StartColor": [
-                    1,
-                    0.82,
-                    0.48,
-                    0.9
-                  ],
-                  "EndColor": [
-                    1,
-                    0.82,
-                    0.48,
-                    0.9
-                  ],
-                  "AngularSpeed": -1.2,
-                  "Softness": 0.03,
-                  "Looping": true,
-                  "FadeEnabled": true,
-                  "FadeIn": 0.07,
-                  "FadeOut": 0.3
-                },
-                "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
-              }
-            ]
+                {
+                  "Emitter": {
+                    "Version": 2,
+                    "Capacity": 96,
+                    "Seed": 1302,
+                    "Duration": 12,
+                    "Looping": true,
+                    "Sprite": {
+                      "Softness": 0.03
+                    },
+                    "Stacks": {
+                      "emitter_spawn": [
+                        {
+                          "Type": "spawn_burst",
+                          "Enabled": true,
+                          "count": 6,
+                          "time": 0
+                        }
+                      ],
+                      "emitter_update": [
+                        {
+                          "Type": "spawn_rate",
+                          "Enabled": true,
+                          "rate": 4.0
+                        }
+                      ],
+                      "particle_spawn": [
+                        {
+                          "Type": "shape_location",
+                          "Enabled": true,
+                          "shape": "sphere",
+                          "radius": 0.7,
+                          "extent": [
+                            0.5,
+                            0.5,
+                            0.5
+                          ],
+                          "surface_only": false
+                        },
+                        {
+                          "Type": "initial_velocity",
+                          "Enabled": true,
+                          "mode": "cone",
+                          "direction": [
+                            0,
+                            -1,
+                            0
+                          ],
+                          "cone_angle": 30,
+                          "speed": 0.35,
+                          "speed_variation": 0.3
+                        },
+                        {
+                          "Type": "initial_lifetime",
+                          "Enabled": true,
+                          "lifetime": 6.0,
+                          "variation": 0.12
+                        },
+                        {
+                          "Type": "initial_size",
+                          "Enabled": true,
+                          "size": 0.2,
+                          "variation": 0
+                        },
+                        {
+                          "Type": "initial_color",
+                          "Enabled": true,
+                          "color": [
+                            1,
+                            0.82,
+                            0.48,
+                            0.9
+                          ]
+                        },
+                        {
+                          "Type": "initial_rotation",
+                          "Enabled": true,
+                          "minimum": 0,
+                          "maximum": 360
+                        }
+                      ],
+                      "particle_update": [
+                        {
+                          "Type": "acceleration",
+                          "Enabled": true,
+                          "acceleration": [
+                            0.09,
+                            -0.12,
+                            0.035
+                          ]
+                        },
+                        {
+                          "Type": "drag",
+                          "Enabled": true,
+                          "drag": 0.17
+                        },
+                        {
+                          "Type": "size_over_life",
+                          "Enabled": true,
+                          "size": [
+                            [
+                              0,
+                              0.2
+                            ],
+                            [
+                              1,
+                              0.16
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "color_over_life",
+                          "Enabled": true,
+                          "color": [
+                            [
+                              0,
+                              1,
+                              0.82,
+                              0.48,
+                              0.9
+                            ],
+                            [
+                              1,
+                              1,
+                              0.82,
+                              0.48,
+                              0.9
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "alpha_fade",
+                          "Enabled": true,
+                          "fade_in": 0.07,
+                          "fade_out": 0.3
+                        },
+                        {
+                          "Type": "rotation_rate",
+                          "Enabled": true,
+                          "speed": -1.2
+                        }
+                      ]
+                    }
+                  },
+                  "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
+                }
+              ]
+            }
           }
         },
         {
@@ -112166,105 +112365,304 @@
           },
           "Children": [],
           "ParticleSimulatorComponent": {
-            "Version": 1,
-            "Emitters": [
-              {
-                "Settings": {
-                  "Version": 1,
-                  "MaxParticles": 96,
-                  "BurstCount": 6,
-                  "Seed": 1398,
-                  "EmissionRate": 4.0,
-                  "Lifetime": 6.0,
-                  "LifetimeVariation": 0.12,
-                  "Speed": 0.35,
-                  "SpeedVariation": 0.3,
-                  "Radius": 0.7,
-                  "ConeAngle": 30,
-                  "Direction": [
-                    0,
-                    -1,
-                    0
-                  ],
-                  "Acceleration": [
-                    0.09,
-                    -0.12,
-                    0.035
-                  ],
-                  "Drag": 0.17,
-                  "Duration": 12,
-                  "StartSize": 0.25,
-                  "EndSize": 0.2,
-                  "StartColor": [
-                    1,
-                    1,
-                    1,
-                    0.92
-                  ],
-                  "EndColor": [
-                    1,
-                    1,
-                    1,
-                    0.92
-                  ],
-                  "AngularSpeed": 1.5,
-                  "Softness": 0.03,
-                  "Looping": true,
-                  "FadeEnabled": true,
-                  "FadeIn": 0.07,
-                  "FadeOut": 0.3
+            "SimulationMode": 0,
+            "Effect": {
+              "Version": 2,
+              "Emitters": [
+                {
+                  "Emitter": {
+                    "Version": 2,
+                    "Capacity": 96,
+                    "Seed": 1398,
+                    "Duration": 12,
+                    "Looping": true,
+                    "Sprite": {
+                      "Softness": 0.03
+                    },
+                    "Stacks": {
+                      "emitter_spawn": [
+                        {
+                          "Type": "spawn_burst",
+                          "Enabled": true,
+                          "count": 6,
+                          "time": 0
+                        }
+                      ],
+                      "emitter_update": [
+                        {
+                          "Type": "spawn_rate",
+                          "Enabled": true,
+                          "rate": 4.0
+                        }
+                      ],
+                      "particle_spawn": [
+                        {
+                          "Type": "shape_location",
+                          "Enabled": true,
+                          "shape": "sphere",
+                          "radius": 0.7,
+                          "extent": [
+                            0.5,
+                            0.5,
+                            0.5
+                          ],
+                          "surface_only": false
+                        },
+                        {
+                          "Type": "initial_velocity",
+                          "Enabled": true,
+                          "mode": "cone",
+                          "direction": [
+                            0,
+                            -1,
+                            0
+                          ],
+                          "cone_angle": 30,
+                          "speed": 0.35,
+                          "speed_variation": 0.3
+                        },
+                        {
+                          "Type": "initial_lifetime",
+                          "Enabled": true,
+                          "lifetime": 6.0,
+                          "variation": 0.12
+                        },
+                        {
+                          "Type": "initial_size",
+                          "Enabled": true,
+                          "size": 0.25,
+                          "variation": 0
+                        },
+                        {
+                          "Type": "initial_color",
+                          "Enabled": true,
+                          "color": [
+                            1,
+                            1,
+                            1,
+                            0.92
+                          ]
+                        },
+                        {
+                          "Type": "initial_rotation",
+                          "Enabled": true,
+                          "minimum": 0,
+                          "maximum": 360
+                        }
+                      ],
+                      "particle_update": [
+                        {
+                          "Type": "acceleration",
+                          "Enabled": true,
+                          "acceleration": [
+                            0.09,
+                            -0.12,
+                            0.035
+                          ]
+                        },
+                        {
+                          "Type": "drag",
+                          "Enabled": true,
+                          "drag": 0.17
+                        },
+                        {
+                          "Type": "size_over_life",
+                          "Enabled": true,
+                          "size": [
+                            [
+                              0,
+                              0.25
+                            ],
+                            [
+                              1,
+                              0.2
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "color_over_life",
+                          "Enabled": true,
+                          "color": [
+                            [
+                              0,
+                              1,
+                              1,
+                              1,
+                              0.92
+                            ],
+                            [
+                              1,
+                              1,
+                              1,
+                              1,
+                              0.92
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "alpha_fade",
+                          "Enabled": true,
+                          "fade_in": 0.07,
+                          "fade_out": 0.3
+                        },
+                        {
+                          "Type": "rotation_rate",
+                          "Enabled": true,
+                          "speed": 1.5
+                        }
+                      ]
+                    }
+                  },
+                  "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
                 },
-                "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
-              },
-              {
-                "Settings": {
-                  "Version": 1,
-                  "MaxParticles": 96,
-                  "BurstCount": 6,
-                  "Seed": 1399,
-                  "EmissionRate": 4.0,
-                  "Lifetime": 6.0,
-                  "LifetimeVariation": 0.12,
-                  "Speed": 0.35,
-                  "SpeedVariation": 0.3,
-                  "Radius": 0.7,
-                  "ConeAngle": 30,
-                  "Direction": [
-                    0,
-                    -1,
-                    0
-                  ],
-                  "Acceleration": [
-                    0.09,
-                    -0.12,
-                    0.035
-                  ],
-                  "Drag": 0.17,
-                  "Duration": 12,
-                  "StartSize": 0.2,
-                  "EndSize": 0.16,
-                  "StartColor": [
-                    1,
-                    0.82,
-                    0.48,
-                    0.9
-                  ],
-                  "EndColor": [
-                    1,
-                    0.82,
-                    0.48,
-                    0.9
-                  ],
-                  "AngularSpeed": -1.2,
-                  "Softness": 0.03,
-                  "Looping": true,
-                  "FadeEnabled": true,
-                  "FadeIn": 0.07,
-                  "FadeOut": 0.3
-                },
-                "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
-              }
-            ]
+                {
+                  "Emitter": {
+                    "Version": 2,
+                    "Capacity": 96,
+                    "Seed": 1399,
+                    "Duration": 12,
+                    "Looping": true,
+                    "Sprite": {
+                      "Softness": 0.03
+                    },
+                    "Stacks": {
+                      "emitter_spawn": [
+                        {
+                          "Type": "spawn_burst",
+                          "Enabled": true,
+                          "count": 6,
+                          "time": 0
+                        }
+                      ],
+                      "emitter_update": [
+                        {
+                          "Type": "spawn_rate",
+                          "Enabled": true,
+                          "rate": 4.0
+                        }
+                      ],
+                      "particle_spawn": [
+                        {
+                          "Type": "shape_location",
+                          "Enabled": true,
+                          "shape": "sphere",
+                          "radius": 0.7,
+                          "extent": [
+                            0.5,
+                            0.5,
+                            0.5
+                          ],
+                          "surface_only": false
+                        },
+                        {
+                          "Type": "initial_velocity",
+                          "Enabled": true,
+                          "mode": "cone",
+                          "direction": [
+                            0,
+                            -1,
+                            0
+                          ],
+                          "cone_angle": 30,
+                          "speed": 0.35,
+                          "speed_variation": 0.3
+                        },
+                        {
+                          "Type": "initial_lifetime",
+                          "Enabled": true,
+                          "lifetime": 6.0,
+                          "variation": 0.12
+                        },
+                        {
+                          "Type": "initial_size",
+                          "Enabled": true,
+                          "size": 0.2,
+                          "variation": 0
+                        },
+                        {
+                          "Type": "initial_color",
+                          "Enabled": true,
+                          "color": [
+                            1,
+                            0.82,
+                            0.48,
+                            0.9
+                          ]
+                        },
+                        {
+                          "Type": "initial_rotation",
+                          "Enabled": true,
+                          "minimum": 0,
+                          "maximum": 360
+                        }
+                      ],
+                      "particle_update": [
+                        {
+                          "Type": "acceleration",
+                          "Enabled": true,
+                          "acceleration": [
+                            0.09,
+                            -0.12,
+                            0.035
+                          ]
+                        },
+                        {
+                          "Type": "drag",
+                          "Enabled": true,
+                          "drag": 0.17
+                        },
+                        {
+                          "Type": "size_over_life",
+                          "Enabled": true,
+                          "size": [
+                            [
+                              0,
+                              0.2
+                            ],
+                            [
+                              1,
+                              0.16
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "color_over_life",
+                          "Enabled": true,
+                          "color": [
+                            [
+                              0,
+                              1,
+                              0.82,
+                              0.48,
+                              0.9
+                            ],
+                            [
+                              1,
+                              1,
+                              0.82,
+                              0.48,
+                              0.9
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "alpha_fade",
+                          "Enabled": true,
+                          "fade_in": 0.07,
+                          "fade_out": 0.3
+                        },
+                        {
+                          "Type": "rotation_rate",
+                          "Enabled": true,
+                          "speed": -1.2
+                        }
+                      ]
+                    }
+                  },
+                  "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
+                }
+              ]
+            }
           }
         },
         {
@@ -112294,105 +112692,304 @@
           },
           "Children": [],
           "ParticleSimulatorComponent": {
-            "Version": 1,
-            "Emitters": [
-              {
-                "Settings": {
-                  "Version": 1,
-                  "MaxParticles": 96,
-                  "BurstCount": 6,
-                  "Seed": 1495,
-                  "EmissionRate": 4.0,
-                  "Lifetime": 6.0,
-                  "LifetimeVariation": 0.12,
-                  "Speed": 0.35,
-                  "SpeedVariation": 0.3,
-                  "Radius": 0.7,
-                  "ConeAngle": 30,
-                  "Direction": [
-                    0,
-                    -1,
-                    0
-                  ],
-                  "Acceleration": [
-                    0.09,
-                    -0.12,
-                    0.035
-                  ],
-                  "Drag": 0.17,
-                  "Duration": 12,
-                  "StartSize": 0.25,
-                  "EndSize": 0.2,
-                  "StartColor": [
-                    1,
-                    1,
-                    1,
-                    0.92
-                  ],
-                  "EndColor": [
-                    1,
-                    1,
-                    1,
-                    0.92
-                  ],
-                  "AngularSpeed": 1.5,
-                  "Softness": 0.03,
-                  "Looping": true,
-                  "FadeEnabled": true,
-                  "FadeIn": 0.07,
-                  "FadeOut": 0.3
+            "SimulationMode": 0,
+            "Effect": {
+              "Version": 2,
+              "Emitters": [
+                {
+                  "Emitter": {
+                    "Version": 2,
+                    "Capacity": 96,
+                    "Seed": 1495,
+                    "Duration": 12,
+                    "Looping": true,
+                    "Sprite": {
+                      "Softness": 0.03
+                    },
+                    "Stacks": {
+                      "emitter_spawn": [
+                        {
+                          "Type": "spawn_burst",
+                          "Enabled": true,
+                          "count": 6,
+                          "time": 0
+                        }
+                      ],
+                      "emitter_update": [
+                        {
+                          "Type": "spawn_rate",
+                          "Enabled": true,
+                          "rate": 4.0
+                        }
+                      ],
+                      "particle_spawn": [
+                        {
+                          "Type": "shape_location",
+                          "Enabled": true,
+                          "shape": "sphere",
+                          "radius": 0.7,
+                          "extent": [
+                            0.5,
+                            0.5,
+                            0.5
+                          ],
+                          "surface_only": false
+                        },
+                        {
+                          "Type": "initial_velocity",
+                          "Enabled": true,
+                          "mode": "cone",
+                          "direction": [
+                            0,
+                            -1,
+                            0
+                          ],
+                          "cone_angle": 30,
+                          "speed": 0.35,
+                          "speed_variation": 0.3
+                        },
+                        {
+                          "Type": "initial_lifetime",
+                          "Enabled": true,
+                          "lifetime": 6.0,
+                          "variation": 0.12
+                        },
+                        {
+                          "Type": "initial_size",
+                          "Enabled": true,
+                          "size": 0.25,
+                          "variation": 0
+                        },
+                        {
+                          "Type": "initial_color",
+                          "Enabled": true,
+                          "color": [
+                            1,
+                            1,
+                            1,
+                            0.92
+                          ]
+                        },
+                        {
+                          "Type": "initial_rotation",
+                          "Enabled": true,
+                          "minimum": 0,
+                          "maximum": 360
+                        }
+                      ],
+                      "particle_update": [
+                        {
+                          "Type": "acceleration",
+                          "Enabled": true,
+                          "acceleration": [
+                            0.09,
+                            -0.12,
+                            0.035
+                          ]
+                        },
+                        {
+                          "Type": "drag",
+                          "Enabled": true,
+                          "drag": 0.17
+                        },
+                        {
+                          "Type": "size_over_life",
+                          "Enabled": true,
+                          "size": [
+                            [
+                              0,
+                              0.25
+                            ],
+                            [
+                              1,
+                              0.2
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "color_over_life",
+                          "Enabled": true,
+                          "color": [
+                            [
+                              0,
+                              1,
+                              1,
+                              1,
+                              0.92
+                            ],
+                            [
+                              1,
+                              1,
+                              1,
+                              1,
+                              0.92
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "alpha_fade",
+                          "Enabled": true,
+                          "fade_in": 0.07,
+                          "fade_out": 0.3
+                        },
+                        {
+                          "Type": "rotation_rate",
+                          "Enabled": true,
+                          "speed": 1.5
+                        }
+                      ]
+                    }
+                  },
+                  "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
                 },
-                "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
-              },
-              {
-                "Settings": {
-                  "Version": 1,
-                  "MaxParticles": 96,
-                  "BurstCount": 6,
-                  "Seed": 1496,
-                  "EmissionRate": 4.0,
-                  "Lifetime": 6.0,
-                  "LifetimeVariation": 0.12,
-                  "Speed": 0.35,
-                  "SpeedVariation": 0.3,
-                  "Radius": 0.7,
-                  "ConeAngle": 30,
-                  "Direction": [
-                    0,
-                    -1,
-                    0
-                  ],
-                  "Acceleration": [
-                    0.09,
-                    -0.12,
-                    0.035
-                  ],
-                  "Drag": 0.17,
-                  "Duration": 12,
-                  "StartSize": 0.2,
-                  "EndSize": 0.16,
-                  "StartColor": [
-                    1,
-                    0.82,
-                    0.48,
-                    0.9
-                  ],
-                  "EndColor": [
-                    1,
-                    0.82,
-                    0.48,
-                    0.9
-                  ],
-                  "AngularSpeed": -1.2,
-                  "Softness": 0.03,
-                  "Looping": true,
-                  "FadeEnabled": true,
-                  "FadeIn": 0.07,
-                  "FadeOut": 0.3
-                },
-                "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
-              }
-            ]
+                {
+                  "Emitter": {
+                    "Version": 2,
+                    "Capacity": 96,
+                    "Seed": 1496,
+                    "Duration": 12,
+                    "Looping": true,
+                    "Sprite": {
+                      "Softness": 0.03
+                    },
+                    "Stacks": {
+                      "emitter_spawn": [
+                        {
+                          "Type": "spawn_burst",
+                          "Enabled": true,
+                          "count": 6,
+                          "time": 0
+                        }
+                      ],
+                      "emitter_update": [
+                        {
+                          "Type": "spawn_rate",
+                          "Enabled": true,
+                          "rate": 4.0
+                        }
+                      ],
+                      "particle_spawn": [
+                        {
+                          "Type": "shape_location",
+                          "Enabled": true,
+                          "shape": "sphere",
+                          "radius": 0.7,
+                          "extent": [
+                            0.5,
+                            0.5,
+                            0.5
+                          ],
+                          "surface_only": false
+                        },
+                        {
+                          "Type": "initial_velocity",
+                          "Enabled": true,
+                          "mode": "cone",
+                          "direction": [
+                            0,
+                            -1,
+                            0
+                          ],
+                          "cone_angle": 30,
+                          "speed": 0.35,
+                          "speed_variation": 0.3
+                        },
+                        {
+                          "Type": "initial_lifetime",
+                          "Enabled": true,
+                          "lifetime": 6.0,
+                          "variation": 0.12
+                        },
+                        {
+                          "Type": "initial_size",
+                          "Enabled": true,
+                          "size": 0.2,
+                          "variation": 0
+                        },
+                        {
+                          "Type": "initial_color",
+                          "Enabled": true,
+                          "color": [
+                            1,
+                            0.82,
+                            0.48,
+                            0.9
+                          ]
+                        },
+                        {
+                          "Type": "initial_rotation",
+                          "Enabled": true,
+                          "minimum": 0,
+                          "maximum": 360
+                        }
+                      ],
+                      "particle_update": [
+                        {
+                          "Type": "acceleration",
+                          "Enabled": true,
+                          "acceleration": [
+                            0.09,
+                            -0.12,
+                            0.035
+                          ]
+                        },
+                        {
+                          "Type": "drag",
+                          "Enabled": true,
+                          "drag": 0.17
+                        },
+                        {
+                          "Type": "size_over_life",
+                          "Enabled": true,
+                          "size": [
+                            [
+                              0,
+                              0.2
+                            ],
+                            [
+                              1,
+                              0.16
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "color_over_life",
+                          "Enabled": true,
+                          "color": [
+                            [
+                              0,
+                              1,
+                              0.82,
+                              0.48,
+                              0.9
+                            ],
+                            [
+                              1,
+                              1,
+                              0.82,
+                              0.48,
+                              0.9
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "alpha_fade",
+                          "Enabled": true,
+                          "fade_in": 0.07,
+                          "fade_out": 0.3
+                        },
+                        {
+                          "Type": "rotation_rate",
+                          "Enabled": true,
+                          "speed": -1.2
+                        }
+                      ]
+                    }
+                  },
+                  "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
+                }
+              ]
+            }
           }
         },
         {
@@ -112422,105 +113019,304 @@
           },
           "Children": [],
           "ParticleSimulatorComponent": {
-            "Version": 1,
-            "Emitters": [
-              {
-                "Settings": {
-                  "Version": 1,
-                  "MaxParticles": 96,
-                  "BurstCount": 6,
-                  "Seed": 1592,
-                  "EmissionRate": 4.0,
-                  "Lifetime": 6.0,
-                  "LifetimeVariation": 0.12,
-                  "Speed": 0.35,
-                  "SpeedVariation": 0.3,
-                  "Radius": 0.7,
-                  "ConeAngle": 30,
-                  "Direction": [
-                    0,
-                    -1,
-                    0
-                  ],
-                  "Acceleration": [
-                    0.09,
-                    -0.12,
-                    0.035
-                  ],
-                  "Drag": 0.17,
-                  "Duration": 12,
-                  "StartSize": 0.25,
-                  "EndSize": 0.2,
-                  "StartColor": [
-                    1,
-                    1,
-                    1,
-                    0.92
-                  ],
-                  "EndColor": [
-                    1,
-                    1,
-                    1,
-                    0.92
-                  ],
-                  "AngularSpeed": 1.5,
-                  "Softness": 0.03,
-                  "Looping": true,
-                  "FadeEnabled": true,
-                  "FadeIn": 0.07,
-                  "FadeOut": 0.3
+            "SimulationMode": 0,
+            "Effect": {
+              "Version": 2,
+              "Emitters": [
+                {
+                  "Emitter": {
+                    "Version": 2,
+                    "Capacity": 96,
+                    "Seed": 1592,
+                    "Duration": 12,
+                    "Looping": true,
+                    "Sprite": {
+                      "Softness": 0.03
+                    },
+                    "Stacks": {
+                      "emitter_spawn": [
+                        {
+                          "Type": "spawn_burst",
+                          "Enabled": true,
+                          "count": 6,
+                          "time": 0
+                        }
+                      ],
+                      "emitter_update": [
+                        {
+                          "Type": "spawn_rate",
+                          "Enabled": true,
+                          "rate": 4.0
+                        }
+                      ],
+                      "particle_spawn": [
+                        {
+                          "Type": "shape_location",
+                          "Enabled": true,
+                          "shape": "sphere",
+                          "radius": 0.7,
+                          "extent": [
+                            0.5,
+                            0.5,
+                            0.5
+                          ],
+                          "surface_only": false
+                        },
+                        {
+                          "Type": "initial_velocity",
+                          "Enabled": true,
+                          "mode": "cone",
+                          "direction": [
+                            0,
+                            -1,
+                            0
+                          ],
+                          "cone_angle": 30,
+                          "speed": 0.35,
+                          "speed_variation": 0.3
+                        },
+                        {
+                          "Type": "initial_lifetime",
+                          "Enabled": true,
+                          "lifetime": 6.0,
+                          "variation": 0.12
+                        },
+                        {
+                          "Type": "initial_size",
+                          "Enabled": true,
+                          "size": 0.25,
+                          "variation": 0
+                        },
+                        {
+                          "Type": "initial_color",
+                          "Enabled": true,
+                          "color": [
+                            1,
+                            1,
+                            1,
+                            0.92
+                          ]
+                        },
+                        {
+                          "Type": "initial_rotation",
+                          "Enabled": true,
+                          "minimum": 0,
+                          "maximum": 360
+                        }
+                      ],
+                      "particle_update": [
+                        {
+                          "Type": "acceleration",
+                          "Enabled": true,
+                          "acceleration": [
+                            0.09,
+                            -0.12,
+                            0.035
+                          ]
+                        },
+                        {
+                          "Type": "drag",
+                          "Enabled": true,
+                          "drag": 0.17
+                        },
+                        {
+                          "Type": "size_over_life",
+                          "Enabled": true,
+                          "size": [
+                            [
+                              0,
+                              0.25
+                            ],
+                            [
+                              1,
+                              0.2
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "color_over_life",
+                          "Enabled": true,
+                          "color": [
+                            [
+                              0,
+                              1,
+                              1,
+                              1,
+                              0.92
+                            ],
+                            [
+                              1,
+                              1,
+                              1,
+                              1,
+                              0.92
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "alpha_fade",
+                          "Enabled": true,
+                          "fade_in": 0.07,
+                          "fade_out": 0.3
+                        },
+                        {
+                          "Type": "rotation_rate",
+                          "Enabled": true,
+                          "speed": 1.5
+                        }
+                      ]
+                    }
+                  },
+                  "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
                 },
-                "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
-              },
-              {
-                "Settings": {
-                  "Version": 1,
-                  "MaxParticles": 96,
-                  "BurstCount": 6,
-                  "Seed": 1593,
-                  "EmissionRate": 4.0,
-                  "Lifetime": 6.0,
-                  "LifetimeVariation": 0.12,
-                  "Speed": 0.35,
-                  "SpeedVariation": 0.3,
-                  "Radius": 0.7,
-                  "ConeAngle": 30,
-                  "Direction": [
-                    0,
-                    -1,
-                    0
-                  ],
-                  "Acceleration": [
-                    0.09,
-                    -0.12,
-                    0.035
-                  ],
-                  "Drag": 0.17,
-                  "Duration": 12,
-                  "StartSize": 0.2,
-                  "EndSize": 0.16,
-                  "StartColor": [
-                    1,
-                    0.82,
-                    0.48,
-                    0.9
-                  ],
-                  "EndColor": [
-                    1,
-                    0.82,
-                    0.48,
-                    0.9
-                  ],
-                  "AngularSpeed": -1.2,
-                  "Softness": 0.03,
-                  "Looping": true,
-                  "FadeEnabled": true,
-                  "FadeIn": 0.07,
-                  "FadeOut": 0.3
-                },
-                "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
-              }
-            ]
+                {
+                  "Emitter": {
+                    "Version": 2,
+                    "Capacity": 96,
+                    "Seed": 1593,
+                    "Duration": 12,
+                    "Looping": true,
+                    "Sprite": {
+                      "Softness": 0.03
+                    },
+                    "Stacks": {
+                      "emitter_spawn": [
+                        {
+                          "Type": "spawn_burst",
+                          "Enabled": true,
+                          "count": 6,
+                          "time": 0
+                        }
+                      ],
+                      "emitter_update": [
+                        {
+                          "Type": "spawn_rate",
+                          "Enabled": true,
+                          "rate": 4.0
+                        }
+                      ],
+                      "particle_spawn": [
+                        {
+                          "Type": "shape_location",
+                          "Enabled": true,
+                          "shape": "sphere",
+                          "radius": 0.7,
+                          "extent": [
+                            0.5,
+                            0.5,
+                            0.5
+                          ],
+                          "surface_only": false
+                        },
+                        {
+                          "Type": "initial_velocity",
+                          "Enabled": true,
+                          "mode": "cone",
+                          "direction": [
+                            0,
+                            -1,
+                            0
+                          ],
+                          "cone_angle": 30,
+                          "speed": 0.35,
+                          "speed_variation": 0.3
+                        },
+                        {
+                          "Type": "initial_lifetime",
+                          "Enabled": true,
+                          "lifetime": 6.0,
+                          "variation": 0.12
+                        },
+                        {
+                          "Type": "initial_size",
+                          "Enabled": true,
+                          "size": 0.2,
+                          "variation": 0
+                        },
+                        {
+                          "Type": "initial_color",
+                          "Enabled": true,
+                          "color": [
+                            1,
+                            0.82,
+                            0.48,
+                            0.9
+                          ]
+                        },
+                        {
+                          "Type": "initial_rotation",
+                          "Enabled": true,
+                          "minimum": 0,
+                          "maximum": 360
+                        }
+                      ],
+                      "particle_update": [
+                        {
+                          "Type": "acceleration",
+                          "Enabled": true,
+                          "acceleration": [
+                            0.09,
+                            -0.12,
+                            0.035
+                          ]
+                        },
+                        {
+                          "Type": "drag",
+                          "Enabled": true,
+                          "drag": 0.17
+                        },
+                        {
+                          "Type": "size_over_life",
+                          "Enabled": true,
+                          "size": [
+                            [
+                              0,
+                              0.2
+                            ],
+                            [
+                              1,
+                              0.16
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "color_over_life",
+                          "Enabled": true,
+                          "color": [
+                            [
+                              0,
+                              1,
+                              0.82,
+                              0.48,
+                              0.9
+                            ],
+                            [
+                              1,
+                              1,
+                              0.82,
+                              0.48,
+                              0.9
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "alpha_fade",
+                          "Enabled": true,
+                          "fade_in": 0.07,
+                          "fade_out": 0.3
+                        },
+                        {
+                          "Type": "rotation_rate",
+                          "Enabled": true,
+                          "speed": -1.2
+                        }
+                      ]
+                    }
+                  },
+                  "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
+                }
+              ]
+            }
           }
         },
         {
@@ -112550,105 +113346,304 @@
           },
           "Children": [],
           "ParticleSimulatorComponent": {
-            "Version": 1,
-            "Emitters": [
-              {
-                "Settings": {
-                  "Version": 1,
-                  "MaxParticles": 96,
-                  "BurstCount": 6,
-                  "Seed": 1689,
-                  "EmissionRate": 4.0,
-                  "Lifetime": 6.0,
-                  "LifetimeVariation": 0.12,
-                  "Speed": 0.35,
-                  "SpeedVariation": 0.3,
-                  "Radius": 0.7,
-                  "ConeAngle": 30,
-                  "Direction": [
-                    0,
-                    -1,
-                    0
-                  ],
-                  "Acceleration": [
-                    0.09,
-                    -0.12,
-                    0.035
-                  ],
-                  "Drag": 0.17,
-                  "Duration": 12,
-                  "StartSize": 0.25,
-                  "EndSize": 0.2,
-                  "StartColor": [
-                    1,
-                    1,
-                    1,
-                    0.92
-                  ],
-                  "EndColor": [
-                    1,
-                    1,
-                    1,
-                    0.92
-                  ],
-                  "AngularSpeed": 1.5,
-                  "Softness": 0.03,
-                  "Looping": true,
-                  "FadeEnabled": true,
-                  "FadeIn": 0.07,
-                  "FadeOut": 0.3
+            "SimulationMode": 0,
+            "Effect": {
+              "Version": 2,
+              "Emitters": [
+                {
+                  "Emitter": {
+                    "Version": 2,
+                    "Capacity": 96,
+                    "Seed": 1689,
+                    "Duration": 12,
+                    "Looping": true,
+                    "Sprite": {
+                      "Softness": 0.03
+                    },
+                    "Stacks": {
+                      "emitter_spawn": [
+                        {
+                          "Type": "spawn_burst",
+                          "Enabled": true,
+                          "count": 6,
+                          "time": 0
+                        }
+                      ],
+                      "emitter_update": [
+                        {
+                          "Type": "spawn_rate",
+                          "Enabled": true,
+                          "rate": 4.0
+                        }
+                      ],
+                      "particle_spawn": [
+                        {
+                          "Type": "shape_location",
+                          "Enabled": true,
+                          "shape": "sphere",
+                          "radius": 0.7,
+                          "extent": [
+                            0.5,
+                            0.5,
+                            0.5
+                          ],
+                          "surface_only": false
+                        },
+                        {
+                          "Type": "initial_velocity",
+                          "Enabled": true,
+                          "mode": "cone",
+                          "direction": [
+                            0,
+                            -1,
+                            0
+                          ],
+                          "cone_angle": 30,
+                          "speed": 0.35,
+                          "speed_variation": 0.3
+                        },
+                        {
+                          "Type": "initial_lifetime",
+                          "Enabled": true,
+                          "lifetime": 6.0,
+                          "variation": 0.12
+                        },
+                        {
+                          "Type": "initial_size",
+                          "Enabled": true,
+                          "size": 0.25,
+                          "variation": 0
+                        },
+                        {
+                          "Type": "initial_color",
+                          "Enabled": true,
+                          "color": [
+                            1,
+                            1,
+                            1,
+                            0.92
+                          ]
+                        },
+                        {
+                          "Type": "initial_rotation",
+                          "Enabled": true,
+                          "minimum": 0,
+                          "maximum": 360
+                        }
+                      ],
+                      "particle_update": [
+                        {
+                          "Type": "acceleration",
+                          "Enabled": true,
+                          "acceleration": [
+                            0.09,
+                            -0.12,
+                            0.035
+                          ]
+                        },
+                        {
+                          "Type": "drag",
+                          "Enabled": true,
+                          "drag": 0.17
+                        },
+                        {
+                          "Type": "size_over_life",
+                          "Enabled": true,
+                          "size": [
+                            [
+                              0,
+                              0.25
+                            ],
+                            [
+                              1,
+                              0.2
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "color_over_life",
+                          "Enabled": true,
+                          "color": [
+                            [
+                              0,
+                              1,
+                              1,
+                              1,
+                              0.92
+                            ],
+                            [
+                              1,
+                              1,
+                              1,
+                              1,
+                              0.92
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "alpha_fade",
+                          "Enabled": true,
+                          "fade_in": 0.07,
+                          "fade_out": 0.3
+                        },
+                        {
+                          "Type": "rotation_rate",
+                          "Enabled": true,
+                          "speed": 1.5
+                        }
+                      ]
+                    }
+                  },
+                  "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
                 },
-                "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
-              },
-              {
-                "Settings": {
-                  "Version": 1,
-                  "MaxParticles": 96,
-                  "BurstCount": 6,
-                  "Seed": 1690,
-                  "EmissionRate": 4.0,
-                  "Lifetime": 6.0,
-                  "LifetimeVariation": 0.12,
-                  "Speed": 0.35,
-                  "SpeedVariation": 0.3,
-                  "Radius": 0.7,
-                  "ConeAngle": 30,
-                  "Direction": [
-                    0,
-                    -1,
-                    0
-                  ],
-                  "Acceleration": [
-                    0.09,
-                    -0.12,
-                    0.035
-                  ],
-                  "Drag": 0.17,
-                  "Duration": 12,
-                  "StartSize": 0.2,
-                  "EndSize": 0.16,
-                  "StartColor": [
-                    1,
-                    0.82,
-                    0.48,
-                    0.9
-                  ],
-                  "EndColor": [
-                    1,
-                    0.82,
-                    0.48,
-                    0.9
-                  ],
-                  "AngularSpeed": -1.2,
-                  "Softness": 0.03,
-                  "Looping": true,
-                  "FadeEnabled": true,
-                  "FadeIn": 0.07,
-                  "FadeOut": 0.3
-                },
-                "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
-              }
-            ]
+                {
+                  "Emitter": {
+                    "Version": 2,
+                    "Capacity": 96,
+                    "Seed": 1690,
+                    "Duration": 12,
+                    "Looping": true,
+                    "Sprite": {
+                      "Softness": 0.03
+                    },
+                    "Stacks": {
+                      "emitter_spawn": [
+                        {
+                          "Type": "spawn_burst",
+                          "Enabled": true,
+                          "count": 6,
+                          "time": 0
+                        }
+                      ],
+                      "emitter_update": [
+                        {
+                          "Type": "spawn_rate",
+                          "Enabled": true,
+                          "rate": 4.0
+                        }
+                      ],
+                      "particle_spawn": [
+                        {
+                          "Type": "shape_location",
+                          "Enabled": true,
+                          "shape": "sphere",
+                          "radius": 0.7,
+                          "extent": [
+                            0.5,
+                            0.5,
+                            0.5
+                          ],
+                          "surface_only": false
+                        },
+                        {
+                          "Type": "initial_velocity",
+                          "Enabled": true,
+                          "mode": "cone",
+                          "direction": [
+                            0,
+                            -1,
+                            0
+                          ],
+                          "cone_angle": 30,
+                          "speed": 0.35,
+                          "speed_variation": 0.3
+                        },
+                        {
+                          "Type": "initial_lifetime",
+                          "Enabled": true,
+                          "lifetime": 6.0,
+                          "variation": 0.12
+                        },
+                        {
+                          "Type": "initial_size",
+                          "Enabled": true,
+                          "size": 0.2,
+                          "variation": 0
+                        },
+                        {
+                          "Type": "initial_color",
+                          "Enabled": true,
+                          "color": [
+                            1,
+                            0.82,
+                            0.48,
+                            0.9
+                          ]
+                        },
+                        {
+                          "Type": "initial_rotation",
+                          "Enabled": true,
+                          "minimum": 0,
+                          "maximum": 360
+                        }
+                      ],
+                      "particle_update": [
+                        {
+                          "Type": "acceleration",
+                          "Enabled": true,
+                          "acceleration": [
+                            0.09,
+                            -0.12,
+                            0.035
+                          ]
+                        },
+                        {
+                          "Type": "drag",
+                          "Enabled": true,
+                          "drag": 0.17
+                        },
+                        {
+                          "Type": "size_over_life",
+                          "Enabled": true,
+                          "size": [
+                            [
+                              0,
+                              0.2
+                            ],
+                            [
+                              1,
+                              0.16
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "color_over_life",
+                          "Enabled": true,
+                          "color": [
+                            [
+                              0,
+                              1,
+                              0.82,
+                              0.48,
+                              0.9
+                            ],
+                            [
+                              1,
+                              1,
+                              0.82,
+                              0.48,
+                              0.9
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "alpha_fade",
+                          "Enabled": true,
+                          "fade_in": 0.07,
+                          "fade_out": 0.3
+                        },
+                        {
+                          "Type": "rotation_rate",
+                          "Enabled": true,
+                          "speed": -1.2
+                        }
+                      ]
+                    }
+                  },
+                  "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
+                }
+              ]
+            }
           }
         },
         {
@@ -112678,105 +113673,304 @@
           },
           "Children": [],
           "ParticleSimulatorComponent": {
-            "Version": 1,
-            "Emitters": [
-              {
-                "Settings": {
-                  "Version": 1,
-                  "MaxParticles": 96,
-                  "BurstCount": 6,
-                  "Seed": 1786,
-                  "EmissionRate": 4.0,
-                  "Lifetime": 6.0,
-                  "LifetimeVariation": 0.12,
-                  "Speed": 0.35,
-                  "SpeedVariation": 0.3,
-                  "Radius": 0.7,
-                  "ConeAngle": 30,
-                  "Direction": [
-                    0,
-                    -1,
-                    0
-                  ],
-                  "Acceleration": [
-                    0.09,
-                    -0.12,
-                    0.035
-                  ],
-                  "Drag": 0.17,
-                  "Duration": 12,
-                  "StartSize": 0.25,
-                  "EndSize": 0.2,
-                  "StartColor": [
-                    1,
-                    1,
-                    1,
-                    0.92
-                  ],
-                  "EndColor": [
-                    1,
-                    1,
-                    1,
-                    0.92
-                  ],
-                  "AngularSpeed": 1.5,
-                  "Softness": 0.03,
-                  "Looping": true,
-                  "FadeEnabled": true,
-                  "FadeIn": 0.07,
-                  "FadeOut": 0.3
+            "SimulationMode": 0,
+            "Effect": {
+              "Version": 2,
+              "Emitters": [
+                {
+                  "Emitter": {
+                    "Version": 2,
+                    "Capacity": 96,
+                    "Seed": 1786,
+                    "Duration": 12,
+                    "Looping": true,
+                    "Sprite": {
+                      "Softness": 0.03
+                    },
+                    "Stacks": {
+                      "emitter_spawn": [
+                        {
+                          "Type": "spawn_burst",
+                          "Enabled": true,
+                          "count": 6,
+                          "time": 0
+                        }
+                      ],
+                      "emitter_update": [
+                        {
+                          "Type": "spawn_rate",
+                          "Enabled": true,
+                          "rate": 4.0
+                        }
+                      ],
+                      "particle_spawn": [
+                        {
+                          "Type": "shape_location",
+                          "Enabled": true,
+                          "shape": "sphere",
+                          "radius": 0.7,
+                          "extent": [
+                            0.5,
+                            0.5,
+                            0.5
+                          ],
+                          "surface_only": false
+                        },
+                        {
+                          "Type": "initial_velocity",
+                          "Enabled": true,
+                          "mode": "cone",
+                          "direction": [
+                            0,
+                            -1,
+                            0
+                          ],
+                          "cone_angle": 30,
+                          "speed": 0.35,
+                          "speed_variation": 0.3
+                        },
+                        {
+                          "Type": "initial_lifetime",
+                          "Enabled": true,
+                          "lifetime": 6.0,
+                          "variation": 0.12
+                        },
+                        {
+                          "Type": "initial_size",
+                          "Enabled": true,
+                          "size": 0.25,
+                          "variation": 0
+                        },
+                        {
+                          "Type": "initial_color",
+                          "Enabled": true,
+                          "color": [
+                            1,
+                            1,
+                            1,
+                            0.92
+                          ]
+                        },
+                        {
+                          "Type": "initial_rotation",
+                          "Enabled": true,
+                          "minimum": 0,
+                          "maximum": 360
+                        }
+                      ],
+                      "particle_update": [
+                        {
+                          "Type": "acceleration",
+                          "Enabled": true,
+                          "acceleration": [
+                            0.09,
+                            -0.12,
+                            0.035
+                          ]
+                        },
+                        {
+                          "Type": "drag",
+                          "Enabled": true,
+                          "drag": 0.17
+                        },
+                        {
+                          "Type": "size_over_life",
+                          "Enabled": true,
+                          "size": [
+                            [
+                              0,
+                              0.25
+                            ],
+                            [
+                              1,
+                              0.2
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "color_over_life",
+                          "Enabled": true,
+                          "color": [
+                            [
+                              0,
+                              1,
+                              1,
+                              1,
+                              0.92
+                            ],
+                            [
+                              1,
+                              1,
+                              1,
+                              1,
+                              0.92
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "alpha_fade",
+                          "Enabled": true,
+                          "fade_in": 0.07,
+                          "fade_out": 0.3
+                        },
+                        {
+                          "Type": "rotation_rate",
+                          "Enabled": true,
+                          "speed": 1.5
+                        }
+                      ]
+                    }
+                  },
+                  "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
                 },
-                "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
-              },
-              {
-                "Settings": {
-                  "Version": 1,
-                  "MaxParticles": 96,
-                  "BurstCount": 6,
-                  "Seed": 1787,
-                  "EmissionRate": 4.0,
-                  "Lifetime": 6.0,
-                  "LifetimeVariation": 0.12,
-                  "Speed": 0.35,
-                  "SpeedVariation": 0.3,
-                  "Radius": 0.7,
-                  "ConeAngle": 30,
-                  "Direction": [
-                    0,
-                    -1,
-                    0
-                  ],
-                  "Acceleration": [
-                    0.09,
-                    -0.12,
-                    0.035
-                  ],
-                  "Drag": 0.17,
-                  "Duration": 12,
-                  "StartSize": 0.2,
-                  "EndSize": 0.16,
-                  "StartColor": [
-                    1,
-                    0.82,
-                    0.48,
-                    0.9
-                  ],
-                  "EndColor": [
-                    1,
-                    0.82,
-                    0.48,
-                    0.9
-                  ],
-                  "AngularSpeed": -1.2,
-                  "Softness": 0.03,
-                  "Looping": true,
-                  "FadeEnabled": true,
-                  "FadeIn": 0.07,
-                  "FadeOut": 0.3
-                },
-                "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
-              }
-            ]
+                {
+                  "Emitter": {
+                    "Version": 2,
+                    "Capacity": 96,
+                    "Seed": 1787,
+                    "Duration": 12,
+                    "Looping": true,
+                    "Sprite": {
+                      "Softness": 0.03
+                    },
+                    "Stacks": {
+                      "emitter_spawn": [
+                        {
+                          "Type": "spawn_burst",
+                          "Enabled": true,
+                          "count": 6,
+                          "time": 0
+                        }
+                      ],
+                      "emitter_update": [
+                        {
+                          "Type": "spawn_rate",
+                          "Enabled": true,
+                          "rate": 4.0
+                        }
+                      ],
+                      "particle_spawn": [
+                        {
+                          "Type": "shape_location",
+                          "Enabled": true,
+                          "shape": "sphere",
+                          "radius": 0.7,
+                          "extent": [
+                            0.5,
+                            0.5,
+                            0.5
+                          ],
+                          "surface_only": false
+                        },
+                        {
+                          "Type": "initial_velocity",
+                          "Enabled": true,
+                          "mode": "cone",
+                          "direction": [
+                            0,
+                            -1,
+                            0
+                          ],
+                          "cone_angle": 30,
+                          "speed": 0.35,
+                          "speed_variation": 0.3
+                        },
+                        {
+                          "Type": "initial_lifetime",
+                          "Enabled": true,
+                          "lifetime": 6.0,
+                          "variation": 0.12
+                        },
+                        {
+                          "Type": "initial_size",
+                          "Enabled": true,
+                          "size": 0.2,
+                          "variation": 0
+                        },
+                        {
+                          "Type": "initial_color",
+                          "Enabled": true,
+                          "color": [
+                            1,
+                            0.82,
+                            0.48,
+                            0.9
+                          ]
+                        },
+                        {
+                          "Type": "initial_rotation",
+                          "Enabled": true,
+                          "minimum": 0,
+                          "maximum": 360
+                        }
+                      ],
+                      "particle_update": [
+                        {
+                          "Type": "acceleration",
+                          "Enabled": true,
+                          "acceleration": [
+                            0.09,
+                            -0.12,
+                            0.035
+                          ]
+                        },
+                        {
+                          "Type": "drag",
+                          "Enabled": true,
+                          "drag": 0.17
+                        },
+                        {
+                          "Type": "size_over_life",
+                          "Enabled": true,
+                          "size": [
+                            [
+                              0,
+                              0.2
+                            ],
+                            [
+                              1,
+                              0.16
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "color_over_life",
+                          "Enabled": true,
+                          "color": [
+                            [
+                              0,
+                              1,
+                              0.82,
+                              0.48,
+                              0.9
+                            ],
+                            [
+                              1,
+                              1,
+                              0.82,
+                              0.48,
+                              0.9
+                            ]
+                          ]
+                        },
+                        {
+                          "Type": "alpha_fade",
+                          "Enabled": true,
+                          "fade_in": 0.07,
+                          "fade_out": 0.3
+                        },
+                        {
+                          "Type": "rotation_rate",
+                          "Enabled": true,
+                          "speed": -1.2
+                        }
+                      ]
+                    }
+                  },
+                  "MaterialPath": "../Assets/Materials/Lemon leaf billboard.mktmtl"
+                }
+              ]
+            }
           }
         }
       ]

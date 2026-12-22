@@ -51,7 +51,7 @@
 #include <Material/MaterialGraphRuntime.hh>
 #include <Material/Graph/MaterialGraphState.hh>
 
-#include <Renderer/Particle/ParticleEmitter.hh>
+#include <Particles/ParticleEmitter.hh>
 
 #include <MediaPlayer/Video/VideoPreview.hh>
 
@@ -64,6 +64,7 @@ namespace mikoto::editor {
     using namespace asset;
     using namespace filesystem;
     using namespace renderer;
+    using namespace particles;
 
 
     static constexpr core::u32 kSampleSize{ 512 };
@@ -307,7 +308,7 @@ namespace mikoto::editor {
         }
 
         if ( isParticle ) {
-            const auto effect{ asset::AssetRegistryService::Get()->LoadNow<asset::ParticleEffect>( source ).Get() };
+            const auto effect{ asset::AssetRegistryService::Get()->LoadNow<particles::ParticleEffect>( source ).Get() };
 
             if ( !effect ) {
                 MKT_THROW_RUNTIME_ERROR( "Cannot load particle effect thumbnail source." );
@@ -447,7 +448,7 @@ namespace mikoto::editor {
         return image;
     }
 
-    auto RenderParticlePreview( const asset::ParticleEffect& effect ) -> asset::ImageHandle {
+    auto RenderParticlePreview( const particles::ParticleEffect& effect ) -> asset::ImageHandle {
         MKT_BEGIN_PROFILER();
 
         constexpr core::i32 size{ 512 };

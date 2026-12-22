@@ -210,7 +210,7 @@ namespace mikoto::scripting::api {
             case ComponentType::eCharacterController: return visit.template operator()<scene::CharacterControllerComponent>();
             case ComponentType::eVehicle: return visit.template operator()<scene::VehicleComponent>();
             case ComponentType::eCanvas: return visit.template operator()<scene::CanvasComponent>();
-            case ComponentType::eParticleSystem: return visit.template operator()<scene::ParticleSimulatorComponent>();
+            case ComponentType::eParticleSystem: return visit.template operator()<particles::ParticleSimulatorComponent>();
             case ComponentType::eText: return visit.template operator()<scene::TextComponent>();
             case ComponentType::eSpriteRenderer: return visit.template operator()<scene::SpriteRendererComponent>();
             case ComponentType::eTilemap: return visit.template operator()<scene::TilemapComponent>();

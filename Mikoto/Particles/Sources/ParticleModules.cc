@@ -23,9 +23,9 @@
 #include <Core/Exception.hh>
 #include <Core/String.hh>
 
-#include <Renderer/Particle/ParticleModules.hh>
+#include <Particles/ParticleModules.hh>
 
-namespace mikoto::renderer {
+namespace mikoto::particles {
 
     using namespace mikoto::core;
 
@@ -804,4 +804,4 @@ namespace mikoto::renderer {
         }
     }
 
-}// namespace mikoto::renderer
+}// namespace mikoto::particles

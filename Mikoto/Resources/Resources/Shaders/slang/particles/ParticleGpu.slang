@@ -18,8 +18,8 @@
 
 #pragma once
 
-#include "Base.slang"
-#include "Memory_Helpers.slang"
+#include "base/Base.slang"
+#include "base/Memory_Helpers.slang"
 
 static const uint kGpuParticleGroupSize = 256;
 static const uint kInvalidGpuParticleSlot = 0xffffffffu;

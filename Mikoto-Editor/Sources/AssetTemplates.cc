@@ -19,7 +19,7 @@
 #include <Filesystem/File.hh>
 #include <Filesystem/FileService.hh>
 
-#include <Material/ParticleMaterial.hh>
+#include <Particles/ParticleMaterial.hh>
 #include <Material/PostProcessMaterial.hh>
 #include <Material/SkyboxMaterial.hh>
 #include <Material/SurfaceMaterial.hh>
@@ -100,7 +100,7 @@ namespace mikoto::editor {
                 asset.Serialize( path );
                 break;
             }
-            case NewAssetType::eParticleMaterial: material::ParticleMaterial{ path.GetStem() }.Serialize( path ); break;
+            case NewAssetType::eParticleMaterial: particles::ParticleMaterial{ path.GetStem() }.Serialize( path ); break;
             case NewAssetType::eVolumeMaterial: material::VolumeMaterial{ path.GetStem() }.Serialize( path ); break;
             case NewAssetType::eTextMaterial: material::TextMaterial{ path.GetStem() }.Serialize( path ); break;
             case NewAssetType::eSkyboxMaterial: material::SkyboxMaterial{ path.GetStem() }.Serialize( path ); break;

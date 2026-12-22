@@ -16,7 +16,7 @@
 // with every particle of the pool and empties the counts; every later frame flips the two
 // alive lists, so last frame's survivors become the current list, and empties the next one.
 
-#include "base/ParticleGpu.slang"
+#include "ParticleGpu.slang"
 
 static const uint kFrameInitialize = 0;
 

@@ -92,7 +92,7 @@
 #include <Physics/PhysicsSceneBridge.hh>
 
 #include <Renderer/Core/MeshRenderData.hh>
-#include <Renderer/Particle/ParticleEmitter.hh>
+#include <Particles/ParticleEmitter.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 
 #include <Scene/Component.hh>
@@ -6088,7 +6088,7 @@ namespace mikoto::editor {
         RegisterComponent<scene::VideoComponent>( string::Format( "{} {}", ICON_MD_MOVIE, MKT_LOC( "inspector_video" ) ), &InspectorPanel::DrawVideoComponentTab, "Rendering" );
         RegisterComponent<scene::AudioMixerComponent>( MKT_LOC( "audio_mixer_title" ), &InspectorPanel::DrawAudioMixerComponentTab, "Audio" );
         RegisterComponent<scene::AudioMixerGroupComponent>( MKT_LOC( "audio_group_component" ), &InspectorPanel::DrawAudioMixerGroupComponentTab, "Audio" );
-        RegisterComponent<scene::ParticleSimulatorComponent>( MKT_LOC( "particle_simulator_component" ).c_str(), &InspectorPanel::DrawParticleSimulatorComponentTab, "Rendering" );
+        RegisterComponent<particles::ParticleSimulatorComponent>( MKT_LOC( "particle_simulator_component" ).c_str(), &InspectorPanel::DrawParticleSimulatorComponentTab, "Rendering" );
         RegisterComponent<scene::CloudComponent>( MKT_LOC( "volume_cloud" ).c_str(), &InspectorPanel::DrawVolumeComponentTab<scene::CloudComponent>, "Rendering" );
         RegisterComponent<scene::CloudInteractionComponent>( "Cloud interaction", &InspectorPanel::DrawCloudInteractionComponentTab, "Rendering" );
         RegisterComponent<scene::FogComponent>( MKT_LOC( "volume_fog" ).c_str(), &InspectorPanel::DrawVolumeComponentTab<scene::FogComponent>, "Rendering" );
@@ -6321,17 +6321,17 @@ namespace mikoto::editor {
 
     auto InspectorPanel::DrawParticleSimulatorComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
-        auto &simulator{ entity.GetComponent<scene::ParticleSimulatorComponent>() };
+        auto &simulator{ entity.GetComponent<particles::ParticleSimulatorComponent>() };
         auto &assets{ asset::AssetRegistryService::Get() };
         const auto filter{ filesystem::FileDialogPair{ MKT_LOC( "particle_effect_asset" ).c_str(), "mktpart" } };
         bool load{};
         bool edit{};
         bool save{};
         if ( BeginParticleSettingsRows( "##ParticleEffectActions" ) ) {
-            core::i32 mode{ simulator.GetSimulationMode() == renderer::ParticleSimulationMode::eGpu ? 1 : 0 };
+            core::i32 mode{ simulator.GetSimulationMode() == particles::ParticleSimulationMode::eGpu ? 1 : 0 };
             if ( ImGui::Combo( ParticleControlRow( "particle_simulation_simulation" ).c_str(), &mode,
                      MKT_LOC( "particle_simulation_cpu_gpu_compute_experimental" ).c_str() ) ) {
-                simulator.SetSimulationMode( mode ? renderer::ParticleSimulationMode::eGpu : renderer::ParticleSimulationMode::eCpu );
+                simulator.SetSimulationMode( mode ? particles::ParticleSimulationMode::eGpu : particles::ParticleSimulationMode::eCpu );
             }
 
             ( void )ParticleControlRow( "particle_effect_asset" );
@@ -6348,7 +6348,7 @@ namespace mikoto::editor {
             const auto file{ filesystem::OpenFileDialog( { filter } ) };
             if ( !file.IsEmpty() ) {
                 try {
-                    auto effect{ assets.LoadNow<asset::ParticleEffect>( file ).Get() };
+                    auto effect{ assets.LoadNow<particles::ParticleEffect>( file ).Get() };
                     if ( effect ) {
                         simulator.SetEffect( eastl::move( effect ) );
                     }
@@ -6373,7 +6373,7 @@ namespace mikoto::editor {
 
         const auto instances{ simulator.GetInstances() };
         const bool playing{ eastl::any_of( instances.begin(), instances.end(), []( const auto &instance ) {
-            return instance.GetPlayback() == renderer::ParticlePlayback::ePlaying;
+            return instance.GetPlayback() == particles::ParticlePlayback::ePlaying;
         } ) };
         if ( BeginParticleSettingsRows( "##ParticlePlayback" ) ) {
             ( void )ParticleControlRow( "particle_simulation_simulation" );
@@ -6382,7 +6382,7 @@ namespace mikoto::editor {
                     if ( !playing ) {
                         instance.Play();
                     }
-                    else if ( instance.GetPlayback() == renderer::ParticlePlayback::ePlaying ) {
+                    else if ( instance.GetPlayback() == particles::ParticlePlayback::ePlaying ) {
                         instance.Pause();
                     }
                 }
@@ -6444,9 +6444,9 @@ namespace mikoto::editor {
             ImGui::SameLine();
             if ( imgui::widget::ToolbarIconButton( "Add##InspectorEmitter", ICON_MD_ADD, MKT_LOC( "particle_effect_add_emitter" ).c_str() ) ) {
                 auto updated{ emitters };
-                updated.push_back( renderer::ParticleEmitterHandle::New() );
+                updated.push_back( particles::ParticleEmitterHandle::New() );
                 mParticleEmitter = updated.size() - 1;
-                simulator.SetEffect( asset::ParticleEffectHandle::New( eastl::move( updated ) ) );
+                simulator.SetEffect( particles::ParticleEffectHandle::New( eastl::move( updated ) ) );
             }
 
             ImGui::SameLine();
@@ -6455,7 +6455,7 @@ namespace mikoto::editor {
                 auto updated{ simulator.GetEffect()->GetEmitters() };
                 updated.erase( updated.begin() + mParticleEmitter );
                 mParticleEmitter = updated.empty() ? 0 : eastl::min( mParticleEmitter, updated.size() - 1 );
-                simulator.SetEffect( asset::ParticleEffectHandle::New( eastl::move( updated ) ) );
+                simulator.SetEffect( particles::ParticleEffectHandle::New( eastl::move( updated ) ) );
             }
             ImGui::EndDisabled();
             ImGui::EndTable();
@@ -6473,7 +6473,7 @@ namespace mikoto::editor {
             changed |= DrawParticleEmitterDescription( description );
 
             if ( changed ) {
-                simulator.SetEmitter( mParticleEmitter, renderer::ParticleEmitterHandle::New( eastl::move( description ) ) );
+                simulator.SetEmitter( mParticleEmitter, particles::ParticleEmitterHandle::New( eastl::move( description ) ) );
             }
         } catch ( const std::exception &error ) {
             MKT_CORE_LOGGER_ERROR( "Cannot edit particle emitter: {}", error.what() );

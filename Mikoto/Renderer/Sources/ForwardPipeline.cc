@@ -177,6 +177,13 @@ namespace mikoto::renderer {
     // packed onto the budget ( warp ), every client adds its extinction ( splat ) and the grid is
     // integrated toward the camera. Meshes need the scene's depth, hair its simulated strands and
     // particles their sorted lists, so this follows opaque shading and particle simulation.
+    // Passes of the features other modules add to every view ( IViewFeature ).
+    static auto RegisterViewFeatures( PipelineContext &context, ViewFeatureStage stage, core::u32 transparencyStage = 0 ) -> void {
+        for ( const auto &feature: context.mState.mFeatures ) {
+            feature->RegisterPasses( context.mGraph, stage, transparencyStage );
+        }
+    }
+
     static auto RegisterTransparencyGrid( PipelineContext &context ) -> void {
         auto &state{ context.mState };
         auto &transparency{ state.mTransparencyModule };
@@ -188,7 +195,7 @@ namespace mikoto::renderer {
 
         for ( const auto stage: { kTransparencyStageOccupancy, kTransparencyStageSplat } ) {
             transparency.RegisterMeshes( context.mGraph, stage );
-            state.mParticleSimulation.RegisterTransparency( context.mGraph, stage );
+            RegisterViewFeatures( context, ViewFeatureStage::eTransparencyGrid, stage );
             state.mHairModule.RegisterTransparency( context.mGraph, stage );
 
             if ( stage == kTransparencyStageOccupancy ) {
@@ -214,8 +221,8 @@ namespace mikoto::renderer {
         }
     }
 
-    static auto RegisterParticleSimulation( PipelineContext &context ) -> void {
-        context.mState.mParticleSimulation.RegisterSimulationPasses( context.mGraph );
+    static auto RegisterFeatureSimulation( PipelineContext &context ) -> void {
+        RegisterViewFeatures( context, ViewFeatureStage::eSimulation );
     }
 
     static auto RegisterSelection( PipelineContext &context ) -> void {
@@ -444,15 +451,16 @@ namespace mikoto::renderer {
         }
     }
 
-    // Order-independent: the alpha billboards are the last client, then the resolve lays every
-    // client over the scene, and additive billboards add their light dimmed by the grid.
-    static auto RegisterParticleRender( PipelineContext &context ) -> void {
+    // Order-independent: the features' alpha draws ( particle billboards ) are the last client,
+    // then the resolve lays every client over the scene, and additive draws add their light
+    // dimmed by the grid.
+    static auto RegisterFeatureRender( PipelineContext &context ) -> void {
         auto &state{ context.mState };
-        state.mParticleSimulation.RegisterRenderPass( context.mGraph );
+        RegisterViewFeatures( context, ViewFeatureStage::eRender );
 
         if ( state.mTransparencyModule.IsOrderIndependent() && context.mGraph.Exists<TransparencyModuleInfo>() ) {
             state.mTransparencyModule.RegisterResolve( context.mGraph );
-            state.mParticleSimulation.RegisterAdditivePass( context.mGraph );
+            RegisterViewFeatures( context, ViewFeatureStage::eAfterTransparencyResolve );
         }
     }
 
@@ -626,7 +634,7 @@ namespace mikoto::renderer {
         RegisterDecalBuffer,
         RegisterShadows,
         RegisterCloudLighting,
-        RegisterParticleSimulation,
+        RegisterFeatureSimulation,
         RegisterSelection,
         RegisterOutlineMasks,
         RegisterAmbientOcclusion,
@@ -655,7 +663,7 @@ namespace mikoto::renderer {
         RegisterWorldText,
         RegisterWater,
         RegisterTransparency,
-        RegisterParticleRender,
+        RegisterFeatureRender,
         RegisterRasterReferenceCapture,
         RegisterDepthOfField,
         RegisterColorGradient,
@@ -700,7 +708,7 @@ namespace mikoto::renderer {
         RegisterSkyboxFiltering,
         RegisterShadows,
         RegisterCloudLighting,
-        RegisterParticleSimulation,
+        RegisterFeatureSimulation,
         RegisterWaterSimulation,
         RegisterPathTracing,
         RegisterReferenceCapture,
@@ -708,7 +716,7 @@ namespace mikoto::renderer {
         RegisterPathTracedContours,
         RegisterWorldText,
         RegisterWaterHistory,
-        RegisterParticleRender,
+        RegisterFeatureRender,
         RegisterWireframe,
         RegisterPathTracedHdrEffects,
         RegisterTonemap,

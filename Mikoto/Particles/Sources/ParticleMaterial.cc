@@ -24,9 +24,11 @@
 #include <Filesystem/FileSystem.hh>
 
 #include <Material/Graph/MaterialPaths.hh>
-#include <Material/ParticleMaterial.hh>
+#include <Particles/ParticleMaterial.hh>
 
-namespace mikoto::material {
+namespace mikoto::particles {
+
+    using namespace mikoto::material;
     auto ParticleMaterial::ApplyGraph() -> void {
         if ( !mGraph.Apply() ) {
             MKT_THROW_RUNTIME_ERROR( graph::FormatDiagnostics( mGraph ).c_str() );
@@ -349,4 +351,4 @@ namespace mikoto::material {
         return mSourcePath;
     }
 
-}// namespace mikoto::material
+}// namespace mikoto::particles

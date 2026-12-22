@@ -61,11 +61,11 @@ namespace mikoto::editor {
     }
 
     // Labels come from the module library keys, so new modules need only localisation.
-    static auto GetModuleLabel( const renderer::ParticleModuleDescriptor &descriptor ) -> eastl::string {
+    static auto GetModuleLabel( const particles::ParticleModuleDescriptor &descriptor ) -> eastl::string {
         return MKT_LOC( string::Format( "particle_module_{}", descriptor.mKey ) );
     }
 
-    static auto GetParameterRow( const renderer::ParticleParameterDescriptor &descriptor ) -> eastl::string {
+    static auto GetParameterRow( const particles::ParticleParameterDescriptor &descriptor ) -> eastl::string {
         return ParticleControlRow( string::Format( "particle_parameter_{}", descriptor.mKey ).c_str() );
     }
 
@@ -73,7 +73,7 @@ namespace mikoto::editor {
     // drag it; double-click to add a key; right-click a key to remove it. Scalar curves plot
     // the value; colour curves show the gradient as a strip with key markers. Keys only move
     // between their neighbours, so the curve stays sorted while dragging.
-    static auto DrawParticleCurve( renderer::ParticleCurve &curve, bool color, core::float2 bounds ) -> bool {
+    static auto DrawParticleCurve( particles::ParticleCurve &curve, bool color, core::float2 bounds ) -> bool {
         static constexpr core::f32 kGraphHeight{ 110.0f };
         static constexpr core::f32 kStripHeight{ 26.0f };
         static constexpr core::f32 kKeyRadius{ 5.0f };
@@ -192,7 +192,7 @@ namespace mikoto::editor {
 
         const auto mouseAge{ glm::clamp( ( mouse.x - origin.x ) / size.x, 0.0f, 1.0f ) };
 
-        if ( hovered && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) && findKey() < 0 && curve.mCount < renderer::ParticleCurve::kMaxKeys ) {
+        if ( hovered && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) && findKey() < 0 && curve.mCount < particles::ParticleCurve::kMaxKeys ) {
             curve.AddKey( mouseAge, curve.Evaluate( mouseAge ) );
 
             for ( core::u32 index{}; index < curve.mCount; ++index ) {
@@ -268,8 +268,8 @@ namespace mikoto::editor {
         return changed;
     }
 
-    static auto DrawParticleParameter( const renderer::ParticleParameterDescriptor &descriptor, renderer::ParticleParameter &parameter ) -> bool {
-        using Kind = renderer::ParticleParameterKind;
+    static auto DrawParticleParameter( const particles::ParticleParameterDescriptor &descriptor, particles::ParticleParameter &parameter ) -> bool {
+        using Kind = particles::ParticleParameterKind;
 
         const auto label{ GetParameterRow( descriptor ) };
         const core::float2 bounds{ descriptor.mMin, descriptor.mMax };
@@ -329,7 +329,7 @@ namespace mikoto::editor {
     }
 
     // One stack: module headers with enable, reorder and remove, their parameters, and an add menu.
-    static auto DrawParticleStack( renderer::ParticleStage stage, eastl::vector<renderer::ParticleModule> &stack, const ParticleItem *focus ) -> bool {
+    static auto DrawParticleStack( particles::ParticleStage stage, eastl::vector<particles::ParticleModule> &stack, const ParticleItem *focus ) -> bool {
         enum class Action {
             eNone,
             eMoveUp,
@@ -436,9 +436,9 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::BeginPopup( "##AddModule" ) ) {
-            for ( const auto &descriptor: renderer::GetParticleModuleDescriptors() ) {
+            for ( const auto &descriptor: particles::GetParticleModuleDescriptors() ) {
                 if ( descriptor.AllowsStage( stage ) && ImGui::Selectable( GetModuleLabel( descriptor ).c_str() ) ) {
-                    stack.push_back( renderer::ParticleModule::Create( descriptor.mType ) );
+                    stack.push_back( particles::ParticleModule::Create( descriptor.mType ) );
                     changed = true;
                 }
             }
@@ -469,7 +469,7 @@ namespace mikoto::editor {
         return changed;
     }
 
-    static auto DrawParticleSprite( renderer::ParticleSpriteSettings &sprite ) -> bool {
+    static auto DrawParticleSprite( particles::ParticleSpriteSettings &sprite ) -> bool {
         static constexpr core::cstr kFacing[]{ "camera", "velocity", "fixed_axis" };
         static constexpr core::cstr kBlend[]{ "alpha", "additive" };
         static constexpr core::cstr kFlipbookMode[]{ "by_age", "random" };
@@ -480,7 +480,7 @@ namespace mikoto::editor {
         changed |= DrawParticleEnum( "particle_sprite_facing", sprite.mFacing, "particle_facing_", kFacing );
         changed |= DrawParticleEnum( "particle_sprite_blend", sprite.mBlend, "particle_blend_", kBlend );
 
-        if ( sprite.mFacing == renderer::ParticleFacing::eFixedAxis ) {
+        if ( sprite.mFacing == particles::ParticleFacing::eFixedAxis ) {
             changed |= DrawFloatVectorProperty( ParticleControlRow( "particle_sprite_axis" ), &sprite.mAxis.x, 3, { -1, 1 }, "%.3f", true );
         }
 
@@ -498,7 +498,7 @@ namespace mikoto::editor {
         if ( sprite.GetFlipbookCells() > 1 ) {
             changed |= DrawParticleEnum( "particle_flipbook_mode", sprite.mFlipbookMode, "particle_flipbook_", kFlipbookMode );
 
-            if ( sprite.mFlipbookMode == renderer::ParticleFlipbookMode::eByAge ) {
+            if ( sprite.mFlipbookMode == particles::ParticleFlipbookMode::eByAge ) {
                 changed |= DrawFloatProperty( ParticleControlRow( "particle_flipbook_cycles" ), &sprite.mFlipbookCycles, { 0.01f, 100 }, "%.2f", true );
             }
         }
@@ -517,7 +517,7 @@ namespace mikoto::editor {
         return focused;
     }
 
-    auto DrawParticleEmitterDescription( renderer::ParticleEmitterDescription &description, const ParticleItem *focus ) -> bool {
+    auto DrawParticleEmitterDescription( particles::ParticleEmitterDescription &description, const ParticleItem *focus ) -> bool {
         using Kind = ParticleItem::Kind;
         bool changed{};
 
@@ -528,7 +528,7 @@ namespace mikoto::editor {
         if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "particle_emitter_properties", "EmitterProperties" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) &&
              BeginParticleSettingsRows( "##EmitterProperties" ) ) {
             auto capacity{ core::as<core::i32>( description.mCapacity ) };
-            changed |= imgui::widget::CircleInt( ParticleControlRow( "particle_simulation_capacity" ), &capacity, 1, renderer::kMaxEmitterParticles );
+            changed |= imgui::widget::CircleInt( ParticleControlRow( "particle_simulation_capacity" ), &capacity, 1, particles::kMaxEmitterParticles );
             description.mCapacity = core::as<core::u32>( eastl::max( 1, capacity ) );
 
             changed |= imgui::ToggleSwitch( ParticleControlRow( "particle_simulation_loop" ), description.mLooping );
@@ -548,9 +548,9 @@ namespace mikoto::editor {
             ImGui::EndTable();
         }
 
-        for ( core::u32 index{}; index < renderer::kParticleStageCount; ++index ) {
-            const auto stage{ static_cast<renderer::ParticleStage>( index ) };
-            const auto key{ string::Format( "particle_stage_{}", renderer::GetParticleStageKey( stage ) ) };
+        for ( core::u32 index{}; index < particles::kParticleStageCount; ++index ) {
+            const auto stage{ static_cast<particles::ParticleStage>( index ) };
+            const auto key{ string::Format( "particle_stage_{}", particles::GetParticleStageKey( stage ) ) };
             const auto header{ string::Format( "{}###{}", MKT_LOC( key ).c_str(), key.c_str() ) };
 
             // A module's stage opens with it.
@@ -578,7 +578,7 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto DrawParticleMaterial( material::ParticleMaterial &material ) -> bool {
+    auto DrawParticleMaterial( particles::ParticleMaterial &material ) -> bool {
         auto gradient{ material.GetColorGradient() };
         bool changed{ DrawColorGradient( gradient, GradientDomain::eParticle ) };
         if ( changed ) {
@@ -692,7 +692,7 @@ namespace mikoto::editor {
         return changed;
     }
 
-    auto DrawParticleEmitterMaterial( material::ParticleMaterialHandle &material, bool sandbox ) -> bool {
+    auto DrawParticleEmitterMaterial( particles::ParticleMaterialHandle &material, bool sandbox ) -> bool {
         bool hasChanged{};
         bool choose{};
         bool create{};
@@ -760,16 +760,16 @@ namespace mikoto::editor {
             const auto asset{ asset::AssetRegistryService::Get()->LoadNow<asset::Material>( materialPath ).Get() };
             const auto loaded{ asset ? asset->GetResource() : material::MaterialHandle{} };
 
-            if ( !dynamic_cast<const material::ParticleMaterial *>( loaded.GetPtr() ) ) {
+            if ( !dynamic_cast<const particles::ParticleMaterial *>( loaded.GetPtr() ) ) {
                 MKT_THROW_RUNTIME_ERROR( MKT_LOC( "particle_effect_invalid_material" ).c_str() );
             }
 
-            material = loaded.As<material::ParticleMaterial>();
+            material = loaded.As<particles::ParticleMaterial>();
             hasChanged = true;
         }
 
         if ( create ) {
-            material = material::ParticleMaterialHandle::New( material::ParticleMaterialDescription{} );
+            material = particles::ParticleMaterialHandle::New( particles::ParticleMaterialDescription{} );
             hasChanged = true;
         }
 

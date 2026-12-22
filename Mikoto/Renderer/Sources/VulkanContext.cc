@@ -75,7 +75,10 @@ namespace mikoto::renderer::vulkan {
         }
 
         if ( setting == "gpu" ) {
-            return { .mEnabled = true, .mLevel = InstanceBuilder::ValidationLevel::eGpuAssisted };
+            return { 
+                .mEnabled = true, 
+                .mLevel = InstanceBuilder::ValidationLevel::eGpuAssisted 
+            };
         }
 
         if ( setting != "core" && setting != "off" ) {
@@ -532,10 +535,10 @@ namespace mikoto::renderer::vulkan {
             const auto code{ library->Compile( uri, stage ) };
 
             return mDevice->CreateShader( renderer::rhi::ShaderModuleCreateDescription{}
-                    .SetContents( code.mCode.data(), code.mCode.size() )
-                    .SetLanguage( code.mLanguage )
-                    .SetStage( stage )
-                    .SetSourceName( code.mSourceName ) );
+                .SetContents( code.mCode.data(), code.mCode.size() )
+                .SetLanguage( code.mLanguage )
+                .SetStage( stage )
+                .SetSourceName( code.mSourceName ) );
         } };
 
         mVertexShader = createShader( "SwapChainBlit_Vert.slang", renderer::rhi::ShaderType::eVertex );

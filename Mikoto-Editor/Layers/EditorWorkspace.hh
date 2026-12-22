@@ -47,7 +47,7 @@ namespace mikoto::editor {
 
         auto PersistEditorCamera() -> void;
 
-        /** Gives the editor camera the look of the scene's main camera ( gamma, exposure, background ). */
+        /** Gives the editor camera the look of the scene's main camera ( gamma, exposure and its metering, background, lens effects ). */
         auto ApplySceneLook( scene::World &scene ) -> void;
 
         auto ActivateScene( scene::World *scene, const filesystem::Path &path ) -> void;

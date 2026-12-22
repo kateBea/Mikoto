@@ -411,6 +411,14 @@ namespace mikoto::scene {
 
 
         /**
+         * Takes everything @p source shows: lens, look, exposure, pose, vignette and film grain.
+         *
+         * @details Navigation, the input window and the reference counter stay this camera's own.
+         */
+        auto CopyView( const SceneCamera &source ) -> void;
+
+
+        /**
          * Enables or disables navigation input from the target window.
          *
          * @param value True to process mouse and keyboard navigation during Update.

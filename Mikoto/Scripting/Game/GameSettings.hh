@@ -117,12 +117,18 @@ namespace mikoto::scripting {
      *
      * The window ( mode, size ), VSync and the frame cap belong to the built game: in the editor
      * they are kept and saved but not applied, so Play never resizes or retimes the editor. The
-     * quality settings apply to the game's renderer ( the Game view in the editor ) over the
-     * project's renderer settings; the master volume applies everywhere.
+     * quality settings start as the project's; those the player changes apply to the game's
+     * renderer ( the Game view in the editor ) over the project's renderer settings; the master volume applies everywhere.
      */
     class GameSettings final {
     public:
         MKT_NODISCARD static auto Get() -> const GameSettingsValues &;
+
+        /** The settings before the player changes any: the project's quality. */
+        MKT_NODISCARD static auto GetDefaults() -> const GameSettingsValues &;
+
+        /** Takes the project's quality as the defaults; call it before Load. */
+        static auto SetProject( const renderer::SceneRenderSettings &project ) -> void;
 
         /** Takes @p values, applies them and counts a revision. */
         static auto Set( const GameSettingsValues &values ) -> void;
@@ -133,7 +139,7 @@ namespace mikoto::scripting {
         /** Counts every change, so renderers know to apply the settings again. */
         MKT_NODISCARD static auto GetRevision() -> core::u64;
 
-        /** Reads the saved settings for the open project, or keeps the defaults; then applies. */
+        /** Reads the saved settings for the open project, or the defaults; then applies. */
         static auto Load() -> void;
 
         /** Writes the settings for the open project; false when the file cannot be written. */
@@ -147,8 +153,8 @@ namespace mikoto::scripting {
         /** The built game's window; without one ( the editor ) window settings are not applied. */
         static auto SetWindow( platform::IWindow *window ) -> void;
 
-        /** The game's renderer settings: @p settings ( the project's ) with the player's quality
-         * over them.
+        /** The game's renderer settings: @p settings ( the project's ) with the quality values the
+         * player changed over them.
          */
         static auto ApplyTo( renderer::SceneRenderSettings &settings ) -> void;
 

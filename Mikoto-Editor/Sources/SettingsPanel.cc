@@ -357,7 +357,6 @@ namespace mikoto::editor {
                 DrawNavigation();
                 DrawLens();
                 DrawView();
-                DrawCameraAutoExposure( *mEditorState->mEditorCamera, mEditorState->mActiveScene );
                 DrawDisplay();
 
                 ImGui::EndDisabled();

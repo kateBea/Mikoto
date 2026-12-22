@@ -78,6 +78,7 @@ namespace mikoto::runtime {
         scripting::GameFlowWorldSystem::SetStartScene( mProject->GetScenePath().GetC_Str() );
 
         // The player's saved settings: the window and VSync now, quality below.
+        scripting::GameSettings::SetProject( mProject->GetSceneRendererSettings() );
         scripting::GameSettings::Load();
         scripting::GameSettings::SetWindow( mWindow );
 
@@ -108,36 +109,24 @@ namespace mikoto::runtime {
     auto RuntimeLayer::UpdateCamera() -> void {
         MKT_BEGIN_PROFILER();
 
-        scene::CameraComponent* selected{};
-        const scene::TransformComponent* transform{};
-        core::u64 selectedID{};
+        const auto *actor{ mScene->GetMainCamera() };
 
-        // Multiple Main Cameras are resolved deterministically by entity ID.
-        for ( auto [entity, camera, pose, tag]: mScene->GetRegistry().view<scene::CameraComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
-            if ( tag.IsActive() && camera.HasCamera() && camera.IsMainCamera() && ( !selected || tag.GetGuid() < selectedID ) ) {
-                selected = &camera;
-                transform = &pose;
-                selectedID = tag.GetGuid();
-            }
-        }
-
-        if ( !selected ) {
+        if ( !actor ) {
             MKT_THROW_RUNTIME_ERROR( "No active Main Camera in the game scene." );
         }
 
-        // The lens, look ( gamma, exposure, background ) and pose come with the camera.
-        static_cast<scene::Camera&>( mCamera ) = selected->GetCamera();
+        const auto &camera{ actor->GetComponent<scene::CameraComponent>() };
+        mCamera.CopyView( camera.GetCamera() );
 
-        if ( !selected->IsAspectRatioFixed() ) {
+        if ( !camera.IsAspectRatioFixed() ) {
             mCamera.SetViewportSize( mWindow->GetWidth(), mWindow->GetHeight() );
         }
 
         // Share the editor/renderer's orthonormal pose extraction: nested
         // nonuniformly scaled nodes must not introduce camera scale or shear.
         // Camera shakes move the view only, on top of the camera actor's pose.
-        const auto pose{ scene::Camera::ExtractRenderPose( transform->GetWorldTransform() ) };
+        const auto pose{ scene::Camera::ExtractRenderPose( actor->GetComponent<scene::TransformComponent>().GetWorldTransform() ) };
         scene::ApplyCameraShake( mCamera, pose, mScene->GetCameraShakes().GetOffset() );
-
     }
 
     auto RuntimeLayer::OnUpdate( float timeStep ) -> void {

@@ -136,27 +136,24 @@ namespace mikoto::editor {
             return;
         }
 
-        for ( auto [entity, camera, transform, tag]:
-            mContext.mEditorState->mActiveScene->GetRegistry().view<scene::CameraComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
-            if ( !tag.IsActive() || !camera.HasCamera() || !camera.IsMainCamera() ) {
-                continue;
-            }
-            // Copy lens, look and pose only, never SceneCamera's intrusive reference counter.
-            static_cast<scene::Camera &>( mGameCamera ) = camera.GetCamera();
+        const auto *actor{ mContext.mEditorState->mActiveScene->GetMainCamera() };
 
-            // Authored glTF aspect ratios and orthographic extents remain fixed.
-            if ( !camera.IsAspectRatioFixed() ) {
-                mGameCamera.SetViewportSize( mContext.mEditorState->mGamePreviewSize.x, mContext.mEditorState->mGamePreviewSize.y );
-            }
-
-            // Camera shakes move the view only, on top of the camera actor's pose.
-            const auto &world{ transform.GetWorldTransform() };
-            const auto pose{ scene::Camera::ExtractRenderPose( world ) };
-            scene::ApplyCameraShake( mGameCamera, pose, mContext.mEditorState->mActiveScene->GetCameraShakes().GetOffset() );
-            mContext.mEditorState->mGameCamera = &mGameCamera;
-
-            break;
+        if ( !actor ) {
+            return;
         }
+
+        const auto &camera{ actor->GetComponent<scene::CameraComponent>() };
+        mGameCamera.CopyView( camera.GetCamera() );
+
+        // Authored glTF aspect ratios and orthographic extents remain fixed.
+        if ( !camera.IsAspectRatioFixed() ) {
+            mGameCamera.SetViewportSize( mContext.mEditorState->mGamePreviewSize.x, mContext.mEditorState->mGamePreviewSize.y );
+        }
+
+        // Camera shakes move the view only, on top of the camera actor's pose.
+        const auto pose{ scene::Camera::ExtractRenderPose( actor->GetComponent<scene::TransformComponent>().GetWorldTransform() ) };
+        scene::ApplyCameraShake( mGameCamera, pose, mContext.mEditorState->mActiveScene->GetCameraShakes().GetOffset() );
+        mContext.mEditorState->mGameCamera = &mGameCamera;
     }
 
     auto EditorPlaySession::UpdateGameViewport() -> void {
@@ -188,7 +185,7 @@ namespace mikoto::editor {
             }
         }
 
-        // During Play the Game view shows the player's quality ( GameSettings ).
+        // During Play the player's quality changes apply too ( GameSettings ).
         auto gameSettings{ settings };
 
         if ( mContext.mEditorState->mRuntimeActive ) {
@@ -304,6 +301,7 @@ namespace mikoto::editor {
 
             // The player's settings as a settings menu would leave them; in the
             // editor only the quality and volumes apply.
+            scripting::GameSettings::SetProject( mContext.mEditorRenderer->GetSettings() );
             scripting::GameSettings::Load();
             mRuntimeScene->SetState( scene::WorldState::ePlaying );
             mContext.mWorkspace->ApplySceneLook( *mRuntimeScene );

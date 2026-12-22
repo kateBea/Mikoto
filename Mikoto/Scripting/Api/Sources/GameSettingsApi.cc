@@ -219,7 +219,7 @@ namespace mikoto::scripting::api {
     }
 
     auto GameSettings::ResetToDefaults() -> void {
-        Settings::Set( GameSettingsValues{} );
+        Settings::Set( Settings::GetDefaults() );
     }
 
 }// namespace mikoto::scripting::api

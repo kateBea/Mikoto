@@ -392,7 +392,7 @@ namespace mikoto::editor {
         // First: scenes and scripts name their scripts and assets relative to the project.
         scripting::ScriptingService::Get()->SetProject( project->GetLocation().GetDirectory(), project->GetAssetsDirectory(), project->GetCacheDirectory(), true );
 
-        project->RestoreMainCamera( *mContext.mEditorCamera, scene );
+        project->RestoreMainCamera( *mContext.mEditorCamera );
         mContext.mPanelRegistry.Get<ContentBrowserPanel>()->SetProjectDirectory( project->GetAssetsDirectory(), project->GetCacheDirectory() );
 
         ActivateScene( scene, project->GetScenePath() );
@@ -411,7 +411,7 @@ namespace mikoto::editor {
             std::error_code error{};
             std::filesystem::remove_all( previousViewer, error );
         }
-        mContext.mProject->SetMainCamera( mContext.mEditorCamera.get(), mContext.mEditorState->mActiveScene );
+        mContext.mProject->SetMainCamera( mContext.mEditorCamera.get() );
         mContext.mEditorState->mEditorRenderer->ApplySettings( mContext.mProject->GetSceneRendererSettings() );
         mContext.mEditorState->mResolution = mContext.mProject->GetSceneRendererSettings().mResolution;
         physics::PhysicSystem::Get()->SetFixedStepRate( mContext.mProject->GetPhysicsStepRate() );
@@ -447,7 +447,7 @@ namespace mikoto::editor {
         // Called only by explicit saves. Preserve the manifest's last saved
         // scene path when saving settings on exit. Capture the editor camera,
         // never Play's camera.
-        mContext.mProject->SetMainCamera( mContext.mEditorCamera.get(), mContext.mEditorState->mActiveScene );
+        mContext.mProject->SetMainCamera( mContext.mEditorCamera.get() );
         mContext.mProject->SetSceneRendererSettings( mContext.mEditorState->mEditorRenderer->GetSettings() );
         mContext.mProject->Serialize( mContext.mProject->GetLocation() );
         mContext.mEditorState->mUndo.MarkSaved( { .mKind = UndoDocumentKind::eProjectSettings } );
@@ -457,17 +457,16 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
         const scene::CameraComponent *primary{};
 
-        for ( auto [entity, camera, tag]: scene.GetRegistry().view<scene::CameraComponent, scene::TagComponent>().each() ) {
-            if ( !tag.IsActive() || !camera.HasCamera() ) {
-                continue;
-            }
-
-            if ( !primary || camera.IsMainCamera() ) {
-                primary = &camera;
-            }
-
-            if ( camera.IsMainCamera() ) {
-                break;
+        if ( const auto *actor{ scene.GetMainCamera() } ) {
+            primary = &actor->GetComponent<scene::CameraComponent>();
+        }
+        else {
+            // Without a main camera, the first active one.
+            for ( auto [entity, camera, tag]: scene.GetRegistry().view<scene::CameraComponent, scene::TagComponent>().each() ) {
+                if ( tag.IsActive() && camera.HasCamera() ) {
+                    primary = &camera;
+                    break;
+                }
             }
         }
 
@@ -478,7 +477,13 @@ namespace mikoto::editor {
             look.mExposure = view.mExposure;
         }
 
-        mContext.mEditorCamera->SetLook( look );
+        auto &editorCamera{ *mContext.mEditorCamera };
+        editorCamera.SetLook( look );
+
+        // Metering, aperture and vignette set the brightness too; without a camera, those of a new one.
+        editorCamera.SetVignetteSettings( primary ? primary->GetCamera().GetVignetteSettings() : scene::VignetteSettings{} );
+        editorCamera.SetDepthOfFieldSettings( primary ? primary->GetCamera().GetDepthOfFieldSettings() : scene::DepthOfFieldSettings{} );
+        editorCamera.SetAutoExposureSettings( primary ? primary->GetCamera().GetAutoExposureSettings() : scene::kCameraAutoExposure );
     }
 
     auto EditorWorkspace::ActivateScene( scene::World *scene, const filesystem::Path &path ) -> void {
@@ -509,9 +514,7 @@ namespace mikoto::editor {
         mContext.mEditorState->mSavedSceneCompression = scene->IsCompressionEnabled();
         mContext.mEditorState->mActiveScenePath = path;
         if ( mContext.mProject ) {
-            // Keep the editor camera's external volume reference on the active
-            // scene; do not retain an outgoing scene through project settings.
-            mContext.mProject->SetMainCamera( mContext.mEditorCamera.get(), scene );
+            mContext.mProject->SetMainCamera( mContext.mEditorCamera.get() );
         }
 
         ApplySceneLook( *scene );
@@ -574,7 +577,7 @@ namespace mikoto::editor {
             project->SetScenePath( scenePath );
             scene::SceneCamera initialCamera{};
             SetStarterWorldCamera( initialCamera, settings.mTemplate );
-            project->SetMainCamera( &initialCamera, createdScene );
+            project->SetMainCamera( &initialCamera );
             // Persist the starter world and its initial view before replacing the
             // current workspace. Canceling the form never creates project files.
             project->Serialize( target );

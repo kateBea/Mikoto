@@ -821,7 +821,6 @@ namespace mikoto::editor {
         mContext.mEditorCamera = eastl::make_unique<scene::SceneCamera>( cameraDesc );
         mContext.mEditorCamera->ResetSettings();
         mContext.mEditorCamera->ResetView();
-        mContext.mEditorCamera->SetAutoExposureSettings( scene::kCameraAutoExposure );
 
         mContext.mEditorState->mEditorCamera = mContext.mEditorCamera.get();
         mContext.mEditorState->mActiveCamera = mContext.mEditorCamera.get();
@@ -1334,34 +1333,9 @@ namespace mikoto::editor {
         }
 
         scene::SceneCamera *renderCamera{ mContext.mEditorCamera.get() };
-        auto &registry{ mContext.mEditorState->mActiveScene->GetRegistry() };
-        scene::CameraComponent *selectedCamera{};
-
-        for ( auto [entity, camera, transform, tag]: registry.view<scene::CameraComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
-            if ( !tag.IsActive() || !camera.HasCamera() ) {
-                continue;
-            }
-
-            if ( !selectedCamera || camera.IsMainCamera() ) {
-                selectedCamera = &camera;
-            }
-
-            if ( camera.IsMainCamera() ) {
-                break;
-            }
-        }
 
         // Edits to the scene's main camera show in the editor view at once.
         mContext.mWorkspace->ApplySceneLook( *mContext.mEditorState->mActiveScene );
-
-        if ( selectedCamera ) {
-            mContext.mEditorCamera->SetDepthOfFieldSettings( selectedCamera->GetCamera().GetDepthOfFieldSettings() );
-            mContext.mEditorCamera->SetVignetteSettings( selectedCamera->GetCamera().GetVignetteSettings() );
-        }
-        else {
-            mContext.mEditorCamera->SetDepthOfFieldSettings( scene::DepthOfFieldSettings{} );
-            mContext.mEditorCamera->SetVignetteSettings( scene::VignetteSettings{} );
-        }
 
         ViewportPanel *scenePanel{ mContext.mPanelRegistry.Get<ViewportPanel>() };
         renderCamera->SetViewportSize( glm::max( scenePanel->GetWidth(), 1.0f ), glm::max( scenePanel->GetHeight(), 1.0f ) );

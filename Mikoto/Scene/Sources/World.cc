@@ -6198,16 +6198,21 @@ namespace mikoto::scene {
         }
     }
 
-    auto World::SetupCameraComponent( Actor *entity, const asset::ModelCameraDescription &description ) -> void {
-        bool hasMainCamera{};
+    auto World::GetMainCamera() const -> const Actor * {
+        MKT_BEGIN_PROFILER();
+        eastl::optional<core::u64> selected{};
 
         for ( const auto [handle, camera, tag]: mRegistry.view<CameraComponent, TagComponent>().each() ) {
-            if ( camera.IsMainCamera() && camera.HasCamera() && tag.IsActive() ) {
-                hasMainCamera = true;
-                break;
+            if ( tag.IsActive() && camera.HasCamera() && camera.IsMainCamera() ) {
+                selected = std::min<core::u64>( selected.value_or( tag.GetGuid() ), tag.GetGuid() );
             }
         }
 
+        return selected ? FindByID( *selected ) : nullptr;
+    }
+
+    auto World::SetupCameraComponent( Actor *entity, const asset::ModelCameraDescription &description ) -> void {
+        const bool hasMainCamera{ GetMainCamera() != nullptr };
         auto& component{ entity->AddComponent<CameraComponent>() };
         component.SetMainCamera( !hasMainCamera );
         component.SetFixedAspectRatio( description.mAspectRatio.has_value() );

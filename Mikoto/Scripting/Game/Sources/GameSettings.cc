@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <thread>
+#include <type_traits>
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
@@ -75,6 +76,9 @@ namespace mikoto::scripting {
     };
 
     static GameSettingsValues sValues{};
+
+    // The defaults with the project's quality: what the game shows until the player changes a value.
+    static GameSettingsValues sDefaults{};
     static core::u64 sRevision{ 1 };
     static platform::IWindow *sWindow{};
 
@@ -111,6 +115,32 @@ namespace mikoto::scripting {
 
     auto GameSettings::Get() -> const GameSettingsValues & {
         return sValues;
+    }
+
+    auto GameSettings::GetDefaults() -> const GameSettingsValues & {
+        return sDefaults;
+    }
+
+    auto GameSettings::SetProject( const renderer::SceneRenderSettings &project ) -> void {
+        sDefaults = {};
+
+#if MIKOTO_MODULE_RENDERER
+        // The game's enums list the renderer's values in order; what a menu doesn't offer shows as its highest.
+        const auto convert = []<typename To>( auto value, To highest ) -> To {
+            return static_cast<To>( std::min( static_cast<core::u32>( value ), static_cast<core::u32>( highest ) ) );
+        };
+
+        sDefaults.mPreset = GameQualityPreset::eCustom;
+        sDefaults.mShadowQuality = convert( project.mShadowQuality, GameShadowQuality::eHigh );
+        sDefaults.mShadows = project.mCascadedShadowsEnabled;
+        sDefaults.mAmbientOcclusion = project.mAmbientOcclusion.mMethod != renderer::AmbientOcclusionMethod::eNone;
+        sDefaults.mAntiAliasing = convert( project.mMultisampling, GameAntiAliasing::eMsaa8x );
+        sDefaults.mRenderResolution = convert( project.mResolution, GameRenderResolution::e2160p );
+        sDefaults.mBloom = project.mBloom.mEnabled;
+        sDefaults.mRayTracedShadows = project.mRayTracing.mShadowsEnabled && IsRayTracingSupported();
+#else
+        ( void )project;
+#endif
     }
 
     auto GameSettings::Set( const GameSettingsValues &values ) -> void {
@@ -162,7 +192,7 @@ namespace mikoto::scripting {
                 base.mRayTracedShadows = IsRayTracingSupported();
                 break;
             case GameQualityPreset::eCustom:
-                break;
+                return base;
         }
 
         base.mShadows = true;
@@ -191,7 +221,7 @@ namespace mikoto::scripting {
     auto GameSettings::Load() -> void {
         MKT_BEGIN_PROFILER();
 
-        GameSettingsValues values{};
+        auto values{ sDefaults };
         const auto path{ GetFilePath() };
 
         try {
@@ -207,12 +237,18 @@ namespace mikoto::scripting {
                 values.mVSync = window["VSync"].as<bool>( values.mVSync );
                 values.mFrameCap = window["FrameCap"].as<core::i32>( values.mFrameCap );
 
-                values.mPreset = static_cast<GameQualityPreset>( std::clamp( quality["Preset"].as<core::i32>( 2 ), 0, static_cast<core::i32>( GameQualityPreset::eCustom ) ) );
-                values.mShadowQuality = static_cast<GameShadowQuality>( std::clamp( quality["ShadowQuality"].as<core::i32>( 1 ), 0, static_cast<core::i32>( GameShadowQuality::eHigh ) ) );
+                // The file holds only what the player changed; the rest follows the project.
+                const auto readQuality = [&quality]<typename Value>( core::cstr key, Value fallback, Value highest ) -> Value {
+                    const auto value{ quality[key].as<core::i32>( static_cast<core::i32>( fallback ) ) };
+                    return static_cast<Value>( std::clamp( value, 0, static_cast<core::i32>( highest ) ) );
+                };
+
+                values = WithPreset( values, readQuality( "Preset", values.mPreset, GameQualityPreset::eCustom ) );
+                values.mShadowQuality = readQuality( "ShadowQuality", values.mShadowQuality, GameShadowQuality::eHigh );
                 values.mShadows = quality["Shadows"].as<bool>( values.mShadows );
                 values.mAmbientOcclusion = quality["AmbientOcclusion"].as<bool>( values.mAmbientOcclusion );
-                values.mAntiAliasing = static_cast<GameAntiAliasing>( std::clamp( quality["AntiAliasing"].as<core::i32>( 0 ), 0, static_cast<core::i32>( GameAntiAliasing::eMsaa8x ) ) );
-                values.mRenderResolution = static_cast<GameRenderResolution>( std::clamp( quality["RenderResolution"].as<core::i32>( 1 ), 0, static_cast<core::i32>( GameRenderResolution::e2160p ) ) );
+                values.mAntiAliasing = readQuality( "AntiAliasing", values.mAntiAliasing, GameAntiAliasing::eMsaa8x );
+                values.mRenderResolution = readQuality( "RenderResolution", values.mRenderResolution, GameRenderResolution::e2160p );
                 values.mBloom = quality["Bloom"].as<bool>( values.mBloom );
                 values.mRayTracedShadows = quality["RayTracedShadows"].as<bool>( values.mRayTracedShadows );
 
@@ -227,7 +263,7 @@ namespace mikoto::scripting {
         }
         catch ( const std::exception &error ) {
             Report( engine::ConsoleLogLevel::eWarning, fmt::format( "Game settings: {} could not be read ( {} ); using the defaults", path.GetC_Str(), error.what() ).c_str() );
-            values = {};
+            values = sDefaults;
         }
 
         sValues = Sanitize( values );
@@ -256,14 +292,31 @@ namespace mikoto::scripting {
         out << YAML::Key << "FrameCap" << YAML::Value << sValues.mFrameCap;
         out << YAML::EndMap;
         out << YAML::Key << "Quality" << YAML::Value << YAML::BeginMap;
-        out << YAML::Key << "Preset" << YAML::Value << static_cast<core::i32>( sValues.mPreset );
-        out << YAML::Key << "ShadowQuality" << YAML::Value << static_cast<core::i32>( sValues.mShadowQuality );
-        out << YAML::Key << "Shadows" << YAML::Value << sValues.mShadows;
-        out << YAML::Key << "AmbientOcclusion" << YAML::Value << sValues.mAmbientOcclusion;
-        out << YAML::Key << "AntiAliasing" << YAML::Value << static_cast<core::i32>( sValues.mAntiAliasing );
-        out << YAML::Key << "RenderResolution" << YAML::Value << static_cast<core::i32>( sValues.mRenderResolution );
-        out << YAML::Key << "Bloom" << YAML::Value << sValues.mBloom;
-        out << YAML::Key << "RayTracedShadows" << YAML::Value << sValues.mRayTracedShadows;
+
+        // Only what the player changed, so the rest keeps following the project.
+        const auto writeQuality = [&out]( core::cstr key, auto value, auto fallback ) -> void {
+            if ( value != fallback ) {
+                out << YAML::Key << key << YAML::Value;
+
+                if constexpr ( std::is_same_v<decltype( value ), bool> ) {
+                    out << value;
+                }
+                else {
+                    out << static_cast<core::i32>( value );
+                }
+            }
+        };
+
+        // A chosen preset sets every value on load, so what differs from it is what gets saved.
+        const auto base{ WithPreset( sDefaults, sValues.mPreset ) };
+        writeQuality( "Preset", sValues.mPreset, sDefaults.mPreset );
+        writeQuality( "ShadowQuality", sValues.mShadowQuality, base.mShadowQuality );
+        writeQuality( "Shadows", sValues.mShadows, base.mShadows );
+        writeQuality( "AmbientOcclusion", sValues.mAmbientOcclusion, base.mAmbientOcclusion );
+        writeQuality( "AntiAliasing", sValues.mAntiAliasing, base.mAntiAliasing );
+        writeQuality( "RenderResolution", sValues.mRenderResolution, base.mRenderResolution );
+        writeQuality( "Bloom", sValues.mBloom, base.mBloom );
+        writeQuality( "RayTracedShadows", sValues.mRayTracedShadows, base.mRayTracedShadows );
         out << YAML::EndMap;
         out << YAML::Key << "Audio" << YAML::Value << YAML::BeginMap;
         out << YAML::Key << "Master" << YAML::Value << sValues.mMasterVolume;
@@ -310,22 +363,36 @@ namespace mikoto::scripting {
         static constexpr std::array kResolutionsByQuality{ renderer::rhi::RenderResolution::e720P, renderer::rhi::RenderResolution::e1080P, renderer::rhi::RenderResolution::e1440P,
             renderer::rhi::RenderResolution::e3120P };
 
-        settings.mShadowQuality = kShadowQualities[static_cast<core::usize>( sValues.mShadowQuality )];
-        settings.mCascadedShadowsEnabled = sValues.mShadows;
-        settings.mMultisampling = kSamples[static_cast<core::usize>( sValues.mAntiAliasing )];
-        settings.mResolution = kResolutionsByQuality[static_cast<core::usize>( sValues.mRenderResolution )];
-        settings.mBloom.mEnabled = sValues.mBloom;
-
-        // Off turns ambient occlusion off; on keeps the project's method, or CORTAO when the
-        // project has none.
-        if ( !sValues.mAmbientOcclusion ) {
-            settings.mAmbientOcclusion.mMethod = renderer::AmbientOcclusionMethod::eNone;
-        }
-        else if ( settings.mAmbientOcclusion.mMethod == renderer::AmbientOcclusionMethod::eNone ) {
-            settings.mAmbientOcclusion.mMethod = renderer::AmbientOcclusionMethod::eCortao;
+        // A value the player left alone keeps the project's own setting.
+        if ( sValues.mShadowQuality != sDefaults.mShadowQuality ) {
+            settings.mShadowQuality = kShadowQualities[static_cast<core::usize>( sValues.mShadowQuality )];
         }
 
-        settings.mRayTracing.mShadowsEnabled = sValues.mRayTracedShadows && IsRayTracingSupported();
+        if ( sValues.mShadows != sDefaults.mShadows ) {
+            settings.mCascadedShadowsEnabled = sValues.mShadows;
+        }
+
+        if ( sValues.mAntiAliasing != sDefaults.mAntiAliasing ) {
+            settings.mMultisampling = kSamples[static_cast<core::usize>( sValues.mAntiAliasing )];
+        }
+
+        if ( sValues.mRenderResolution != sDefaults.mRenderResolution ) {
+            settings.mResolution = kResolutionsByQuality[static_cast<core::usize>( sValues.mRenderResolution )];
+        }
+
+        if ( sValues.mBloom != sDefaults.mBloom ) {
+            settings.mBloom.mEnabled = sValues.mBloom;
+        }
+
+        // On in a project without ambient occlusion takes CORTAO.
+        if ( sValues.mAmbientOcclusion != sDefaults.mAmbientOcclusion ) {
+            settings.mAmbientOcclusion.mMethod = sValues.mAmbientOcclusion ? renderer::AmbientOcclusionMethod::eCortao : renderer::AmbientOcclusionMethod::eNone;
+        }
+
+        if ( sValues.mRayTracedShadows != sDefaults.mRayTracedShadows ) {
+            settings.mRayTracing.mShadowsEnabled = sValues.mRayTracedShadows && IsRayTracingSupported();
+        }
+
         settings.Sanitize();
 #else
         ( void )settings;

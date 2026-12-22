@@ -54,8 +54,6 @@ namespace mikoto::project {
 
         filesystem::Path mAssetsRootDirectory{};
         filesystem::Path mAssetsRegistryDirectory{};
-
-        core::Ref<scene::World> mCurrentScene{};
     };
 
     class Project final : public core::ISerializable, public core::RevisionTracked {
@@ -109,11 +107,11 @@ namespace mikoto::project {
          * writes them, as text. For editor undo: snapshots compare as text and ApplyEditorSettings
          * restores one. The camera's pose and orbit distance follow navigation and are left out.
          */
-        MKT_NODISCARD static auto CaptureEditorSettings( const scene::SceneCamera &camera, const renderer::SceneRenderSettings &settings, const scene::World *scene ) -> eastl::string;
-        static auto ApplyEditorSettings( eastl::string_view text, scene::SceneCamera &camera, renderer::SceneRenderSettings &settings, const scene::World *scene ) -> void;
+        MKT_NODISCARD static auto CaptureEditorSettings( const scene::SceneCamera &camera, const renderer::SceneRenderSettings &settings ) -> eastl::string;
+        static auto ApplyEditorSettings( eastl::string_view text, scene::SceneCamera &camera, renderer::SceneRenderSettings &settings ) -> void;
 
-        auto SetMainCamera( const scene::Camera *camera, scene::World *scene = nullptr ) -> void;
-        auto RestoreMainCamera( scene::Camera &camera, const scene::World *scene = nullptr ) const -> void;
+        auto SetMainCamera( const scene::Camera *camera ) -> void;
+        auto RestoreMainCamera( scene::Camera &camera ) const -> void;
 
         auto Serialize( const filesystem::Path& filename ) const -> void override;
         auto Deserialize( const filesystem::Path& filename ) -> void override;
@@ -153,7 +151,6 @@ namespace mikoto::project {
         scripting::GameClasses mGameClasses{};
         scene::TagsAndLayers mTagsAndLayers{ scene::MakeDefaultTagsAndLayers() };
 
-        scene::WorldHandle mCurrentScene{};
         const scene::Camera* mMainCamera{};
         renderer::SceneRenderSettings mSceneRendererSettings{};
 

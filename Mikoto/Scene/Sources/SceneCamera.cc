@@ -244,7 +244,6 @@ namespace mikoto::scene {
     }
 
     auto SceneCamera::ResetSettings() -> void {
-        SetAutoExposureSettings( {} );
         SetFilmGrainSettings( {} );
         SetMovementSpeed( 70.0f );
         SetRotationSpeed( 15.0f );
@@ -300,6 +299,12 @@ namespace mikoto::scene {
     auto SceneCamera::SetDampingFactor( float value ) -> void {
         MKT_BEGIN_PROFILER();
         SetSmoothTime( 2.0f / value );
+    }
+
+    auto SceneCamera::CopyView( const SceneCamera &source ) -> void {
+        static_cast<Camera &>( *this ) = source;
+        mVignette = source.mVignette;
+        mFilmGrain = source.mFilmGrain;
     }
 
     auto SceneCamera::GetVignetteSettings() const -> const VignetteSettings& {

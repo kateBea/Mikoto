@@ -377,12 +377,8 @@ namespace mikoto::scene {
             renderer.Initialize();
         }
 
-        // Copy the lens through Camera, preserving SceneCamera's intrusive reference counter.
-        // This follows EditorLayer::UpdateGameCamera; the receiver's transform is unrelated.
-        static_cast<Camera &>( runtime.mCamera ) = camera.GetCamera();
-        runtime.mCamera.SetVignetteSettings( camera.GetCamera().GetVignetteSettings() );
-        runtime.mCamera.SetFilmGrainSettings( camera.GetCamera().GetFilmGrainSettings() );
-        runtime.mCamera.SetAutoExposureSettings( camera.GetCamera().GetAutoExposureSettings() );
+        // The receiver's transform is unrelated.
+        runtime.mCamera.CopyView( camera.GetCamera() );
 
         const auto dimensions{ rhi::InferDimensions( mResolution ) };
         runtime.mCamera.SetViewportSize( dimensions.first, dimensions.second );

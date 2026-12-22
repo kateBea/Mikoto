@@ -1816,7 +1816,7 @@
               0.8,
               1.0
             ],
-            "Text": "Low\nMedium\nHigh\nUltra",
+            "Text": "Low\nMedium\nHigh\nUltra\nCustom",
             "FontSize": 28,
             "FontPath": "../../../Fonts/Inter/static/Inter-Regular.ttf",
             "Thickness": 2,

@@ -437,7 +437,11 @@ namespace mikoto::scene {
         MKT_NODISCARD auto DuplicateActor( Actor *other ) -> Actor *;
 
         MKT_NODISCARD auto FindByID( core::u64 uniqueID ) const -> const Actor *;
+
         MKT_NODISCARD auto FindFirstByName( eastl::string_view name ) const -> const Actor *;
+
+        /** The active main camera the game shows, the lowest id when several are marked; null without one. */
+        MKT_NODISCARD auto GetMainCamera() const -> const Actor *;
 
         MKT_NODISCARD auto ExistsByID( core::u64 uniqueID ) -> bool;
         MKT_NODISCARD auto ExistsByName( eastl::string_view name ) -> bool;

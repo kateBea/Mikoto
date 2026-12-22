@@ -26,7 +26,7 @@ namespace mikoto::editor {
             return eastl::nullopt;
         }
 
-        return project::Project::CaptureEditorSettings( *state.mEditorCamera, state.mEditorRenderer->GetSettings(), state.mActiveScene );
+        return project::Project::CaptureEditorSettings( *state.mEditorCamera, state.mEditorRenderer->GetSettings() );
     }
 
     static auto ApplyProjectSettings( EditorState &state, const eastl::string &text ) -> void {
@@ -36,7 +36,7 @@ namespace mikoto::editor {
 
         // Renderer fields the project file does not save return to their defaults.
         auto settings{ state.mEditorRenderer->GetSettings() };
-        project::Project::ApplyEditorSettings( text, *state.mEditorCamera, settings, state.mActiveScene );
+        project::Project::ApplyEditorSettings( text, *state.mEditorCamera, settings );
         state.mEditorRenderer->ApplySettings( settings );
     }
 

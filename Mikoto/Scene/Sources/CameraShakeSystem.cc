@@ -22,18 +22,6 @@
 
 namespace mikoto::scene {
 
-    // The active main camera's world position, or nothing in a world without one.
-    static auto FindMainCamera( const World &world, core::double3 &position ) -> bool {
-        for ( auto [entity, camera, transform, tag]: world.GetRegistry().view<CameraComponent, TransformComponent, TagComponent>().each() ) {
-            if ( tag.IsActive() && camera.HasCamera() && camera.IsMainCamera() ) {
-                position = transform.GetWorldPose().mPosition;
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     auto CameraShakeSystem::GetPhase() const -> WorldPhase {
         return WorldPhase::ePublish;
     }
@@ -69,8 +57,9 @@ namespace mikoto::scene {
             }
         }
 
-        core::double3 camera{};
-        const bool hasCamera{ FindMainCamera( world, camera ) };
+        const auto *cameraActor{ world.GetMainCamera() };
+        const bool hasCamera{ cameraActor != nullptr };
+        const auto camera{ hasCamera ? cameraActor->GetComponent<TransformComponent>().GetWorldPose().mPosition : core::double3{} };
 
         // A source's shake reaches the camera by their distance; a removed source's no longer shakes.
         shakes.Update( frame.mTime.mSimulationTime, [&world, &camera, hasCamera]( core::u64 id ) -> core::f32 {

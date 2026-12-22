@@ -357,7 +357,7 @@ namespace mikoto::editor::mcp {
 
                 const std::string text{ YAML::Dump( document ) };
                 auto settings{ state->mEditorRenderer->GetSettings() };
-                project::Project::ApplyEditorSettings( eastl::string_view{ text.data(), text.size() }, *state->mEditorCamera, settings, state->mActiveScene );
+                project::Project::ApplyEditorSettings( eastl::string_view{ text.data(), text.size() }, *state->mEditorCamera, settings );
                 state->mEditorRenderer->ApplySettings( settings );
                 state->mFinalComposition = state->mEditorRenderer->GetFinalImage();
 

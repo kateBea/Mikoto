@@ -297,7 +297,7 @@ types:
         doc: Frames per second at most; 0 is no cap.
       - property: QualityPreset
         type: QualityPreset
-        doc: Setting a preset sets every quality value below; changing one of them makes the preset Custom.
+        doc: Setting a preset sets every quality value below; changing one of them makes the preset Custom. It starts as Custom, with the project's quality.
       - property: ShadowQuality
         type: ShadowQuality
         doc: The shadow maps' size.
@@ -339,7 +339,7 @@ types:
       - method: Load
         doc: Reads the saved settings again and applies them, dropping unsaved changes.
       - method: ResetToDefaults
-        doc: Puts every setting back to its default and applies it ( Save keeps that ).
+        doc: Puts every setting back to its default, quality to the project's, and applies it ( Save keeps that ).
 
   - name: Time
     kind: static

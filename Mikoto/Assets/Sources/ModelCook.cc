@@ -13,7 +13,6 @@
 // limitations under the License.
 
 
-#include <atomic>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -45,6 +44,9 @@
 #include <Animation/SkinnedAnimation.hh>
 #include <Animation/SkinningPalette.hh>
 
+#include <Filesystem/CacheDirectories.hh>
+#include <Filesystem/FileSystem.hh>
+
 #include <Assets/ModelCook.hh>
 #include <Assets/Utility.hh>
 
@@ -56,14 +58,6 @@ namespace mikoto::asset {
 
     // "MKMC" read as a little-endian integer.
     static constexpr core::u32 kModelCookMagic{ 0x434D4B4Du };
-
-    // The key is written as 16 lowercase hexadecimal digits.
-    static constexpr core::usize kKeyDigits{ 16 };
-    static constexpr core::u32 kHexDigitBits{ 4 };
-    static constexpr core::u64 kHexDigitMask{ 0xF };
-    static constexpr core::cstr kHexDigits{ "0123456789abcdef" };
-
-    static constexpr core::cstr kTemporarySuffix{ ".tmp" };
 
     struct CookedModelHeader {
         core::u32 mMagic{};
@@ -90,8 +84,8 @@ namespace mikoto::asset {
     }
 
     // Size and modification time stand for a file's contents, as build systems do.
-    static auto StampFile( const eastl::string& path ) -> core::u64 {
-        const std::filesystem::path file{ path.c_str() };
+    static auto StampFile( const eastl::string& key ) -> core::u64 {
+        const auto file{ filesystem::CacheDirectories::Resolve( key ).GetPathTyped<std::filesystem::path>() };
         std::error_code error{};
 
         const auto size{ std::filesystem::file_size( file, error ) };
@@ -137,7 +131,8 @@ namespace mikoto::asset {
         }
 
         auto operator()( const filesystem::Path& path ) -> void {
-            ( *this )( eastl::string{ path.GetPath() } );
+            // Absolute paths are written as keys, so the cook survives moving the project.
+            ( *this )( path.IsAbsolutePath() ? filesystem::CacheDirectories::GetKey( path ) : eastl::string{ path.GetPath() } );
         }
 
         // The texture is a run-time resource; only its role and transform are cooked.
@@ -215,7 +210,12 @@ namespace mikoto::asset {
         auto operator()( filesystem::Path& path ) -> void {
             eastl::string text{};
             ( *this )( text );
-            path = filesystem::Path{ text };
+            path = filesystem::CacheDirectories::Resolve( text );
+
+            // An image extracted from the model, gone with a cleared cache: importing brings it back.
+            if ( filesystem::CacheDirectories::IsCacheKey( text ) && !path.Exists() ) {
+                Fail();
+            }
         }
 
         auto operator()( material::PBRMap& map ) -> void {
@@ -532,11 +532,11 @@ namespace mikoto::asset {
     // Every file the import read, with the stamp it had when the model was cooked.
     static auto CollectInputs( const filesystem::Path& source ) -> eastl::vector<eastl::pair<eastl::string, core::u64>> {
         eastl::vector<eastl::pair<eastl::string, core::u64>> inputs{};
-        inputs.emplace_back( source.GetAbsolute(), core::u64{} );
+        inputs.emplace_back( filesystem::CacheDirectories::GetKey( source ), core::u64{} );
 
         try {
             for ( const auto& dependency: GetAssetDependencies( source ) ) {
-                inputs.emplace_back( dependency.GetAbsolute(), core::u64{} );
+                inputs.emplace_back( filesystem::CacheDirectories::GetKey( dependency ), core::u64{} );
             }
         }
         catch ( const std::exception& error ) {
@@ -558,19 +558,12 @@ namespace mikoto::asset {
         hash = HashValue( hash, settings );
         hash = HashValue( hash, extractTextures );
 
-        const auto path{ source.GetAbsolute() };
-        return HashBytes( hash, path.data(), path.size() );
+        const auto key{ filesystem::CacheDirectories::GetKey( source ) };
+        return HashBytes( hash, key.data(), key.size() );
     }
 
-    auto GetModelCookPath( const filesystem::Path& cacheBase, const core::u64 key ) -> filesystem::Path {
-        eastl::string name( kKeyDigits, '0' );
-
-        for ( core::usize digit{}; digit < kKeyDigits; ++digit ) {
-            name[kKeyDigits - 1 - digit] = kHexDigits[( key >> ( digit * kHexDigitBits ) ) & kHexDigitMask];
-        }
-
-        name += kModelCookExtension;
-        return filesystem::Path{ cacheBase.GetPathTyped<std::filesystem::path>() / kModelCookFolder / name.c_str() };
+    auto GetModelCookPath( const filesystem::Path& source ) -> filesystem::Path {
+        return filesystem::CacheDirectories::GetEntry( filesystem::CacheKind::eModels, source, kModelCookExtension );
     }
 
     auto WriteCookedModel( const filesystem::Path& path, const core::u64 key, const filesystem::Path& source, const CookedModel& model ) -> bool {
@@ -625,33 +618,12 @@ namespace mikoto::asset {
             .mChecksum = HashBytes( kCookHashOffset, payload.data(), payload.size() ),
         };
 
-        // Each write gets its own temporary file; the rename then replaces the cook in one step.
-        static std::atomic<core::u64> sTemporaryIndex{};
-        const auto target{ path.GetPathTyped<std::filesystem::path>() };
-        auto temporary{ target };
-        temporary += kTemporarySuffix + std::to_string( sTemporaryIndex.fetch_add( 1 ) );
+        eastl::vector<core::ubyte> file( sizeof( header ) + payload.size() );
+        std::memcpy( file.data(), &header, sizeof( header ) );
+        std::memcpy( file.data() + sizeof( header ), payload.data(), payload.size() );
 
-        std::error_code error{};
-        std::filesystem::create_directories( target.parent_path(), error );
-
-        {
-            std::ofstream file{ temporary, std::ios::binary | std::ios::trunc };
-            file.write( reinterpret_cast<const char*>( &header ), sizeof( header ) );
-            file.write( reinterpret_cast<const char*>( payload.data() ), static_cast<std::streamsize>( payload.size() ) );
-
-            if ( !file ) {
-                file.close();
-                std::filesystem::remove( temporary, error );
-                MKT_CORE_LOGGER_WARN( "Cannot write the cooked model {}", path.GetC_Str() );
-                return false;
-            }
-        }
-
-        std::filesystem::rename( temporary, target, error );
-
-        if ( error ) {
-            std::filesystem::remove( temporary, error );
-            MKT_CORE_LOGGER_WARN( "Cannot replace the cooked model {}", path.GetC_Str() );
+        if ( !filesystem::ReplaceFileContents( path, file.data(), file.size() ) ) {
+            MKT_CORE_LOGGER_WARN( "Cannot write the cooked model {}", path.GetC_Str() );
             return false;
         }
 
@@ -735,10 +707,11 @@ namespace mikoto::asset {
         data.mAnimations = ReadAnimations( reader );
 
         if ( !reader.IsComplete() ) {
-            MKT_CORE_LOGGER_WARN( "Cooked model {} is damaged; importing the source again.", path.GetC_Str() );
+            MKT_CORE_LOGGER_WARN( "Cooked model {} is damaged or lost its images; importing the source again.", path.GetC_Str() );
             return eastl::nullopt;
         }
 
+        filesystem::CacheDirectories::Touch( path );
         return model;
     }
 }// namespace mikoto::asset

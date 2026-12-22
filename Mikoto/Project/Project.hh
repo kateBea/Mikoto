@@ -53,7 +53,7 @@ namespace mikoto::project {
         eastl::string mName{};
 
         filesystem::Path mAssetsRootDirectory{};
-        filesystem::Path mAssetsRegistryDirectory{};
+        filesystem::Path mCacheDirectory{};
     };
 
     class Project final : public core::ISerializable, public core::RevisionTracked {
@@ -90,9 +90,9 @@ namespace mikoto::project {
         auto SetLocation( const filesystem::Path &file ) -> void;
         auto SetScenePath( const filesystem::Path &file ) -> void;
 
-        /** Asset root and cache in other folders than SetLocation's Assets and Assets/.cache
-         * ( the scene viewer reads another project's assets and caches in a temporary folder ).
-         * The project file stores them relative to itself, or absolute on another volume. */
+        /** Asset root and cache in other folders than SetLocation's ( the scene viewer reads another
+         * project's assets and caches in a temporary folder ). The project file stores the asset
+         * root, relative to itself or absolute on another volume; the cache's place is never saved. */
         auto SetDirectories( const filesystem::Path &assets, const filesystem::Path &cache ) -> void;
 
         auto SetSceneRendererSettings( renderer::SceneRenderSettings settings ) -> void;
@@ -144,7 +144,7 @@ namespace mikoto::project {
         filesystem::Path mScenePath{};
 
         filesystem::Path mAssetsRootDirectory{};
-        filesystem::Path mAssetsRegistryDirectory{};// Cache loaded assets
+        filesystem::Path mCacheDirectory{};// what can be rebuilt ( CacheDirectories )
 
         bool mIsAutoSaveEnabled{ false };
         bool mCompressTextures{ false };

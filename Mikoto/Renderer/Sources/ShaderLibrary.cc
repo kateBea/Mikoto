@@ -31,6 +31,8 @@
 #include <Core/String.hh>
 #include <Core/Types.hh>
 
+#include <Filesystem/CacheDirectories.hh>
+
 #include <Logging/Logger.hh>
 
 #include <Renderer/Core/ShaderLibrary.hh>
@@ -45,7 +47,7 @@ namespace mikoto::renderer {
     using namespace mikoto::renderer::rhi;
 
     // Cache metadata layout version; bump it when the identity or file layout changes.
-    static constexpr i32 kCacheVersion{ 2 };
+    static constexpr i32 kCacheVersion{ 3 };
     static constexpr eastl::string_view kCacheExtension{ ".mktshader" };
 
     // FNV-1a, 64-bit: local cache identity only, never a security decision.
@@ -173,6 +175,12 @@ namespace mikoto::renderer {
         }
     }
 
+    // The user's shader cache of an API whose finished modules can be stored.
+    static auto GetDefaultCachePath( GraphicsAPI api ) -> filesystem::Path {
+        const auto shaders{ filesystem::CacheDirectories::GetUserDirectory( filesystem::CacheDirectories::kShadersFolder ) };
+        return filesystem::Path{ shaders.GetPathTyped<std::filesystem::path>() / ( api == GraphicsAPI::eD3D12 ? "D3D12" : "Vulkan" ) };
+    }
+
     static auto Hash( const void *data, usize size ) -> std::string {
         u64 hash{ kHashOffsetBasis };
         const auto *bytes{ static_cast<const ubyte *>( data ) };
@@ -210,12 +218,15 @@ namespace mikoto::renderer {
             }
 
             for ( const auto &dependency: node["Dependencies"] ) {
-                if ( HashFile( dependency["Path"].as<std::string>() ) != dependency["Hash"].as<std::string>() ) {
+                const auto path{ filesystem::CacheDirectories::Resolve( dependency["Path"].as<std::string>().c_str() ) };
+
+                if ( HashFile( path.GetPathTyped<std::filesystem::path>() ) != dependency["Hash"].as<std::string>() ) {
                     return {};
                 }
             }
 
-            const auto code{ ReadFile( std::filesystem::path{ metadataPath }.replace_extension( node["CodeFile"].as<std::string>() ) ) };
+            const auto codePath{ std::filesystem::path{ metadataPath }.replace_extension( node["CodeFile"].as<std::string>() ) };
+            const auto code{ ReadFile( codePath ) };
 
             if ( code.empty() || Hash( code.data(), code.size() ) != node["CodeHash"].as<std::string>() ) {
                 return {};
@@ -224,6 +235,9 @@ namespace mikoto::renderer {
             if ( language == ShaderLanguage::eSPIRV && ( code.size() < sizeof( u32 ) || *reinterpret_cast<const u32 *>( code.data() ) != kSpirvMagic ) ) {
                 return {};
             }
+
+            filesystem::CacheDirectories::Touch( filesystem::Path{ metadataPath } );
+            filesystem::CacheDirectories::Touch( filesystem::Path{ codePath } );
 
             eastl::vector<ubyte> result( code.size() );
             std::memcpy( result.data(), code.data(), code.size() );
@@ -271,7 +285,8 @@ namespace mikoto::renderer {
 
         for ( const auto &dependency: dependencies ) {
             YAML::Node entry{};
-            entry["Path"] = dependency.c_str();
+            // Keys instead of absolute paths, so builds in other folders share the cache.
+            entry["Path"] = filesystem::CacheDirectories::GetKey( filesystem::Path{ dependency } ).c_str();
             entry["Hash"] = HashFile( dependency.c_str() );
             metadata["Dependencies"].push_back( entry );
         }
@@ -287,7 +302,7 @@ namespace mikoto::renderer {
         : mApi{ description.mApi },
           mCompiler{ description.mCompiler },
           mRootPath{ description.mRootPath },
-          mCachePath{ description.mCachePath },
+          mCachePath{ description.mCachePath.IsEmpty() ? GetDefaultCachePath( description.mApi ) : description.mCachePath },
           mCacheShaders{ description.mCacheShaders && GetCachedLanguage( description.mApi ) != ShaderLanguage::eInvalid } {
     }
 
@@ -388,10 +403,12 @@ namespace mikoto::renderer {
         std::filesystem::path metadataPath{};
 
         if ( mCacheShaders ) {
-            identity = string::Format( "mktshader|{}|{}|{}|{}|{}", absolute.c_str(), static_cast<u32>( mApi ), static_cast<u32>( stage ), entryPoint,
+            identity = string::Format( "mktshader|{}|{}|{}|{}|{}", filesystem::CacheDirectories::GetKey( path ).c_str(), static_cast<u32>( mApi ), static_cast<u32>( stage ), entryPoint,
                 mCompiler ? mCompiler->GetTargetKey( GetCompileTarget( mApi, stage, UsesExecutionReordering(), UsesInlineRayQueries(), macros ) ).c_str() : "" ).c_str();
 
-            metadataPath = mCachePath.GetPathTyped<std::filesystem::path>() / ( Hash( identity.data(), identity.size() ) + std::string{ kCacheExtension.data(), kCacheExtension.size() } );
+            auto name{ filesystem::CacheDirectories::GetEntryName( path.GetStem(), identity.c_str() ) };
+            name.append( kCacheExtension.data(), kCacheExtension.size() );
+            metadataPath = mCachePath.GetPathTyped<std::filesystem::path>() / name.c_str();
 
             const auto cached{ LoadCache( metadataPath, identity, cachedLanguage ) };
 

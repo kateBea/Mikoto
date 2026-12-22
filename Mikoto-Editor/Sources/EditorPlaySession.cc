@@ -17,6 +17,8 @@
 #include <cmath>
 #include <exception>
 #include <filesystem>
+#include <string>
+#include <system_error>
 #include <limits>
 #include <memory>
 #include <ranges>
@@ -54,6 +56,7 @@
 #include <Text/LocalizationService.hh>
 #include <Core/Profiler.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
 #include <Filesystem/FileService.hh>
 #include <Filesystem/FileSystem.hh>
@@ -197,6 +200,17 @@ namespace mikoto::editor {
         mContext.mGameRenderer->Render();
     }
 
+    // Play's scene and the copies of its materials; they live only while playing.
+    static auto GetPlayFolder() -> std::filesystem::path {
+        constexpr auto kFolder{ filesystem::CacheDirectories::kPlayFolder };
+        return filesystem::CacheDirectories::GetWorkDirectory().GetPathTyped<std::filesystem::path>() / std::string{ kFolder.data(), kFolder.size() };
+    }
+
+    static auto ClearPlayFolder() -> void {
+        std::error_code error{};
+        std::filesystem::remove_all( GetPlayFolder(), error );
+    }
+
     auto EditorPlaySession::StartPlay() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -241,7 +255,8 @@ namespace mikoto::editor {
 
             // Play owns a deserialized scene; stopping discards simulation and
             // script edits while retaining the untouched editor scene.
-            const filesystem::Path snapshot{ mContext.mWorkspace->GetWorkspaceCacheDirectory().GetPathTyped<std::filesystem::path>() / "PlaySnapshot.mktscn" };
+            ClearPlayFolder();
+            const filesystem::Path snapshot{ GetPlayFolder() / "PlaySnapshot.mktscn" };
             auto file{ filesystem::FileService::Get()->CreateNewFile( snapshot ) };
 
             if ( !file ) {
@@ -346,6 +361,7 @@ namespace mikoto::editor {
 
         mEditorAnimatorSuspensions.clear();
         mRuntimeScene = WorldHandle::CreateEmpty();
+        ClearPlayFolder();
 
         for ( auto [entity, listener, tag]: mEditScene->GetRegistry().view<scene::AudioListenerComponent, scene::TagComponent>().each() ) {
             if ( listener.IsActive() ) {

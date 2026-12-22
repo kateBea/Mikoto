@@ -23,6 +23,8 @@
 
 #include <fmt/format.h>
 
+#include <Filesystem/CacheDirectories.hh>
+
 #include <Material/Material.hh>
 #include <Material/Utility.hh>
 
@@ -50,7 +52,6 @@ namespace mikoto::editor::mcp {
     static constexpr core::i64 kMaxFileCount{ 2000 };
     static constexpr std::uintmax_t kMaxTextBytes{ 512 * 1024 };
     static constexpr core::usize kMaxBuildOutput{ 16 * 1024 };
-    static constexpr std::string_view kCacheFolder{ ".cache" };
     static constexpr std::string_view kBehavioursKey{ "Behaviours" };
 
     static auto GetProjectFolder( const EditorContext& context ) -> std::filesystem::path {
@@ -216,7 +217,7 @@ namespace mikoto::editor::mcp {
 
                 for ( auto entry{ std::filesystem::recursive_directory_iterator{ folder, std::filesystem::directory_options::skip_permission_denied, error } };
                       entry != std::filesystem::recursive_directory_iterator{}; entry.increment( error ) ) {
-                    if ( entry->is_directory() && entry->path().filename() == kCacheFolder ) {
+                    if ( entry->is_directory() && filesystem::CacheDirectories::IsReserved( entry->path().filename() ) ) {
                         entry.disable_recursion_pending();
                         continue;
                     }

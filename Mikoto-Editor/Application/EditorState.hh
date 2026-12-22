@@ -245,6 +245,10 @@ namespace mikoto::editor {
         // How agents may use the editor through its MCP server ( Preferences › Assistant ).
         mcp::McpSettings mMcpSettings{};
 
+        // How large each project's cache may get; zero for no limit ( Preferences > Cache ).
+        static constexpr core::u32 kDefaultCacheLimitGigabytes{ 20 };
+        core::u32 mCacheLimitGigabytes{ kDefaultCacheLimitGigabytes };
+
         bool mShowStatusDateTime{ true };
 
         static constexpr core::float4 kDefaultHeaderGradientColor{

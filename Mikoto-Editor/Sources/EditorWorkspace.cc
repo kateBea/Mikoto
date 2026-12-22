@@ -17,9 +17,11 @@
 #include <cmath>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <ranges>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -58,6 +60,8 @@
 #include <Text/LocalizationService.hh>
 #include <Core/Profiler.hh>
 
+#include <Filesystem/CacheCleaner.hh>
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
 #include <Filesystem/FileService.hh>
 #include <Filesystem/FileSystem.hh>
@@ -147,6 +151,7 @@ namespace mikoto::editor {
 
     static constexpr const char *kSceneViewerFilter{ "glb,gltf,fbx,obj,mktscn,zst" };
     static constexpr const char *kProjectExtension{ ".mktproj" };
+    static constexpr core::u64 kBytesPerGigabyte{ 1024ull * 1024 * 1024 };
 
     // The project a Mikoto scene belongs to: the first project file in its folder or above.
     static auto FindOwningProject( const filesystem::Path &scene ) -> filesystem::Path {
@@ -367,6 +372,31 @@ namespace mikoto::editor {
         };
     }
 
+    // Assets loaded from now on are cached as this project's.
+    static auto UseProjectCache( const project::Project &project ) -> void {
+        filesystem::CacheDirectories::SetProject( project.GetLocation().GetDirectory(), project.GetCacheDirectory() );
+    }
+
+    // Back to the open project after another one failed to load.
+    static auto RestoreProjectCache( const project::ProjectHandle &project ) -> void {
+        if ( project ) {
+            UseProjectCache( *project );
+        }
+        else {
+            filesystem::CacheDirectories::ClearProject();
+        }
+    }
+
+    // What a project keeps on this computer only.
+    static auto WriteGitIgnore( const std::filesystem::path &folder ) -> void {
+        constexpr std::string_view kContents{ "# Rebuilt by Mikoto\n.cache/\n\n# This computer's\n.mikoto/Trash/\n.mikoto/Play/\n" };
+        const auto path{ folder / ".gitignore" };
+
+        if ( !std::filesystem::exists( path ) ) {
+            std::ofstream{ path, std::ios::binary } << kContents;
+        }
+    }
+
     auto EditorWorkspace::ApplyTextureCompression( bool enabled ) -> void {
         auto *assets{ asset::AssetRegistryService::GetPtr() };
 
@@ -391,9 +421,10 @@ namespace mikoto::editor {
 
         // First: scenes and scripts name their scripts and assets relative to the project.
         scripting::ScriptingService::Get()->SetProject( project->GetLocation().GetDirectory(), project->GetAssetsDirectory(), project->GetCacheDirectory(), true );
+        UseProjectCache( *project );
 
         project->RestoreMainCamera( *mContext.mEditorCamera );
-        mContext.mPanelRegistry.Get<ContentBrowserPanel>()->SetProjectDirectory( project->GetAssetsDirectory(), project->GetCacheDirectory() );
+        mContext.mPanelRegistry.Get<ContentBrowserPanel>()->SetProjectDirectory( project->GetAssetsDirectory() );
 
         ActivateScene( scene, project->GetScenePath() );
         mContext.mWorldSelector.Close();
@@ -435,6 +466,12 @@ namespace mikoto::editor {
         } catch ( const std::exception &error ) {
             mContext.mWorkflowError = error.what();
         }
+
+        // In the background: it lists every file of the project.
+        threading::TaskService::Get()->ExecuteWorkerTask(
+            [roots = filesystem::CacheDirectories::GetRoots(), limit = core::u64{ mContext.mEditorState->mCacheLimitGigabytes } * kBytesPerGigabyte] {
+                filesystem::CacheCleaner::Run( roots, limit );
+            } );
     }
 
     auto EditorWorkspace::PersistEditorCamera() -> void {
@@ -572,7 +609,9 @@ namespace mikoto::editor {
             project->SetSceneRendererSettings( settings.mRenderer );
             std::filesystem::create_directories( project->GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Scenes" );
             std::filesystem::create_directories( project->GetCacheDirectory().GetPathTyped<std::filesystem::path>() );
+            WriteGitIgnore( folder );
             ApplyTextureCompression( settings.mCompressTextures );
+            UseProjectCache( *project );
             createdScene = CreateStarterScene( *project, settings.mTemplate );
             createdScene->SetCompressionEnabled( settings.mCompressScene );
             const filesystem::Path scenePath{ project->GetAssetsDirectory().GetPathTyped<std::filesystem::path>() / "Scenes" /
@@ -595,6 +634,7 @@ namespace mikoto::editor {
                 scene::SceneManager::Get()->Unload( createdScene );
             }
             ApplyTextureCompression( mContext.mProject ? mContext.mProject->GetCompressTextures() : previousCompression );
+            RestoreProjectCache( mContext.mProject );
             mContext.mNewProjectDialog.SetError( error.what() );
         }
     }
@@ -653,6 +693,7 @@ namespace mikoto::editor {
 
                                                                                                                                     try {
                                                                                                                                         ApplyTextureCompression( loaded->GetCompressTextures() );
+                                                                                                                                        UseProjectCache( *loaded );
                                                                                                                                         state->mScene = loaded->GetScenePath().IsEmpty() ? CreateStarterScene( *loaded ) : scene::SceneManager::Get()->Load( loaded->GetScenePath() );
 
                                                                                                                                         if ( !state->mScene ) {
@@ -664,6 +705,7 @@ namespace mikoto::editor {
                                                                                                                                         cVars.SetValue<eastl::string>( "project_name", loaded->GetName().data() );
                                                                                                                                     } catch ( ... ) {
                                                                                                                                         ApplyTextureCompression( previous );
+                                                                                                                                        RestoreProjectCache( mContext.mProject );
                                                                                                                                         throw;
                                                                                                                                     }
                                                                                                                                 } },
@@ -1273,18 +1315,6 @@ namespace mikoto::editor {
         }
     }
 
-    auto EditorWorkspace::GetWorkspaceCacheDirectory() const -> filesystem::Path {
-        MKT_BEGIN_PROFILER();
-
-        if ( mContext.mProject ) {
-            return mContext.mProject->GetCacheDirectory();
-        }
-
-        // Standalone Play snapshots and thumbnails do not require a project
-        // manifest and must not change the destination of a saved scene.
-        return filesystem::Path{ "Assets/.cache/Sandbox" }.ToAbsolute();
-    }
-
     auto EditorWorkspace::EnterSandbox() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -1362,6 +1392,7 @@ namespace mikoto::editor {
 
                 try {
                     ApplyTextureCompression( state->mProject->GetCompressTextures() );
+                    UseProjectCache( *state->mProject );
                     const bool sceneFile{ IsMikotoSceneFile( file ) };
                     const auto name{ file.GetPathTyped<std::filesystem::path>().stem().string() };
                     state->mScene = sceneFile ? scene::SceneManager::Get()->Load( file ) : scene::SceneManager::Get()->CreateScene( name.c_str() );
@@ -1397,6 +1428,7 @@ namespace mikoto::editor {
                     }
                 } catch ( ... ) {
                     ApplyTextureCompression( previous );
+                    RestoreProjectCache( mContext.mProject );
                     throw;
                 }
             } },

@@ -41,9 +41,9 @@ namespace mikoto::scripting {
      * Builds the open project's compiled scripts ( ProjectScripts ) when they change, in the
      * background, as Unity recompiles on a script edit:
      *
-     *   C#    dotnet build of the C# project into <cache>/CSharpScripts
+     *   C#    dotnet build of the C# project into <cache>/Scripts/CSharp
      *   C++   CMake build of Assets/Scripts/Cpp into one module, MikotoHeaderTool first, as
-     *         Unreal builds a game module, into <cache>/NativeScripts
+     *         Unreal builds a game module, into <cache>/Scripts/Native
      *
      * The runtimes reload a build once its file changes ( hot reload with reinstancing ). The
      * editor calls Update each frame; builds of one language run one at a time.

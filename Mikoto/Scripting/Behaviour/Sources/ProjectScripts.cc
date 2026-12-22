@@ -25,8 +25,9 @@ namespace mikoto::scripting {
     static constexpr const char *kLuaFolder{ "Scripts/Lua" };
     static constexpr const char *kCSharpProjectName{ "Mikoto.Scripts.csproj" };
     static constexpr const char *kCSharpProjectExtension{ ".csproj" };
-    static constexpr const char *kCSharpBuildFolder{ "CSharpScripts" };
-    static constexpr const char *kNativeBuildFolder{ "NativeScripts" };
+    // Inside the project's cache ( filesystem::CacheKind::eScripts ).
+    static constexpr const char *kCSharpBuildFolder{ "Scripts/CSharp" };
+    static constexpr const char *kNativeBuildFolder{ "Scripts/Native" };
     static constexpr const char *kNativeModuleName{ "MikotoScripts.mktnative" };
     static constexpr const char *kAssemblyExtension{ ".dll" };
 

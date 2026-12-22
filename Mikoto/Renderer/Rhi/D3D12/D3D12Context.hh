@@ -52,7 +52,8 @@ namespace mikoto::renderer::d3d12 {
         eastl::string_view mSourceName{};
 
         // External PDBs keep source debugging available without embedding ILDB in runtime DXIL.
-        eastl::string_view mDebugSymbolsDirectory{ "Assets/.cache/Shaders" };
+        // Empty for the user's cache, beside the shaders.
+        eastl::string_view mDebugSymbolsDirectory{};
 
         eastl::string_view mEntryPoint{ "main" };
         rhi::ShaderType mShaderType{};

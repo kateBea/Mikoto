@@ -22,6 +22,7 @@
 #include <Animation/AnimationWorld.hh>
 #include <Assets/AnimationFactory.hh>
 #include <Assets/AssetRegistryService.hh>
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/FileSystem.hh>
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
@@ -77,7 +78,7 @@ namespace mikoto::editor {
                 for ( auto it{ std::filesystem::recursive_directory_iterator{ root.GetPathTyped<std::filesystem::path>(),
                          std::filesystem::directory_options::skip_permission_denied } };
                       it != std::filesystem::recursive_directory_iterator{}; ++it ) {
-                    if ( it->is_directory() && ( it->path().filename() == ".cache" || it->path().filename() == ".git" ) ) {
+                    if ( it->is_directory() && ( filesystem::CacheDirectories::IsReserved( it->path().filename() ) || it->path().filename() == ".git" ) ) {
                         it.disable_recursion_pending();
                     }
                     else if ( it->is_regular_file() && it->path().extension() == ".mktanim" ) {
@@ -528,8 +529,7 @@ namespace mikoto::editor {
         }
         if ( !mThumbnailCache && mEditorState->mThumbnailRenderer ) {
             mThumbnailCache = eastl::make_unique<ThumbnailCache>( mEditorState->mThumbnailRenderer,
-                renderer::RenderSystem::Get()->GetGpuDevice(),
-                filesystem::Path{ mRoot.GetPathTyped<std::filesystem::path>() / ".cache/Thumbnails" }.GetPath() );
+                renderer::RenderSystem::Get()->GetGpuDevice() );
         }
         if ( mThumbnailCache ) {
             mThumbnailCache->UploadReady();

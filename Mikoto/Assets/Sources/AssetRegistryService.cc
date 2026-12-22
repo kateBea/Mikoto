@@ -32,6 +32,7 @@
 
 #include <Threading/TaskService.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
 #include <Filesystem/FileSystem.hh>
 #include <Filesystem/FileService.hh>
@@ -64,30 +65,16 @@ namespace mikoto::asset {
     using namespace mikoto::renderer;
     using namespace mikoto::renderer::rhi;
 
-    MKT_NODISCARD static auto MetadataPath( 
-        const filesystem::Path& source, 
-        const filesystem::Path& cacheRoot ) -> filesystem::Path 
-    {
-        if ( cacheRoot.IsEmpty() ) {
-            MKT_THROW_RUNTIME_ERROR( "Asset metadata requires a cache directory." );
-        }
-
-        // Key by the full source path so equally named files in different
-        // directories cannot overwrite one another's import information.
-        return filesystem::Path{ cacheRoot.GetPathTyped<std::filesystem::path>() / "Metadata" /
-                                 string::Format( "{}.mktmeta", GetHashedAssetID( source ) ).c_str() };
+    MKT_NODISCARD static auto GetMetadataPath( const filesystem::Path& source ) -> filesystem::Path {
+        return filesystem::CacheDirectories::GetEntry( filesystem::CacheKind::eMetadata, source, ".mktmeta" );
     }
 
-
-    auto AssetRegistryService::SaveAssetMetadata( 
-        const AssetMetadata& metadata, 
-        const filesystem::Path& cacheRoot ) -> bool 
-    {
+    auto AssetRegistryService::SaveAssetMetadata( const AssetMetadata& metadata ) -> bool {
         try {
             YAML::Node node;
             node["Version"] = 1;
             node["ID"] = metadata.GetID();
-            node["Source"] = metadata.GetPath().GetAbsolute().c_str();
+            node["Source"] = filesystem::CacheDirectories::GetKey( metadata.GetPath() ).c_str();
             node["Type"] = static_cast<core::u32>( metadata.GetType() );
             node["Revision"] = metadata.GetSourceRevision();
             node["CpuBytes"] = metadata.GetMemoryUsage().mCpuBytes;
@@ -98,13 +85,11 @@ namespace mikoto::asset {
             }
 
             const auto text{ YAML::Dump( node ) };
-            filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( MetadataPath( metadata.GetPath(), cacheRoot ) ) };
 
-            if ( file.IsEmpty() ) {
-                MKT_THROW_RUNTIME_ERROR( "Cannot open asset metadata file for writing." );
+            if ( !filesystem::ReplaceFileContents( GetMetadataPath( metadata.GetPath() ), text.data(), text.size() ) ) {
+                MKT_THROW_RUNTIME_ERROR( "Cannot write the metadata file." );
             }
 
-            file->Write( text.data(), text.size() );
             return true;
         } catch ( const std::exception& error ) {
             MKT_CORE_LOGGER_WARN( "Asset metadata for '{}': {}", metadata.GetPath().GetC_Str(), error.what() );
@@ -112,15 +97,12 @@ namespace mikoto::asset {
         }
     }
 
-    auto AssetRegistryService::LoadAssetMetadata( 
-        const filesystem::Path& source, 
-        AssetType type, const filesystem::Path& cacheRoot ) -> AssetMetadata 
-    {
+    auto AssetRegistryService::LoadAssetMetadata( const filesystem::Path& source, AssetType type ) -> AssetMetadata {
         AssetMetadata result{};
         result.SetType( type );
         result.SetPath( filesystem::Path{ source.GetAbsolute() } );
 
-        const auto cached{ MetadataPath( source, cacheRoot ) };
+        const auto cached{ GetMetadataPath( source ) };
         const bool hasCachedMetadata{ cached.Exists() };
 
         // Read older metadata without modifying the source directory. Identity is
@@ -129,11 +111,6 @@ namespace mikoto::asset {
 
         if ( input.Exists() ) {
             const auto node{ YAML::Load( filesystem::File{ input }.GetContentsString().c_str() ) };
-
-            if ( hasCachedMetadata && node["Source"] &&
-                 node["Source"].as<std::string>() != source.GetAbsolute().c_str() ) {
-                MKT_THROW_RUNTIME_ERROR( "Asset metadata cache key collision." );
-            }
 
             if ( node["Version"].as<core::u32>( 0 ) != 1 || !node["ID"] || !node["ID"].as<AssetID>() ) {
                 MKT_THROW_RUNTIME_ERROR( "Invalid asset metadata identity." );
@@ -169,9 +146,9 @@ namespace mikoto::asset {
             result.SetMemoryUsage( {} );
             result.SetDependencies( {} );
             result.SetSourceRevision( revision );
-            result.SetPersistent( SaveAssetMetadata( result, cacheRoot ) );
+            result.SetPersistent( SaveAssetMetadata( result ) );
         } else if ( !result.IsPersistent() ) {
-            result.SetPersistent( SaveAssetMetadata( result, cacheRoot ) );
+            result.SetPersistent( SaveAssetMetadata( result ) );
         }
 
         return result;
@@ -199,12 +176,6 @@ namespace mikoto::asset {
 
         mGpuDevice = renderer::RenderSystem::Get()->GetGpuDevice();
         mAudioDevice = audio::AudioService::Get()->GetDevice();
-
-        // We need to ensure animation folders exists
-        // These are used to store the cached animations
-        if ( filesystem::CreateIfNotExistsDirectory( kAssetCachePathBase ) ) {
-            MKT_CORE_LOGGER_DEBUG( "Created directory to cache animation data. '{}'", kAssetCachePathBase.GetC_Str() );
-        }
 
         // Model importer library
         MeshFactoryCreateInfo meshFactoryCreateInfo{
@@ -261,7 +232,7 @@ namespace mikoto::asset {
             return found->second;
         }
 
-        auto metadata{ LoadAssetMetadata( absolute, type, GetAssetCacheBasePath() ) };
+        auto metadata{ LoadAssetMetadata( absolute, type ) };
 
         if ( const auto found{ mMetadata.find( metadata.GetID() ) }; found != mMetadata.end() && found->second.GetPath() != absolute ) {
             // A moved sidecar preserves identity. A copied sidecar beside another
@@ -312,7 +283,7 @@ namespace mikoto::asset {
 
         metadata.SetMemoryUsage( model->GetResidentMemoryUsage() );
         metadata.SetDependencies( eastl::move( dependencies ) );
-        metadata.SetPersistent( SaveAssetMetadata( metadata, GetAssetCacheBasePath() ) );
+        metadata.SetPersistent( SaveAssetMetadata( metadata ) );
     }
 
     auto AssetRegistryService::ReloadModel( const AssetRef<Model>& reference ) -> void {
@@ -382,11 +353,6 @@ namespace mikoto::asset {
         mGpuDevice = nullptr;
 
         mIsInitialized = false;
-    }
-
-    auto AssetRegistryService::GetAssetCacheBasePath() const -> const filesystem::Path& {
-        MKT_BEGIN_PROFILER();
-        return kAssetCachePathBase;
     }
 
     auto AssetRegistryService::SetCompressTextures( bool enabled ) -> void {
@@ -710,8 +676,6 @@ namespace mikoto::asset {
 
         const filesystem::Path& path{ description.mFile->GetPath().GetAbsolute() };
 
-        CreateAssetCacheFolder( path );
-
         ModelHandle model{
             MeshFactory::Get()->ImportModel( ModelLoadDescription{
                 .mFile = description.mFile,
@@ -754,7 +718,7 @@ namespace mikoto::asset {
     }
 
     auto AssetRegistryService::CreateTextureResource( const filesystem::Path& path ) -> renderer::rhi::TextureHandle {
-        asset::ImageHandle image{ PrepareImageForUpload( LoadTextureImage( path, GetAssetCacheBasePath(), IsTextureCompressionEnabled() ), *mGpuDevice ) };
+        asset::ImageHandle image{ PrepareImageForUpload( LoadTextureImage( path, IsTextureCompressionEnabled() ), *mGpuDevice ) };
 
         if ( image.IsEmpty() ) {
             return renderer::rhi::TextureHandle::CreateEmpty();
@@ -791,7 +755,7 @@ namespace mikoto::asset {
             // Decode keeps a working copy plus the upload source. This is
             // an admission estimate; driver allocations are reported separately.
             metadata.SetMemoryUsage( { image->mBufferSpan->GetSize() * 2, texture->GetStorageSizeBytes() } );
-            metadata.SetPersistent( SaveAssetMetadata( metadata, GetAssetCacheBasePath() ) );
+            metadata.SetPersistent( SaveAssetMetadata( metadata ) );
         }
 
         return texture;
@@ -815,10 +779,6 @@ namespace mikoto::asset {
 
         const filesystem::Path& path{ description.mPath.GetAbsolute() };
 
-        if ( IsTextureCompressionEnabled() ) {
-            CreateAssetCacheFolder( path );
-        }
-
         if ( description.mDimension == renderer::rhi::TextureDimension::eTexture2D ) {
             RegisterMetadata( path, AssetType::eTexture );
             return CreateTextureResource( path );
@@ -835,8 +795,6 @@ namespace mikoto::asset {
         }
 
         const filesystem::Path& path{ description.mFile->GetPath().GetAbsolute() };
-
-        CreateAssetCacheFolder( path );
 
         RegisterMetadata( path, AssetType::eAudio );
 
@@ -873,8 +831,6 @@ namespace mikoto::asset {
         }
 
         const filesystem::Path path{ description.mFile->GetPath().GetAbsolute() };
-
-        CreateAssetCacheFolder( path );
 
         RegisterMetadata( path, AssetType::eFont );
 
@@ -920,20 +876,6 @@ namespace mikoto::asset {
         }
 
         MKT_THROW_RUNTIME_ERROR( "Missing particle effect data." );
-    }
-
-    auto AssetRegistryService::CreateAssetCacheFolder( const filesystem::Path& path ) -> void {
-        MKT_BEGIN_PROFILER();
-        const eastl::string cacheFolder{ string::Format( "{}/{}", GetAssetCacheBasePath().GetC_Str(), GetHashedAssetID( path ) ) };
-
-        // create_directories returns false for an existing directory too.
-        // Only its error code indicates a failure; cache hits are normal.
-        std::error_code error{};
-        std::filesystem::create_directories( filesystem::Path{ cacheFolder }.GetPathTyped<std::filesystem::path>(), error );
-
-        if ( error ) {
-            MKT_CORE_LOGGER_WARN( "Could not create asset cache folder '{}': {}", cacheFolder, error.message() );
-        }
     }
 
     auto AssetRegistryService::LoadDummyAssets() -> void {

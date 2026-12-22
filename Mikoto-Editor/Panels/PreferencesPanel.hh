@@ -27,6 +27,7 @@
 #include <Platform/Utility.hh>
 #include <Platform/ActionManager.hh>
 
+#include <Application/CacheSettings.hh>
 #include <Application/InputActionsEditor.hh>
 #include <Application/TagsAndLayersEditor.hh>
 #include <Application/UndoGestureTracker.hh>
@@ -66,6 +67,7 @@ namespace mikoto::editor {
         // [Internal constants]
         static constexpr core::i32 kPlatformCategory{ 5 };
         static constexpr core::i32 kAssistantCategory{ 6 };
+        static constexpr core::i32 kCacheCategory{ 7 };
 
         // Defaults of the text settings.
         static constexpr core::f32 kDefaultTextScale{ 1.20f };
@@ -129,6 +131,7 @@ namespace mikoto::editor {
         UndoGestureTracker<eastl::string> mUndoGesture{};
         InputActionsEditor mInputActions{};
         TagsAndLayersEditor mTagsAndLayers{};
+        CacheSettings mCache{};
 
         core::i32 mCategory{};
         core::i32 mPlatformPreview{};

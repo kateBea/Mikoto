@@ -67,7 +67,7 @@ namespace mikoto::editor {
         /** @return Whether the project belongs in the list: not a demo, not a scene viewer project. */
         MKT_NODISCARD static auto IsListable( const filesystem::Path &projectFile ) -> bool;
 
-        /** @return Where the project's preview is kept: <editor cache>/ProjectPreviews/<hash>.png. */
+        /** @return Where the project's preview is kept: <user cache>/Previews/<hash>.png. */
         MKT_NODISCARD static auto GetPreviewPath( const filesystem::Path &projectFile ) -> filesystem::Path;
 
         /**

@@ -27,6 +27,7 @@
 
 #include <Logging/Logger.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
 #include <Filesystem/FileSystem.hh>
 #include <Filesystem/FileService.hh>
@@ -188,11 +189,11 @@ namespace mikoto::animation {
 
         // Bump the schema when importer behavior changes. Runtime archive versions
         // also invalidate the cache when the Ozz dependency changes format.
-        constexpr core::u32 schema{ 5 };
+        constexpr core::u32 schema{ 6 };
         const auto sourcePath{ mFilename.GetAbsolute() };
         const nlohmann::json identity{
             { "schema", schema },
-            { "source", sourcePath.c_str() },
+            { "source", filesystem::CacheDirectories::GetKey( mFilename ).c_str() },
             { "fingerprint", fingerprint },
             { "import_animations", mImportAnimations },
             { "skeleton_version", ozz::io::internal::Version<const ozz::animation::Skeleton>::kValue },
@@ -202,8 +203,8 @@ namespace mikoto::animation {
         const auto identityText{ identity.dump() };
         const core::u64 cacheKey{ HashAnimationData( 0, identityText.data(), identityText.size() ) };
         const filesystem::Path directory{ filesystem::PathBuilder{}
-            .SetPath( asset::AssetRegistryService::Get()->GetAssetCacheBasePath() )
-            .SetPath( string::Format( "{}/Animations/{:016x}", GetHashedAssetID( mFilename ), cacheKey ) )
+            .SetPath( filesystem::CacheDirectories::GetEntry( filesystem::CacheKind::eAnimations, mFilename, {} ) )
+            .SetPath( string::Format( "{:016x}", cacheKey ) )
             .Build() };
 
         const filesystem::Path manifestPath{ filesystem::PathBuilder{}

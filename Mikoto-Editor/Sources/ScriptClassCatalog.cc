@@ -21,6 +21,8 @@
 #include <Scripting/Behaviour/BehaviourRuntime.hh>
 #include <Scripting/Behaviour/ProjectScripts.hh>
 
+#include <Filesystem/CacheDirectories.hh>
+
 #include <Application/ScriptClassCatalog.hh>
 
 namespace mikoto::editor {
@@ -29,8 +31,8 @@ namespace mikoto::editor {
     // Script files that are Lua classes: scripts and script graphs.
     static constexpr std::string_view kLuaExtensions[]{ ".lua", ".mkscriptgraph" };
 
-    // Folders of build output and caches, never scripts.
-    static constexpr std::string_view kSkippedFolders[]{ ".cache", "bin", "obj" };
+    // Folders of build output, never scripts.
+    static constexpr std::string_view kSkippedFolders[]{ "bin", "obj" };
 
     auto ScriptClassCatalog::Get() -> ScriptClassCatalog & {
         static ScriptClassCatalog catalog{};
@@ -77,7 +79,8 @@ namespace mikoto::editor {
             const auto name{ entry->path().filename().string() };
             const auto extension{ entry->path().extension().string() };
 
-            if ( entry->is_directory() && std::find( std::begin( kSkippedFolders ), std::end( kSkippedFolders ), name ) != std::end( kSkippedFolders ) ) {
+            if ( entry->is_directory() && ( filesystem::CacheDirectories::IsReserved( entry->path().filename() ) ||
+                                            std::find( std::begin( kSkippedFolders ), std::end( kSkippedFolders ), name ) != std::end( kSkippedFolders ) ) ) {
                 entry.disable_recursion_pending();
                 continue;
             }

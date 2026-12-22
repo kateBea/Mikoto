@@ -26,6 +26,7 @@
 
 #include <Logging/Logger.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
 #include <Filesystem/Path.hh>
 #include <Filesystem/FileService.hh>
@@ -51,6 +52,15 @@ namespace mikoto::renderer::d3d12 {
     using namespace mikoto::core;
     using namespace mikoto::filesystem;
     using namespace mikoto::renderer::rhi;
+
+    static auto GetDebugSymbolsDirectory( const ShaderCompileDescription& desc ) -> filesystem::Path {
+        if ( !desc.mDebugSymbolsDirectory.empty() ) {
+            return filesystem::Path{ desc.mDebugSymbolsDirectory };
+        }
+
+        const auto shaders{ CacheDirectories::GetUserDirectory( CacheDirectories::kShadersFolder ) };
+        return filesystem::Path{ shaders.GetPathTyped<std::filesystem::path>() / "D3D12" / "Symbols" };
+    }
 
     auto ShaderCompileDescription::SetSource( eastl::string_view value ) -> ShaderCompileDescription& {
         mSource = value;
@@ -227,7 +237,7 @@ namespace mikoto::renderer::d3d12 {
         if ( desc.mEnableDebug ) {
             AddArgument( DXC_ARG_DEBUG );
             AddArgument( L"-Fd" );
-            AddArgument( string::ToWide( desc.mDebugSymbolsDirectory ) + L"\\" );
+            AddArgument( string::ToWide( GetDebugSymbolsDirectory( desc ).GetPath() ) + L"\\" );
         }
 
         if ( desc.mSkipOptimizations ) {
@@ -300,7 +310,7 @@ namespace mikoto::renderer::d3d12 {
 
             if ( symbols && symbolsName ) {
                 std::error_code error{};
-                const auto symbolsPath{ Path{ desc.mDebugSymbolsDirectory }.GetPathTyped<std::filesystem::path>() / std::filesystem::path{ symbolsName->GetStringPointer() }.filename() };
+                const auto symbolsPath{ GetDebugSymbolsDirectory( desc ).GetPathTyped<std::filesystem::path>() / std::filesystem::path{ symbolsName->GetStringPointer() }.filename() };
                 
                 std::filesystem::create_directories( symbolsPath.parent_path(), error );
                 std::ofstream file{ symbolsPath, std::ios::binary | std::ios::trunc };

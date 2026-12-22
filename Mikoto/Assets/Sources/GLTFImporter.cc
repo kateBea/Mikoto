@@ -57,6 +57,7 @@
 
 #include <Threading/Utility.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/FileSystem.hh>
 #include <Filesystem/FileService.hh>
 
@@ -1212,7 +1213,7 @@ namespace mikoto::asset {
         } );
     }
 
-    static auto ResolveImagePaths( const fastgltf::Asset& model, bool extractTextures ) -> eastl::vector<filesystem::Path> {
+    static auto ResolveImagePaths( const fastgltf::Asset& model, const filesystem::Path& source, bool extractTextures ) -> eastl::vector<filesystem::Path> {
         eastl::vector<filesystem::Path> paths( model.images.size() );
 
         for ( core::usize i{}; i < model.images.size(); ++i ) {
@@ -1240,18 +1241,12 @@ namespace mikoto::asset {
             // Reuse the image loader and texture cache for embedded images.
             const auto hash{ animation::HashAnimationData( 0, bytes.data(), bytes.size() ) };
             const filesystem::Path extracted{ filesystem::PathBuilder{}
-                .SetPath( AssetRegistryService::Get()->GetAssetCacheBasePath() )
-                .SetPath( string::Format( "embedded/{:016x}.image", hash ) )
+                .SetPath( filesystem::CacheDirectories::GetEntry( filesystem::CacheKind::eEmbedded, source, {} ) )
+                .SetPath( string::Format( "{:016x}.image", hash ) )
                 .Build() };
 
-            if ( !extracted.IsFile() ) {
-                auto file{ filesystem::FileService::Get()->CreateNewFile( extracted ) };
-
-                if ( file.IsEmpty() ) {
-                    MKT_THROW_RUNTIME_ERROR( "Cannot open embedded texture file for writing." );
-                }
-
-                file->Write( bytes.data(), bytes.size() );
+            if ( !extracted.IsFile() && !filesystem::ReplaceFileContents( extracted, bytes.data(), bytes.size() ) ) {
+                MKT_THROW_RUNTIME_ERROR( "Cannot write the embedded texture file." );
             }
 
             paths[i] = extracted.GetAbsolute();
@@ -1767,7 +1762,7 @@ namespace mikoto::asset {
         out.mName = model.scenes[sceneIndex].name.empty() ? description.mFile->GetName().data() : model.scenes[sceneIndex].name.c_str();
 
         LoadPrimitives( model, out );
-        LoadMaterials( model, ResolveImagePaths( model, description.mExtractTextures ), out );
+        LoadMaterials( model, ResolveImagePaths( model, description.mFile->GetPath(), description.mExtractTextures ), out );
         out.mMaterials.emplace_back();// glTF permits primitives without an explicit material.
 
         LoadPunctualLights( model, out );

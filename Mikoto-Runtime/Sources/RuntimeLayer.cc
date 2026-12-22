@@ -17,6 +17,8 @@
 #include <Core/Profiler.hh>
 #include <Core/Exception.hh>
 
+#include <Filesystem/CacheDirectories.hh>
+
 #include <Platform/InputSystem.hh>
 
 #include <Physics/PhysicSystem.hh>
@@ -51,7 +53,9 @@ namespace mikoto::runtime {
     auto RuntimeLayer::OnCreate() -> void {
         MKT_BEGIN_PROFILER();
 
-        // Before the scene: its behaviours name scripts relative to the project.
+        // Before the scene: its assets are cached by project, and its behaviours name scripts
+        // relative to it.
+        filesystem::CacheDirectories::SetProject( mProject->GetLocation().GetDirectory(), mProject->GetCacheDirectory() );
         scripting::ScriptingService::Get()->SetProject( mProject->GetLocation().GetDirectory(), mProject->GetAssetsDirectory(), mProject->GetCacheDirectory(), false );
 
         if ( mProject->GetScenePath().IsEmpty() ) {

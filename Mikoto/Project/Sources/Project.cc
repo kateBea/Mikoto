@@ -29,6 +29,7 @@
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
 #include <Filesystem/FileService.hh>
 
@@ -586,7 +587,7 @@ namespace mikoto::project {
     Project::Project( const ProjectCreateDescription &desc )
         : mName{ desc.mName },
           mAssetsRootDirectory{ desc.mAssetsRootDirectory },
-          mAssetsRegistryDirectory{ desc.mAssetsRegistryDirectory } {
+          mCacheDirectory{ desc.mCacheDirectory } {
     }
 
     auto Project::CaptureEditorSettings( const scene::SceneCamera &camera, const renderer::SceneRenderSettings &settings ) -> eastl::string {
@@ -624,7 +625,7 @@ namespace mikoto::project {
         mLocation = location;
         const auto root{ mLocation.GetPathTyped<std::filesystem::path>().parent_path() };
         mAssetsRootDirectory = filesystem::Path{ root / "Assets" };
-        mAssetsRegistryDirectory = filesystem::Path{ root / "Assets" / ".cache" };
+        mCacheDirectory = CacheDirectories::GetProjectCache( mLocation );
         BumpRevision();
     }
 
@@ -636,7 +637,7 @@ namespace mikoto::project {
         }
 
         mAssetsRootDirectory = assets.ToAbsolute();
-        mAssetsRegistryDirectory = cache.ToAbsolute();
+        mCacheDirectory = cache.ToAbsolute();
         BumpRevision();
     }
 
@@ -662,7 +663,7 @@ namespace mikoto::project {
 
     auto Project::GetCacheDirectory() const -> const filesystem::Path & {
         MKT_BEGIN_PROFILER();
-        return mAssetsRegistryDirectory;
+        return mCacheDirectory;
     }
 
     auto Project::GetScenePath() const -> const filesystem::Path & {
@@ -716,7 +717,6 @@ namespace mikoto::project {
         out << YAML::BeginMap << YAML::Key << "Version" << YAML::Value << 1;
         out << YAML::Key << "Project" << YAML::Value << mName.c_str();
         out << YAML::Key << "Assets" << YAML::Value << relative( mAssetsRootDirectory );
-        out << YAML::Key << "Cache" << YAML::Value << relative( mAssetsRegistryDirectory );
         out << YAML::Key << "Scene" << YAML::Value << relative( mScenePath );
         out << YAML::Key << "CompressTextures" << YAML::Value << mCompressTextures;
         out << YAML::Key << "AutoSave" << YAML::Value << mIsAutoSaveEnabled;
@@ -794,11 +794,10 @@ namespace mikoto::project {
             return value.empty() ? filesystem::Path{} : filesystem::Path{ ( directory / std::filesystem::u8path( value ) ).lexically_normal() };
         };
         loaded.mAssetsRootDirectory = resolve( "Assets", "Assets" );
-        loaded.mAssetsRegistryDirectory = resolve( "Cache", "Assets/.cache" );
         loaded.mScenePath = resolve( "Scene", "" );
 
-        if ( loaded.mAssetsRootDirectory.IsEmpty() || loaded.mAssetsRegistryDirectory.IsEmpty() ) {
-            MKT_THROW_RUNTIME_ERROR( "Project asset and cache paths cannot be empty." );
+        if ( loaded.mAssetsRootDirectory.IsEmpty() ) {
+            MKT_THROW_RUNTIME_ERROR( "The project's asset path cannot be empty." );
         }
 
         loaded.mCompressTextures = document["CompressTextures"] ? document["CompressTextures"].as<bool>() : false;
@@ -847,7 +846,7 @@ namespace mikoto::project {
         project.mName = eastl::move( loaded.mName );
         project.mLocation = eastl::move( loaded.mLocation );
         project.mAssetsRootDirectory = eastl::move( loaded.mAssetsRootDirectory );
-        project.mAssetsRegistryDirectory = eastl::move( loaded.mAssetsRegistryDirectory );
+        project.mCacheDirectory = eastl::move( loaded.mCacheDirectory );
         project.mScenePath = eastl::move( loaded.mScenePath );
         project.mCompressTextures = loaded.mCompressTextures;
         project.mIsAutoSaveEnabled = loaded.mIsAutoSaveEnabled;

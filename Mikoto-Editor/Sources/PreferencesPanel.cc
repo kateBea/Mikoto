@@ -328,6 +328,9 @@ namespace mikoto::editor {
 
         mState->mExternalEditor = filesystem::Path{ table["scripting"]["editor"].value_or( std::string{} ) };
         ApplyMcpSettings( table["mcp"], mState->mMcpSettings );
+
+        const auto cacheLimit{ table["cache"]["limit_gigabytes"].value_or( static_cast<i32>( EditorState::kDefaultCacheLimitGigabytes ) ) };
+        mState->mCacheLimitGigabytes = static_cast<u32>( glm::max( cacheLimit, 0 ) );
         return true;
     }
 
@@ -354,7 +357,8 @@ namespace mikoto::editor {
                                 { "header_gradient_color", toml::array{ color.r, color.g, color.b, color.a } },
                                 { "toolbar_buttons", std::move( toolbarButtons ) } } },
             { "viewport", toml::table{ { "vsync", mVsync }, { "performance_overlay", mPerformanceOverlay }, { "utility_overlay", mUtilityOverlay }, { "center_pivot", mState->mCenterPivot }, { "transform_children", mState->mTransformChildren }, { "cloth_vertices", as<i32>( mState->mViewSettings.mSoftBodyVertexVisibility ) }, { "tools_layout", as<i32>( mState->mViewSettings.mToolsLayout ) }, { "orientation_anchor", as<i32>( mState->mViewSettings.mOrientationAnchor ) }, { "classic_orientation_anchor", as<i32>( mState->mViewSettings.mClassicOrientationAnchor ) }, { "snap_move", mState->mViewSettings.mSnap.mMove }, { "snap_rotate", mState->mViewSettings.mSnap.mRotate }, { "snap_scale", mState->mViewSettings.mSnap.mScale }, { "snap_world_grid", mState->mViewSettings.mSnap.mWorldGrid } } }, { "scripting", toml::table{ { "editor", mState->mExternalEditor.GetC_Str() } } },
-            { "mcp", CaptureMcpSettings( mState->mMcpSettings ) }
+            { "mcp", CaptureMcpSettings( mState->mMcpSettings ) },
+            { "cache", toml::table{ { "limit_gigabytes", static_cast<i32>( mState->mCacheLimitGigabytes ) } } }
         };
 
         std::ostringstream text;
@@ -760,7 +764,7 @@ namespace mikoto::editor {
 
             ImGui::Separator();
             ImGui::BeginChild( "Categories", { 150.0f, -65.0f }, ImGuiChildFlags_Borders );
-            const char *categories[]{ MKT_LOC( "preferences_appearance" ).c_str(), MKT_LOC( "preferences_viewport" ).c_str(), MKT_LOC( "preferences_external_tools" ).c_str(), MKT_LOC( "preferences_shortcuts" ).c_str(), MKT_LOC( "preferences_assets" ).c_str(), MKT_LOC( "platform_title" ).c_str(), MKT_LOC( "preferences_assistant" ).c_str() };
+            const char *categories[]{ MKT_LOC( "preferences_appearance" ).c_str(), MKT_LOC( "preferences_viewport" ).c_str(), MKT_LOC( "preferences_external_tools" ).c_str(), MKT_LOC( "preferences_shortcuts" ).c_str(), MKT_LOC( "preferences_assets" ).c_str(), MKT_LOC( "platform_title" ).c_str(), MKT_LOC( "preferences_assistant" ).c_str(), MKT_LOC( "preferences_cache" ).c_str() };
 
             for ( int index{}; index < IM_ARRAYSIZE( categories ); ++index ) {
                 ImGui::PushID( index );
@@ -990,6 +994,10 @@ namespace mikoto::editor {
                 changed |= DrawAssistantSettings();
             }
 
+            if ( section( kCacheCategory, MKT_LOC( "preferences_cache_search" ).c_str() ) ) {
+                changed |= mCache.Draw( mState->mCacheLimitGigabytes );
+            }
+
             mPending |= changed;
             mDirty |= changed;
             ImGui::EndChild();
@@ -1023,6 +1031,7 @@ namespace mikoto::editor {
                 mState->mTransformEditRejected = false;
                 mState->mExternalEditor = filesystem::Path{};
                 mState->mMcpSettings = {};
+                mState->mCacheLimitGigabytes = EditorState::kDefaultCacheLimitGigabytes;
                 mPending = mDirty = true;
             }
 

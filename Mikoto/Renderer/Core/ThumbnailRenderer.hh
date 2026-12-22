@@ -37,13 +37,11 @@ namespace mikoto::renderer {
         rhi::IGpuDevice* mDevice{};
         eastl::string_view mName{};
         eastl::string_view mShaderBasePath{};
-        eastl::string_view mAssetCacheThumbnails{ "Assets/.cache/Thumbnails" };
 
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };
 
         auto SetName( eastl::string_view name ) -> ThumbnailRendererCreateInfo&;
         auto SetDevice( rhi::IGpuDevice* device ) -> ThumbnailRendererCreateInfo&;
-        auto SetAssetCachePathThumbnails( eastl::string_view path ) -> ThumbnailRendererCreateInfo&;
         auto SetShaderBasePath( eastl::string_view path ) -> ThumbnailRendererCreateInfo&;
         auto SetRenderResolution( rhi::RenderResolution resolution ) -> ThumbnailRendererCreateInfo&;
     };
@@ -137,7 +135,6 @@ namespace mikoto::renderer {
         bool mCompleted{};
         bool mShowPostProcessPreview{};
 
-        filesystem::Path mAssetCacheThumbnails{ "Assets/.cache/Thumbnails" };
     };
 
 }// namespace mikoto::renderer

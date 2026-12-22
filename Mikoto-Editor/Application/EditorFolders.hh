@@ -36,17 +36,6 @@ namespace mikoto::editor {
      */
     MKT_NODISCARD auto GetEditorPreferencePath( std::string_view file ) -> std::filesystem::path;
 
-    /**
-     * @brief The editor's cache: data it can rebuild, kept per user and never in a project.
-     *
-     * %LOCALAPPDATA%/Mikoto/Editor on Windows, ~/Library/Caches/Mikoto/Editor on macOS and
-     * $XDG_CACHE_HOME/Mikoto/Editor ( ~/.cache by default ) elsewhere; the temporary folder when none is set.
-     * https://specifications.freedesktop.org/basedir-spec/latest/
-     *
-     * @return The folder, which may not exist yet.
-     */
-    MKT_NODISCARD auto GetEditorCacheFolder() -> std::filesystem::path;
-
     /** @return Whether path is inside folder, both made absolute; a folder is not inside itself. */
     MKT_NODISCARD auto IsInsideFolder( const std::filesystem::path &path, const std::filesystem::path &folder ) -> bool;
 

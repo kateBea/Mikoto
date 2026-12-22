@@ -12,9 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <string>
+#include <system_error>
 
 #include <EASTL/vector.h>
 #include <EASTL/fixed_vector.h>
@@ -141,6 +144,41 @@ namespace mikoto::filesystem {
         }
 
         file->Write( text );
+        return true;
+    }
+
+    auto ReplaceFileContents( const Path &path, const void *data, core::usize sizeBytes ) -> bool {
+        MKT_BEGIN_PROFILER();
+
+        // Each write has its own temporary file, so two of the same file never mix.
+        static std::atomic<core::u64> sTemporaryIndex{};
+        const auto target{ path.GetPathTyped<std::filesystem::path>() };
+        auto temporary{ target };
+        temporary += ".tmp" + std::to_string( sTemporaryIndex.fetch_add( 1 ) );
+
+        std::error_code error{};
+        std::filesystem::create_directories( target.parent_path(), error );
+
+        {
+            std::ofstream file{ temporary, std::ios::binary | std::ios::trunc };
+            file.write( static_cast<const char *>( data ), static_cast<std::streamsize>( sizeBytes ) );
+            file.flush();
+
+            if ( !file ) {
+                file.close();
+                std::filesystem::remove( temporary, error );
+                return false;
+            }
+        }
+
+        std::filesystem::rename( temporary, target, error );
+
+        if ( error ) {
+            std::error_code ignored{};
+            std::filesystem::remove( temporary, ignored );
+            return false;
+        }
+
         return true;
     }
 

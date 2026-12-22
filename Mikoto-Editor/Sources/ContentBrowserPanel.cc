@@ -26,6 +26,7 @@
 
 #include <Logging/Logger.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
 #include <Filesystem/FileSystem.hh>
 #include <Filesystem/FileService.hh>
@@ -318,7 +319,7 @@ namespace mikoto::editor {
         mHistory.push_back( mCurrentDirectory );
     }
 
-    auto ContentBrowserPanel::SetProjectDirectory( const filesystem::Path& root, const filesystem::Path& cache ) -> void {
+    auto ContentBrowserPanel::SetProjectDirectory( const filesystem::Path& root ) -> void {
         MKT_BEGIN_PROFILER();
         mProjectBasePath = root.ToAbsolute();
         mCurrentDirectory = mProjectBasePath;
@@ -336,7 +337,6 @@ namespace mikoto::editor {
         mResetScroll = true;
 
         RefreshDirectories();
-        mThumbnailCache->SetDirectory( filesystem::Path{ cache.GetPathTyped<std::filesystem::path>() / "Thumbnails" } );
     }
 
     auto ContentBrowserPanel::RefreshDirectories() -> void {
@@ -475,7 +475,7 @@ namespace mikoto::editor {
             const auto status{ item.symlink_status( statusError ) };
 
             // Avoid following directory links outside the project or into cycles.
-            if ( !statusError && !std::filesystem::is_symlink( status ) && item.path().filename() != ".cache" ) {
+            if ( !statusError && !std::filesystem::is_symlink( status ) && !filesystem::CacheDirectories::IsReserved( item.path().filename() ) ) {
                 const bool directory{ std::filesystem::is_directory( status ) };
 
                 if ( directory || std::filesystem::is_regular_file( status ) ) {
@@ -1712,7 +1712,7 @@ namespace mikoto::editor {
             const auto nativeName{ name.GetPathTyped<std::filesystem::path>() };
             // Accept one filename only: dialog input cannot navigate out
             // of its folder, replace existing items, or target the cache.
-            if ( name.IsEmpty() || nativeName.has_root_path() || nativeName.has_parent_path() || nativeName == "." || nativeName == ".." || nativeName == ".cache" || name.Contains( ":" ) || name.EndsWith( "." ) || name.EndsWith( " " ) ) {
+            if ( name.IsEmpty() || nativeName.has_root_path() || nativeName.has_parent_path() || nativeName == "." || nativeName == ".." || filesystem::CacheDirectories::IsReserved( nativeName ) || name.Contains( ":" ) || name.EndsWith( "." ) || name.EndsWith( " " ) ) {
                 MKT_THROW_RUNTIME_ERROR( MKT_LOC( "content_browser_enter_a_single_file_or_folder_name" ).c_str() );
             }
 

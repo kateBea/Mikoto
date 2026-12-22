@@ -97,6 +97,15 @@ namespace mikoto::asset {
 
 
     /**
+     * @brief Reads an image WriteImageCompressed cached, if it is still current.
+     * @param path Path of the cached file.
+     * @param stamp The stamp it must have been written with.
+     * @returns The image, or an empty handle when the file is missing, damaged or has another stamp.
+     */
+    MKT_NODISCARD auto LoadCachedImage( const filesystem::Path& path, eastl::string_view stamp ) -> ImageHandle;
+
+
+    /**
      * @brief Configures the shared CPU encoding pool before its first use.
      * @param count Zero selects hardware concurrency minus three, with a minimum of one.
      * Positive counts are capped at this budget, shared with mesh and texture import jobs.
@@ -140,10 +149,9 @@ namespace mikoto::asset {
      * When false, decodes the original source and bypasses the texture cache.
      * Native KTX2 sources keep their stored format regardless of this import policy.
      * @param source Source image path used to validate the derived cache.
-     * @param cacheDirectory Root of the derived texture cache.
      * @returns Source image or matching cached texture.
      */
-    MKT_NODISCARD auto LoadTextureImage( const filesystem::Path& source, const filesystem::Path& cacheDirectory, bool compress = false ) -> ImageHandle;
+    MKT_NODISCARD auto LoadTextureImage( const filesystem::Path& source, bool compress = false ) -> ImageHandle;
 
 
     /**
@@ -216,8 +224,9 @@ namespace mikoto::asset {
      * @brief Writes image metadata and pixels into a KTX2 file.
      * @param path Source file path.
      * @param image Source image and its CPU-owned pixels.
+     * @param stamp What the image was made from, kept in the file for LoadCachedImage; may be empty.
      */
-    auto WriteImageCompressed( const filesystem::Path& path, const ImageHandle& image ) -> void;
+    auto WriteImageCompressed( const filesystem::Path& path, const ImageHandle& image, eastl::string_view stamp = {} ) -> void;
 
 
     // TODO(kate): HDR image processor

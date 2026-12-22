@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <cstdlib>
 #include <string>
 #include <system_error>
 
@@ -26,12 +25,6 @@ namespace mikoto::editor {
     static constexpr const char *kOrganization{ "Mikoto" };
     static constexpr const char *kApplication{ "Editor" };
 
-    // A non-empty environment variable.
-    static auto GetEnvironmentFolder( const char *name ) -> std::filesystem::path {
-        const char *value{ SDL_getenv( name ) };
-        return value && *value ? std::filesystem::path{ std::u8string{ reinterpret_cast<const char8_t *>( value ) } } : std::filesystem::path{};
-    }
-
     auto GetEditorPreferencePath( std::string_view file ) -> std::filesystem::path {
         char *folder{ SDL_GetPrefPath( kOrganization, kApplication ) };
 
@@ -43,28 +36,6 @@ namespace mikoto::editor {
         const std::filesystem::path path{ std::u8string{ reinterpret_cast<const char8_t *>( folder ) } };
         SDL_free( folder );
         return path / std::filesystem::path{ std::u8string{ reinterpret_cast<const char8_t *>( file.data() ), file.size() } };
-    }
-
-    auto GetEditorCacheFolder() -> std::filesystem::path {
-#if defined( _WIN32 )
-        auto root{ GetEnvironmentFolder( "LOCALAPPDATA" ) };
-#elif defined( __APPLE__ )
-        auto root{ GetEnvironmentFolder( "HOME" ) };
-        root = root.empty() ? root : root / "Library" / "Caches";
-#else
-        auto root{ GetEnvironmentFolder( "XDG_CACHE_HOME" ) };
-
-        if ( const auto home{ GetEnvironmentFolder( "HOME" ) }; root.empty() && !home.empty() ) {
-            root = home / ".cache";
-        }
-#endif
-
-        if ( root.empty() ) {
-            std::error_code error{};
-            root = std::filesystem::temp_directory_path( error );
-        }
-
-        return root / kOrganization / kApplication;
     }
 
     auto IsInsideFolder( const std::filesystem::path &path, const std::filesystem::path &folder ) -> bool {

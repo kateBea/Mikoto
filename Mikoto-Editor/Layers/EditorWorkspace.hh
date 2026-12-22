@@ -133,8 +133,6 @@ namespace mikoto::editor {
          */
         MKT_NODISCARD auto IsWorkspaceBusy() const -> bool;
 
-        MKT_NODISCARD auto GetWorkspaceCacheDirectory() const -> filesystem::Path;
-
         /** Deletes the scene viewer's temporary project, if one is open. */
         ~EditorWorkspace();
 

@@ -28,8 +28,8 @@ namespace mikoto::editor {
     /**
      * @brief Where removed Content Browser items go instead of being deleted.
      *
-     * A new folder per removal under the asset folder's reserved cache folder, which the
-     * Content Browser never shows: <assets>/.cache/Trash/<id>/<path relative to assets>.
+     * A new folder per removal in the project's work folder, beside its assets and never cleaned:
+     * .mikoto/Trash/<id>/<path relative to assets>.
      */
     MKT_NODISCARD auto MakeTrashPath( const std::filesystem::path &assets, const std::filesystem::path &item ) -> std::filesystem::path;
 

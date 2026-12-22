@@ -39,6 +39,7 @@
 
 #include <Threading/TaskService.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
 
 #include <Assets/Asset.hh>
@@ -175,10 +176,16 @@ namespace mikoto::editor {
         return coverage;
     }
 
+    // Where a preview is cached, and the stamp that says what it was made from.
+    struct PreviewSlot {
+        filesystem::Path mPath{};
+        eastl::string mStamp{};
+    };
+
     struct LoadedPreview {
         asset::ImageHandle mImage{};
         asset::ModelHandle mModel{};
-        filesystem::Path mCachePath{};
+        PreviewSlot mSlot{};
         filesystem::Path mMaterialPath{};
         asset::AssetHandle<asset::Model> mRequest{};
         core::Ref<asset::Animation> mAnimation{};
@@ -223,25 +230,25 @@ namespace mikoto::editor {
         return requests;
     }
 
-    static auto SavePreview( const asset::ImageHandle& image, const filesystem::Path& cached, bool compress ) -> asset::ImageHandle {
-        auto encoded{ compress ? asset::CompressImage( image ) : image };
+    // Compressed whatever the project's texture setting: a quarter of the size, on disk and on the GPU.
+    static auto SavePreview( const asset::ImageHandle& image, const PreviewSlot& slot ) -> asset::ImageHandle {
+        auto encoded{ asset::CompressImage( image ) };
 
         try {
-            asset::WriteImageCompressed( cached, encoded );
+            asset::WriteImageCompressed( slot.mPath, encoded, slot.mStamp );
         } catch ( const std::exception& error ) {
-            MKT_CORE_LOGGER_WARN( "Cannot cache thumbnail '{}': {}", cached.GetC_Str(), error.what() );
+            MKT_CORE_LOGGER_WARN( "Cannot cache thumbnail '{}': {}", slot.mPath.GetC_Str(), error.what() );
         }
 
         return encoded;
     }
 
-    static auto LoadPreview( const filesystem::Path& source, const filesystem::Path& directory, bool compress, asset::ModelHandle sphere = asset::ModelHandle::CreateEmpty() ) -> LoadedPreview {
+    static auto LoadPreview( const filesystem::Path& source, asset::ModelHandle sphere = asset::ModelHandle::CreateEmpty() ) -> LoadedPreview {
         MKT_BEGIN_PROFILER();
         const auto native{ source.GetPathTyped<std::filesystem::path>() };
-        // Version and source metadata invalidate stale files without loading the
+        // Version and source identity invalidate stale files without loading the
         // original texture again. The stable hash survives editor restarts.
-        core::u64 hash{ HashBytes( std::filesystem::absolute( native ).generic_string() ) };
-        hash ^= GetSourceIdentity( native );
+        core::u64 hash{ GetSourceIdentity( native ) };
         const bool isAnimation{ source.GetNormalizedExtension() == "mktanim" };
         auto animation{ isAnimation ? asset::AssetRegistryService::Get()->LoadNow<asset::Animation>( source ).Get() : core::Ref<asset::Animation>{} };
         if ( isAnimation && !animation ) {
@@ -262,30 +269,24 @@ namespace mikoto::editor {
         const bool isAudio{ asset::IsFileAudio( source ) };
         const bool isVideo{ source.GetNormalizedExtension() == "mp4" };
         // Regenerate material spheres and models with the tighter camera framing.
-        const core::u32 version{ animationPreview ? 3u : isMaterial ? 8u : isModel ? 7u : isParticle ? 4u : 2u };
-        const core::cstr category{ animationPreview ? "animation" : isVideo ? "video" : isAudio ? "audio" : isParticle ? "particle" : isMaterial ? "material" : isModel ? "gpu" : "texture" };
-        const auto filename{ string::Format( "{}-{}-v{}-{:016x}.ktx2", category, compress ? "bc7" : "rgba8", version, hash ) };
-        const filesystem::Path cached{ directory.GetPathTyped<std::filesystem::path>() / filename.c_str() };
+        const core::u32 version{ animationPreview ? 4u : isMaterial ? 9u : isModel ? 8u : isParticle ? 5u : 3u };
+        const core::cstr folder{ animationPreview ? "Animations" : isVideo ? "Video" : isAudio ? "Audio" : isParticle ? "Particles" : isMaterial ? "Materials" : isModel ? "Models" : "Textures" };
+        const PreviewSlot slot{
+            .mPath = filesystem::CacheDirectories::GetEntry( filesystem::CacheKind::eThumbnails, source, ".ktx2", folder ),
+            .mStamp = string::Format( "{}|{:016x}", version, hash ),
+        };
 
-        if ( cached.Exists() ) {
-            try {
-                auto image{ asset::ProcessImageCompressed( filesystem::FileHandle::New( cached ) ) };
-
-                if ( !image.IsEmpty() && image->mWidth == 512 && image->mHeight == 512 && !image->mBufferSpan.IsEmpty() ) {
-                    LoadedPreview preview{};
-                    preview.mImage = image;
-                    preview.mCachePath = cached;
-                    preview.mAnimationPreview = animationPreview;
-                    return preview;
-                }
-            } catch ( const std::exception& ) {
-                // An interrupted or corrupt cache file can always be rebuilt.
-            }
+        if ( auto image{ asset::LoadCachedImage( slot.mPath, slot.mStamp ) }; image && image->mWidth == kSampleSize && image->mHeight == kSampleSize ) {
+            LoadedPreview preview{};
+            preview.mImage = image;
+            preview.mSlot = slot;
+            preview.mAnimationPreview = animationPreview;
+            return preview;
         }
 
         if ( animationPreview ) {
             LoadedPreview preview{};
-            preview.mCachePath = cached;
+            preview.mSlot = slot;
             preview.mRequest = asset::AssetRegistryService::Get()->Load<asset::Model>(
                 asset::AssetRef<asset::Model>{ GetAnimationPreviewModelPath() },
                 asset::ModelLoadDescription{ .mPriority = LoadPriority::eBackground } );
@@ -297,14 +298,14 @@ namespace mikoto::editor {
         if ( isVideo ) {
             // Decode once on the worker, then reuse the normal aspect-preserving image cache/upload path.
             auto image{ renderer::ThumbnailRenderer::RenderTexturePreview( mediaplayer::DecodeVideoPreview( source ), 512, 512 ) };
-            image = SavePreview( image, cached, compress );
-            return { image, asset::ModelHandle{}, cached };
+            image = SavePreview( image, slot );
+            return { image, asset::ModelHandle{}, slot };
         }
 
         if ( isAudio ) {
             auto image{ renderer::ThumbnailRenderer::RenderAudioPreview( source ) };
-            image = SavePreview( image, cached, compress );
-            return { image, asset::ModelHandle{}, cached };
+            image = SavePreview( image, slot );
+            return { image, asset::ModelHandle{}, slot };
         }
 
         if ( isParticle ) {
@@ -315,8 +316,8 @@ namespace mikoto::editor {
             }
 
             auto image{ RenderParticlePreview( *effect.GetPtr() ) };
-            image = SavePreview( image, cached, compress );
-            return { image, asset::ModelHandle{}, cached };
+            image = SavePreview( image, slot );
+            return { image, asset::ModelHandle{}, slot };
         }
 
         if ( isMaterial ) {
@@ -330,8 +331,8 @@ namespace mikoto::editor {
                 const auto material{ material::LoadMaterial( filesystem::FileHandle::New( source ) ) };
                 const auto* text{ dynamic_cast<const material::TextMaterial*>( material.GetPtr() ) };
                 auto image{ RenderTextMaterialPreview( *text ) };
-                image = SavePreview( image, cached, compress );
-                return { image, asset::ModelHandle{}, cached };
+                image = SavePreview( image, slot );
+                return { image, asset::ModelHandle{}, slot };
             }
 
             // These domains have no sphere preview. Keep the browser's file icon.
@@ -340,21 +341,21 @@ namespace mikoto::editor {
             }
 
             if ( !sphere ) {
-                return { {}, {}, cached, source, asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ MaterialPreviewSpherePath() }, asset::ModelLoadDescription{ .mPriority = LoadPriority::eBackground } ) };
+                return { {}, {}, slot, source, asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ MaterialPreviewSpherePath() }, asset::ModelLoadDescription{ .mPriority = LoadPriority::eBackground } ) };
             }
 
-            return { asset::ImageHandle{}, sphere, cached, source };
+            return { asset::ImageHandle{}, sphere, slot, source };
         }
 
         if ( isModel ) {
             // Share residency with scene imports. The preview owns a demand,
             // not a second import, and drops it when cancelled or rendered.
-            return { {}, {}, cached, {}, asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ source }, asset::ModelLoadDescription{ .mPriority = LoadPriority::eBackground } ) };
+            return { {}, {}, slot, {}, asset::AssetRegistryService::Get()->Load<asset::Model>( asset::AssetRef<asset::Model>{ source }, asset::ModelLoadDescription{ .mPriority = LoadPriority::eBackground } ) };
         }
 
-        auto image{ renderer::ThumbnailRenderer::RenderTexturePreview( LoadTextureImage( source, asset::AssetRegistryService::Get()->GetAssetCacheBasePath(), compress ), 512, 512 ) };
-        image = SavePreview( image, cached, compress );
-        return { image, asset::ModelHandle::CreateEmpty(), cached };
+        auto image{ renderer::ThumbnailRenderer::RenderTexturePreview( LoadTextureImage( source, asset::AssetRegistryService::Get()->IsTextureCompressionEnabled() ), 512, 512 ) };
+        image = SavePreview( image, slot );
+        return { image, asset::ModelHandle::CreateEmpty(), slot };
     }
 
 
@@ -372,7 +373,7 @@ namespace mikoto::editor {
             bool mAwaitingTextures{};
             bool mAwaitingModel{};
             std::chrono::steady_clock::time_point mLastRequested{ std::chrono::steady_clock::now() };
-            filesystem::Path mCachePath{};
+            PreviewSlot mSlot{};
             filesystem::Path mMaterialPath{};
             std::filesystem::file_time_type mModified{};
             core::u64 mIdentity{};
@@ -383,8 +384,6 @@ namespace mikoto::editor {
         };
 
         std::mutex mMutex{};
-        filesystem::Path mDirectory{};
-        bool mCompressTextures{ asset::AssetRegistryService::Get()->IsTextureCompressionEnabled() };
         renderer::rhi::TextureHandle mEnvironment{};
         bool mEnvironmentAttempted{};
         asset::ModelHandle mMaterialSphere{};
@@ -581,16 +580,8 @@ namespace mikoto::editor {
     }
 
 
-    ThumbnailCache::ThumbnailCache( renderer::ThumbnailRenderer* renderer, renderer::rhi::IGpuDevice* device, eastl::string_view directory )
+    ThumbnailCache::ThumbnailCache( renderer::ThumbnailRenderer* renderer, renderer::rhi::IGpuDevice* device )
         : mState{ eastl::make_shared<CacheState>() }, mDevice{ device }, mThumbnailRenderer{ renderer } {
-        MKT_BEGIN_PROFILER();
-        SetDirectory( filesystem::Path{ directory } );
-    }
-
-    auto ThumbnailCache::SetDirectory( const filesystem::Path& path ) -> void {
-        MKT_BEGIN_PROFILER();
-        std::lock_guard lock{ mState->mMutex };
-        mState->mDirectory = path;
     }
 
     auto ThumbnailCache::Contains( const filesystem::Path& path ) const -> bool {
@@ -658,13 +649,7 @@ namespace mikoto::editor {
             return {};
         }
 
-        filesystem::Path directory;
-        {
-            std::lock_guard lock{ mState->mMutex };
-            directory = mState->mDirectory;
-        }
-
-        Thumbnail result{ mThumbnailRenderer->UploadPreview( LoadPreview( path, directory, asset::AssetRegistryService::Get()->IsTextureCompressionEnabled() ).mImage ) };
+        Thumbnail result{ mThumbnailRenderer->UploadPreview( LoadPreview( path ).mImage ) };
         std::lock_guard lock{ mState->mMutex };
 
         mState->mEntries[path].mThumbnail = result;
@@ -678,7 +663,6 @@ namespace mikoto::editor {
     auto ThumbnailCache::CreateThumbnailAsync( const filesystem::Path& path ) -> void {
         MKT_BEGIN_PROFILER();
 
-        filesystem::Path directory{};
         core::u64 generation{};
         asset::ModelHandle sphere{};
         const auto state{ mState };
@@ -695,7 +679,6 @@ namespace mikoto::editor {
                 return;
             }
 
-            directory = state->mDirectory;
             sphere = state->mMaterialSphere;
             auto& entry{ state->mEntries.at( path ) };
             generation = entry.mGeneration = state->mNextGeneration++;
@@ -711,9 +694,9 @@ namespace mikoto::editor {
         // Graph recording and preview rendering stay on the editor/render thread.
         try {
             threading::TaskService::Get()->ExecuteWorkerTask(
-                [state, path, directory, generation, sphere, compress = state->mCompressTextures]() {
+                [state, path, generation, sphere]() {
                 try {
-                    auto loaded{ LoadPreview( path, directory, compress, sphere ) };
+                    auto loaded{ LoadPreview( path, sphere ) };
                     bool loadEnvironment{};
 
                     if ( loaded.mModel || loaded.mRequest.GetState() != asset::AssetState::eUnloaded ) {
@@ -755,7 +738,7 @@ namespace mikoto::editor {
                         found->second.mThumbnail.mAnimationSource = loaded.mAnimationPreview && path.GetNormalizedExtension() != "mktanim";
                         found->second.mReady = eastl::move( loaded.mImage );
                         found->second.mReadyModel = eastl::move( loaded.mModel );
-                        found->second.mCachePath = loaded.mCachePath;
+                        found->second.mSlot = loaded.mSlot;
                         found->second.mMaterialPath = loaded.mMaterialPath;
 
                         if ( found->second.mRequest.GetState() != asset::AssetState::eUnloaded ) {
@@ -797,18 +780,6 @@ namespace mikoto::editor {
     auto ThumbnailCache::UploadReady() -> void {
         MKT_BEGIN_PROFILER();
         mThumbnailRenderer->Poll();
-
-        if ( mState->mCompressTextures != asset::AssetRegistryService::Get()->IsTextureCompressionEnabled() ) {
-            // Old jobs retain their own state and policy; their completions cannot
-            // publish thumbnails into the new project's cache.
-            auto replacement{ eastl::make_shared<CacheState>() };
-            {
-                std::lock_guard lock{ mState->mMutex };
-                replacement->mDirectory = mState->mDirectory;
-            }
-
-            mState = eastl::move( replacement );
-        }
 
         {
             const std::lock_guard lock{ mState->mMutex };
@@ -910,7 +881,9 @@ namespace mikoto::editor {
 
         if ( !mThumbnailRenderer->IsBusy() ) {
             const auto state{ mState };
-            filesystem::Path path{}, cached{}, materialPath{};
+            filesystem::Path path{};
+            filesystem::Path materialPath{};
+            PreviewSlot slot{};
             material::MaterialHandle loadedMaterial{};
             asset::ModelHandle model{};
             core::Ref<asset::Animation> animation{};
@@ -926,7 +899,7 @@ namespace mikoto::editor {
                     if ( found != state->mEntries.end() ) {
                         model = eastl::move( found->second.mReadyModel );
                         animation = found->second.mAnimation;
-                        cached = found->second.mCachePath;
+                        slot = found->second.mSlot;
                         materialPath = eastl::move( found->second.mMaterialPath );
                         loadedMaterial = eastl::move( found->second.mMaterial );
                         generation = found->second.mGeneration;
@@ -940,7 +913,7 @@ namespace mikoto::editor {
 
             if ( model || !materialPath.IsEmpty() ) {
                 try {
-                    const auto complete{ [state, path, cached, generation, compress = state->mCompressTextures]( asset::ImageHandle image ) {
+                    const auto complete{ [state, path, slot, generation]( asset::ImageHandle image ) {
                         // Readback owns its pixel copy. Disk encoding can run
                         // on a worker after the GPU targets are recycled.
                         const auto publish{ [state, path, generation]( asset::ImageHandle ready ) {
@@ -970,9 +943,9 @@ namespace mikoto::editor {
                         }
 
                         try {
-                            threading::TaskService::Get()->ExecuteWorkerTask( [image, cached, publish, compress]() mutable {
+                            threading::TaskService::Get()->ExecuteWorkerTask( [image, slot, publish]() mutable {
                                 try {
-                                    image = SavePreview( image, cached, compress );
+                                    image = SavePreview( image, slot );
                                 } catch ( const std::exception& error ) {
                                     MKT_CORE_LOGGER_WARN( "Preview cache: {}", error.what() );
                                 }

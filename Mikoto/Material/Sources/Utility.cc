@@ -17,6 +17,8 @@
 
 #include <Core/Exception.hh>
 
+#include <Filesystem/CacheDirectories.hh>
+
 #include <Math/Random.hh>
 
 #include <Material/Utility.hh>
@@ -121,7 +123,10 @@ namespace mikoto::material {
             ownerFile.ToAbsolute().GetPathTyped<std::filesystem::path>().parent_path() };
         for ( auto parent{ directory }; !parent.empty(); parent = parent.parent_path() ) {
             const auto folder{ parent.filename() };
-            if ( folder == ".cache" || folder == "Assets" || folder == "assets" ) {
+            const bool isPlaySnapshot{ filesystem::Path{ folder }.GetPath() == filesystem::CacheDirectories::kPlayFolder &&
+                                       filesystem::Path{ parent.parent_path().filename() }.GetPath() == filesystem::CacheDirectories::kWorkFolder };
+
+            if ( isPlaySnapshot || folder == "Assets" || folder == "assets" ) {
                 return filesystem::Path{ parent / "Materials" };
             }
             if ( std::filesystem::is_directory( parent / "Assets" ) ) {

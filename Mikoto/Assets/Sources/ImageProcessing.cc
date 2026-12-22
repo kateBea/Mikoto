@@ -48,8 +48,10 @@
 #include <Logging/Assert.hh>
 #include <Logging/Logger.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
 #include <Filesystem/FileService.hh>
+#include <Filesystem/FileSystem.hh>
 #include <Filesystem/Path.hh>
 
 #include <Assets/Asset.hh>
@@ -63,6 +65,13 @@
 namespace mikoto::asset {
 
     constexpr core::ubyte kKtx2Signature[]{ 0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A };
+
+    // The KTX2 key a cached image keeps its stamp under.
+    // https://registry.khronos.org/KTX/specs/2.0/ktxspec.v2.html#_keyvalue_data
+    constexpr core::cstr kStampKey{ "MikotoStamp" };
+
+    // Bump it when the encoder or the mip filter changes, so textures are encoded again.
+    constexpr core::u32 kTextureCacheVersion{ 4 };
 
     constexpr core::u32 kBlockWidth{ 4 };
     constexpr core::usize kBlockBytes{ 16 };
@@ -601,7 +610,7 @@ namespace mikoto::asset {
         return result;
     }
 
-    auto WriteImageCompressed( const filesystem::Path& path, const ImageHandle& image ) -> void {
+    auto WriteImageCompressed( const filesystem::Path& path, const ImageHandle& image, eastl::string_view stamp ) -> void {
         ValidateImage( image );
         // VkFormat values are the KTX2 wire format, independent of the active RHI.
         ktxTextureCreateInfo info{};
@@ -646,6 +655,10 @@ namespace mikoto::asset {
             height = eastl::max( 1u, height / 2 );
         }
 
+        if ( !stamp.empty() ) {
+            CheckKtx( ktxHashList_AddKVPair( &texture->kvDataHead, kStampKey, static_cast<unsigned int>( stamp.size() ), stamp.data() ) );
+        }
+
         // Retain the encoded allocation until the complete cache write succeeds.
         ktx_uint8_t* bytes{};
         ktx_size_t size{};
@@ -655,13 +668,9 @@ namespace mikoto::asset {
         } };
         eastl::unique_ptr<ktx_uint8_t, decltype( release )> data{ bytes, release };
 
-        filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( path ) };
-
-        if ( file.IsEmpty() ) {
-            MKT_THROW_RUNTIME_ERROR( "Cannot open compressed texture file for writing." );
+        if ( !filesystem::ReplaceFileContents( path, bytes, size ) ) {
+            MKT_THROW_RUNTIME_ERROR( "Cannot write the compressed texture file." );
         }
-
-        file->Write( bytes, size );
     }
 
     auto ProcessImageCompressed( filesystem::FileHandle file ) -> ImageHandle {
@@ -672,7 +681,8 @@ namespace mikoto::asset {
         return ProcessImageCompressed( file->GetContentsBytes(), file->GetContentsString().size() );
     }
 
-    auto ProcessImageCompressed( const void* data, core::usize sizeBytes ) -> ImageHandle {
+    // Decodes a KTX2 image; empty when a stamp is given and the file holds another one.
+    static auto DecodeKtx( const void* data, core::usize sizeBytes, const eastl::string_view* stamp ) -> ImageHandle {
         if ( !IsKtx2( data, sizeBytes ) ) {
             MKT_THROW_RUNTIME_ERROR( "Expected a KTX2 image signature." );
         }
@@ -681,6 +691,16 @@ namespace mikoto::asset {
         CheckKtx( ktxTexture2_CreateFromMemory( static_cast<const ktx_uint8_t*>( data ),
             sizeBytes, KTX_TEXTURE_CREATE_NO_FLAGS, &texture ) );
         KtxImagePtr owned{ texture };
+
+        if ( stamp ) {
+            unsigned int length{};
+            void* value{};
+
+            if ( ktxHashList_FindValue( &texture->kvDataHead, kStampKey, &length, &value ) != KTX_SUCCESS ||
+                 eastl::string_view{ static_cast<const char*>( value ), length } != *stamp ) {
+                return {};
+            }
+        }
 
         if ( texture->numDimensions != 2 || !texture->numLevels || texture->numLevels > 32 || texture->numLayers != 1 ||
              texture->numFaces != 1 || texture->isArray || !texture->baseWidth || !texture->baseHeight ||
@@ -731,7 +751,34 @@ namespace mikoto::asset {
         return image;
     }
 
-    auto LoadTextureImage( const filesystem::Path& source, const filesystem::Path& cacheDirectory, bool compress ) -> ImageHandle {
+    auto ProcessImageCompressed( const void* data, core::usize sizeBytes ) -> ImageHandle {
+        return DecodeKtx( data, sizeBytes, nullptr );
+    }
+
+    auto LoadCachedImage( const filesystem::Path& path, eastl::string_view stamp ) -> ImageHandle {
+        MKT_BEGIN_PROFILER();
+
+        if ( !path.Exists() ) {
+            return {};
+        }
+
+        try {
+            const auto file{ filesystem::FileHandle::New( path ) };
+            auto image{ DecodeKtx( file->GetContentsBytes(), file->GetContentsString().size(), &stamp ) };
+
+            if ( image ) {
+                filesystem::CacheDirectories::Touch( path );
+            }
+
+            return image;
+        } catch ( const std::exception& error ) {
+            // An interrupted or damaged cache file can always be rebuilt.
+            MKT_CORE_LOGGER_WARN( "Rebuilding the cached image '{}': {}", path.GetC_Str(), error.what() );
+            return {};
+        }
+    }
+
+    auto LoadTextureImage( const filesystem::Path& source, bool compress ) -> ImageHandle {
         MKT_BEGIN_PROFILER();
 
         if ( !compress ) {
@@ -751,24 +798,17 @@ namespace mikoto::asset {
 
         const auto modified{ std::filesystem::last_write_time( native ).time_since_epoch().count() };
         const auto size{ std::filesystem::file_size( native ) };
-        // Older BC7 caches can contain fractional alpha introduced by compression,
-        // even for opaque source images. Re-encode them with opaque-block protection.
-        const filesystem::Path cached{ cacheDirectory.GetPathTyped<std::filesystem::path>() /
-                                       string::Format( "{}", GetHashedAssetID( source ) ).c_str() /
-                                       string::Format( "texture-v3-{}-{}.ktx2", modified, size ).c_str() };
+        const auto stamp{ string::Format( "{}|{}|{}", kTextureCacheVersion, modified, size ) };
+        const auto cached{ filesystem::CacheDirectories::GetEntry( filesystem::CacheKind::eTextures, source, ".ktx2" ) };
 
-        if ( cached.Exists() ) {
-            try {
-                return ProcessImageCompressed( filesystem::FileHandle::New( cached ) );
-            } catch ( const std::exception& error ) {
-                MKT_CORE_LOGGER_WARN( "Rebuilding texture cache '{}': {}", cached.GetC_Str(), error.what() );
-            }
+        if ( auto image{ LoadCachedImage( cached, stamp ) } ) {
+            return image;
         }
 
         auto image{ CompressImage( GenerateImageMipChain( ProcessImage2D( filesystem::FileHandle::New( source ) ) ) ) };
 
         try {
-            WriteImageCompressed( cached, image );
+            WriteImageCompressed( cached, image, stamp );
         } catch ( const std::exception& error ) {
             // A read-only/full cache must not prevent using the source texture.
             MKT_CORE_LOGGER_WARN( "Cannot cache texture '{}': {}", source.GetC_Str(), error.what() );

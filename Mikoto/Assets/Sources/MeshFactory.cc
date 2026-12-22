@@ -233,7 +233,7 @@ namespace mikoto::asset {
         // A cook made from the same files and settings skips importing and optimizing.
         const auto& source{ loadInfo.mFile->GetPath() };
         const auto cookKey{ GetModelCookKey( source, options, loadInfo.mExtractTextures ) };
-        const auto cookPath{ GetModelCookPath( AssetRegistryService::Get()->GetAssetCacheBasePath(), cookKey ) };
+        const auto cookPath{ GetModelCookPath( source ) };
 
         if ( auto cooked{ ReadCookedModel( cookPath, cookKey ) } ) {
             MKT_CORE_LOGGER_DEBUG( "Using the cooked model for {}", source.GetC_Str() );
@@ -351,7 +351,6 @@ namespace mikoto::asset {
                 }
             }
 
-            const auto cache{ AssetRegistryService::Get()->GetAssetCacheBasePath() };
             const bool compress{ AssetRegistryService::Get()->IsTextureCompressionEnabled() };
 
             // Bound decoded-image residency as well as worker count; a whole large scene's
@@ -362,7 +361,7 @@ namespace mikoto::asset {
                 const core::usize count{ eastl::min( window, textures.size() - begin ) };
                 RunImportJobs( count, [&]( core::usize offset ) {
                     auto& texture{ textures[begin + offset] };
-                    texture.mImage = LoadTextureImage( texture.mPath, cache, compress );
+                    texture.mImage = LoadTextureImage( texture.mPath, compress );
                 } );
 
                 for ( core::usize offset{}; offset < count; ++offset ) {

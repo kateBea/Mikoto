@@ -29,13 +29,13 @@
 #include <Application/RecentProjects.hh>
 #include <Application/SceneViewer.hh>
 #include <Core/String.hh>
+#include <Filesystem/CacheDirectories.hh>
 
 namespace mikoto::editor {
 
     static constexpr core::i32 kListVersion{ 1 };
     static constexpr const char *kPreviewExtension{ ".png" };
     static constexpr const char *kListFile{ "Recent projects.yaml" };
-    static constexpr const char *kPreviewFolder{ "ProjectPreviews" };
 
     // The preview "Save project preview" writes beside a project, which the World selector also reads.
     static constexpr const char *kProjectPreviewExtension{ ".preview.png" };
@@ -69,7 +69,7 @@ namespace mikoto::editor {
     }
 
     static auto GetPreviewFolder() -> std::filesystem::path {
-        return GetEditorCacheFolder() / kPreviewFolder;
+        return filesystem::CacheDirectories::GetUserDirectory( filesystem::CacheDirectories::kPreviewsFolder ).GetPathTyped<std::filesystem::path>();
     }
 
     static auto GetPreviewName( const std::string &key ) -> std::string {

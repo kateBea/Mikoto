@@ -185,7 +185,6 @@ namespace mikoto::asset {
         MKT_NODISCARD auto IsTextureCompressionEnabled() const -> bool;
 
         MKT_NODISCARD auto GetDummyTexture() -> renderer::rhi::TextureHandle;
-        MKT_NODISCARD auto GetAssetCacheBasePath() const  -> const filesystem::Path&;
 
         template<AssetClass T, typename... Args>
         MKT_NODISCARD auto LoadNow( Args&&... args ) -> AssetHandle<T> {
@@ -244,8 +243,8 @@ namespace mikoto::asset {
         MKT_NODISCARD auto CreateMaterial( const particles::ParticleMaterialDescription& desc ) -> material::MaterialHandle;
         MKT_NODISCARD auto CreateMaterial( const material::PostProcessMaterialDescription& desc) -> material::MaterialHandle;
 
-        MKT_NODISCARD auto SaveAssetMetadata( const AssetMetadata& metadata, const filesystem::Path& cacheRoot ) -> bool;
-        MKT_NODISCARD auto LoadAssetMetadata( const filesystem::Path& path, AssetType type, const filesystem::Path& cacheRoot ) -> AssetMetadata;
+        MKT_NODISCARD auto SaveAssetMetadata( const AssetMetadata& metadata ) -> bool;
+        MKT_NODISCARD auto LoadAssetMetadata( const filesystem::Path& path, AssetType type ) -> AssetMetadata;
 
     private:
         // [Internal types]
@@ -272,7 +271,6 @@ namespace mikoto::asset {
         // [Internal usage]
         auto LoadDummyAssets() -> void;
         auto RecordModelMetadata( const ModelHandle& model ) -> void;
-        auto CreateAssetCacheFolder(const filesystem::Path& path) -> void;
 
         // A load by path starts from the asset's kDefaultDescription when it has one.
         template<AssetClass T>
@@ -368,7 +366,6 @@ namespace mikoto::asset {
         }
 
     private:
-        static inline const filesystem::Path kAssetCachePathBase{ "Assets/.cache" };
         static inline const filesystem::Path kDefaultAssetsPath{ "Assets/Materials" };
         static inline const filesystem::Path kMaterialsDefaultPath{ "Assets/Materials" };
 

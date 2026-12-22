@@ -83,7 +83,7 @@ namespace mikoto::editor {
         explicit ContentBrowserPanel( const ContentBrowserPanelDescription& desc );
 
         auto OnRender( float timeStep ) -> void override;
-        auto SetProjectDirectory( const filesystem::Path& root, const filesystem::Path& cache ) -> void;
+        auto SetProjectDirectory( const filesystem::Path& root ) -> void;
 
         ~ContentBrowserPanel() override = default;
 

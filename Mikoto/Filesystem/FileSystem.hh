@@ -174,6 +174,13 @@ namespace mikoto::filesystem {
      */
     auto WriteTextIfChanged( const Path& path, eastl::string_view text ) -> bool;
 
+    /**
+     * @brief Replaces a file in one step, creating its folder: readers see the old file or the
+     * new one, never half of it.
+     * @return False when it could not be written; the old file is then left as it was.
+     */
+    MKT_NODISCARD auto ReplaceFileContents( const Path& path, const void* data, core::usize sizeBytes ) -> bool;
+
     MKT_NODISCARD auto IsRegularFile(const Path& path) -> bool;
     MKT_NODISCARD auto IsDirectory(const Path& path) -> bool;
 

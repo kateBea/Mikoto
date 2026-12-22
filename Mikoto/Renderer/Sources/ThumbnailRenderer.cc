@@ -95,12 +95,6 @@ namespace mikoto::renderer {
         return *this;
     }
 
-    auto ThumbnailRendererCreateInfo::SetAssetCachePathThumbnails( eastl::string_view path ) -> ThumbnailRendererCreateInfo & {
-        MKT_BEGIN_PROFILER();
-        mAssetCacheThumbnails = path;
-        return *this;
-    }
-
     auto ThumbnailRendererCreateInfo::SetShaderBasePath( eastl::string_view path ) -> ThumbnailRendererCreateInfo & {
         MKT_BEGIN_PROFILER();
         mShaderBasePath = path;
@@ -114,7 +108,7 @@ namespace mikoto::renderer {
     }
 
     ThumbnailRenderer::ThumbnailRenderer( const ThumbnailRendererCreateInfo &desc )
-        : mDevice{ desc.mDevice }, mShaderPath{ desc.mShaderBasePath.empty() ? "Resources/Shaders/slang" : desc.mShaderBasePath }, mAssetCacheThumbnails{ desc.mAssetCacheThumbnails } {
+        : mDevice{ desc.mDevice }, mShaderPath{ desc.mShaderBasePath.empty() ? "Resources/Shaders/slang" : desc.mShaderBasePath } {
     }
 
     ThumbnailRenderer::~ThumbnailRenderer() = default;
@@ -463,7 +457,6 @@ namespace mikoto::renderer {
             return rhi::TextureHandle::CreateEmpty();
         }
 
-        image = asset::AssetRegistryService::Get()->IsTextureCompressionEnabled() ? CompressImage( image ) : DecompressImage( image );
         image = asset::PrepareImageForUpload( image, *mDevice );
         return mDevice->CreateTexture( rhi::TextureCreateDescription{}
             .SetName( "Thumbnail preview" )

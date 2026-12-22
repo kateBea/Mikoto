@@ -33,6 +33,7 @@
 
 #include <Logging/Logger.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/FileService.hh>
 
 #include <Platform/CoreEvents.hh>
@@ -54,6 +55,7 @@ namespace mikoto::editor {
 
     namespace fs = std::filesystem;
     using Clock = std::chrono::steady_clock;
+    static constexpr eastl::string_view kBenchmarkFolder{ "Benchmarks" };
     static constexpr core::f64 kMiB{ 1024.0 * 1024.0 };
 
     struct BenchmarkFile {
@@ -320,7 +322,7 @@ namespace mikoto::editor {
         }
 
         const auto run{ std::chrono::system_clock::now().time_since_epoch().count() };
-        const filesystem::Path directory{ fs::absolute( fs::path{ "Assets/.cache/Benchmarks/TextureCompression" } / string::Format( "{}", run ).c_str() ) };
+        const filesystem::Path directory{ filesystem::CacheDirectories::GetUserDirectory( kBenchmarkFolder ).GetPathTyped<fs::path>() / string::Format( "{}", run ).c_str() };
         {
             std::lock_guard lock{ mState->mMutex };
             mState->mResults.clear();

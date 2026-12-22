@@ -58,15 +58,14 @@ namespace mikoto::editor {
         bool mAnimationSource{};
     };
 
+    /** Previews of asset files, kept as BC7 images in the cache of the project they belong to. */
     class ThumbnailCache {
     public:
         explicit ThumbnailCache(
                 renderer::ThumbnailRenderer *renderer,
-                renderer::rhi::IGpuDevice *device,
-                eastl::string_view thumbNailsPath = "Assets/.cache/Thumbnails" );
+                renderer::rhi::IGpuDevice *device );
 
         auto UploadReady() -> void;
-        auto SetDirectory( const filesystem::Path &path ) -> void;
         auto CreateThumbnailAsync( const filesystem::Path &path ) -> void;
 
         MKT_NODISCARD auto Contains( const filesystem::Path &path ) const -> bool;

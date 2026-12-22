@@ -21,6 +21,7 @@
 #include <Core/Types.hh>
 #include <Core/Exception.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
 
 #include <Scene/World.hh>
@@ -132,7 +133,7 @@ namespace mikoto::runtime {
             }
 
             if ( it->is_directory() ) {
-                if ( name == ".git" || name == ".idea" || name == ".vs" || name == ".cache" ||
+                if ( name == ".git" || name == ".idea" || name == ".vs" || filesystem::CacheDirectories::IsReserved( name ) ||
                      fs::weakly_canonical( it->path() ) == paths.mCache ) {
                     it.disable_recursion_pending();
                 }
@@ -173,6 +174,22 @@ namespace mikoto::runtime {
                 .mDocument = document,
                 .mCompression = compression,
             } );
+        }
+    }
+
+    // Images extracted from models are the one cached thing a game needs: materials name them.
+    static auto CollectEmbeddedImages( const PackagePaths& paths, eastl::vector<fs::path>& files ) -> void {
+        const auto name{ filesystem::CacheDirectories::GetKindName( filesystem::CacheKind::eEmbedded ) };
+        const auto folder{ paths.mCache / std::string{ name.data(), name.size() } };
+
+        if ( !IsInside( folder, paths.mSource ) || !fs::is_directory( folder ) ) {
+            return;
+        }
+
+        for ( const auto& entry: fs::recursive_directory_iterator{ folder } ) {
+            if ( entry.is_regular_file() ) {
+                files.push_back( entry.path() );
+            }
         }
     }
 
@@ -225,11 +242,11 @@ namespace mikoto::runtime {
         eastl::vector<fs::path> files{};
         eastl::vector<PackagedScene> scenes{};
         CollectProjectFiles( paths, files, scenes );
+        CollectEmbeddedImages( paths, files );
 
         auto document{ ReadYaml( projectFile ) };
         document["Scene"] = Utf8( fs::relative( paths.mStartup, paths.mSource ) ).c_str();
         document["Assets"] = Utf8( fs::relative( assets, paths.mSource ) ).c_str();
-        document["Cache"] = "Assets/.cache";
 
         fs::create_directories( paths.mOutput / "Game" );
         StageRuntime( executable, paths );

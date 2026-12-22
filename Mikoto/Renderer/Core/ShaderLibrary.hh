@@ -70,7 +70,9 @@ namespace mikoto::renderer {
         filesystem::Path mRootPath{ "Resources/Shaders/slang" };
 
         bool mCacheShaders{ true };
-        filesystem::Path mCachePath{ "Assets/.cache/Shaders" };
+
+        /** Where compiled shaders are kept; empty for the user's cache, one folder per API. */
+        filesystem::Path mCachePath{};
     };
 
     class ShaderLibrary final : public core::INonCopyable, public core::INonMoveable {

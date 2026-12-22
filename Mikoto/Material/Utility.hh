@@ -41,7 +41,7 @@ namespace mikoto::material {
 
     /**
      * Finds the shared material folder for a world or prefab without creating it.
-     * @param ownerFile World/prefab path; Play snapshots inside .cache stay in that cache.
+     * @param ownerFile World/prefab path; a Play snapshot's materials stay beside it.
      * @return Assets/Materials in the owning project, or Assets beside a standalone file.
      */
     MKT_NODISCARD auto GetMaterialAssetDirectory( const filesystem::Path& ownerFile ) -> filesystem::Path;

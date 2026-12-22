@@ -945,8 +945,6 @@ namespace mikoto::renderer::vulkan {
         static constexpr core::u32 kMaxQueuesPerFamily{ 4 };
         static constexpr core::f32 kQueueDefaultPriority{ 1.0f };
 
-        static constexpr eastl::string_view kPipelineCacheDirectory{ ".data/vulkan/" };
-
     private:
         // [Internal usage]
         auto InitLogicalDevice() -> void;

@@ -43,8 +43,10 @@
 
 #include <Logging/Logger.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
 #include <Filesystem/FileService.hh>
+#include <Filesystem/FileSystem.hh>
 
 #include <Assets/AssimpImporter.hh>
 #include <Assets/Utility.hh>
@@ -217,13 +219,9 @@ namespace mikoto::asset {
     }
 
     static auto EmbeddedTexture( const aiTexture& texture, const filesystem::Path& modelPath, core::u32 index ) -> filesystem::Path {
-        const auto directory{ filesystem::PathBuilder{}
-            .SetPath( AssetRegistryService::Get()->GetAssetCacheBasePath() )
-            .SetPath( string::Format( "{}/Assimp", GetHashedAssetID( modelPath ) ) )
-            .Build() };
         const auto path{ filesystem::PathBuilder{}
-            .SetPath( directory )
-            .SetPath( string::Format( "embedded_{}.png", index ) )
+            .SetPath( filesystem::CacheDirectories::GetEntry( filesystem::CacheKind::eEmbedded, modelPath, {} ) )
+            .SetPath( string::Format( "{}.png", index ) )
             .Build() };
 
         if ( !texture.pcData || !texture.mWidth || texture.mWidth > static_cast<core::u32>( eastl::numeric_limits<core::i32>::max() ) ) {
@@ -280,13 +278,10 @@ namespace mikoto::asset {
             MKT_THROW_RUNTIME_ERROR( "Assimp embedded texture PNG encoding failed." );
         }
 
-        filesystem::FileHandle file{ filesystem::FileService::Get()->CreateNewFile( path ) };
-
-        if ( file.IsEmpty() ) {
-            MKT_THROW_RUNTIME_ERROR( "Cannot open embedded texture file for writing." );
+        if ( !filesystem::ReplaceFileContents( path, png.data(), png.size() ) ) {
+            MKT_THROW_RUNTIME_ERROR( "Cannot write the embedded texture file." );
         }
 
-        file->Write( png.data(), png.size() );
         return filesystem::Path{ path.GetAbsolute() };
     }
 

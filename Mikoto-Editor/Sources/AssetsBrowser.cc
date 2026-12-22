@@ -26,6 +26,7 @@
 
 #include <Assets/AssetMaterial.hh>
 #include <Assets/AssetRegistryService.hh>
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/File.hh>
 #include <Logging/Logger.hh>
 #include <Material/Utility.hh>
@@ -278,7 +279,7 @@ namespace mikoto::editor {
                 for ( auto it{ std::filesystem::recursive_directory_iterator{ root.GetPathTyped<std::filesystem::path>(),
                          std::filesystem::directory_options::skip_permission_denied } };
                       it != std::filesystem::recursive_directory_iterator{}; ++it ) {
-                    if ( it->is_directory() && ( it->path().filename() == ".cache" || it->path().filename() == ".git" ) ) {
+                    if ( it->is_directory() && ( filesystem::CacheDirectories::IsReserved( it->path().filename() ) || it->path().filename() == ".git" ) ) {
                         it.disable_recursion_pending();
                         continue;
                     }

@@ -45,6 +45,7 @@
 #include <Core/Profiler.hh>
 #include <Core/Types.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/FileService.hh>
 #include <Filesystem/FileSystem.hh>
 
@@ -1670,6 +1671,20 @@ namespace mikoto::renderer::vulkan {
         mGpuAllocator->Init();
     }
 
+    // One file per GPU: a pipeline cache only works on the device and driver that made it.
+    // https://registry.khronos.org/vulkan/specs/latest/html/vkspec.html#pipelines-cache-header
+    static auto GetPipelineCachePath( const eastl::string &deviceName ) -> filesystem::Path {
+        eastl::string name{ deviceName };
+
+        for ( auto &character: name ) {
+            const bool isPlain{ ( character >= 'a' && character <= 'z' ) || ( character >= 'A' && character <= 'Z' ) || ( character >= '0' && character <= '9' ) || character == ' ' || character == '-' };
+            character = isPlain ? character : '_';
+        }
+
+        const auto folder{ filesystem::CacheDirectories::GetUserDirectory( filesystem::CacheDirectories::kPipelinesFolder ) };
+        return filesystem::Path{ folder.GetPathTyped<std::filesystem::path>() / string::Format( "Vulkan.{}.bin", name ).c_str() };
+    }
+
     auto Device::InitPipelineCache() -> void {
         MKT_BEGIN_PROFILER();
 
@@ -1677,19 +1692,9 @@ namespace mikoto::renderer::vulkan {
             return;
         }
 
-        mPipelineCachePath = filesystem::PathBuilder{}
-                                 .SetPath( kPipelineCacheDirectory )
-                                 .SetPath( "pipeline_pache.bin" )
-                                 .Build();
+        mPipelineCachePath = GetPipelineCachePath( mDeviceName );
 
-        ( void )filesystem::CreateIfNotExistsDirectory( kPipelineCacheDirectory );
-
-        filesystem::FileHandle file{ filesystem::FileService::Get()->LoadFile( mPipelineCachePath ) };
-
-        if ( file.IsEmpty() ) {
-            file = filesystem::FileService::Get()->CreateNewFile( mPipelineCachePath );
-        }
-
+        const filesystem::FileHandle file{ filesystem::FileService::Get()->LoadFile( mPipelineCachePath ) };
         VkPipelineCacheCreateInfo cacheInfo{ initializers::PipelineCacheCreateInfo() };
 
         if ( !file.IsEmpty() && file->HasContents() ) {
@@ -1767,9 +1772,8 @@ namespace mikoto::renderer::vulkan {
 
             MKT_VK_CHECK( vkGetPipelineCacheData( mLogicalDevice, mPipelineCache, MKT_ADDRESSOF( dataSize ), data.data() ) );
 
-            if ( filesystem::FileService::HasInstance() ) {
-                filesystem::FileHandle file{ filesystem::FileService::Get()->LoadFile( mPipelineCachePath ) };
-                file->Write( core::rc_cast<const char *>( data.data() ), core::as<core::usize>( data.size() ) );
+            if ( !mPipelineCachePath.IsEmpty() && !filesystem::ReplaceFileContents( mPipelineCachePath, data.data(), data.size() ) ) {
+                MKT_CORE_LOGGER_WARN( "Cannot store the pipeline cache '{}'.", mPipelineCachePath.GetC_Str() );
             }
         }
 

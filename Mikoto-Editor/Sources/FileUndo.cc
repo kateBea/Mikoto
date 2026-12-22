@@ -15,20 +15,31 @@
 #include <chrono>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 
+#include <Filesystem/CacheDirectories.hh>
+
+#include <Application/EditorFolders.hh>
 #include <Application/FileUndo.hh>
 
 namespace mikoto::editor {
-    // The asset folder's reserved cache folder; the Content Browser never lists it.
-    static constexpr const char *kCacheFolder{ ".cache" };
-    static constexpr const char *kTrashFolder{ "Trash" };
+    static auto ToNative( eastl::string_view folder ) -> std::filesystem::path {
+        return std::string{ folder.data(), folder.size() };
+    }
 
     auto MakeTrashPath( const std::filesystem::path &assets, const std::filesystem::path &item ) -> std::filesystem::path {
+        using filesystem::CacheDirectories;
+
+        // The scene viewer's own project is temporary: another project's assets keep their trash.
+        const auto roots{ CacheDirectories::GetRoots() };
+        const bool isProjects{ IsInsideFolder( assets, roots.mProject.GetPathTyped<std::filesystem::path>() ) };
+        const auto work{ isProjects ? roots.mWork.GetPathTyped<std::filesystem::path>() : assets / ToNative( CacheDirectories::kWorkFolder ) };
+
         // A fresh folder per removal keeps removals of items with the same name apart.
         const auto id{ std::chrono::system_clock::now().time_since_epoch().count() };
         const auto relative{ item.lexically_relative( assets ) };
 
-        return assets / kCacheFolder / kTrashFolder / std::to_string( id ) / ( relative.empty() ? item.filename() : relative );
+        return work / ToNative( CacheDirectories::kTrashFolder ) / std::to_string( id ) / ( relative.empty() ? item.filename() : relative );
     }
 
     auto MoveItem( const std::filesystem::path &from, const std::filesystem::path &to ) -> void {
@@ -41,7 +52,17 @@ namespace mikoto::editor {
         }
 
         std::filesystem::create_directories( to.parent_path() );
-        std::filesystem::rename( from, to );
+        std::error_code error{};
+        std::filesystem::rename( from, to, error );
+
+        // A bundled demo's trash is in the user's folder, which can be on another drive.
+        if ( error == std::errc::cross_device_link ) {
+            std::filesystem::copy( from, to, std::filesystem::copy_options::recursive );
+            std::filesystem::remove_all( from );
+        }
+        else if ( error ) {
+            throw std::filesystem::filesystem_error{ "Cannot move the item", from, to, error };
+        }
     }
 
     MoveFileCommand::MoveFileCommand( std::filesystem::path from, std::filesystem::path to, eastl::function<void()> changed )

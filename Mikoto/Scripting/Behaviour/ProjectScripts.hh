@@ -33,8 +33,8 @@ namespace mikoto::scripting {
      *   Assets/Scripts/CSharp/*.csproj   the C# project; behaviour slots name it as their source
      *   Assets/Scripts/Cpp/              the C++ scripts; slots name the folder
      *   Assets/Scripts/Lua/              Lua scripts; slots name the file
-     *   <cache>/CSharpScripts/           the C# project's build
-     *   <cache>/NativeScripts/           the C++ module's build
+     *   <cache>/Scripts/CSharp/          the C# project's build
+     *   <cache>/Scripts/Native/          the C++ module's build
      *
      * Paths that scripts and saved fields hold ( assets, scriptable assets, prefabs ) are
      * relative to the project's folder, so a project can move.
@@ -64,7 +64,7 @@ namespace mikoto::scripting {
         /** The C# project ( an existing .csproj in Assets/Scripts/CSharp, else Mikoto.Scripts.csproj there ). */
         MKT_NODISCARD static auto GetCSharpProject() -> filesystem::Path;
 
-        /** The build of a C# project: <cache>/CSharpScripts/<project name>.dll. */
+        /** The build of a C# project: <cache>/Scripts/CSharp/<project name>.dll. */
         MKT_NODISCARD static auto GetCSharpAssembly( const filesystem::Path &project ) -> filesystem::Path;
 
         MKT_NODISCARD static auto GetNativeModule() -> filesystem::Path;

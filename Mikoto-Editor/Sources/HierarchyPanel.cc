@@ -38,6 +38,7 @@
 #include <Engine/RuntimeConsole.hh>
 #include <Core/Types.hh>
 
+#include <Filesystem/CacheDirectories.hh>
 #include <Filesystem/FileService.hh>
 #include <Filesystem/FileSystem.hh>
 
@@ -1327,7 +1328,7 @@ namespace mikoto::editor {
                 if ( it->is_directory() ) {
                     const auto name{ it->path().filename() };
 
-                    if ( name == "bin" || name == "obj" || name == ".cache" || name == ".git" ) {
+                    if ( name == "bin" || name == "obj" || filesystem::CacheDirectories::IsReserved( name ) || name == ".git" ) {
                         it.disable_recursion_pending();
                     }
 

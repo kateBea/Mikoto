@@ -24,6 +24,7 @@
 #include <Core/Types.hh>
 
 #include <Particles/ParticleMaterial.hh>
+#include <Particles/ParticleMeshSampling.hh>
 
 #include <Particles/ParticleModules.hh>
 #include <Particles/ParticleTypes.hh>
@@ -95,6 +96,9 @@ namespace mikoto::particles {
 
         // Whether any module takes a value from the effect's user parameters.
         MKT_NODISCARD auto HasLinks() const -> bool;
+
+        // Whether particles are born on the component's mesh.
+        MKT_NODISCARD auto UsesMesh() const -> bool;
 
         // Whether any particle update module needs the GPU ( depth collision ).
         MKT_NODISCARD auto UsesCollision() const -> bool;
@@ -180,7 +184,9 @@ namespace mikoto::particles {
         auto SetEmitter( ParticleEmitterHandle emitter ) -> void;
 
         auto SetSimulationMode( ParticleSimulationMode mode ) -> void;
-        auto Update( core::f32 timeStep, const core::float4x4 &world, core::u64 entitySeed ) -> void;
+
+        // @param mesh The mesh to emit from this frame; null without one.
+        auto Update( core::f32 timeStep, const core::float4x4 &world, core::u64 entitySeed, const ParticleMeshPose *mesh = nullptr ) -> void;
 
         MKT_NODISCARD auto IsEmitting() const -> bool;
         MKT_NODISCARD auto GetID() const -> core::u64;
@@ -209,10 +215,10 @@ namespace mikoto::particles {
 
     private:
         auto BindSpawnTexture() -> void;
-        auto Spawn( const core::float4x4 &world, core::u32 count ) -> void;
+        auto Spawn( const core::float4x4 &world, core::u32 count, const ParticleMeshPose *mesh ) -> void;
 
-        auto Emit( const core::float4x4 &world, core::u32 count ) -> void;
-        auto Step( core::f32 timeStep, const core::float4x4 &world ) -> void;
+        auto Emit( const core::float4x4 &world, core::u32 count, const ParticleMeshPose *mesh ) -> void;
+        auto Step( core::f32 timeStep, const core::float4x4 &world, const ParticleMeshPose *mesh ) -> void;
 
         auto UpdateParticle( Particle &particle, core::f32 timeStep ) const -> void;
 

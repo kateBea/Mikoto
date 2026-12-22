@@ -1,0 +1,49 @@
+# Particles born on the surface of a mesh, still or animated, and effects whose values actors and scripts change.
+{
+  "Version": 1,
+  "Project": "Mesh_Particles",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Mesh_Particles.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 80,
+    "BloomEnabled": true
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0,
+      6,
+      22
+    ],
+    "Direction": [
+      0,
+      -0.25,
+      -0.97
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 400,
+    "MovementSpeed": 8,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  },
+  "TagsAndLayers": {
+    "Tags": [
+      "Player",
+      "MainCamera"
+    ],
+    "Layers": {}
+  }
+}

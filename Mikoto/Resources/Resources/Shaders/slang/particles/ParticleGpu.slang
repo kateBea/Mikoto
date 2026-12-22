@@ -48,6 +48,7 @@ static const uint kParticleModuleColorOverLife = 12;
 static const uint kParticleModuleAlphaFade = 13;
 static const uint kParticleModuleRotationRate = 14;
 static const uint kParticleModuleCollision = 15;
+static const uint kParticleModuleMeshLocation = 16;
 
 // ParticleShape, ParticleVelocityMode and ParticleCollisionResponse.
 static const uint kParticleShapePoint = 0;
@@ -55,6 +56,8 @@ static const uint kParticleShapeSphere = 1;
 static const uint kParticleShapeBox = 2;
 static const uint kParticleShapeDisk = 3;
 static const uint kParticleVelocityRadial = 1;
+static const uint kParticleVelocityNormal = 2;
+static const uint kParticleMeshVertices = 1; // ParticleMeshSource
 static const uint kParticleCollisionBounce = 0;
 static const uint kParticleCollisionStop = 1;
 static const uint kParticleCollisionKill = 2;
@@ -89,8 +92,22 @@ struct ParticleGpuEmitter {
     uint mUpdateCount;
     float mStep;
     uint mSeed;
+    uint mMesh; // Record of the mesh it emits from + 1; 0 without one.
     uint mPadding0;
-    uint mPadding1;
+};
+
+// The mesh a simulator emits from. The firsts are float4 rows into the mesh data.
+struct ParticleGpuMesh {
+    float4x4 mToEmitter;
+    float4x4 mNormalToEmitter;
+    uint mTriangleFirst;
+    uint mTriangleCount;
+    uint mVertexFirst;
+    uint mVertexCount;
+    uint mSkinFirst;
+    uint mPaletteFirst;
+    uint mPaletteCount; // 0 for a mesh in its rest pose.
+    uint mPadding0;
 };
 
 struct ParticleGpuSpawnRequest {
@@ -225,6 +242,7 @@ struct ParticleSpawnState {
     float3 mLocalPosition;
     float3 mLocalDirection;
     float mSpeed;
+    float3 mLocalNormal; // The surface it was born on; zero away from any.
 };
 
 float3 NormalizeOr( float3 value, float3 fallback ) {
@@ -301,18 +319,132 @@ float Vary( float value, float variation, inout uint random ) {
     return value * ( 1.0 + NextSignedRandom( random ) * variation );
 }
 
+// =================================================
+// Mesh emission ( ParticleMeshSampling.cc )
+// =================================================
+
+// Rows per element of a sampling table.
+static const uint kParticleMeshTriangleRows = 2;
+static const uint kParticleMeshVertexRows = 2;
+static const uint kParticleMeshSkinRows = 4;
+
+struct ParticleMeshBuffers {
+    Pointer mMeshes;
+    Pointer mMeshData;
+    Pointer mPalettes;
+    uint mMesh; // ParticleGpuEmitter::mMesh
+};
+
+struct ParticleMeshPoint {
+    float3 mPosition;
+    float3 mNormal;
+};
+
+// An index in [0, count) from a uniform number in [0, 1).
+uint PickIndex( float value, uint count ) {
+    return min( uint( value * float( count ) ), count - 1 );
+}
+
+// Adds four joints' matrices, weighted by their influence, to a blended point and normal.
+void AddInfluences( ParticleMeshBuffers buffers, ParticleGpuMesh mesh, uint row, ParticleMeshPoint rest, inout ParticleMeshPoint posed ) {
+    uint4 joints = asuint( LoadModuleRow( buffers.mMeshData, row ) );
+    float4 weights = LoadModuleRow( buffers.mMeshData, row + 1 );
+
+    for ( uint influence = 0; influence < 4; ++influence ) {
+        if ( weights[influence] > 0.0 && joints[influence] < mesh.mPaletteCount ) {
+            float4x4 joint = LoadBufferValue<float4x4>( buffers.mPalettes, ( mesh.mPaletteFirst + joints[influence] ) * sizeof( float4x4 ) );
+            posed.mPosition += mul( joint, float4( rest.mPosition, 1 ) ).xyz * weights[influence];
+            posed.mNormal += mul( joint, float4( rest.mNormal, 0 ) ).xyz * weights[influence];
+        }
+    }
+}
+
+// A vertex in the mesh's current pose.
+ParticleMeshPoint LoadMeshVertex( ParticleMeshBuffers buffers, ParticleGpuMesh mesh, uint vertex ) {
+    uint row = mesh.mVertexFirst + vertex * kParticleMeshVertexRows;
+
+    ParticleMeshPoint rest;
+    rest.mPosition = LoadModuleRow( buffers.mMeshData, row ).xyz;
+    rest.mNormal = LoadModuleRow( buffers.mMeshData, row + 1 ).xyz;
+
+    if ( mesh.mPaletteCount == 0 ) {
+        return rest;
+    }
+
+    uint skin = mesh.mSkinFirst + vertex * kParticleMeshSkinRows;
+    ParticleMeshPoint posed = ( ParticleMeshPoint )0;
+    AddInfluences( buffers, mesh, skin, rest, posed );
+    AddInfluences( buffers, mesh, skin + 2, rest, posed );
+    return posed;
+}
+
+// Picks a triangle by area with the alias table, then a uniform point on it.
+ParticleMeshPoint SampleMeshSurface( ParticleMeshBuffers buffers, ParticleGpuMesh mesh, inout uint random ) {
+    uint slot = mesh.mTriangleFirst + PickIndex( NextRandom( random ), mesh.mTriangleCount ) * kParticleMeshTriangleRows;
+    uint4 triangle = asuint( LoadModuleRow( buffers.mMeshData, slot ) );
+
+    if ( NextRandom( random ) >= LoadModuleRow( buffers.mMeshData, slot + 1 ).x ) {
+        triangle = asuint( LoadModuleRow( buffers.mMeshData, mesh.mTriangleFirst + triangle.w * kParticleMeshTriangleRows ) );
+    }
+
+    // P = ( 1 - sqrt( r1 ) ) A + sqrt( r1 ) ( 1 - r2 ) B + sqrt( r1 ) r2 C.
+    float root = sqrt( NextRandom( random ) );
+    float second = NextRandom( random );
+    float3 weights = float3( 1.0 - root, root * ( 1.0 - second ), root * second );
+    ParticleMeshPoint point = ( ParticleMeshPoint )0;
+
+    for ( uint corner = 0; corner < 3; ++corner ) {
+        ParticleMeshPoint vertex = LoadMeshVertex( buffers, mesh, triangle[corner] );
+        point.mPosition += vertex.mPosition * weights[corner];
+        point.mNormal += vertex.mNormal * weights[corner];
+    }
+
+    return point;
+}
+
+// EvaluateParticleSpawnModule's mesh location.
+void PlaceOnMesh( ParticleMeshBuffers buffers, uint source, float offset, inout ParticleSpawnState state, inout uint random ) {
+    // Without a mesh the particle stays where the modules before put it.
+    if ( buffers.mMesh == 0 ) {
+        return;
+    }
+
+    ParticleGpuMesh mesh = LoadBufferValue<ParticleGpuMesh>( buffers.mMeshes, ( buffers.mMesh - 1 ) * sizeof( ParticleGpuMesh ) );
+    ParticleMeshPoint point;
+
+    if ( source == kParticleMeshVertices ) {
+        point = LoadMeshVertex( buffers, mesh, PickIndex( NextRandom( random ), mesh.mVertexCount ) );
+    }
+    else {
+        point = SampleMeshSurface( buffers, mesh, random );
+    }
+
+    state.mLocalNormal = NormalizeOr( mul( mesh.mNormalToEmitter, float4( point.mNormal, 0 ) ).xyz, float3( 0, 1, 0 ) );
+    state.mLocalPosition = mul( mesh.mToEmitter, float4( point.mPosition, 1 ) ).xyz + state.mLocalNormal * offset;
+}
+
 // EvaluateParticleSpawnModule.
-void EvaluateSpawnModule( Pointer modules, uint record, inout ParticleSpawnState state, inout uint random ) {
+void EvaluateSpawnModule( Pointer modules, uint record, ParticleMeshBuffers meshes, inout ParticleSpawnState state, inout uint random ) {
     uint type = GetModuleType( modules, record );
 
     if ( type == kParticleModuleShapeLocation ) {
         state.mLocalPosition = SampleShape( modules, record, random );
     }
+    else if ( type == kParticleModuleMeshLocation ) {
+        PlaceOnMesh( meshes, uint( GetModuleParameter( modules, record, 0 ).x ), GetModuleParameter( modules, record, 1 ).x, state, random );
+    }
     else if ( type == kParticleModuleInitialVelocity ) {
         float3 axis = NormalizeOr( GetModuleParameter( modules, record, 1 ).xyz, float3( 0, 1, 0 ) );
-        bool radial = uint( GetModuleParameter( modules, record, 0 ).x ) == kParticleVelocityRadial;
+        uint mode = uint( GetModuleParameter( modules, record, 0 ).x );
 
-        state.mLocalDirection = radial ? NormalizeOr( state.mLocalPosition, axis ) : SampleCone( axis, GetModuleParameter( modules, record, 2 ).x, random );
+        if ( mode == kParticleVelocityRadial ) {
+            state.mLocalDirection = NormalizeOr( state.mLocalPosition, axis );
+        }
+        else {
+            float3 center = mode == kParticleVelocityNormal ? NormalizeOr( state.mLocalNormal, axis ) : axis;
+            state.mLocalDirection = SampleCone( center, GetModuleParameter( modules, record, 2 ).x, random );
+        }
+
         state.mSpeed = Vary( GetModuleParameter( modules, record, 3 ).x, GetModuleParameter( modules, record, 4 ).x, random );
     }
     else if ( type == kParticleModuleInitialLifetime ) {

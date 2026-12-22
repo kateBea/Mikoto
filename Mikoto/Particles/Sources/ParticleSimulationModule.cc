@@ -392,15 +392,9 @@ namespace mikoto::particles {
     }
 
     auto ParticleSimulationModule::ImportWorld( FrameGraph &graph, ParticleGpuStorage storage ) -> FGBufferHandle {
-        static constexpr core::cstr kNames[kParticleGpuStorageCount]{
-            "ParticleGpu_Pool", "ParticleGpu_DeadList", "ParticleGpu_AliveLists", "ParticleGpu_Counters", "ParticleGpu_LiveCounts",
-            "ParticleGpu_Emitters", "ParticleGpu_Modules", "ParticleGpu_Curves", "ParticleGpu_Spawns",
-            "ParticleGpu_CollisionFrame", "ParticleGpu_CollisionDepth"
-        };
-
         const auto index{ static_cast<u32>( storage ) };
 
-        return graph.ImportBuffer( kNames[index], [this, storage, index] {
+        return graph.ImportBuffer( GetParticleGpuStorageName( storage ), [this, storage, index] {
             return mGpuWorld ? mGpuWorld->GetStorage( storage ) : mPlaceholders[index];
         } );
     }

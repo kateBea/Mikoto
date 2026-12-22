@@ -196,6 +196,14 @@ namespace mikoto::particles {
         } );
     }
 
+    auto ParticleEmitterDescription::UsesMesh() const -> bool {
+        const auto &stack{ GetStack( ParticleStage::eParticleSpawn ) };
+
+        return eastl::any_of( stack.begin(), stack.end(), []( const ParticleModule &module ) {
+            return module.mEnabled && module.mType == ParticleModuleType::eMeshLocation;
+        } );
+    }
+
     auto ParticleEmitterDescription::UsesCollision() const -> bool {
         const auto &stack{ GetStack( ParticleStage::eParticleUpdate ) };
 
@@ -573,11 +581,11 @@ namespace mikoto::particles {
         particle.mPosition += particle.mVelocity * timeStep;
     }
 
-    auto ParticleEmitterInstance::Spawn( const float4x4 &world, u32 count ) -> void {
+    auto ParticleEmitterInstance::Spawn( const float4x4 &world, u32 count, const ParticleMeshPose *mesh ) -> void {
         const auto &stack{ mEmitter->GetDescription().GetStack( ParticleStage::eParticleSpawn ) };
 
         for ( u32 spawned{}; spawned < count; ++spawned ) {
-            ParticleSpawnState state{};
+            ParticleSpawnState state{ .mMesh = mesh };
             state.mParticle.mTextureIndex = mSpawnTextureIndex;
             state.mParticle.mRandom = mRandom.Next();
 
@@ -606,7 +614,7 @@ namespace mikoto::particles {
         }
     }
 
-    auto ParticleEmitterInstance::Emit( const float4x4 &world, u32 count ) -> void {
+    auto ParticleEmitterInstance::Emit( const float4x4 &world, u32 count, const ParticleMeshPose *mesh ) -> void {
         if ( count == 0 ) {
             return;
         }
@@ -614,7 +622,7 @@ namespace mikoto::particles {
         mSpawnedParticles += count;
 
         if ( !IsGpu() ) {
-            Spawn( world, count );
+            Spawn( world, count, mesh );
             return;
         }
 
@@ -685,7 +693,7 @@ namespace mikoto::particles {
         return static_cast<u32>( eastl::min<u64>( requested, kMaxEmitterParticles ) );
     }
 
-    auto ParticleEmitterInstance::Step( f32 timeStep, const float4x4 &world ) -> void {
+    auto ParticleEmitterInstance::Step( f32 timeStep, const float4x4 &world, const ParticleMeshPose *mesh ) -> void {
         const auto &description{ mEmitter->GetDescription() };
 
         // The GPU target integrates its particles in the world's GPU simulation.
@@ -727,7 +735,7 @@ namespace mikoto::particles {
         const auto requested{ CountSpawns( timeStep, emissionTime, distance ) };
 
         if ( IsGpu() ) {
-            Emit( world, requested );
+            Emit( world, requested, mesh );
             return;
         }
 
@@ -736,10 +744,10 @@ namespace mikoto::particles {
         const auto count{ eastl::min( requested, description.mCapacity - live ) };
 
         mDroppedParticles += requested - count;
-        Emit( world, count );
+        Emit( world, count, mesh );
     }
 
-    auto ParticleEmitterInstance::Update( f32 timeStep, const float4x4 &world, u64 entitySeed ) -> void {
+    auto ParticleEmitterInstance::Update( f32 timeStep, const float4x4 &world, u64 entitySeed, const ParticleMeshPose *mesh ) -> void {
         MKT_BEGIN_PROFILER();
 
         if ( !mEmitter || mPlayback != ParticlePlayback::ePlaying || timeStep <= 0 ) {
@@ -775,7 +783,7 @@ namespace mikoto::particles {
                     }
                 }
 
-                Emit( world, eastl::min( burst, description.mCapacity ) );
+                Emit( world, eastl::min( burst, description.mCapacity ), mesh );
             }
         }
 
@@ -784,7 +792,7 @@ namespace mikoto::particles {
         mTimeAccumulator = eastl::min( mTimeAccumulator + timeStep, kFixedStep * kMaxCatchUpSteps );
 
         while ( mTimeAccumulator >= kFixedStep ) {
-            Step( static_cast<f32>( kFixedStep ), world );
+            Step( static_cast<f32>( kFixedStep ), world, mesh );
             mTimeAccumulator -= kFixedStep;
             ++mSimulationTick;
         }

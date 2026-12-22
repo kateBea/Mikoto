@@ -49,6 +49,18 @@ namespace mikoto::particles {
         auto SetEmitter( core::usize index, ParticleEmitterHandle emitter ) -> void;
         auto Update( core::f32 timeStep, const core::float4x4 &world, core::u64 seed ) -> void;
 
+        /** The actor whose mesh the mesh location module emits from ( its largest mesh, on it or
+         * below it ); 0 for the component's own.
+         */
+        auto SetMeshSource( core::u64 actor ) -> void;
+
+        // That mesh this frame; an invalid pose without one. ParticleWorldSystem keeps it current.
+        auto SetMeshPose( ParticleMeshPose pose ) -> void;
+
+        MKT_NODISCARD auto UsesMesh() const -> bool;
+        MKT_NODISCARD auto GetMeshSource() const -> core::u64;
+        MKT_NODISCARD auto GetMeshPose() const -> const ParticleMeshPose &;
+
         // Replaces what the effect exposes, keeping its emitters and live particles ( editor ).
         auto SetUserParameters( eastl::vector<ParticleUserParameter> parameters ) -> void;
 
@@ -86,6 +98,9 @@ namespace mikoto::particles {
         ParticleEffectHandle mEffect{};
         eastl::vector<ParticleEmitterInstance> mInstances{};
         eastl::vector<ParticleParameterOverride> mOverrides{};
+
+        core::u64 mMeshSource{};
+        ParticleMeshPose mMeshPose{};
 
         // Several values set in one frame are applied once, by the next update.
         bool mParametersChanged{};

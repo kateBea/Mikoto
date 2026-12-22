@@ -61,6 +61,9 @@ namespace mikoto::editor {
         auto DrawSettings() -> void;
         auto DrawDescription() -> void;
         auto DrawUserParameters() -> void;
+
+        // The mesh the preview emits from: a ball of a metre over the stage. Invalid until loaded.
+        MKT_NODISCARD auto MakePreviewMesh( const core::float4x4 &emitter ) const -> particles::ParticleMeshPose;
         auto DrawGraph() -> void;
         auto DrawStatistics() -> void;
         auto SetPreset( const particles::ParticleEmitterPreset& preset ) -> void;

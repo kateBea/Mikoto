@@ -62,6 +62,9 @@ namespace mikoto::particles {
         eRotationRate,
         eCollision,// GPU emitters only: collides with the main view's depth.
 
+        // Particle spawn again: appended, as the shaders know the types by number.
+        eMeshLocation,
+
         eCount
     };
 
@@ -87,7 +90,16 @@ namespace mikoto::particles {
     enum class ParticleVelocityMode : core::u32 {
         eCone,  // Around a direction, uniformly within the cone.
         eRadial,// Outward from the emitter origin through the spawn position.
+        eNormal,// Around the normal of the surface it was born on ( mesh location ), within the cone.
     };
+
+    // Where on a mesh particles are born.
+    enum class ParticleMeshSource : core::u32 {
+        eSurface, // Anywhere on its triangles, evenly over their area.
+        eVertices,// On a vertex, each as likely as the others.
+    };
+
+    struct ParticleMeshPose;
 
     // What a particle does when it hits the depth buffer.
     enum class ParticleCollisionResponse : core::u32 {
@@ -148,6 +160,11 @@ namespace mikoto::particles {
         static constexpr core::u32 kRadius{ 1 };
         static constexpr core::u32 kExtent{ 2 };
         static constexpr core::u32 kSurfaceOnly{ 3 };
+    };
+
+    struct MeshLocationParameters {
+        static constexpr core::u32 kSource{ 0 };
+        static constexpr core::u32 kOffset{ 1 };// Metres along the surface normal.
     };
 
     struct InitialVelocityParameters {
@@ -293,6 +310,12 @@ namespace mikoto::particles {
         core::float3 mLocalPosition{};
         core::float3 mLocalDirection{ 0.0f, 1.0f, 0.0f };
         core::f32 mSpeed{};
+
+        // The surface it was born on; zero away from any.
+        core::float3 mLocalNormal{};
+
+        // The component's mesh, for the mesh location module; null without one.
+        const ParticleMeshPose *mMesh{};
     };
 
     // Runs one particle-spawn module.

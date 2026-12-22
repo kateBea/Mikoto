@@ -1716,6 +1716,10 @@ namespace mikoto::scene {
                     << YAML::Key << "Emitters" << YAML::Value << YAML::BeginSeq << YAML::EndSeq << YAML::EndMap;
         }
 
+        if ( const auto source{ component.GetMeshSource() }; source != 0 ) {
+            emitter << YAML::Key << "MeshSource" << YAML::Value << source;
+        }
+
         // The actor's own values for the effect's user parameters, by name.
         if ( const auto overrides{ component.GetOverrides() }; !overrides.empty() ) {
             emitter << YAML::Key << "Parameters" << YAML::Value << YAML::BeginMap;
@@ -3835,6 +3839,7 @@ namespace mikoto::scene {
             particles::ParticleSimulationMode mParticleSimulationMode{ particles::ParticleSimulationMode::eCpu };
             particles::ParticleEffectHandle mParticleEffect{};
             eastl::vector<particles::ParticleParameterOverride> mParticleParameters{};
+            core::u64 mParticleMeshSource{};
             eastl::optional<CloudComponent> mCloud{};
             eastl::optional<CloudInteractionComponent> mCloudInteraction{};
             eastl::optional<FogComponent> mFog{};
@@ -4494,6 +4499,7 @@ namespace mikoto::scene {
 
                 if ( const auto effect{ object["ParticleSimulatorComponent"] } ) {
                     record.mParticleEffect = particles::ParticleEffect::Deserialize( effect["Effect"] );
+                    record.mParticleMeshSource = effect["MeshSource"].as<core::u64>( 0 );
 
                     if ( const auto parameters{ effect["Parameters"] }; parameters && parameters.IsMap() ) {
                         for ( const auto &entry: parameters ) {
@@ -5291,6 +5297,7 @@ namespace mikoto::scene {
                     auto &simulator{ entity->AddComponent<particles::ParticleSimulatorComponent>() };
                     simulator.SetSimulationMode( record.mParticleSimulationMode );
                     simulator.SetOverrides( record.mParticleParameters );
+                    simulator.SetMeshSource( record.mParticleMeshSource );
                     simulator.SetEffect( record.mParticleEffect );
                 }
 

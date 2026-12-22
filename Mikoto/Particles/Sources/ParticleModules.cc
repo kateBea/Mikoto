@@ -23,6 +23,7 @@
 #include <Core/Exception.hh>
 #include <Core/String.hh>
 
+#include <Particles/ParticleMeshSampling.hh>
 #include <Particles/ParticleModules.hh>
 
 namespace mikoto::particles {
@@ -154,7 +155,8 @@ namespace mikoto::particles {
     static constexpr f32 kFullTurnDegrees{ 360.0f };
 
     static constexpr core::cstr kShapeOptions[]{ "point", "sphere", "box", "disk" };
-    static constexpr core::cstr kVelocityModeOptions[]{ "cone", "radial" };
+    static constexpr core::cstr kVelocityModeOptions[]{ "cone", "radial", "normal" };
+    static constexpr core::cstr kMeshSourceOptions[]{ "surface", "vertices" };
     static constexpr core::cstr kCollisionResponseOptions[]{ "bounce", "stop", "kill" };
 
     using Kind = ParticleParameterKind;
@@ -177,6 +179,11 @@ namespace mikoto::particles {
         { .mKey = "radius", .mKind = Kind::eFloat, .mDefault = { 0.15f, 0, 0, 0 }, .mMin = 0.0f, .mMax = kMaxDistance },
         { .mKey = "extent", .mKind = Kind::eFloat3, .mDefault = { 0.5f, 0.5f, 0.5f, 0 }, .mMin = 0.0f, .mMax = kMaxDistance },
         { .mKey = "surface_only", .mKind = Kind::eBool },
+    };
+
+    static const ParticleParameterDescriptor kMeshLocation[]{
+        { .mKey = "source", .mKind = Kind::eEnum, .mDefault = { static_cast<f32>( ParticleMeshSource::eSurface ), 0, 0, 0 }, .mOptions = kMeshSourceOptions },
+        { .mKey = "offset", .mKind = Kind::eFloat, .mDefault = { 0.0f, 0, 0, 0 }, .mMin = -kMaxDistance, .mMax = kMaxDistance },
     };
 
     static const ParticleParameterDescriptor kInitialVelocity[]{
@@ -260,6 +267,7 @@ namespace mikoto::particles {
         { ParticleModuleType::eAlphaFade, "alpha_fade", kUpdateStages, kAlphaFade },
         { ParticleModuleType::eRotationRate, "rotation_rate", kUpdateStages, kRotationRate },
         { ParticleModuleType::eCollision, "collision", kUpdateStages, kCollision },
+        { ParticleModuleType::eMeshLocation, "mesh_location", kInitialStages, kMeshLocation },
     };
 
     static constexpr core::cstr kStageKeys[kParticleStageCount]{ "emitter_spawn", "emitter_update", "particle_spawn", "particle_update" };
@@ -757,14 +765,27 @@ namespace mikoto::particles {
                 state.mLocalPosition = SampleShape( module, random );
                 break;
 
+            case ParticleModuleType::eMeshLocation: {
+                using P = MeshLocationParameters;
+
+                // Without a mesh the particle stays where the modules before put it.
+                if ( state.mMesh && state.mMesh->IsValid() ) {
+                    const auto point{ state.mMesh->Sample( static_cast<ParticleMeshSource>( module.GetOption( P::kSource ) ), random ) };
+                    state.mLocalNormal = point.mNormal;
+                    state.mLocalPosition = point.mPosition + point.mNormal * module.GetFloat( P::kOffset );
+                }
+                break;
+            }
+
             case ParticleModuleType::eInitialVelocity: {
                 using P = InitialVelocityParameters;
 
                 const auto axis{ NormalizeOr( module.GetFloat3( P::kDirection ), float3{ 0, 1, 0 } ) };
+                const auto mode{ static_cast<ParticleVelocityMode>( module.GetOption( P::kMode ) ) };
 
-                state.mLocalDirection = static_cast<ParticleVelocityMode>( module.GetOption( P::kMode ) ) == ParticleVelocityMode::eRadial
+                state.mLocalDirection = mode == ParticleVelocityMode::eRadial
                                             ? NormalizeOr( state.mLocalPosition, axis )
-                                            : SampleCone( axis, module.GetFloat( P::kConeAngle ), random );
+                                            : SampleCone( mode == ParticleVelocityMode::eNormal ? NormalizeOr( state.mLocalNormal, axis ) : axis, module.GetFloat( P::kConeAngle ), random );
                 state.mSpeed = Vary( module.GetFloat( P::kSpeed ), module.GetFloat( P::kSpeedVariation ), random );
                 break;
             }

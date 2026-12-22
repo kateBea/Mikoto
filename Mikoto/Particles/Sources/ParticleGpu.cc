@@ -76,6 +76,9 @@ namespace mikoto::particles {
     };
 
     struct SpawnParameters {
+        u64 mMeshes{};
+        u64 mMeshData{};
+        u64 mPalettes{};
         u64 mPool{};
         u64 mDeadList{};
         u64 mAliveLists{};
@@ -89,6 +92,17 @@ namespace mikoto::particles {
         u32 mRequestCount{};
         u32 mSpawnTotal{};
     };
+
+    static constexpr core::cstr kStorageNames[kParticleGpuStorageCount]{
+        "ParticleGpu_Pool", "ParticleGpu_DeadList", "ParticleGpu_AliveLists", "ParticleGpu_Counters", "ParticleGpu_LiveCounts",
+        "ParticleGpu_Emitters", "ParticleGpu_Modules", "ParticleGpu_Curves", "ParticleGpu_Spawns",
+        "ParticleGpu_CollisionFrame", "ParticleGpu_CollisionDepth",
+        "ParticleGpu_Meshes", "ParticleGpu_MeshData", "ParticleGpu_Palettes"
+    };
+
+    auto GetParticleGpuStorageName( const ParticleGpuStorage storage ) -> core::cstr {
+        return kStorageNames[static_cast<u32>( storage )];
+    }
 
     static auto GetGroupCount( u32 count, u32 groupSize ) -> u32 {
         return ( count + groupSize - 1 ) / groupSize;
@@ -123,21 +137,26 @@ namespace mikoto::particles {
         : mWorld{ world } {
         const auto &size{ kParticleCollisionDepthSize };
 
-        const auto set{ [this]( ParticleGpuStorage storage, core::cstr name, usize bytes ) {
-            mStorages[static_cast<u32>( storage )] = CreateStorage( name, bytes );
+        const auto set{ [this]( ParticleGpuStorage storage, usize bytes ) {
+            mStorages[static_cast<u32>( storage )] = CreateStorage( GetParticleGpuStorageName( storage ), bytes );
         } };
 
-        set( ParticleGpuStorage::ePool, "ParticleGpu_Pool", usize{ kGpuParticlePoolCapacity } * sizeof( ParticleGpuState ) );
-        set( ParticleGpuStorage::eDeadList, "ParticleGpu_DeadList", usize{ kGpuParticlePoolCapacity } * sizeof( u32 ) );
-        set( ParticleGpuStorage::eAliveLists, "ParticleGpu_AliveLists", usize{ kGpuParticlePoolCapacity } * 2 * sizeof( u32 ) );
-        set( ParticleGpuStorage::eCounters, "ParticleGpu_Counters", sizeof( ParticleGpuCounters ) );
-        set( ParticleGpuStorage::eLiveCounts, "ParticleGpu_LiveCounts", usize{ kGpuParticleCountWords } * sizeof( u32 ) );
-        set( ParticleGpuStorage::eEmitters, "ParticleGpu_Emitters", usize{ kMaxGpuParticleEmitters } * sizeof( ParticleGpuEmitter ) );
-        set( ParticleGpuStorage::eModules, "ParticleGpu_Modules", usize{ kMaxGpuParticleModuleRows } * sizeof( float4 ) );
-        set( ParticleGpuStorage::eCurves, "ParticleGpu_Curves", usize{ kMaxGpuParticleCurves } * kGpuParticleCurveRows * sizeof( float4 ) );
-        set( ParticleGpuStorage::eSpawns, "ParticleGpu_Spawns", usize{ kMaxGpuParticleEmitters } * sizeof( ParticleGpuSpawnRequest ) );
-        set( ParticleGpuStorage::eCollisionFrame, "ParticleGpu_CollisionFrame", sizeof( ParticleCollisionFrame ) );
-        set( ParticleGpuStorage::eCollisionDepth, "ParticleGpu_CollisionDepth", usize{ size.x } * size.y * sizeof( f32 ) );
+        set( ParticleGpuStorage::ePool, usize{ kGpuParticlePoolCapacity } * sizeof( ParticleGpuState ) );
+        set( ParticleGpuStorage::eDeadList, usize{ kGpuParticlePoolCapacity } * sizeof( u32 ) );
+        set( ParticleGpuStorage::eAliveLists, usize{ kGpuParticlePoolCapacity } * 2 * sizeof( u32 ) );
+        set( ParticleGpuStorage::eCounters, sizeof( ParticleGpuCounters ) );
+        set( ParticleGpuStorage::eLiveCounts, usize{ kGpuParticleCountWords } * sizeof( u32 ) );
+        set( ParticleGpuStorage::eEmitters, usize{ kMaxGpuParticleEmitters } * sizeof( ParticleGpuEmitter ) );
+        set( ParticleGpuStorage::eModules, usize{ kMaxGpuParticleModuleRows } * sizeof( float4 ) );
+        set( ParticleGpuStorage::eCurves, usize{ kMaxGpuParticleCurves } * kGpuParticleCurveRows * sizeof( float4 ) );
+        set( ParticleGpuStorage::eSpawns, usize{ kMaxGpuParticleEmitters } * sizeof( ParticleGpuSpawnRequest ) );
+        set( ParticleGpuStorage::eCollisionFrame, sizeof( ParticleCollisionFrame ) );
+        set( ParticleGpuStorage::eCollisionDepth, usize{ size.x } * size.y * sizeof( f32 ) );
+
+        // Sized as meshes are used ( PackMeshes ).
+        set( ParticleGpuStorage::eMeshes, sizeof( ParticleGpuMesh ) );
+        set( ParticleGpuStorage::eMeshData, sizeof( float4 ) );
+        set( ParticleGpuStorage::ePalettes, sizeof( float4x4 ) );
     }
 
     auto ParticleGpuWorld::GetStorage( ParticleGpuStorage storage ) const -> const eastl::shared_ptr<FGSharedBufferStorage> & {
@@ -261,13 +280,107 @@ namespace mikoto::particles {
         return count;
     }
 
-    auto ParticleGpuWorld::Prepare( FGResourcePreparationContext &, Blackboard & ) -> void {
+    auto ParticleGpuWorld::AddMesh( const ParticleMeshPose &pose ) -> u32 {
+        mMeshes.push_back( {
+            .mToEmitter = pose.mToEmitter,
+            .mNormalToEmitter = pose.mNormalToEmitter,
+            .mPaletteFirst = as<u32>( mPalettes.size() ),
+            .mPaletteCount = as<u32>( pose.mPalette.size() ),
+        } );
+
+        mMeshTables.push_back( pose.mTable );
+        mPalettes.insert( mPalettes.end(), pose.mPalette.begin(), pose.mPalette.end() );
+
+        return as<u32>( mMeshes.size() );
+    }
+
+    auto ParticleGpuWorld::PackTable( const ParticleMeshTable &table ) -> void {
+        const auto &positions{ table.GetMesh().GetCollisionVertices() };
+        const auto normals{ table.GetNormals() };
+
+        for ( const auto &triangle: table.GetTriangles() ) {
+            mMeshData.push_back( AsRow( triangle.mVertices.x, triangle.mVertices.y, triangle.mVertices.z, triangle.mAlias ) );
+            mMeshData.push_back( float4{ triangle.mThreshold, 0.0f, 0.0f, 0.0f } );
+        }
+
+        for ( usize index{}; index < normals.size(); ++index ) {
+            mMeshData.push_back( float4{ positions[index], 1.0f } );
+            mMeshData.push_back( float4{ normals[index], 0.0f } );
+        }
+
+        if ( !table.IsSkinned() ) {
+            return;
+        }
+
+        for ( const auto &skin: table.GetMesh().GetSkinningVertices() ) {
+            mMeshData.push_back( AsRow( skin.mJoints0.x, skin.mJoints0.y, skin.mJoints0.z, skin.mJoints0.w ) );
+            mMeshData.push_back( skin.mWeights0 );
+            mMeshData.push_back( AsRow( skin.mJoints1.x, skin.mJoints1.y, skin.mJoints1.z, skin.mJoints1.w ) );
+            mMeshData.push_back( skin.mWeights1 );
+        }
+    }
+
+    auto ParticleGpuWorld::PackMeshes( FGResourcePreparationContext &context, const ParticleGpuWorldInfo &info ) -> void {
+        if ( mMeshes.empty() ) {
+            return;
+        }
+
+        const auto find{ [this]( const ParticleMeshTableHandle &table ) {
+            return eastl::find_if( mPackedTables.begin(), mPackedTables.end(), [&table]( const PackedTable &packed ) { return packed.mTable == table; } );
+        } };
+
+        const bool packed{ eastl::all_of( mMeshTables.begin(), mMeshTables.end(), [&]( const auto &table ) { return find( table ) != mPackedTables.end(); } ) };
+
+        // A mesh joined: pack the tables in use now, which drops the ones no longer used.
+        if ( !packed ) {
+            mPackedTables.clear();
+            mMeshData.clear();
+
+            for ( const auto &table: mMeshTables ) {
+                if ( find( table ) != mPackedTables.end() ) {
+                    continue;
+                }
+
+                const auto first{ as<u32>( mMeshData.size() ) };
+                const auto vertices{ first + as<u32>( table->GetTriangles().size() ) * kGpuParticleMeshTriangleRows };
+
+                mPackedTables.push_back( {
+                    .mTable = table,
+                    .mTriangleFirst = first,
+                    .mVertexFirst = vertices,
+                    .mSkinFirst = vertices + as<u32>( table->GetNormals().size() ) * kGpuParticleMeshVertexRows,
+                } );
+
+                PackTable( *table );
+            }
+
+            ( void )context.EnsureBufferCapacity( info.Get( ParticleGpuStorage::eMeshData ), mMeshData.size() * sizeof( float4 ) );
+        }
+
+        for ( usize index{}; index < mMeshes.size(); ++index ) {
+            const auto &table{ *find( mMeshTables[index] ) };
+            auto &mesh{ mMeshes[index] };
+            mesh.mTriangleFirst = table.mTriangleFirst;
+            mesh.mTriangleCount = as<u32>( table.mTable->GetTriangles().size() );
+            mesh.mVertexFirst = table.mVertexFirst;
+            mesh.mVertexCount = as<u32>( table.mTable->GetNormals().size() );
+            mesh.mSkinFirst = table.mSkinFirst;
+        }
+
+        ( void )context.EnsureBufferCapacity( info.Get( ParticleGpuStorage::eMeshes ), mMeshes.size() * sizeof( ParticleGpuMesh ) );
+        ( void )context.EnsureBufferCapacity( info.Get( ParticleGpuStorage::ePalettes ), eastl::max<usize>( mPalettes.size(), 1 ) * sizeof( float4x4 ) );
+    }
+
+    auto ParticleGpuWorld::Prepare( FGResourcePreparationContext &context, Blackboard &blackboard ) -> void {
         MKT_BEGIN_PROFILER();
 
         mEmitters.clear();
         mModules.clear();
         mCurves.clear();
         mSpawns.clear();
+        mMeshes.clear();
+        mMeshTables.clear();
+        mPalettes.clear();
         mSpawnTotal = 0;
         mLiveBound = 0;
         mCollisionUsed = false;
@@ -296,6 +409,8 @@ namespace mikoto::particles {
             if ( !tag.IsActive() ) {
                 continue;
             }
+
+            u32 mesh{};// The simulator's record, added by its first emitter that needs it.
 
             for ( const auto &instance: simulator.GetInstances() ) {
                 if ( !instance.GetEmitter() || instance.GetSimulationMode() != ParticleSimulationMode::eGpu ||
@@ -348,6 +463,11 @@ namespace mikoto::particles {
                 emitter.mStep = static_cast<f32>( ParticleEmitterInstance::kFixedStep );
                 emitter.mSeed = instance.GetAppliedSeed();
 
+                if ( work.mSpawns > 0 && description.UsesMesh() && simulator.GetMeshPose().IsValid() ) {
+                    mesh = mesh != 0 ? mesh : AddMesh( simulator.GetMeshPose() );
+                    emitter.mMesh = mesh;
+                }
+
                 if ( work.mSpawns > 0 ) {
                     mSpawns.push_back( {
                         .mSlot = slot,
@@ -384,19 +504,15 @@ namespace mikoto::particles {
 
         mEmitters.resize( mSlots.size() );
         mLiveBound = eastl::min( mLiveBound, kGpuParticlePoolCapacity );
+
+        PackMeshes( context, blackboard.Get<ParticleGpuWorldInfo>() );
     }
 
     auto ParticleGpuWorld::RegisterWorldGraph( FrameGraph &graph ) -> void {
         auto &info{ graph.GetOrCreate<ParticleGpuWorldInfo>() };
 
-        static constexpr core::cstr kNames[kParticleGpuStorageCount]{
-            "ParticleGpu_Pool", "ParticleGpu_DeadList", "ParticleGpu_AliveLists", "ParticleGpu_Counters", "ParticleGpu_LiveCounts",
-            "ParticleGpu_Emitters", "ParticleGpu_Modules", "ParticleGpu_Curves", "ParticleGpu_Spawns",
-            "ParticleGpu_CollisionFrame", "ParticleGpu_CollisionDepth"
-        };
-
         for ( u32 index{}; index < kParticleGpuStorageCount; ++index ) {
-            info.mBuffers[index] = graph.ImportBuffer( kNames[index], [this, index] {
+            info.mBuffers[index] = graph.ImportBuffer( kStorageNames[index], [this, index] {
                 return mStorages[index];
             } );
         }
@@ -412,6 +528,9 @@ namespace mikoto::particles {
             .CopyDestination( info.Get( eModules ) )
             .CopyDestination( info.Get( eCurves ) )
             .CopyDestination( info.Get( eSpawns ) )
+            .CopyDestination( info.Get( eMeshes ) )
+            .CopyDestination( info.Get( eMeshData ) )
+            .CopyDestination( info.Get( ePalettes ) )
             .Executes( [this]( TransferContext &context, Blackboard &blackboard ) {
                 const auto &data{ blackboard.Get<ParticleGpuWorldInfo>() };
 
@@ -419,6 +538,12 @@ namespace mikoto::particles {
                 context.UploadArray( data.Get( eModules ), 0, mModules );
                 context.UploadArray( data.Get( eCurves ), 0, mCurves );
                 context.UploadArray( data.Get( eSpawns ), 0, mSpawns );
+                context.UploadArray( data.Get( eMeshes ), 0, mMeshes );
+                context.UploadArray( data.Get( ePalettes ), 0, mPalettes );
+
+                // Tables stay on the GPU until another mesh joins.
+                context.UploadArray( data.Get( eMeshData ), 0, mMeshData );
+                mMeshData = {};
             } ) );
 
         graph.AddTask( FGTask::Compute( "ParticleGpu_Frame" )
@@ -505,6 +630,9 @@ namespace mikoto::particles {
             .Reads( info.Get( eModules ) )
             .Reads( info.Get( eCurves ) )
             .Reads( info.Get( eSpawns ) )
+            .Reads( info.Get( eMeshes ) )
+            .Reads( info.Get( eMeshData ) )
+            .Reads( info.Get( ePalettes ) )
             .ReadsWrites( info.Get( ePool ) )
             .ReadsWrites( info.Get( eDeadList ) )
             .ReadsWrites( info.Get( eAliveLists ) )
@@ -519,6 +647,9 @@ namespace mikoto::particles {
 
                 context.Bind( data.mSpawnPipeline );
                 context.SetParameters( SpawnParameters{
+                    .mMeshes = context.GetAddress( data.Get( eMeshes ) ),
+                    .mMeshData = context.GetAddress( data.Get( eMeshData ) ),
+                    .mPalettes = context.GetAddress( data.Get( ePalettes ) ),
                     .mPool = context.GetAddress( data.Get( ePool ) ),
                     .mDeadList = context.GetAddress( data.Get( eDeadList ) ),
                     .mAliveLists = context.GetAddress( data.Get( eAliveLists ) ),

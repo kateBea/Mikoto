@@ -19,6 +19,9 @@
 #include "ParticleGpu.slang"
 
 struct SpawnParameters {
+    Pointer mMeshes;
+    Pointer mMeshData;
+    Pointer mPalettes;
     Pointer mPool;
     Pointer mDeadList;
     Pointer mAliveLists;
@@ -116,9 +119,16 @@ void main( uint3 thread : SV_DispatchThreadID ) {
     state.mLocalPosition = 0;
     state.mLocalDirection = float3( 0, 1, 0 );
     state.mSpeed = 0;
+    state.mLocalNormal = 0;
+
+    ParticleMeshBuffers meshes;
+    meshes.mMeshes = parameters.mMeshes;
+    meshes.mMeshData = parameters.mMeshData;
+    meshes.mPalettes = parameters.mPalettes;
+    meshes.mMesh = emitter.mMesh;
 
     for ( uint module = 0; module < emitter.mSpawnCount; ++module ) {
-        EvaluateSpawnModule( parameters.mModules, emitter.mSpawnFirst + module * kGpuParticleModuleRows, state, random );
+        EvaluateSpawnModule( parameters.mModules, emitter.mSpawnFirst + module * kGpuParticleModuleRows, meshes, state, random );
     }
 
     // Into world space. The emitter's scale moves positions but never changes speeds.

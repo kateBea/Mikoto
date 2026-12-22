@@ -116,6 +116,28 @@ namespace mikoto::particles {
         ApplyParameters();
     }
 
+    auto ParticleSimulatorComponent::SetMeshSource( const core::u64 actor ) -> void {
+        mMeshSource = actor;
+    }
+
+    auto ParticleSimulatorComponent::SetMeshPose( ParticleMeshPose pose ) -> void {
+        mMeshPose = eastl::move( pose );
+    }
+
+    auto ParticleSimulatorComponent::UsesMesh() const -> bool {
+        return eastl::any_of( mInstances.begin(), mInstances.end(), []( const ParticleEmitterInstance &instance ) {
+            return instance.GetEmitter() && instance.GetEmitter()->GetDescription().UsesMesh();
+        } );
+    }
+
+    auto ParticleSimulatorComponent::GetMeshSource() const -> core::u64 {
+        return mMeshSource;
+    }
+
+    auto ParticleSimulatorComponent::GetMeshPose() const -> const ParticleMeshPose & {
+        return mMeshPose;
+    }
+
     auto ParticleSimulatorComponent::SetSimulationMode( ParticleSimulationMode mode ) -> void {
         mSimulationMode = mode == ParticleSimulationMode::eGpu ? mode : ParticleSimulationMode::eCpu;
         for ( auto &instance: mInstances ) {
@@ -133,7 +155,7 @@ namespace mikoto::particles {
         }
 
         for ( auto &instance: mInstances ) {
-            instance.Update( timeStep, world, seed++ );
+            instance.Update( timeStep, world, seed++, &mMeshPose );
         }
     }
 

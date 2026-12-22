@@ -46,6 +46,7 @@
 
 #include <Renderer/Core/FrameGraphTypes.hh>
 #include <Renderer/Core/WorldRenderExtension.hh>
+#include <Particles/ParticleMeshSampling.hh>
 #include <Particles/ParticleModules.hh>
 #include <Particles/ParticleTypes.hh>
 
@@ -75,6 +76,12 @@ namespace mikoto::particles {
 
     // A curve: a header row ( key count ), two rows of key times, then one row per key value.
     inline constexpr core::u32 kGpuParticleCurveRows{ 3 + ParticleCurve::kMaxKeys };
+
+    // Sampling tables as float4 rows ( ParticleGpuMesh ): two a triangle, two a vertex, and four
+    // more for a skinned vertex.
+    inline constexpr core::u32 kGpuParticleMeshTriangleRows{ 2 };
+    inline constexpr core::u32 kGpuParticleMeshVertexRows{ 2 };
+    inline constexpr core::u32 kGpuParticleMeshSkinRows{ 4 };
 
     // The main view's depth, copied each frame at this size for collisions one frame later.
     inline constexpr core::uint2 kParticleCollisionDepthSize{ 480, 270 };
@@ -110,8 +117,24 @@ namespace mikoto::particles {
 
         core::f32 mStep{};// Seconds per fixed step.
         core::u32 mSeed{};
+        core::u32 mMesh{};// Record of the mesh it emits from + 1; 0 without one.
         core::u32 mPadding0{};
-        core::u32 mPadding1{};
+    };
+
+    // The mesh one simulator emits from this frame: its placement, and where its table's rows start.
+    struct ParticleGpuMesh {
+        core::float4x4 mToEmitter{ 1.0f };
+        core::float4x4 mNormalToEmitter{ 1.0f };
+
+        core::u32 mTriangleFirst{};
+        core::u32 mTriangleCount{};
+        core::u32 mVertexFirst{};
+        core::u32 mVertexCount{};
+
+        core::u32 mSkinFirst{};
+        core::u32 mPaletteFirst{};
+        core::u32 mPaletteCount{};// 0 for a mesh in its rest pose.
+        core::u32 mPadding0{};
     };
 
     struct ParticleGpuSpawnRequest {
@@ -157,6 +180,9 @@ namespace mikoto::particles {
         eSpawns,
         eCollisionFrame,
         eCollisionDepth,
+        eMeshes,  // Per simulator that emits from a mesh.
+        eMeshData,// The sampling tables; grows with the meshes in use.
+        ePalettes,// Skinning palettes of the animated ones, uploaded each frame.
 
         eCount
     };
@@ -182,6 +208,9 @@ namespace mikoto::particles {
             return mBuffers[static_cast<core::u32>( storage )];
         }
     };
+
+    // Buffer names by ParticleGpuStorage, for the world's graph and the views that import them.
+    MKT_NODISCARD auto GetParticleGpuStorageName( ParticleGpuStorage storage ) -> core::cstr;
 
     class ParticleGpuWorld final : public renderer::IWorldRenderExtension, public core::INonCopyable, public core::INonMoveable {
     public:
@@ -234,6 +263,14 @@ namespace mikoto::particles {
         auto LowerCurve( const ParticleCurve &curve ) -> core::u32;
         auto LowerStack( const eastl::vector<ParticleModule> &stack ) -> core::u32;
 
+        // Adds this frame's record for a mesh; returns its number + 1 ( ParticleGpuEmitter::mMesh ).
+        auto AddMesh( const ParticleMeshPose &pose ) -> core::u32;
+
+        // Packs the tables this frame's records use, unless they are already on the GPU, points the
+        // records at them and sizes the buffers.
+        auto PackMeshes( renderer::FGResourcePreparationContext &context, const ParticleGpuWorldInfo &info ) -> void;
+        auto PackTable( const ParticleMeshTable &table ) -> void;
+
     private:
         const scene::World *mWorld{};
         eastl::array<eastl::shared_ptr<renderer::FGSharedBufferStorage>, kParticleGpuStorageCount> mStorages{};
@@ -246,8 +283,22 @@ namespace mikoto::particles {
         eastl::vector<core::float4> mModules{};
         eastl::vector<core::float4> mCurves{};
         eastl::vector<ParticleGpuSpawnRequest> mSpawns{};
+        eastl::vector<ParticleGpuMesh> mMeshes{};
+        eastl::vector<core::float4x4> mPalettes{};
         core::u32 mSpawnTotal{};
         core::u32 mLiveBound{};
+
+        // Where a table's rows are in the mesh data; holding the table keeps its address its own.
+        struct PackedTable {
+            ParticleMeshTableHandle mTable{};
+            core::u32 mTriangleFirst{};
+            core::u32 mVertexFirst{};
+            core::u32 mSkinFirst{};
+        };
+
+        eastl::vector<ParticleMeshTableHandle> mMeshTables{};// Per record of mMeshes.
+        eastl::vector<PackedTable> mPackedTables{};
+        eastl::vector<core::float4> mMeshData{};// Rows waiting for upload; emptied by it.
         bool mCollisionUsed{};
 
         // Live particles are positioned relative to the world's origin: when it moves, the

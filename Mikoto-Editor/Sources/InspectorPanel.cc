@@ -93,6 +93,7 @@
 
 #include <Renderer/Core/MeshRenderData.hh>
 #include <Particles/ParticleEmitter.hh>
+#include <Particles/ParticleWorldSystem.hh>
 #include <Renderer/RayTracing/RayTracing.hh>
 
 #include <Scene/Component.hh>
@@ -6337,6 +6338,49 @@ namespace mikoto::editor {
         ImGui::End();
     }
 
+    // The actor whose mesh the effect's mesh location modules emit from, and the mesh found there.
+    static auto DrawParticleMeshSource( particles::ParticleSimulatorComponent &simulator, const scene::Actor &owner, scene::World &world ) -> void {
+        if ( !simulator.UsesMesh() || !BeginParticleSettingsRows( "##ParticleMeshSource" ) ) {
+            return;
+        }
+
+        const auto source{ simulator.GetMeshSource() };
+        const auto *chosen{ source != 0 ? world.FindByID( source ) : nullptr };
+        const auto ownLabel{ MKT_LOC( "particle_mesh_source_self" ) };
+        const auto preview{ source == 0 ? ownLabel : chosen ? chosen->GetComponent<scene::TagComponent>().GetTag() : MKT_LOC( "particle_mesh_source_missing" ) };
+
+        if ( ImGui::BeginCombo( ParticleControlRow( "particle_mesh_source" ).c_str(), preview.c_str() ) ) {
+            if ( ImGui::Selectable( ownLabel.c_str(), source == 0 ) ) {
+                simulator.SetMeshSource( 0 );
+            }
+
+            for ( const auto [entity, tag]: world.GetRegistry().view<scene::TagComponent>().each() ) {
+                ImGui::PushID( static_cast<core::i32>( entity ) );
+
+                if ( ImGui::Selectable( tag.GetTag().c_str(), source == tag.GetGuid() ) ) {
+                    simulator.SetMeshSource( tag.GetGuid() );
+                }
+
+                ImGui::PopID();
+            }
+
+            ImGui::EndCombo();
+        }
+
+        ( void )ParticleControlRow( "particle_mesh_found" );
+
+        if ( const auto *found{ particles::FindParticleMesh( world, owner, simulator ) } ) {
+            ImGui::TextDisabled( "%s", found->GetComponent<scene::TagComponent>().GetTag().c_str() );
+        }
+        else {
+            ImGui::PushStyleColor( ImGuiCol_Text, ImVec4{ 1.0f, 0.6f, 0.3f, 1.0f } );
+            ImGui::TextWrapped( "%s", MKT_LOC( "particle_mesh_none" ).c_str() );
+            ImGui::PopStyleColor();
+        }
+
+        ImGui::EndTable();
+    }
+
     auto InspectorPanel::DrawParticleSimulatorComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
         auto &simulator{ entity.GetComponent<particles::ParticleSimulatorComponent>() };
@@ -6439,6 +6483,10 @@ namespace mikoto::editor {
         }
 
         DrawParticleOverrides( simulator );
+
+        if ( mState->mActiveScene ) {
+            DrawParticleMeshSource( simulator, entity, *mState->mActiveScene );
+        }
 
         const auto label{ []( core::usize index ) {
             return string::Format( "{} {}", MKT_LOC( "particle_simulation_particle_emitter" ), index + 1 );

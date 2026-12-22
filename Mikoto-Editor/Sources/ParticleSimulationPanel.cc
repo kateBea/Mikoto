@@ -455,6 +455,11 @@ namespace mikoto::editor {
 
         const auto step{ mStep ? 1.0f / 60.0f : glm::clamp( timeStep, 0.0f, 0.1f ) * mSpeed };
         const auto emitterWorld{ glm::translate( core::float4x4{ 1.0f }, core::float3{ 0, renderer::kPreviewStageElevation, 0 } ) };
+
+        if ( simulator.UsesMesh() && !simulator.GetMeshPose().IsValid() ) {
+            simulator.SetMeshPose( MakePreviewMesh( emitterWorld ) );
+        }
+
         simulator.Update( step, emitterWorld, 1 );
         if ( mStep || eastl::any_of( instances.begin(), instances.end(), isPlaying ) ) {
             mElapsed += step;
@@ -487,6 +492,30 @@ namespace mikoto::editor {
         if ( const auto output{ mRenderer->GetFinalImage() } ) {
             ImGui::GetWindowDrawList()->AddImage( imgui::ImGuiService::Get()->GetTextureID( output ), origin, { origin.x + width, origin.y + height } );
         }
+    }
+
+    auto ParticleSimulationPanel::MakePreviewMesh( const core::float4x4 &emitter ) const -> ParticleMeshPose {
+        static constexpr core::f32 kPreviewMeshHeight{ 0.75f };
+
+        const auto model{ mEditorState->GetPrefab( PrefabModelType::eSphere ) };
+
+        if ( !model || model->GetMeshNodeCount() == 0 || model->GetMeshNode( 0 ).GetCollisionVertices().empty() ) {
+            return {};
+        }
+
+        const auto &node{ model->GetMeshNode( 0 ) };
+        const auto bounds{ node.GetTransformedBounds( core::float4x4{ 1.0f } ) };
+        const auto extent{ bounds.mMaximum - bounds.mMinimum };
+        const auto size{ glm::max( extent.x, glm::max( extent.y, extent.z ) ) };
+
+        if ( size <= 0.0f ) {
+            return {};
+        }
+
+        const auto placement{ glm::translate( emitter, core::float3{ 0.0f, kPreviewMeshHeight, 0.0f } ) * glm::scale( core::float4x4{ 1.0f }, core::float3{ 1.0f / size } ) *
+                              glm::translate( core::float4x4{ 1.0f }, -( bounds.mMinimum + bounds.mMaximum ) * 0.5f ) };
+
+        return ParticleMeshPose::Create( eastl::make_shared<const ParticleMeshTable>( model, node ), placement, emitter );
     }
 
     auto ParticleSimulationPanel::DrawUserParameters() -> void {

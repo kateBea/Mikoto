@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include "Luminance.slang"
+
 // Options.y carries the enabled hybrid shadow sample count (zero disables it).
 // Average the full direct-light estimator so finite emitter sampling retains
 // its original energy as the sample budget increases. Each light's visibility
@@ -104,18 +106,17 @@ void RenderPathAovs( uint2 pixel, uint previousSamples, uint samples ) {
 // colour stays. The cap is the user's ( Parameters.mSampling.x ) or, in auto mode, a multiple of the
 // pixel's running mean ( mSampling.y ), which leaves converged highlights alone and only trims the
 // rare paths far above their pixel. Both bias the estimate towards darker.
-static const float3 kRec709Luminance = float3( 0.2126, 0.7152, 0.0722 );
 static const float kMinFireflyCap = 1.0e-4;
 
 float GetFireflyCap( float3 runningMean, bool hasHistory ) {
     if ( Parameters.mSampling.y > 0.0 ) {
-        return hasHistory ? max( dot( runningMean, kRec709Luminance ) * Parameters.mSampling.y, kMinFireflyCap ) : 0.0;
+        return hasHistory ? max( GetLuminance( runningMean ) * Parameters.mSampling.y, kMinFireflyCap ) : 0.0;
     }
     return Parameters.mSampling.x;
 }
 
 float3 ClampFirefly( float3 value, float cap ) {
-    float luminance = dot( value, kRec709Luminance );
+    float luminance = GetLuminance( value );
     return cap > 0.0 && luminance > cap ? value * ( cap / luminance ) : value;
 }
 
@@ -254,7 +255,7 @@ void RenderRawLighting( uint2 pixel ) {
             float unusedHitDistance;
             float3 value = lambda.ToRgb( throughput * TracePathWithHitDistance( origin, direction, random, maxDepth, isFullPathTracingEnabled, previous, lambda, unusedHitDistance ) );
             value = ClampFirefly( value, fireflyCap );
-            float luminance = dot( value, kRec709Luminance );
+            float luminance = GetLuminance( value );
             squaredLuminanceSum += luminance * luminance;
             sum += value;
         }
@@ -268,7 +269,7 @@ void RenderRawLighting( uint2 pixel ) {
     if ( isAdaptive ) {
         float count = float( previousSamples + samples );
         float squared = ( stats.y * float( previousSamples ) + squaredLuminanceSum ) / max( count, 1.0 );
-        RayImages[statsImage][pixel] = float4( count, squared, dot( lighting, kRec709Luminance ), 0.0 );
+        RayImages[statsImage][pixel] = float4( count, squared, GetLuminance( lighting ), 0.0 );
     }
 
     // Full paths expose accumulated scene-linear radiance in both outputs;

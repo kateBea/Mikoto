@@ -23,6 +23,7 @@
 #include "base/Bloom_Helpers.slang"
 #include "base/Camera_Helpers.slang"
 #include "base/ChromaticAberration_Helpers.slang"
+#include "base/Lightness.slang"
 #include "base/Memory_Helpers.slang"
 #include "base/Tonemap_Helpers.slang"
 
@@ -47,7 +48,7 @@ struct DrawParams {
     uint mVisualizeDepthOfField;
     Pointer mExposureHistory;
     uint mAutoExposureEnabled;
-    uint mPadding;
+    uint mLuminanceView;// kLuminanceView*
     DisplayOutput mOutput;
     float mAberrationWidth; // the fringe's width at a corner, percent of the half-diagonal; zero: off
     float mAberrationStart; // field height the fringe starts at ( 0 centre, 1 corner )
@@ -57,6 +58,31 @@ MKT_DECLARE_SAMPLERS samplers;
 MKT_DECLARE_TEXTURE_SRV( Texture2D ) textures;
 
 MKT_DECLARE_PUSH_CONSTANT( DrawParams, parameters );
+
+// Views of the image's brightness, mirroring renderer::LuminanceView: the grey of each pixel's
+// luminance, the grey that looks as bright as its colour, and how many stops lie between the two.
+static const uint kLuminanceViewOff = 0;
+static const uint kLuminanceViewLuminance = 1;
+static const uint kLuminanceViewLightness = 2;
+
+// The difference runs from black over orange at half this many stops to white, which only
+// saturated blues reach.
+static const float kLightnessViewStops = 2.25;
+static const float3 kLightnessViewMiddle = float3( 1.0, 0.3, 0.03 );
+
+float4 ShowLuminance( float3 color, float exposure ) {
+    float luminance = GetLuminance( max( color, 0.0 ) );
+    float scale = GetLightnessScale( color );
+
+    if ( parameters.mLuminanceView == kLuminanceViewLuminance || parameters.mLuminanceView == kLuminanceViewLightness ) {
+        float grey = parameters.mLuminanceView == kLuminanceViewLightness ? luminance * scale : luminance;
+        return ApplyToneMapping( float4( float3( grey ), 1.0 ), parameters.mToneMapType, exposure, parameters.mOutput );
+    }
+
+    float position = saturate( log2( scale ) / kLightnessViewStops );
+    float3 ramp = position < 0.5 ? kLightnessViewMiddle * ( 2.0 * position ) : lerp( kLightnessViewMiddle, float3( 1.0 ), 2.0 * position - 1.0 );
+    return float4( EncodeDisplay( ramp, parameters.mOutput ), 1.0 );
+}
 
 // HDR scene colour with its bloom, as the lens sees it.
 struct TonemapSource : IChromaticAberrationSource {
@@ -106,6 +132,12 @@ FSOutput main( FSInput input ) {
     if ( parameters.mAutoExposureEnabled != 0 && parameters.mExposureHistory != 0 ) {
         exposure = LoadBufferValue<float4>( parameters.mExposureHistory, 0 ).z;
     }
+
+    if ( parameters.mLuminanceView != kLuminanceViewOff ) {
+        output.mColor = ShowLuminance( color.rgb, exposure );
+        return output;
+    }
+
     output.mColor = ApplyToneMapping( color, parameters.mToneMapType, exposure, parameters.mOutput );
 
     return output;

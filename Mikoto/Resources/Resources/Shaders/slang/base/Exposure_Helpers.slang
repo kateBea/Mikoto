@@ -52,6 +52,8 @@ struct ExposureParameters {
     float mIso;
     float mLensTransmission;
     float mPreExposure;// the radiance's fixed scale ( kPhotometricScale ): shader units = nits × mPreExposure
+    float mPerceivedLightness;// 0 meters luminance, 1 how bright colours look ( Lightness.slang )
+    uint mPadding;
 };
 
 // Physical camera exposure value at ISO 100 for aperture N, shutter time t and sensitivity S:

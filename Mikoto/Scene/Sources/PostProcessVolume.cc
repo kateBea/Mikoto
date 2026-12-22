@@ -37,6 +37,7 @@ namespace mikoto::scene {
         settings.mSpeedUp = std::clamp( settings.mSpeedUp, 0.01f, 20.0f );
         settings.mSpeedDown = std::clamp( settings.mSpeedDown, 0.01f, 20.0f );
         settings.mMiddleGrey = std::clamp( settings.mMiddleGrey, 0.01f, 1.0f );
+        settings.mPerceivedLightness = std::clamp( settings.mPerceivedLightness, 0.0f, 1.0f );
         settings.mHistogramMinimum = std::clamp( settings.mHistogramMinimum, -24.0f, 31.0f );
         settings.mHistogramMaximum = std::clamp( settings.mHistogramMaximum, settings.mHistogramMinimum + 0.01f, 32.0f );
         settings.mShutterSeconds = std::clamp( settings.mShutterSeconds, 1.0f / 32000.0f, 60.0f );
@@ -65,6 +66,7 @@ namespace mikoto::scene {
         node["SpeedUp"] = settings.mSpeedUp;
         node["SpeedDown"] = settings.mSpeedDown;
         node["MiddleGrey"] = settings.mMiddleGrey;
+        node["PerceivedLightness"] = settings.mPerceivedLightness;
         node["HistogramMinimum"] = settings.mHistogramMinimum;
         node["HistogramMaximum"] = settings.mHistogramMaximum;
         node["ShutterSeconds"] = settings.mShutterSeconds;
@@ -90,6 +92,7 @@ namespace mikoto::scene {
         settings.mSpeedUp = node["SpeedUp"].as<core::f32>( settings.mSpeedUp );
         settings.mSpeedDown = node["SpeedDown"].as<core::f32>( settings.mSpeedDown );
         settings.mMiddleGrey = node["MiddleGrey"].as<core::f32>( settings.mMiddleGrey );
+        settings.mPerceivedLightness = node["PerceivedLightness"].as<core::f32>( settings.mPerceivedLightness );
         settings.mHistogramMinimum = node["HistogramMinimum"].as<core::f32>( settings.mHistogramMinimum );
         settings.mHistogramMaximum = node["HistogramMaximum"].as<core::f32>( settings.mHistogramMaximum );
         settings.mShutterSeconds = node["ShutterSeconds"].as<core::f32>( settings.mShutterSeconds );

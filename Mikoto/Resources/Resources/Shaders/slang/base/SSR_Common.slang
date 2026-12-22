@@ -20,6 +20,7 @@
 #include "Base.slang"
 #include "Memory_Helpers.slang"
 #include "Camera_Helpers.slang"
+#include "Luminance.slang"
 
 // Stachowiak / Uludag, SIGGRAPH 2015. The normalized BRDF/PDF estimator is the
 // important distinction from blurring mirror reflections after tracing.
@@ -42,9 +43,6 @@ static const float kSsrVarianceClipGamma = 1.25;
 
 // Compatible neighbours with hits needed before a lone bright reflection counts as a sparkle.
 static const uint kSsrSparkleNeighbours = 3;
-
-// Rec. 709 luma weights.
-static const float3 kSsrLuma = float3( 0.2126, 0.7152, 0.0722 );
 
 struct SsrFrame {
     float4x4 mInverseView;
@@ -191,7 +189,7 @@ float3 SsrDecodeNormal( float2 packed ) {
 // A ray that happens to hit a lamp or a sunlit patch counts for about as much as a dark one,
 // so one bright sample cannot light up a pixel on its own.
 float SsrToneWeight( float3 radiance ) {
-    return 1.0 / ( 1.0 + dot( max( radiance, 0 ), kSsrLuma ) );
+    return 1.0 / ( 1.0 + GetLuminance( max( radiance, 0 ) ) );
 }
 
 bool SsrInside( float2 uv ) {

@@ -61,7 +61,7 @@ DofSprite GetHighlight( int2 halfPixel, DofFrame frame ) {
     for ( uint index = 0; index < kBilinearTapCount; ++index ) {
         int2 source = halfPixel * 2 + int2( index & 1, index >> 1 );
         samples[index] = float4( DofClampColor( DofLoad( parameters.mColor, source ).rgb ), 0.5 * GetFullCoC( DofLoad( parameters.mDepth, source ).x, frame ) );
-        brightest = DofLuminance( samples[index].rgb ) > DofLuminance( samples[brightest].rgb ) ? index : brightest;
+        brightest = GetLuminance( samples[index].rgb ) > GetLuminance( samples[brightest].rgb ) ? index : brightest;
     }
 
     float coc = samples[brightest].a;
@@ -71,7 +71,7 @@ DofSprite GetHighlight( int2 halfPixel, DofFrame frame ) {
 
     for ( uint index = 0; index < kBilinearTapCount; ++index ) {
         float similarity = saturate( 1.0 - abs( samples[index].a - coc ) / max( kSameBlur * abs( coc ), kDofFocusRadius ) );
-        float luminance = DofLuminance( samples[index].rgb ) * similarity;
+        float luminance = GetLuminance( samples[index].rgb ) * similarity;
         light += samples[index].rgb * similarity / float( kBilinearTapCount );
         center += ( float2( index & 1, index >> 1 ) + 0.5 ) * 0.5 * luminance;
         total += luminance;
@@ -115,10 +115,10 @@ void main( uint3 thread : SV_DispatchThreadID ) {
         for ( uint tap = 0; tap < kSurroundingsTaps; ++tap ) {
             float angle = 2.0 * kAperturePi * float( tap ) / float( kSurroundingsTaps );
             int2 offset = int2( round( kSurroundingsReach * float2( cos( angle ), sin( angle ) ) ) );
-            surroundings += DofLuminance( DofLoad( parameters.mInput, int2( thread.xy ) + offset ).rgb ) / float( kSurroundingsTaps );
+            surroundings += GetLuminance( DofLoad( parameters.mInput, int2( thread.xy ) + offset ).rgb ) / float( kSurroundingsTaps );
         }
 
-        float luminance = DofLuminance( center.rgb );
+        float luminance = GetLuminance( center.rgb );
         float excess = max( luminance - kHighlightContrast * surroundings, 0.0 );
         float spread = excess / ( kAperturePi * radius * radius * frame.mApertureArea );
         share = excess / max( luminance, 1e-6 ) * smoothstep( kVisibleShare, 2.0 * kVisibleShare, spread / max( surroundings, kDarkestSurroundings ) );

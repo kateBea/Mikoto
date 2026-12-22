@@ -73,12 +73,12 @@ float4 EvaluatePostProcessMaterial( float4 color, PostProcessMaterialData materi
     color.rgb = ApplyColorGrading( color.rgb, material.mGrading );
     // Preserve the existing legacy material adjustment independently of the new
     // calibrated correction/creative grading groups, including old asset files.
-    float luminance = dot( color.rgb, kGradingLuminance );
+    float luminance = GetLuminance( color.rgb );
     float3 saturated = lerp( luminance.xxx, color.rgb, material.mSaturation );
     float3 legacy = max( ( saturated - 0.5 ) * material.mContrast + 0.5, 0.0 ) * material.mTintColor.rgb;
     color.rgb = lerp( color.rgb, legacy, material.mTintColor.a );
     float coordinate = GetColorGradientCoordinate( material.mGradient, uv, 0.0, 0.0, 0.0,
-        depth, dot( color.rgb, kGradingLuminance ) );
+        depth, GetLuminance( color.rgb ) );
     color = ApplyColorGradient( color, material.mGradient, coordinate );
     color.rgb = ApplyBooleanFilmGrain( color.rgb, pixel, parameters.mElapsedSeconds, material.mGrain );
     MaterialGraphInputs graphInput = GetMaterialGraphInputs( uv, float3( 0 ), normal, color );

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "base/Exposure_Helpers.slang"
+#include "base/Lightness.slang"
 
 MKT_DECLARE_PUSH_CONSTANT( ExposureParameters, parameters );
 MKT_DECLARE_TEXTURE_SRV( Texture2D<float4> ) textures;
@@ -29,7 +30,13 @@ void main( uint index : SV_GroupIndex, uint3 pixel : SV_DispatchThreadID ) {
     GroupMemoryBarrierWithGroupSync();
     if ( pixel.x < parameters.mWidth && pixel.y < parameters.mHeight ) {
         float3 color = max( textures[parameters.mSource].Load( int3( pixel.xy, 0 ) ).rgb, 0.0 );
-        float luminance = dot( color, float3( 0.2126, 0.7152, 0.0722 ) );
+        float luminance = GetLuminance( color );
+
+        // Metered by luminance alone, a scene of saturated colours comes out too bright.
+        if ( parameters.mPerceivedLightness > 0.0 ) {
+            luminance *= lerp( 1.0, GetLightnessScale( color ), parameters.mPerceivedLightness );
+        }
+
         // Bins span log2 luminance in nits: the fixed pre-exposure is divided out ( Exposure_Helpers ).
         float nits = luminance / parameters.mPreExposure;
         uint bin = luminance < 1e-6 ? 0u : uint( saturate( ( log2( nits ) - parameters.mMinimumLog ) / parameters.mLogRange ) * float( kExposureInteriorBins ) + 1.0 );

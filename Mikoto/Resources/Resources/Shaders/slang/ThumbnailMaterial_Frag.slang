@@ -17,6 +17,7 @@
 #include "base/Thumbnail_Helpers.slang"
 #include "base/SurfaceShading_Helpers.slang"
 #include "base/Lighting_Helpers.slang"
+#include "base/Luminance.slang"
 #include "openpbr/OpenPbr_Raster.slang"
 #include "base/Bloom_Helpers.slang"
 
@@ -164,7 +165,7 @@ PreviewOutput main( PreviewVertex input, bool front : SV_IsFrontFace ) {
 
     if ( draw.mPreview == kPreviewPostProcess ) {
         // Match PostProcessMaterial::Evaluate, using a lit sphere as its input.
-        float luminance = dot( color, float3( 0.2126, 0.7152, 0.0722 ) );
+        float luminance = GetLuminance( color );
         float3 saturated = lerp( float3( luminance ), color, draw.mPreviewFactors.w );
         float3 graded = max( ( saturated - 0.5 ) * draw.mPreviewFactors.z + 0.5, 0.0 ) * draw.mPreviewTint.rgb;
         color = lerp( color, graded, draw.mPreviewTint.a );

@@ -252,6 +252,11 @@ namespace mikoto::renderer {
             case FinalImageType::eTonemap_Output:
                 return b.Get<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
 
+            // Before vignette and display materials, which would change the greys.
+            case FinalImageType::eLuminance:
+            case FinalImageType::eLightness:
+            case FinalImageType::eLightnessDifference:
+
             case FinalImageType::eClusterHeatmap:
             case FinalImageType::eClusterHeatmapOverlay:
             case FinalImageType::eClusterGrid:

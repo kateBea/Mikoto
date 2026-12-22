@@ -15,6 +15,8 @@
 #ifndef MIKOTO_FILM_GRAIN_HELPERS
 #define MIKOTO_FILM_GRAIN_HELPERS
 
+#include "Luminance.slang"
+
 // Newson, Faraj, Delon, Galerne, "Realistic Film Grain Rendering", IPOL 2017:
 // https://www.ipol.im/pub/art/2017/192/article_lr.pdf
 // Equations (1)-(2), (5) and Algorithm 2: Poisson-distributed discs, lognormal
@@ -157,7 +159,7 @@ float3 ApplyBooleanFilmGrain( float3 color, float2 pixel, float elapsedSeconds, 
     // intensity and a relative residual, preserving HDR headroom.
     float scale = max( 1.0, max( color.r, max( color.g, color.b ) ) );
     float3 intensity = saturate( color / scale );
-    float grey = dot( intensity, float3( 0.2126, 0.7152, 0.0722 ) );
+    float grey = GetLuminance( intensity );
 
     float3 residual = GetFilmGrainResidual( pixel, grey, settings, seed ).xxx;
     if ( settings.mSampling.x > 0 ) {

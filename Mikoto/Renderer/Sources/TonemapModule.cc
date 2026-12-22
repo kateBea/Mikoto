@@ -64,6 +64,10 @@ namespace mikoto::renderer {
         mExposure = exposure;
     }
 
+    auto TonemapModule::SetLuminanceView( const LuminanceView view ) -> void {
+        mLuminanceView = view;
+    }
+
     auto TonemapModule::SetChromaticAberration( const ChromaticAberrationSettings &settings ) -> void {
         mChromaticAberration = settings.Clamped();
     }
@@ -269,7 +273,7 @@ namespace mikoto::renderer {
                     core::u32 mVisualizeDepthOfField{};
                     core::u64 mExposureHistory{};
                     core::u32 mAutoExposureEnabled{};
-                    core::u32 mPadding{};
+                    LuminanceView mLuminanceView{};
 
                     // Mirrors DisplayOutput ( Tonemap_Helpers.slang ).
                     core::u32 mEncoding{};
@@ -295,6 +299,7 @@ namespace mikoto::renderer {
                     .mExposureHistory = postProcessData.mExposureHistory.mHandle
                         ? ctx.GetAddress( postProcessData.mExposureHistory ) : 0u,
                     .mAutoExposureEnabled = postProcessData.mExposureSettings.mEnabled ? 1u : 0u,
+                    .mLuminanceView = mLuminanceView,
                     .mEncoding = core::as<core::u32>( mEncoding ),
                     .mPaperWhite = mDisplay.mPaperWhite,
                     .mPeak = mDisplay.mPeak,

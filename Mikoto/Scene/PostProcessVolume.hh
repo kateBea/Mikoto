@@ -53,6 +53,7 @@ namespace mikoto::scene {
         core::f32 mSpeedUp{ 3.0f };// Adaptation rate toward brighter scenes, inverse seconds.
         core::f32 mSpeedDown{ 1.0f };
         core::f32 mMiddleGrey{ 0.18f };
+        core::f32 mPerceivedLightness{};// 0 meters luminance, 1 how bright colours look ( base/Lightness.slang ).
         core::f32 mHistogramMinimum{ -12.0f };// Log2 luminance.
         core::f32 mHistogramMaximum{ 20.0f };
         core::f32 mShutterSeconds{ 1.0f / 125.0f };

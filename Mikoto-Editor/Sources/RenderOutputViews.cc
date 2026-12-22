@@ -56,6 +56,9 @@ namespace mikoto::editor {
         { renderer::FinalImageType::eOverdraw, "editor_layer_overdraw", "Mesh overdraw", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eDepthPrepass, "editor_layer_depth", "Depth", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::ePBRadiance_Output, "editor_layer_radiance", "Radiance", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eLuminance, "renderer_output_luminance", "Luminance", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eLightness, "renderer_output_lightness", "Perceived lightness", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eLightnessDifference, "renderer_output_lightness_difference", "Lightness difference", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eTonemap_Output, "editor_layer_default", "Default", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eClusterHeatmap, "editor_layer_light_clusters_heatmap", "Light clusters: Heatmap", RenderOutputGroup::eLightClusters },
         { renderer::FinalImageType::eClusterGrid, "editor_layer_light_clusters_grid", "Light clusters: Grid", RenderOutputGroup::eLightClusters },
@@ -209,6 +212,15 @@ namespace mikoto::editor {
             }
             if ( choice.mType == renderer::FinalImageType::eMeshlets || choice.mType == renderer::FinalImageType::eMeshletsIndexed ) {
                 imgui::widget::ItemTooltip( MKT_LOC( "renderer_output_meshlets_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eLuminance ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_luminance_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eLightness ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_lightness_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eLightnessDifference ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_lightness_difference_help" ).c_str() );
             }
             else if ( choice.mType == renderer::FinalImageType::eOverdraw ) {
                 imgui::widget::ItemTooltip( MKT_LOC( "editor_layer_overdraw_help" ).c_str() );

@@ -55,6 +55,9 @@ namespace mikoto::renderer {
         eLightContribution,       // per pixel: the cluster's lights that reach the surface
         eLightContributionOverlay,
         eShadowPath,              // per pixel: why the directional shadow did or did not read the visibility image
+        eLuminance,               // the grey of each pixel's luminance
+        eLightness,               // the grey that looks as bright as its colour ( Lightness.slang )
+        eLightnessDifference,     // stops between the two
         eCount,
     };
 

@@ -33,6 +33,7 @@
 // https://www.itu.int/pub/R-REP-BT.2408 ( HDR reference white: 203 nits )
 
 #include "base/Base.slang"
+#include "base/Luminance.slang"
 #include "base/Math_Helpers.slang"
 #include "base/Memory_Helpers.slang"
 
@@ -86,9 +87,8 @@ static const float kHdrReferenceWhiteNits = 203.0;
 static const float kHlgPeakNits = 1000.0;
 static const float kHlgSystemGamma = 1.2;
 
-// Contrast pivots around middle grey; saturation mixes with Rec. 709 luminance.
+// Contrast pivots around middle grey; saturation mixes with luminance.
 static const float kMiddleGrey = 0.18;
-static const float3 kRec709Luminance = float3( 0.2126, 0.7152, 0.0722 );
 
 // SMPTE ST 2084 ( PQ ) EOTF: signal to absolute luminance in nits.
 float3 PqToNits( float3 signal ) {
@@ -205,7 +205,7 @@ float3 AdjustColor( float3 color ) {
     // Contrast: c' = grey x ( c / grey )^contrast, so middle grey stays put.
     color = kMiddleGrey * pow( max( color, 0.0 ) / kMiddleGrey, parameters.mTint.w );
 
-    const float luminance = dot( color, kRec709Luminance );
+    const float luminance = GetLuminance( color );
     return max( lerp( luminance.xxx, color, parameters.mBorder.w ), 0.0 );
 }
 

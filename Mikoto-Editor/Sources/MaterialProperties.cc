@@ -390,6 +390,11 @@ namespace mikoto::editor {
                 settings.mMetering = core::as<scene::ExposureMetering>( metering );
                 changed = true;
             }
+            EffectPropertyRow( MKT_LOC( "fx_perceived_lightness" ).c_str() );
+            ImGui::BeginDisabled( settings.mMetering == scene::ExposureMetering::ePhysicalCamera );
+            changed |= DrawFloatProperty( "##perceived_lightness", &settings.mPerceivedLightness, { 0.0f, 1.0f }, "%.2f", true );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "fx_perceived_lightness_help" ).c_str() );
+            ImGui::EndDisabled();
             EffectPropertyRow( MKT_LOC( "fx_ev_min" ).c_str() );
             changed |= DrawFloatProperty( "##ev_min", &settings.mMinimumEv, { -24.0f, 32.0f }, "%.3f", false );
             EffectPropertyRow( MKT_LOC( "fx_ev_max" ).c_str() );

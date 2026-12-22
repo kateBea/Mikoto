@@ -45,6 +45,14 @@ namespace mikoto::renderer {
         ePq,  // HDR10: PQ in Rec.2020 on an HDR swapchain
     };
 
+    /** What the tone mapping shows instead of the image ( Tonemap_Frag.slang ). */
+    enum class LuminanceView : core::u32 {
+        eOff,
+        eLuminance,
+        eLightness,
+        eDifference,
+    };
+
     // ITU-R BT.2408's HDR reference white and a common HDR10 mastering peak.
     inline constexpr core::f32 kDefaultPaperWhiteNits{ 203.0f };
     inline constexpr core::f32 kDefaultPeakNits{ 1000.0f };
@@ -81,6 +89,7 @@ namespace mikoto::renderer {
 
         auto SetToneMapping( ToneMapper type ) -> void;
         auto SetExposure( core::f32 exposure ) -> void;
+        auto SetLuminanceView( LuminanceView view ) -> void;
         auto SetDisplayOutput( const DisplayOutputSettings &settings ) -> void;
         /** The lens's chromatic aberration, applied to HDR colour as it is tone mapped. */
         auto SetChromaticAberration( const ChromaticAberrationSettings &settings ) -> void;
@@ -91,6 +100,7 @@ namespace mikoto::renderer {
     private:
         ToneMapper mToneMapType{ ToneMapper::eAgX };
         core::f32 mExposure{ 1.0f };
+        LuminanceView mLuminanceView{};
         DisplayOutputSettings mDisplay{};
         DisplayEncoding mEncoding{ DisplayEncoding::eSrgb };
         ChromaticAberrationSettings mChromaticAberration{};

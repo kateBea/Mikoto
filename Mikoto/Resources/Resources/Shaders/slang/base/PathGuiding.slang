@@ -39,6 +39,7 @@
 #pragma once
 
 #include "HashGrid.slang"
+#include "Luminance.slang"
 
 // CPU layout: RayTracingModule::PathGuidingFrame.
 struct PathGuidingFrame {
@@ -72,7 +73,6 @@ static const float kPathGuidingMaxSample = 1.0e3;
 // Surfaces rougher than this, with no transmission, subsurface or smooth coat, have no delta lobe.
 static const float kPathGuidingMinRoughness = 0.25;
 
-static const float3 kPathGuidingLuminance = float3( 0.2126, 0.7152, 0.0722 );// Rec. 709
 
 PathGuidingFrame LoadPathGuidingFrame( uint64_t address ) {
     return LoadBufferValue<PathGuidingFrame>( address, 0 );
@@ -235,7 +235,7 @@ void FinishPathGuidingTraining( PathGuidingFrame frame, PathGuidingTraining trai
         if ( vertex < training.mCount ) {
             SampledSpectrum gathered = radiance - training.mRadianceBefore[vertex];
             SampledSpectrum incident = select( training.mThroughput[vertex] > 0.0, gathered / max( training.mThroughput[vertex], 1e-20 ), 0.0 );
-            float luminance = max( dot( lambda.ToRgb( incident ), kPathGuidingLuminance ), 0.0 ) * training.mInversePdf[vertex];
+            float luminance = max( GetLuminance( lambda.ToRgb( incident ) ), 0.0 ) * training.mInversePdf[vertex];
             uint value = uint( min( luminance, kPathGuidingMaxSample ) * kPathGuidingScale + 0.5 );
             uint base = training.mSlots[vertex] * kPathGuidingSumWords;
 

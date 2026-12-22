@@ -1473,6 +1473,8 @@ namespace mikoto::renderer {
                         core::f32 mIso{};
                         core::f32 mLensTransmission{};
                         core::f32 mPreExposure{};
+                        core::f32 mPerceivedLightness{};
+                        core::u32 mPadding{};
                     } parameters{
                         .mHistogram = context.GetAddress( data.mExposureHistogram ),
                         .mHistory = context.GetAddress( data.mExposureHistory ),
@@ -1499,6 +1501,7 @@ namespace mikoto::renderer {
                         .mIso = settings.mIso,
                         .mLensTransmission = settings.mLensTransmission,
                         .mPreExposure = kPhotometricScale,
+                        .mPerceivedLightness = settings.mPerceivedLightness,
                     };
                     context.Bind( pipeline );
                     context.SetParameters( parameters );

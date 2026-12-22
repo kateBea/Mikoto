@@ -96,6 +96,15 @@ namespace mikoto::renderer {
         return settings.mVisualizeCascades ? ShadowDebugView::eCascades : ShadowDebugView::eOff;
     }
 
+    static auto GetLuminanceView( const FinalImageType type ) -> LuminanceView {
+        switch ( type ) {
+            case FinalImageType::eLuminance: return LuminanceView::eLuminance;
+            case FinalImageType::eLightness: return LuminanceView::eLightness;
+            case FinalImageType::eLightnessDifference: return LuminanceView::eDifference;
+            default: return LuminanceView::eOff;
+        }
+    }
+
     // DLSS ray-reconstruction input previews need the guide images.
     static auto IsReconstructionGuideView( const FinalImageType type ) -> bool {
         return type >= FinalImageType::eDlssNoisyColor && type <= FinalImageType::eDlssRoughness;
@@ -785,6 +794,7 @@ namespace mikoto::renderer {
         // Output selection and the debug views it needs.
         state.mPresentationModule.SetFinalImageTarget( finalImage );
         state.mCameraPass.SetShadowDebugView( GetShadowDebugView( mSettings ) );
+        state.mTonemapModule.SetLuminanceView( GetLuminanceView( finalImage ) );
         state.mDebugPasses.SetMeshletDebugViewEnabled( IsMeshletView( finalImage ), finalImage == FinalImageType::eMeshlets );
         state.mDebugPasses.SetOverdrawDebugViewEnabled( finalImage == FinalImageType::eOverdraw );
         state.mDebugOverlayModule.SetPostProcessVolumeDebugEnabled( finalImage == FinalImageType::ePostProcessVolumes );

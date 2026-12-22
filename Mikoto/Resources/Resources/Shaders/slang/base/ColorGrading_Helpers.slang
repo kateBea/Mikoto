@@ -15,6 +15,8 @@
 #ifndef MIKOTO_COLOR_GRADING_HELPERS
 #define MIKOTO_COLOR_GRADING_HELPERS
 
+#include "Luminance.slang"
+
 // Filament's correction -> tonal ranges -> ASC CDL -> log contrast -> vibrance/
 // saturation ordering, adapted to Mikoto's linear Rec.709 working space rather
 // than Filament's Rec.2020 LUT. Evaluated directly for editable per-volume stacks.
@@ -38,7 +40,6 @@ struct ColorGradingData {
     float4 mControls;// contrast, vibrance, saturation, enabled.
 };
 
-static const float3 kGradingLuminance = float3( 0.2126, 0.7152, 0.0722 );
 static const float kGradingMiddleGrey = 0.18;
 
 // White balance as a von Kries adaptation in CAT16 cone space, following Filament's
@@ -119,7 +120,7 @@ float3 ApplyColorGrading( float3 color, ColorGradingData settings ) {
         return color;
     }
 
-    float luminance = dot( color, kGradingLuminance );
+    float luminance = GetLuminance( color );
     float shadows = 1.0 - smoothstep( settings.mRanges.x, settings.mRanges.y, luminance );
     float highlights = smoothstep( settings.mRanges.z, settings.mRanges.w, luminance );
     float midtones = 1.0 - shadows - highlights;
@@ -134,7 +135,7 @@ float3 ApplyColorGrading( float3 color, ColorGradingData settings ) {
     float maximum = max( color.r, max( color.g, color.b ) );
     float minimum = min( color.r, min( color.g, color.b ) );
     float saturation = maximum > 0 ? ( maximum - minimum ) / maximum : 0;
-    luminance = dot( color, kGradingLuminance );
+    luminance = GetLuminance( color );
 
     float vibrance = 1.0 + ( settings.mControls.y - 1.0 ) * ( 1.0 - saturation );
     color = lerp( luminance.xxx, color, vibrance * settings.mControls.z );

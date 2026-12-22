@@ -23,6 +23,7 @@
 
 #include "Aperture.slang"
 #include "Base.slang"
+#include "Luminance.slang"
 #include "Memory_Helpers.slang"
 
 static const uint kDofTileSize = 8;// half-resolution pixels; one compute group covers one tile
@@ -96,10 +97,6 @@ float4 DofLoad( uint image, int2 pixel ) {
 
 float3 DofClampColor( float3 color ) {
     return clamp( color, 0.0, kDofMaxHalfFloat );
-}
-
-float DofLuminance( float3 color ) {
-    return dot( max( color, 0.0 ), float3( 0.2126, 0.7152, 0.0722 ) );
 }
 
 Aperture GetAperture( DofFrame frame ) {

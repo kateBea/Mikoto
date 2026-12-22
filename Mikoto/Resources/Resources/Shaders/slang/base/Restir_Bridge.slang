@@ -40,6 +40,7 @@
 
 #pragma once
 
+#include "Luminance.slang"
 #include "Restir_Surface.slang"
 
 #include "Rtxdi/Utils/RandomSamplerState.hlsli"
@@ -136,13 +137,12 @@ RAB_Material RAB_GetMaterial( RAB_Surface surface ) {
 // Neighbours reuse each other's samples only on alike materials ( RTXDI's sample uses the same
 // tolerances ): roughness and reflectances close in luminance.
 static const float kRestirRoughnessTolerance = 0.5;
-static const float3 kRestirLuminance = float3( 0.2126, 0.7152, 0.0722 );// Rec. 709
 static const float kRestirReflectanceTolerance = 0.25;
 
 bool RAB_AreMaterialsSimilar( RAB_Material a, RAB_Material b ) {
     return abs( a.mRoughness - b.mRoughness ) <= kRestirRoughnessTolerance &&
-           abs( dot( a.mDiffuse - b.mDiffuse, kRestirLuminance ) ) <= kRestirReflectanceTolerance &&
-           abs( dot( a.mSpecular - b.mSpecular, kRestirLuminance ) ) <= kRestirReflectanceTolerance;
+           abs( GetLuminance( a.mDiffuse - b.mDiffuse ) ) <= kRestirReflectanceTolerance &&
+           abs( GetLuminance( a.mSpecular - b.mSpecular ) ) <= kRestirReflectanceTolerance;
 }
 
 // The exact surface a record names, as the path tracer evaluates it ( shading and ReSTIR PT ).
@@ -312,7 +312,7 @@ float RAB_GetLightSampleTargetPdfForSurface( RAB_LightSample sample, RAB_Surface
         return 0.0;
     }
 
-    return dot( EvaluateRestirReflectance( surface, sample.mDirection ) * sample.mRadiance, kRestirLuminance ) * sample.mGeometry;
+    return GetLuminance( EvaluateRestirReflectance( surface, sample.mDirection ) * sample.mRadiance ) * sample.mGeometry;
 }
 
 static const uint kRestirVisibilitySalt = 0x52564953u;// "RVIS"
@@ -358,7 +358,7 @@ float RAB_GetGISampleTargetPdfForSurface( float3 samplePosition, float3 sampleRa
         return 0.0;
     }
 
-    return dot( EvaluateRestirReflectance( surface, toSample * rsqrt( distanceSquared ) ) * sampleRadiance, kRestirLuminance );
+    return GetLuminance( EvaluateRestirReflectance( surface, toSample * rsqrt( distanceSquared ) ) * sampleRadiance );
 }
 
 // A reuse that stretches the sample's solid angle over tenfold either way is dropped, the rest

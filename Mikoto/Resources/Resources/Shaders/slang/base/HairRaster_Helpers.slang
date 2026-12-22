@@ -19,6 +19,7 @@
 
 #include "Camera_Helpers.slang"
 #include "Hair_Types.slang"
+#include "Luminance.slang"
 
 struct HairRasterParameters {
     uint64_t mPositions;
@@ -145,7 +146,7 @@ float3 HairShading( float3 tangent, float3 light, float3 view, float3 color, flo
         float kajiya = 1.0 - abs( sinThetaL );
         float wrapped = saturate( ( dot( normal, light ) + 1.0 ) / 4.0 );
         float scatter = ( 1.0 / kHairPi ) * lerp( wrapped, kajiya, 0.33 ) * kHairMultipleScatter;
-        float luminance = max( dot( color, float3( 0.2126, 0.7152, 0.0722 ) ), 1e-4 );
+        float luminance = max( GetLuminance( color ), 1e-4 );
         float3 tint = pow( color / luminance, 1.0 - shadow );
         result += sqrt( color ) * scatter * tint;
     }

@@ -118,10 +118,6 @@ bool IsRestirPtValid( RestirPtReservoir reservoir ) {
     return reservoir.mM > 0.0 && reservoir.mWeight > 0.0;
 }
 
-float GetRestirPtLuminance( float3 value ) {
-    return dot( value, kRestirLuminance );
-}
-
 // ---------------------------------------------------------------------------------------------
 // Vertices
 // ---------------------------------------------------------------------------------------------
@@ -262,7 +258,7 @@ struct RestirPtStream {
 // Streams one candidate: its estimate f / p ( RGB ), its light endpoint and the reconnection it has.
 void StreamRestirPtCandidate( inout RestirPtStream stream, inout RTXDI_RandomSamplerState rng, float3 estimate, uint end, uint length,
     RestirPtPrefix prefix, bool canReconnectToLight, RestirPtLight light, float lightPmf, uint seed ) {
-    float weight = GetRestirPtLuminance( estimate );
+    float weight = GetLuminance( estimate );
 
     if ( !( weight > 0.0 ) || !isfinite( weight ) ) {
         return;
@@ -368,7 +364,7 @@ RestirPtReservoir GenerateRestirPtPath( RAB_Surface first, uint seed, inout RTXD
     }
 
     RestirPtReservoir reservoir = stream.mSelected;
-    float target = GetRestirPtLuminance( reservoir.mTarget );
+    float target = GetLuminance( reservoir.mTarget );
     reservoir.mM = target > 0.0 ? 1.0 : 0.0;
     reservoir.mWeight = target > 0.0 ? stream.mWeightSum / target : 0.0;
     return reservoir;
@@ -508,14 +504,14 @@ RestirPtReservoir CombineRestirPtReservoirs( RestirPtReservoir canonical, RAB_Su
     }
 
     other.mM = min( other.mM, maxHistory );
-    float targetCanonical = GetRestirPtLuminance( canonical.mTarget );
-    float targetOther = GetRestirPtLuminance( other.mTarget );
+    float targetCanonical = GetLuminance( canonical.mTarget );
+    float targetOther = GetLuminance( other.mTarget );
 
     RestirPtShift toOther = IsRestirPtValid( canonical ) ? ShiftRestirPtPath( canonical, otherSurface ) : ( RestirPtShift )0;
     RestirPtShift toCanonical = ShiftRestirPtPath( other, canonicalSurface );
 
-    float canonicalThere = GetRestirPtLuminance( toOther.mTarget ) * toOther.mJacobian;
-    float otherHere = GetRestirPtLuminance( toCanonical.mTarget );
+    float canonicalThere = GetLuminance( toOther.mTarget ) * toOther.mJacobian;
+    float otherHere = GetLuminance( toCanonical.mTarget );
 
     float canonicalShare = canonical.mM * targetCanonical;
     float canonicalMis = canonicalShare > 0.0 ? canonicalShare / ( canonicalShare + other.mM * canonicalThere ) : 0.0;
@@ -546,7 +542,7 @@ RestirPtReservoir CombineRestirPtReservoirs( RestirPtReservoir canonical, RAB_Su
         }
     }
 
-    float target = GetRestirPtLuminance( result.mTarget );
+    float target = GetLuminance( result.mTarget );
     result.mM = min( canonical.mM + other.mM, maxHistory );
     result.mWeight = target > 0.0 ? weightSum / target : 0.0;
     return result;

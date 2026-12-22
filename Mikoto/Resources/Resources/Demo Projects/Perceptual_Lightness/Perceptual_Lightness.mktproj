@@ -1,0 +1,48 @@
+# Perceptual lightness: auto exposure on luminance or on how bright colours look.
+{
+  "Version": 1,
+  "Project": "Perceptual_Lightness",
+  "Assets": "Assets",
+  "Cache": "Assets/.cache",
+  "Scene": "Scene/Perceptual_Lightness.mktscn",
+  "CompressTextures": false,
+  "AutoSave": false,
+  "Renderer": {
+    "Version": 1,
+    "Resolution": 1,
+    "Samples": 1,
+    "PathTracing": false,
+    "RayTracedAmbientOcclusion": false,
+    "SsaoEnabled": true,
+    "ShadowDistance": 40,
+    "BloomEnabled": false
+  },
+  "EditorCamera": {
+    "NavigationMode": "Fly",
+    "Position": [
+      0,
+      1.6,
+      4.0
+    ],
+    "Direction": [
+      0,
+      0,
+      -1
+    ],
+    "Projection": "Perspective",
+    "FieldOfView": 52,
+    "NearPlane": 0.05,
+    "FarPlane": 400,
+    "MovementSpeed": 8,
+    "RotationSpeed": 10,
+    "SmoothTime": 0.1,
+    "AllowPitch": true,
+    "AllowYaw": true
+  },
+  "TagsAndLayers": {
+    "Tags": [
+      "MainCamera"
+    ],
+    "Layers": {}
+  }
+}

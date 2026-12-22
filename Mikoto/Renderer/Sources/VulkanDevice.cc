@@ -564,7 +564,6 @@ namespace mikoto::renderer::vulkan {
 
         texture->SetPlacement( eastl::move( block ), offset );
 
-        // Initialize( IGpuDevice* ) is reached through the interface; Texture hides it.
         renderer::rhi::TextureHandle placed{ eastl::move( texture ) };
         placed->Initialize( this );
 
@@ -587,9 +586,11 @@ namespace mikoto::renderer::vulkan {
             .sType = VK_STRUCTURE_TYPE_DEVICE_IMAGE_MEMORY_REQUIREMENTS,
             .pCreateInfo = MKT_ADDRESSOF( createInfo ),
         };
+
         VkMemoryRequirements2 requirements{
             .sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2,
         };
+
         vkGetDeviceImageMemoryRequirements( mLogicalDevice, MKT_ADDRESSOF( query ), MKT_ADDRESSOF( requirements ) );
 
         constexpr auto attachmentUsage{ renderer::rhi::TextureUsageFlagsBits::RenderTarget |
@@ -600,8 +601,7 @@ namespace mikoto::renderer::vulkan {
             .mSize = requirements.memoryRequirements.size,
             .mAlignment = requirements.memoryRequirements.alignment,
             .mMemoryTypeBits = requirements.memoryRequirements.memoryTypeBits,
-            .mClass = ( description.mUsage & attachmentUsage ) ? renderer::rhi::GpuMemoryClass::eRenderTargets
-                                                               : renderer::rhi::GpuMemoryClass::eTextures,
+            .mClass = ( description.mUsage & attachmentUsage ) ? renderer::rhi::GpuMemoryClass::eRenderTargets : renderer::rhi::GpuMemoryClass::eTextures,
         };
     }
 
@@ -710,6 +710,9 @@ namespace mikoto::renderer::vulkan {
     }
 
     auto Device::UpdateBindingTable( const rhi::BindingTableDescription &desc, rhi::BindingTableHandle table ) -> void {
+        // TODO: I think this one will dissapear? I'm not sure I first designed binding tables to be non mutable
+        // But it maybe user does not want to recreate them and instead update the one they are using, in which case synchronization is
+        // also necessary to avoid updating in flight resources.
     }
 
     auto Device::CreateSwapChain( const renderer::rhi::SwapChainDescription &description ) -> rhi::SwapChainHandle {

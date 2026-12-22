@@ -530,7 +530,8 @@ namespace mikoto::renderer::vulkan {
 
         // Created during device initialization, before modules can load through the
         // library: compile to native code and create the modules here.
-        auto *library{ RenderSystem::Get().GetShaderLibrary() };
+        auto *library{ RenderSystem::Get()->GetShaderLibrary() };
+
         const auto createShader{ [&]( eastl::string_view uri, renderer::rhi::ShaderType stage ) {
             const auto code{ library->Compile( uri, stage ) };
 

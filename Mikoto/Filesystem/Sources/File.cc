@@ -39,12 +39,7 @@ namespace mikoto::filesystem {
         }
 
         if ( create ) {
-            std::filesystem::create_directories( mPath.GetPathTyped<std::filesystem::path>().parent_path() );
-            // Append mode creates missing files without truncating existing user data.
-            std::ofstream output{};
-            output.exceptions( std::ios::failbit | std::ios::badbit );
-            output.open( mPath.GetPathTyped<std::filesystem::path>(), std::ios::binary | std::ios::app );
-            output.close();
+            CreateOnDisk();
         }
 
         LoadContents();
@@ -60,6 +55,18 @@ namespace mikoto::filesystem {
 
     File::File( eastl::string_view path, bool create )
         : File{ Path{ path }, create } {
+    }
+
+    auto File::CreateOnDisk() const -> void {
+        MKT_BEGIN_PROFILER();
+        const auto path{ mPath.GetPathTyped<std::filesystem::path>() };
+        std::filesystem::create_directories( path.parent_path() );
+
+        // Append mode creates missing files without truncating existing user data.
+        std::ofstream output{};
+        output.exceptions( std::ios::failbit | std::ios::badbit );
+        output.open( path, std::ios::binary | std::ios::app );
+        output.close();
     }
 
     auto File::LoadContents() -> void {

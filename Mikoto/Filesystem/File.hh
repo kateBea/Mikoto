@@ -238,6 +238,12 @@ namespace mikoto::filesystem {
         // [Internal usage]
 
         /**
+         * @brief Creates the file, and its missing parent directories, unless it exists.
+         * @throws std::ios_base::failure If opening or closing fails.
+         */
+        auto CreateOnDisk() const -> void;
+
+        /**
          * @brief Reads a candidate snapshot and installs it after a successful close.
          * @pre Called during construction or while holding mFileUpdateMutex.
          * @throws core::RuntimeException If the path is not a regular file or its

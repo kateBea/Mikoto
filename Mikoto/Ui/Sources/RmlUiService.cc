@@ -355,6 +355,12 @@ namespace mikoto::ui {
         return Rml::String{ path.c_str() };
     }
 
+    // A document's address for RmlUi, which reads "F:" as the start of a protocol ( as in file:// ):
+    // a drive's colon is written as '|', and RmlUi turns it back when it opens the links.
+    static auto ToDocumentUrl( const Rml::String &path ) -> Rml::String {
+        return Rml::StringUtilities::Replace( Rml::StringUtilities::Replace( path, '\\', '/' ), ':', '|' );
+    }
+
     static auto ReadText( const Rml::String &path ) -> eastl::optional<Rml::String> {
         std::ifstream file{ RmlFileInterface::Resolve( path ), std::ios::binary };
 
@@ -845,7 +851,7 @@ namespace mikoto::ui {
             document.mWriteTime = LatestWriteTime( ToRml( description.mPath ) );
         }
 
-        auto *loaded{ target.mContext->LoadDocumentFromMemory( prepared.mRml, sourceUrl ) };
+        auto *loaded{ target.mContext->LoadDocumentFromMemory( prepared.mRml, ToDocumentUrl( sourceUrl ) ) };
 
         if ( !loaded ) {
             MKT_CORE_LOGGER_WARN( "UI: the document '{}' has errors; see the RmlUi messages.", description.mPath.c_str() );

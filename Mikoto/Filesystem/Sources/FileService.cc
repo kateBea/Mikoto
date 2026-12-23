@@ -70,6 +70,12 @@ namespace mikoto::filesystem {
             std::lock_guard lock{ mFileLoadMutex };
 
             if ( const auto found{ mFiles.find( absolutePath ) }; found != mFiles.end() ) {
+                // A file deleted since it was cached is created again, empty like any new one.
+                if ( create && !found->second->GetPath().IsFile() ) {
+                    found->second->CreateOnDisk();
+                    found->second->UpdateContentsFromDisk();
+                }
+
                 found->second->RefreshIfDirty();
                 return found->second;
             }

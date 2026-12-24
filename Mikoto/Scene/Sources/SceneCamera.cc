@@ -92,8 +92,7 @@ namespace mikoto::scene {
           mWindow{ desc.mWindow } {
         MKT_BEGIN_PROFILER();
 
-        MKT_ASSERT( desc.mNearPlane > 0.0f && desc.mNearPlane < desc.mFarPlane,
-            "SceneCamera requires 0 < near plane < far plane" );
+        MKT_ASSERT( desc.mNearPlane > 0.0f && desc.mNearPlane < desc.mFarPlane, "SceneCamera requires 0 < near plane < far plane" );
         MKT_ASSERT( desc.mAspectRatio > 0.0f, "SceneCamera aspect ratio must be positive" );
         MKT_ASSERT( desc.mFov > 0.0f && desc.mFov < 180.0f, "SceneCamera field of view must be between 0 and 180 degrees" );
 
@@ -101,6 +100,7 @@ namespace mikoto::scene {
         mFarPlane = desc.mFarPlane;
         mFov = desc.mFov;
         mAspectRatio = desc.mAspectRatio;
+
         // Constructors accept an aspect, not pixel dimensions. Keep the
         // stored viewport consistent for serialization and fixed-aspect cameras.
         mViewportWidth = mViewportHeight * mAspectRatio;

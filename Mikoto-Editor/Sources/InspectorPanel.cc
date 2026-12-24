@@ -4090,8 +4090,6 @@ namespace mikoto::editor {
         auto settings{ component.GetPlaybackSettings() };
         const bool playing{ state == PlaybackState::ePlaying };
 
-        imgui::DebugShowMaterialIcons();
-
         // TODO: Find better video play icons
         const eastl::string iconPlay{ imgui::GetStringFromUnicode( 1 ) };
         const eastl::string iconPause{ imgui::GetStringFromUnicode( 1 ) };

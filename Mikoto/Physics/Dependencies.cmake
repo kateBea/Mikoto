@@ -71,6 +71,11 @@ if(MIKOTO_ENABLE_PHYSX)
             set(NV_USE_STATIC_WINCRT ON)
         endif()
 
+        # The SDK builds with -Werror and hides GCC's -Wuninitialized, but not this sibling, which GCC 15 reports.
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            string(APPEND CMAKE_CXX_FLAGS " -Wno-maybe-uninitialized")
+        endif()
+
         FetchContent_Declare(PhysX
             GIT_REPOSITORY https://github.com/NVIDIA-Omniverse/PhysX.git
             GIT_TAG ovphysx-0.5.11

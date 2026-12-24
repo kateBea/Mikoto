@@ -1,29 +1,16 @@
 # NVIDIA NGX / DLSS SDK, pinned independently of the reference renderer.
 # Download only the Vulkan headers, static CRT libraries and RR runtime for x64.
+include("${CMAKE_CURRENT_LIST_DIR}/Download.cmake")
+
 set(MIKOTO_DLSS_SDK_ROOT "" CACHE PATH "Use an existing NVIDIA DLSS SDK instead of downloading it")
 if(MIKOTO_ENABLE_DLSS AND WIN32 AND MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND
    NOT CMAKE_SYSTEM_PROCESSOR MATCHES "[Aa][Rr][Mm]")
     if(NOT MIKOTO_DLSS_SDK_ROOT)
         set(MIKOTO_DLSS_SDK_ROOT "${CMAKE_BINARY_DIR}/_deps/mikoto_dlss-src")
         function(mikoto_download_dlss_file relative checksum)
-            set(destination "${MIKOTO_DLSS_SDK_ROOT}/${relative}")
-            if(EXISTS "${destination}")
-                file(SHA256 "${destination}" current_checksum)
-                if(current_checksum STREQUAL checksum)
-                    return()
-                endif()
-            endif()
-            get_filename_component(directory "${destination}" DIRECTORY)
-            file(MAKE_DIRECTORY "${directory}")
-            file(DOWNLOAD
+            mikoto_download(
                 "https://raw.githubusercontent.com/NVIDIA/DLSS/9981c6350dc58c0ce21f024fd65e31e851c31689/${relative}"
-                "${destination}"
-                EXPECTED_HASH "SHA256=${checksum}"
-                STATUS download_status TLS_VERIFY ON TIMEOUT 180)
-            list(GET download_status 0 result)
-            if(NOT result EQUAL 0)
-                message(FATAL_ERROR "Cannot download DLSS SDK ${relative}: ${download_status}")
-            endif()
+                "${MIKOTO_DLSS_SDK_ROOT}/${relative}" ${checksum})
         endfunction()
         mikoto_download_dlss_file("include/nvsdk_ngx.h" "dc38e7467cf415379c9d12ae1b6e4a494c453ed92720fb53e92aecb523e7b848")
         mikoto_download_dlss_file("include/nvsdk_ngx_defs.h" "ea23f33497cd274860d1c25a97644fce807dcb0037c594547203343103fad03e")

@@ -227,11 +227,11 @@ namespace mikoto::renderer {
 
         // Replaces the rasterized G-buffer pass when the visibility buffer is enabled.
         auto RegisterVisibilityResolve( FrameGraph &graph ) -> void;
+
         // One depth ( or visibility ) raster of a camera stream.
         auto RegisterDepthStream( FrameGraph &graph, const char *name, GeometryStream stream, bool clear ) -> void;
 
-        auto SetupLightList( TransferContext &ctx, FGBufferHandle lightBuffer, FGSamplerHandle emissionSampler,
-            eastl::optional<core::u32> sunLight ) -> void;
+        auto SetupLightList( TransferContext &ctx, FGBufferHandle lightBuffer, FGSamplerHandle emissionSampler, eastl::optional<core::u32> sunLight ) -> void;
 
     private:
         const scene::World *mScene{};

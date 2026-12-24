@@ -360,38 +360,36 @@ namespace mikoto::renderer {
                 context.Dispatch( GetGroupCount( mDrawCount, kGeometryCullGroupSize ), as<u32>( mViews.size() ), 1 );
             } ) );
 
-        {
-            auto task{ FGTask::Compute( mName + "_Cull" ) };
-            UseGeometryScene( task, scene, FGPipelineStage::eComputeShader );
-            task.Reads( drawBuffer )
-                .Reads( scene.mShadowLodBuffer )
-                .Reads( mViewBuffer )
-                .ReadsWrites( mCommands )
-                .Writes( mInstances );
+        auto task{ FGTask::Compute( mName + "_Cull" ) };
+        UseGeometryScene( task, scene, FGPipelineStage::eComputeShader );
+        task.Reads( drawBuffer )
+            .Reads( scene.mShadowLodBuffer )
+            .Reads( mViewBuffer )
+            .ReadsWrites( mCommands )
+            .Writes( mInstances );
 
-            graph.AddTask( task.RunsWhen( mCondition )
-                .Executes( [this, cullPipeline]( ComputeContext &context, Blackboard &blackboard ) {
-                const auto &info{ blackboard.Get<GeometrySceneInfo>() };
-                const auto slots{ as<u32>( info.mInstanceSlotCount ) };
+        graph.AddTask( task.RunsWhen( mCondition )
+            .Executes( [this, cullPipeline]( ComputeContext &context, Blackboard &blackboard ) {
+            const auto &info{ blackboard.Get<GeometrySceneInfo>() };
+            const auto slots{ as<u32>( info.mInstanceSlotCount ) };
 
-                if ( mViews.empty() || mDrawCount == 0 || slots == 0 || !info.mMeshesVisible ) {
-                    return;
-                }
+            if ( mViews.empty() || mDrawCount == 0 || slots == 0 || !info.mMeshesVisible ) {
+                return;
+            }
 
-                context.Bind( cullPipeline );
-                context.SetParameters( CullPushConstants{
-                    .mScene = context.GetAddress( info.mSceneBuffer ),
-                    .mViews = context.GetAddress( mViewBuffer ),
-                    .mDraws = context.GetAddress( GetDrawBuffer( info ) ),
-                    .mCommands = context.GetAddress( mCommands ),
-                    .mInstances = context.GetAddress( mInstances ),
-                    .mSlotCount = slots,
-                    .mMode = mSet == GeometryDrawSet::eLight ? kCullModeLight : kCullModeView,
-                    .mCommandStride = mDrawCount * 2,
-                } );
-                context.Dispatch( GetGroupCount( slots, kGeometryCullGroupSize ), as<u32>( mViews.size() ), 1 );
-            } ) );
-        }
+            context.Bind( cullPipeline );
+            context.SetParameters( CullPushConstants{
+                .mScene = context.GetAddress( info.mSceneBuffer ),
+                .mViews = context.GetAddress( mViewBuffer ),
+                .mDraws = context.GetAddress( GetDrawBuffer( info ) ),
+                .mCommands = context.GetAddress( mCommands ),
+                .mInstances = context.GetAddress( mInstances ),
+                .mSlotCount = slots,
+                .mMode = mSet == GeometryDrawSet::eLight ? kCullModeLight : kCullModeView,
+                .mCommandStride = mDrawCount * 2,
+            } );
+            context.Dispatch( GetGroupCount( slots, kGeometryCullGroupSize ), as<u32>( mViews.size() ), 1 );
+        } ) );
 
         graph.AddTask( FGTask::Compute( mName + "_Finalize" )
             .Reads( drawBuffer )

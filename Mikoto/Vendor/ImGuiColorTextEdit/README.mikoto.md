@@ -4,7 +4,9 @@ Upstream: https://github.com/goossens/ImGuiColorTextEdit
 
 Revision: `133614b0d5e1008527a26f46a93fdb1d751ca115` (master, vendored 2026-09-27).
 
-`TextEditor.h` and `TextEditor.cpp` are unmodified upstream sources. Only the
+`TextEditor.h` and `TextEditor.cpp` are upstream sources with one fix: `index` in
+`compressMarkers` and `compressSquiggles` is a `size_t`. As a `bool` it gave every
+marker after the second one the tooltip of another. Only the
 editor is compiled; the optional TextDiff widget and examples are not included.
 The MIT license is preserved in `LICENSE`.
 

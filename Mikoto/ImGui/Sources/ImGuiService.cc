@@ -243,8 +243,8 @@ namespace mikoto::imgui {
         return ImGuiScopedTextFont{ mConsoleFont, kFontBaseSize * mConsoleFontScale };
     }
 
-    auto ImGuiService::PushCodeFont() -> ImGuiScopedTextFont {
-        return ImGuiScopedTextFont{ mCodeFont, kFontBaseSize };
+    auto ImGuiService::PushCodeFont( core::f32 scale ) -> ImGuiScopedTextFont {
+        return ImGuiScopedTextFont{ mCodeFont, kFontBaseSize * scale };
     }
 
     auto ImGuiService::PushFont( eastl::string_view str ) -> ImGuiScopedTextFont {

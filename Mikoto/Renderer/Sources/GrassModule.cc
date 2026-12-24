@@ -599,16 +599,14 @@ namespace mikoto::renderer {
             .PushShader( "Grass_Frag.slang", FGStageType::ePixel ) );
 
         {
-            const auto &data{ graph.GetData<GrassModuleInfo>() };
-
             auto task{ FGTask::Transfer( "Grass_Upload" ) };
 
             task.CopySource( graph.GetData<GeometrySceneInfo>().mWindFieldBuffer );
             // Terrain upload/filtering must finish before recording its surface address.
-            task.CopySource( data.mTerrainSurfaces )
-                .CopySource( data.mTerrainGrids );
+            task.CopySource( info.mTerrainSurfaces )
+                .CopySource( info.mTerrainGrids );
 
-            for ( const auto buffer: { data.mGrassDescriptions, data.mGrassTiles, data.mGrassCounters, data.mGrassDispatches, data.mGrassArguments, data.mGrassBlades, data.mGrassMeshes } ) {
+            for ( const auto buffer: { info.mGrassDescriptions, info.mGrassTiles, info.mGrassCounters, info.mGrassDispatches, info.mGrassArguments, info.mGrassBlades, info.mGrassMeshes } ) {
                 task.CopyDestination( buffer );
             }
 
@@ -779,17 +777,15 @@ namespace mikoto::renderer {
         {
             auto task{ FGTask::Raster( "Grass_ContactDepth" ) };
 
-            const auto &data{ graph.GetData<GrassModuleInfo>() };
-
-            for ( const auto buffer: { data.mGrassDescriptions, data.mGrassBlades, data.mGrassMeshes, graph.GetData<CameraModuleInfo>().mCameraData } ) {
+            for ( const auto buffer: { info.mGrassDescriptions, info.mGrassBlades, info.mGrassMeshes, graph.GetData<CameraModuleInfo>().mCameraData } ) {
                 task.Reads( FGPipelineStage::eVertexShader, buffer );
             }
 
-            task.Reads( data.mGrassDescriptions )
-                .Reads( data.mTerrainSurfaces )
-                .IndirectArguments( data.mGrassArguments )
-                .DepthAttachment( data.mGrassContactDepth )
-                .ColorAttachment( data.mGrassContactMask );
+            task.Reads( info.mGrassDescriptions )
+                .Reads( info.mTerrainSurfaces )
+                .IndirectArguments( info.mGrassArguments )
+                .DepthAttachment( info.mGrassContactDepth )
+                .ColorAttachment( info.mGrassContactMask );
 
             graph.AddTask( task.RunsWhen( [this] { return HasGrass() && HasShadowLight( mScene, LightType::eDirectional ); } )
                 .Executes( [this, viewportWidth, viewportHeight]( RasterContext &ctx, core::Blackboard &b ) {
@@ -850,85 +846,81 @@ namespace mikoto::renderer {
             .SetDepthFormat( rhi::Format::eD32 )
             .PushShader( "GrassShadow_Vert.slang", FGStageType::eVertex )
             .PushShader( "GrassShadow_Frag.slang", FGStageType::ePixel ) );
-        {
-            const auto &data{ graph.GetData<GrassModuleInfo>() };
-            const auto &shadow{ graph.GetData<ShadowMapInfo>() };
 
-            auto task{ FGTask::Raster( "Grass_CanopyShadows" ) };
+        auto task{ FGTask::Raster( "Grass_CanopyShadows" ) };
 
-            for ( const auto buffer: { data.mGrassDescriptions, data.mTerrainGrids, data.mTerrainHeights, shadow.mRecordsBuffer, graph.GetData<CameraModuleInfo>().mCameraData } ) {
-                task.Reads( FGPipelineStage::eVertexShader, buffer );
+        for ( const auto buffer: { info.mGrassDescriptions, info.mTerrainGrids, info.mTerrainHeights, shadows.mRecordsBuffer, graph.GetData<CameraModuleInfo>().mCameraData } ) {
+            task.Reads( FGPipelineStage::eVertexShader, buffer );
+        }
+
+        for ( const auto buffer: { info.mGrassDescriptions, info.mGrassCounters, info.mTerrainSurfaces, info.mTerrainPaintWeights, shadows.mRecordsBuffer, graph.GetData<CameraModuleInfo>().mCameraData } ) {
+            task.Reads( buffer );
+        }
+
+        for ( const auto &light: shadows.mDirectional ) {
+            for ( core::u32 face{}; face < shadows.mDirectionalCascadeCount; ++face ) {
+                task.DepthAttachment( light[face] );
             }
+        }
 
-            for ( const auto buffer: { data.mGrassDescriptions, data.mGrassCounters, data.mTerrainSurfaces, data.mTerrainPaintWeights, shadow.mRecordsBuffer, graph.GetData<CameraModuleInfo>().mCameraData } ) {
-                task.Reads( buffer );
+        graph.AddTask( task.RunsWhen( [this] { return HasGrass() && HasShadowLight( mScene, LightType::eDirectional ); } )
+            .Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
+            if ( mGrassDraws.empty() ) {
+                return;
             }
-
-            for ( const auto &light: shadow.mDirectional ) {
+            const auto &data{ b.Get<GrassModuleInfo>() };
+            const auto &shadow{ b.Get<ShadowMapInfo>() };
+            struct Parameters {
+                SPointer mDescriptions{};
+                SPointer mGrids{};
+                SPointer mRecords{};
+                SPointer mCamera{};
+                core::u32 mDescription{};
+                core::u32 mRecord{};
+                core::u32 mFace{};
+                core::u32 mPadding{};
+                core::float3 mToLight{};
+                core::u32 mPadding1{};
+            } parameters{
+                .mDescriptions = ctx.GetAddress( data.mGrassDescriptions ),
+                .mGrids = ctx.GetAddress( data.mTerrainGrids ),
+                .mRecords = ctx.GetAddress( shadow.mRecordsBuffer ),
+                .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+            };
+            for ( core::u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
+                const auto record{ shadow.mDirectionalRecords[light] };
+                if ( record >= shadow.mRecordCount ) {
+                    continue;
+                }
+                parameters.mRecord = record;
+                parameters.mToLight = shadow.mDirectionalToLight[light];
+                const auto size{ shadow.mDirectionalSize };
                 for ( core::u32 face{}; face < shadow.mDirectionalCascadeCount; ++face ) {
-                    task.DepthAttachment( light[face] );
-                }
-            }
-
-            graph.AddTask( task.RunsWhen( [this] { return HasGrass() && HasShadowLight( mScene, LightType::eDirectional ); } )
-                .Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
-                if ( mGrassDraws.empty() ) {
-                    return;
-                }
-                const auto &data{ b.Get<GrassModuleInfo>() };
-                const auto &shadow{ b.Get<ShadowMapInfo>() };
-                struct Parameters {
-                    SPointer mDescriptions{};
-                    SPointer mGrids{};
-                    SPointer mRecords{};
-                    SPointer mCamera{};
-                    core::u32 mDescription{};
-                    core::u32 mRecord{};
-                    core::u32 mFace{};
-                    core::u32 mPadding{};
-                    core::float3 mToLight{};
-                    core::u32 mPadding1{};
-                } parameters{
-                    .mDescriptions = ctx.GetAddress( data.mGrassDescriptions ),
-                    .mGrids = ctx.GetAddress( data.mTerrainGrids ),
-                    .mRecords = ctx.GetAddress( shadow.mRecordsBuffer ),
-                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                };
-                for ( core::u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
-                    const auto record{ shadow.mDirectionalRecords[light] };
-                    if ( record >= shadow.mRecordCount ) {
+                    // A reused cascade already holds last frame's grass. Drawing
+                    // into it again would accumulate every past wind pose.
+                    if ( ( shadow.mDirectionalRefreshMasks[light] & ( 1u << face ) ) == 0 ) {
                         continue;
                     }
-                    parameters.mRecord = record;
-                    parameters.mToLight = shadow.mDirectionalToLight[light];
-                    const auto size{ shadow.mDirectionalSize };
-                    for ( core::u32 face{}; face < shadow.mDirectionalCascadeCount; ++face ) {
-                        // A reused cascade already holds last frame's grass. Drawing
-                        // into it again would accumulate every past wind pose.
-                        if ( ( shadow.mDirectionalRefreshMasks[light] & ( 1u << face ) ) == 0 ) {
+
+                    parameters.mFace = face;
+                    ctx.BeginRender( RenderBeginDescription{}
+                            .SetRenderArea( rhi::Rect{ core::as<core::i32>( size ), core::as<core::i32>( size ) } )
+                            .AddDepthTarget( shadow.mDirectional[light][face], rhi::LoadOp::eLoad ) );
+                    ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
+                        rhi::Viewport( core::as<float>( size ), core::as<float>( size ) ) ) );
+                    ctx.Bind( data.mGrassShadowPipeline );
+                    for ( core::u32 index{}; index < mGrassDraws.size(); ++index ) {
+                        if ( !mGrassDraws[index].mCastShadows ) {
                             continue;
                         }
-
-                        parameters.mFace = face;
-                        ctx.BeginRender( RenderBeginDescription{}
-                                .SetRenderArea( rhi::Rect{ core::as<core::i32>( size ), core::as<core::i32>( size ) } )
-                                .AddDepthTarget( shadow.mDirectional[light][face], rhi::LoadOp::eLoad ) );
-                        ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
-                            rhi::Viewport( core::as<float>( size ), core::as<float>( size ) ) ) );
-                        ctx.Bind( data.mGrassShadowPipeline );
-                        for ( core::u32 index{}; index < mGrassDraws.size(); ++index ) {
-                            if ( !mGrassDraws[index].mCastShadows ) {
-                                continue;
-                            }
-                            parameters.mDescription = index;
-                            ctx.SetParameters( parameters );
-                            ctx.Draw( mGrassDraws[index].mProxyVertices );
-                        }
-                        ctx.EndRender();
+                        parameters.mDescription = index;
+                        ctx.SetParameters( parameters );
+                        ctx.Draw( mGrassDraws[index].mProxyVertices );
                     }
+                    ctx.EndRender();
                 }
-            } ) );
-        }
+            }
+        } ) );
 
         info.mGrassContactPipeline = graph.Create( FGPipelineDescription{}
             .SetName( "Grass_ContactShadows" )
@@ -937,119 +929,113 @@ namespace mikoto::renderer {
         for ( core::u32 light{}; light < kMaxShadowLightsPerType; ++light ) {
             // Receiver data has its own dependencies; the bounded mMaps arena
             // continues to contain depth maps only.
-            {
-                const auto &data{ graph.GetData<GrassModuleInfo>() };
-
-                graph.AddTask( FGTask::Compute( string::Format( "Grass_ContactShadows_{}", light ) )
-                    .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
-                    .Reads( data.mGrassContactDepth )
-                    .Reads( data.mGrassContactMask )
-                    .Reads( data.mGrassDescriptions )
-                    .Reads( graph.GetData<ShadowMapInfo>().mRecordsBuffer )
-                    .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
-                    .Writes( graph.GetData<ShadowMapInfo>().mGrassReceiverData[light] )
-                    .RunsWhen( [this, light] { return HasShadowLight( mScene, LightType::eDirectional, light ); } )
-                    .Executes( [this, light]( ComputeContext &ctx, core::Blackboard &b ) {
-                        const auto &data{ b.Get<GrassModuleInfo>() };
-                        const auto &shadow{ b.Get<ShadowMapInfo>() };
-                        if ( shadow.mDirectionalRecords[light] >= shadow.mRecordCount ) {
-                            return;
-                        }
-                        const bool active{ eastl::any_of( mGrassDraws.begin(), mGrassDraws.end(), []( const GrassDraw &draw ) {
-                            return draw.mCastShadows && draw.mContactShadows;
-                        } ) };
-                        struct Parameters {
-                            SPointer mCamera{};
-                            core::u32 mSceneDepth{};
-                            core::u32 mGrassDepth{};
-                            core::u32 mCoverage{};
-                            core::u32 mOutput{};
-                            core::u32 mActive{};
-                            core::float3 mToLight{};
-                        } parameters{
-                            .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                            .mSceneDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget ),
-                            .mGrassDepth = ctx.GetSRV( data.mGrassContactDepth ),
-                            .mCoverage = ctx.GetSRV( data.mGrassContactMask ),
-                            .mOutput = ctx.GetUAV( shadow.mGrassReceiverData[light] ),
-                            .mActive = active ? 1u : 0u,
-                            .mToLight = shadow.mDirectionalToLight[light],
-                        };
-                        const auto [width, height]{ rhi::InferDimensions( mResolution ) };
-                        ctx.Bind( data.mGrassContactPipeline );
-                        ctx.SetParameters( parameters );
-                        ctx.Dispatch( ( core::as<core::u32>( width ) + 7 ) / 8, ( core::as<core::u32>( height ) + 7 ) / 8, 1 );
-                    } ) );
-            }
+            graph.AddTask( FGTask::Compute( string::Format( "Grass_ContactShadows_{}", light ) )
+                .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
+                .Reads( info.mGrassContactDepth )
+                .Reads( info.mGrassContactMask )
+                .Reads( info.mGrassDescriptions )
+                .Reads( graph.GetData<ShadowMapInfo>().mRecordsBuffer )
+                .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+                .Writes( graph.GetData<ShadowMapInfo>().mGrassReceiverData[light] )
+                .RunsWhen( [this, light] { return HasShadowLight( mScene, LightType::eDirectional, light ); } )
+                .Executes( [this, light]( ComputeContext &ctx, core::Blackboard &b ) {
+                    const auto &data{ b.Get<GrassModuleInfo>() };
+                    const auto &shadow{ b.Get<ShadowMapInfo>() };
+                    if ( shadow.mDirectionalRecords[light] >= shadow.mRecordCount ) {
+                        return;
+                    }
+                    const bool active{ eastl::any_of( mGrassDraws.begin(), mGrassDraws.end(), []( const GrassDraw &draw ) {
+                        return draw.mCastShadows && draw.mContactShadows;
+                    } ) };
+                    struct Parameters {
+                        SPointer mCamera{};
+                        core::u32 mSceneDepth{};
+                        core::u32 mGrassDepth{};
+                        core::u32 mCoverage{};
+                        core::u32 mOutput{};
+                        core::u32 mActive{};
+                        core::float3 mToLight{};
+                    } parameters{
+                        .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                        .mSceneDepth = ctx.GetSRV( b.Get<PrepassModuleInfo>().mPrepassDepthTarget ),
+                        .mGrassDepth = ctx.GetSRV( data.mGrassContactDepth ),
+                        .mCoverage = ctx.GetSRV( data.mGrassContactMask ),
+                        .mOutput = ctx.GetUAV( shadow.mGrassReceiverData[light] ),
+                        .mActive = active ? 1u : 0u,
+                        .mToLight = shadow.mDirectionalToLight[light],
+                    };
+                    const auto [width, height]{ rhi::InferDimensions( mResolution ) };
+                    ctx.Bind( data.mGrassContactPipeline );
+                    ctx.SetParameters( parameters );
+                    ctx.Dispatch( ( core::as<core::u32>( width ) + 7 ) / 8, ( core::as<core::u32>( height ) + 7 ) / 8, 1 );
+                } ) );
         }
     }
 
 
     auto GrassModule::RegisterGrass( FrameGraph &graph ) -> void {
-        {
-            const auto &data{ graph.GetData<GrassModuleInfo>() };
+        const auto &data{ graph.GetData<GrassModuleInfo>() };
 
-            auto task{ FGTask::Raster( "Grass_Render" ) };
+        auto task{ FGTask::Raster( "Grass_Render" ) };
 
-            for ( const auto buffer: { data.mGrassDescriptions, data.mGrassBlades, data.mGrassMeshes, graph.GetData<CameraModuleInfo>().mCameraData } ) {
-                task.Reads( FGPipelineStage::eVertexShader, buffer );
-            }
-
-            task.Reads( data.mGrassDescriptions )
-                .Reads( data.mTerrainSurfaces )
-                .IndirectArguments( data.mGrassArguments )
-                .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
-                .Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer );
-            const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
-            task.Reads( lighting.mIrradianceCubeRT );
-            const auto &shadows{ graph.GetData<ShadowMapInfo>() };
-            task.Reads( shadows.mRecordsBuffer );
-
-            for ( const auto map: shadows.mMaps ) {
-                task.Reads( map );
-            }
-
-            for ( const auto receiver: shadows.mGrassReceiverData ) {
-                if ( receiver.mHandle ) {
-                    task.Reads( receiver );
-                }
-            }
-
-            if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-                DeclareCloudShadowReads( task, *clouds );
-            }
-
-            task.DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
-                .ColorAttachment( lighting.mColorImage );
-
-            graph.AddTask( task.RunsWhen( [this] { return HasGrass(); } )
-                .Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
-                if ( mGrassDraws.empty() ) {
-                    return;
-                }
-                const auto &data{ b.Get<GrassModuleInfo>() };
-                const auto [width, height]{ rhi::InferDimensions( mResolution ) };
-                ctx.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
-                    .AddRenderTarget( b.Get<GeomShadingModuleInfo>().mColorImage, rhi::Color{}, rhi::LoadOp::eLoad )
-                    .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
-                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( core::as<float>( width ), core::as<float>( height ) ) ) );
-                TerrainGrassParameters parameters{};
-                parameters.mDescriptions = ctx.GetAddress( data.mGrassDescriptions );
-                parameters.mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
-                parameters.mBlades = ctx.GetAddress( data.mGrassBlades );
-                parameters.mMeshes = ctx.GetAddress( data.mGrassMeshes );
-                for ( core::u32 index{}; index < mGrassDraws.size(); ++index ) {
-                    parameters.mTerrain = index;
-                    ctx.Bind( mGrassDraws[index].mCustomMesh ? data.mGrassMeshPipeline : data.mGrassRenderPipeline );
-                    for ( core::u32 lod{}; lod < kGrassLodCount; ++lod ) {
-                        parameters.mLod = lod;
-                        ctx.SetParameters( parameters );
-                        ctx.DrawIndirect( DrawIndirectState{}.SetBuffer( data.mGrassArguments ).SetFirstDraw( index * kGrassLodCount + lod ).SetDrawCount( 1 ) );
-                    }
-                }
-                ctx.EndRender();
-            } ) );
+        for ( const auto buffer: { data.mGrassDescriptions, data.mGrassBlades, data.mGrassMeshes, graph.GetData<CameraModuleInfo>().mCameraData } ) {
+            task.Reads( FGPipelineStage::eVertexShader, buffer );
         }
+
+        task.Reads( data.mGrassDescriptions )
+            .Reads( data.mTerrainSurfaces )
+            .IndirectArguments( data.mGrassArguments )
+            .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+            .Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer );
+        const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
+        task.Reads( lighting.mIrradianceCubeRT );
+        const auto &shadows{ graph.GetData<ShadowMapInfo>() };
+        task.Reads( shadows.mRecordsBuffer );
+
+        for ( const auto map: shadows.mMaps ) {
+            task.Reads( map );
+        }
+
+        for ( const auto receiver: shadows.mGrassReceiverData ) {
+            if ( receiver.mHandle ) {
+                task.Reads( receiver );
+            }
+        }
+
+        if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
+            DeclareCloudShadowReads( task, *clouds );
+        }
+
+        task.DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
+            .ColorAttachment( lighting.mColorImage );
+
+        graph.AddTask( task.RunsWhen( [this] { return HasGrass(); } )
+            .Executes( [this]( RasterContext &ctx, core::Blackboard &b ) {
+            if ( mGrassDraws.empty() ) {
+                return;
+            }
+            const auto &data{ b.Get<GrassModuleInfo>() };
+            const auto [width, height]{ rhi::InferDimensions( mResolution ) };
+            ctx.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
+                .AddRenderTarget( b.Get<GeomShadingModuleInfo>().mColorImage, rhi::Color{}, rhi::LoadOp::eLoad )
+                .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
+            ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( core::as<float>( width ), core::as<float>( height ) ) ) );
+            TerrainGrassParameters parameters{};
+            parameters.mDescriptions = ctx.GetAddress( data.mGrassDescriptions );
+            parameters.mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
+            parameters.mBlades = ctx.GetAddress( data.mGrassBlades );
+            parameters.mMeshes = ctx.GetAddress( data.mGrassMeshes );
+            for ( core::u32 index{}; index < mGrassDraws.size(); ++index ) {
+                parameters.mTerrain = index;
+                ctx.Bind( mGrassDraws[index].mCustomMesh ? data.mGrassMeshPipeline : data.mGrassRenderPipeline );
+                for ( core::u32 lod{}; lod < kGrassLodCount; ++lod ) {
+                    parameters.mLod = lod;
+                    ctx.SetParameters( parameters );
+                    ctx.DrawIndirect( DrawIndirectState{}.SetBuffer( data.mGrassArguments ).SetFirstDraw( index * kGrassLodCount + lod ).SetDrawCount( 1 ) );
+                }
+            }
+            ctx.EndRender();
+        } ) );
     }
 }// namespace mikoto::renderer

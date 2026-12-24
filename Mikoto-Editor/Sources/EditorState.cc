@@ -159,11 +159,38 @@ namespace mikoto::editor {
 
         if ( mSelectedEntity ) {
             mSelectedEntityID = mSelectedEntity->GetComponent<scene::TagComponent>().GetGuid();
+
+            if ( mSelectedEntity->HasComponent<scene::LandscapeComponent>() ) {
+                SetCurrentTerrain( *mSelectedEntity );
+            }
         }
 
         if ( mSelectedEntityID ) {
             mSelectedEntityIDs.push_back( mSelectedEntityID );
         }
+    }
+
+    auto EditorState::SetCurrentTerrain( const scene::Actor &terrain ) -> void {
+        mCurrentTerrainID = terrain.GetComponent<scene::TagComponent>().GetGuid();
+    }
+
+    auto EditorState::GetCurrentTerrain() const -> scene::Actor * {
+        if ( !mActiveScene ) {
+            return nullptr;
+        }
+
+        if ( auto *terrain{ mActiveScene->FindByID( mCurrentTerrainID ) }; terrain && terrain->HasComponent<scene::LandscapeComponent>() ) {
+            return terrain;
+        }
+
+        // The registry goes from the newest to the oldest.
+        scene::Actor *first{};
+
+        for ( auto [entity, landscape, tag]: mActiveScene->GetRegistry().view<scene::LandscapeComponent, scene::TagComponent>().each() ) {
+            first = mActiveScene->FindByID( tag.GetGuid() );
+        }
+
+        return first;
     }
 
     auto EditorState::SelectEntities( const eastl::vector<core::u64> &ids, bool append ) -> void {

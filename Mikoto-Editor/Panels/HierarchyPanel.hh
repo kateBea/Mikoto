@@ -27,15 +27,13 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <Filesystem/File.hh>
+#include <Application/ScriptEditor.hh>
 
 #include <Assets/AssetLoadRegistry.hh>
 #include <Assets/AssetScriptSource.hh>
 
 #include <Scene/World.hh>
 #include <Scene/Actor.hh>
-
-#include <ImGui/TextEditor.hh>
 
 #include <Panels/Panel.hh>
 
@@ -57,6 +55,8 @@ namespace mikoto::editor {
         explicit HierarchyPanel( const HierarchyPanelCreateInfo& createInfo );
 
         auto OnRender( float ts ) -> void override;
+
+        MKT_NODISCARD auto GetScriptEditor() -> ScriptEditor&;
 
         ~HierarchyPanel() override = default;
 
@@ -85,6 +85,10 @@ namespace mikoto::editor {
         auto BeginRename( scene::Actor& entity ) -> void;
         auto DrawRenameInput( scene::TagComponent& tag, const ImVec2& position ) -> void;
         auto DrawNodeTree( const VisibleRow& row, float rowHeight ) -> void;
+
+        /** The row's eye, and its Static and Locked ticks. */
+        auto DrawSwitches( scene::Actor& entity, bool rowHovered, bool isSelected ) -> void;
+        auto DrawTagAndLayer( scene::Actor& entity, bool rowHovered, bool isSelected ) -> void;
         auto AcceptEntityDrop( core::u64 targetID ) -> void;
         /** Draws column headings, the active scene root and its visible entity rows. */
         auto DrawSceneHierarchy() -> void;
@@ -93,7 +97,7 @@ namespace mikoto::editor {
 
         auto DrawScripts() -> void;
         auto DrawSearchBar() -> void;
-        auto DrawScriptEditor() -> void;
+        auto DrawSearchBarItems( core::f32 width ) -> void;
         auto BuildSearchResults() -> void;
         auto RefreshProjectScripts() -> void;
         auto DrawTextMenu( scene::Actor* entity = nullptr ) -> void;
@@ -101,7 +105,6 @@ namespace mikoto::editor {
         auto DrawCanvasMenu( scene::Actor* root = nullptr ) -> void;
         auto DrawAudioMenu( scene::Actor* entity = nullptr ) -> void;
         auto DrawVideoMenu( scene::Actor* entity = nullptr ) -> void;
-        auto OpenScriptEditor( const filesystem::Path& path ) -> void;
         auto DrawTerrainMenu( scene::Actor* parent = nullptr ) -> void;
         auto DrawModelLoadMenu( scene::Actor* root = nullptr ) -> void;
         auto DrawLightMenuItems( scene::Actor* root = nullptr ) const -> void;
@@ -112,21 +115,17 @@ namespace mikoto::editor {
 
         MKT_NODISCARD auto HasActiveFilter() const -> bool;
 
+        /** What an edit in the row of @p id changes: the whole selection when it is part of it. */
+        MKT_NODISCARD auto GetEditedActors( core::u64 id ) const -> eastl::vector<core::u64>;
+
     private:
         EditorState* mEditorState{};
 
-        // The script being edited, and its text on disk.
-        imgui::TextEditor mScriptEditor{};
-        filesystem::FileHandle mScriptFile{};
-        eastl::string mScriptDiskText{};
-        eastl::string mScriptEditorError{};
-
-        bool mScriptEditorOpen{};
-        bool mFocusScriptEditor{};
+        /** A window of its own: it stays while this panel is hidden. */
+        ScriptEditor mScriptEditor;
 
         // Scripts being loaded.
         eastl::unordered_map<eastl::string, asset::AssetHandle<asset::ScriptSource>> mScriptRequests{};
-        filesystem::Path mPendingScriptOpen{};
 
         filesystem::Path mScriptDirectory{};
         eastl::vector<eastl::string> mProjectScripts{};

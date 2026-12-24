@@ -726,23 +726,21 @@ namespace mikoto::renderer {
                 }
             } ) );
 
-        {
-            const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
-            auto task{ FGTask::Transfer( "Pass_Clouds_Upload" ) };
+        const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
+        auto task{ FGTask::Transfer( "Pass_Clouds_Upload" ) };
 
-            // Read for their addresses, after terrain growth.
-            for ( const auto handle: { terrain.mGrids, terrain.mHeights, terrain.mHoles, terrain.mHeightBounds } ) {
-                task.CopySource( handle );
-            }
-
-            for ( const auto handle: { info.mFrame, info.mModels, info.mInteractions, info.mHullPlanes, info.mPaths } ) {
-                task.CopyDestination( handle );
-            }
-
-            graph.AddTask( task.Executes( [this]( TransferContext &ctx, Blackboard &b ) {
-                Upload( ctx, b );
-            } ) );
+        // Read for their addresses, after terrain growth.
+        for ( const auto handle: { terrain.mGrids, terrain.mHeights, terrain.mHoles, terrain.mHeightBounds } ) {
+            task.CopySource( handle );
         }
+
+        for ( const auto handle: { info.mFrame, info.mModels, info.mInteractions, info.mHullPlanes, info.mPaths } ) {
+            task.CopyDestination( handle );
+        }
+
+        graph.AddTask( task.Executes( [this]( TransferContext &ctx, Blackboard &b ) {
+            Upload( ctx, b );
+        } ) );
     }
 
     // The view targets. They are half floats, with their distances in kilometres ( StoreCloudDistance ).

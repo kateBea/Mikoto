@@ -102,7 +102,7 @@ namespace mikoto::imgui {
         MKT_NODISCARD auto PushFont( eastl::string_view str ) -> ImGuiScopedTextFont;
         MKT_NODISCARD auto GetFinalComposition() const -> renderer::rhi::TextureHandle;
 
-        MKT_NODISCARD auto PushCodeFont() -> ImGuiScopedTextFont;
+        MKT_NODISCARD auto PushCodeFont( core::f32 scale = 1.0f ) -> ImGuiScopedTextFont;
         MKT_NODISCARD auto GetGpuMilliseconds() const -> core::f64;
         MKT_NODISCARD auto PushConsoleFont() -> ImGuiScopedTextFont;
         MKT_NODISCARD auto GetTextureID( const renderer::rhi::TextureHandle& texture, const ImageOptions& options = {} ) -> ImTextureID;

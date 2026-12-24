@@ -14,6 +14,7 @@
 
 #include <memory>
 
+#include <EASTL/numeric_limits.h>
 #include <EASTL/sort.h>
 
 // ImGui needs to go before ImGuizmo
@@ -133,6 +134,12 @@ namespace mikoto::editor {
 
     static constexpr core::f32 kOverlayShadowOpacity{ 0.27f };
 
+    // The toolbars' distance from the viewport's edges and from each other, and what their arrows
+    // open, at the default font size.
+    static constexpr core::f32 kToolbarMargin{ 8.0f };
+    static constexpr core::f32 kToolbarMenuWidth{ 340.0f };
+    static constexpr core::f32 kViewSettingsWidth{ 460.0f };
+
     static constexpr core::f32 kOverlayLineWidth{ 2.0f };
     // A decal box's arrowhead, as a share of the box, and its smallest edge.
     static constexpr core::f32 kArrowHead{ 0.15f };
@@ -224,6 +231,31 @@ namespace mikoto::editor {
         return true;
     }
 
+    // A shape the picture can keep in the panel; zero fills it.
+    struct AspectPreset {
+        core::cstr mName{};
+        core::f32 mRatio{};
+    };
+
+    static constexpr eastl::array<AspectPreset, 6> kAspectPresets{ {
+        { "", 0.0f },
+        { "16:9", 16.0f / 9.0f },
+        { "16:10", 16.0f / 10.0f },
+        { "4:3", 4.0f / 3.0f },
+        { "1:1", 1.0f },
+        { "9:16", 9.0f / 16.0f },
+    } };
+
+    MKT_NODISCARD static auto GetAspectLabel( const core::f32 ratio ) -> eastl::string {
+        for ( const auto &preset: kAspectPresets ) {
+            if ( preset.mRatio != 0.0f && preset.mRatio == ratio ) {
+                return preset.mName;
+            }
+        }
+
+        return MKT_LOC( "viewport_toolbar_free_aspect" );
+    }
+
     static auto ViewSettingsProperty( core::cstr label ) -> void {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
@@ -231,6 +263,30 @@ namespace mikoto::editor {
         ImGui::TextWrapped( "%s", label );
         ImGui::TableNextColumn();
         ImGui::SetNextItemWidth( -1.0f );
+    }
+
+    // A row with a switch at its right end. The text has all the room up to it.
+    static auto ViewSettingsSwitch( const core::cstr key, bool &value ) -> bool {
+        ImGui::PushID( key );
+        ImGui::TableNextRow();
+        ImGui::TableSetColumnIndex( 1 );
+
+        const float spare{ ImGui::GetContentRegionAvail().x - imgui::widget::GetToggleSwitchWidth() };
+        ImGui::SetCursorPosX( ImGui::GetCursorPosX() + glm::max( spare, 0.0f ) );
+        const float textEnd{ ImGui::GetCursorPosX() - ImGui::GetStyle().ItemSpacing.x };
+        const bool changed{ imgui::widget::ToggleSwitch( "##Switch", value ) };
+
+        // The background is as wide as the table, so the text isn't cut at its column.
+        ImGui::TableSetColumnIndex( 0 );
+        ImGui::TablePushBackgroundChannel();
+        ImGui::PushTextWrapPos( textEnd );
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted( MKT_LOC( key ).c_str() );
+        ImGui::PopTextWrapPos();
+        ImGui::TablePopBackgroundChannel();
+
+        ImGui::PopID();
+        return changed;
     }
 
     MKT_NODISCARD static auto GetGizmoType( imgui::GizmoType type ) -> ImGuizmo::OPERATION {
@@ -481,7 +537,7 @@ namespace mikoto::editor {
             DrawSceneButtonsOverlay();
         }
 
-        DrawViewSettings();
+        DrawToolbars();
 
         // Hovering the toolbar or an overlay must not start viewport input.
         mPanelIsHovered = mSceneImageHovered && !mPickingBlockedByOverlay;
@@ -510,10 +566,6 @@ namespace mikoto::editor {
 
         if ( mEditorState->mShowRendererInfo && mEditorState->mEditorRenderer->GetType() == renderer::SceneRendererType::eCompatibility ) {
             DrawPerformanceOverlay( false );
-        }
-
-        if ( mEnableUtilityOverlay ) {
-            DrawUtilitiesOverlay();
         }
 
         if ( mCursorTool == CursorTool::eLandscape ) {
@@ -1236,7 +1288,7 @@ namespace mikoto::editor {
         auto &drag{ mBoxHandleDrag };
         mBoxHandleHovered = -1;
 
-        if ( !handles || ImGuizmo::IsUsing() || ( drag.mFace >= 0 && drag.mActor != handles->mActor->GetComponent<scene::TagComponent>().GetGuid() ) ) {
+        if ( !handles || ImGuizmo::IsUsing() || mCursorTool == CursorTool::eLandscape || ( drag.mFace >= 0 && drag.mActor != handles->mActor->GetComponent<scene::TagComponent>().GetGuid() ) ) {
             drag = {};
             return false;
         }
@@ -2131,28 +2183,26 @@ namespace mikoto::editor {
         auto &tool{ mEditorState->mTerrainTool };
         auto &gesture{ mEditorState->mTerrainGesture };
         auto *scene{ mEditorState->mActiveScene };
-        auto *entity{ mEditorState->mSelectedEntity };
-        const auto *camera{ mEditorState->mActiveCamera };
+        auto *current{ mEditorState->GetCurrentTerrain() };
 
-        if ( !scene || !entity || !entity->HasComponent<scene::LandscapeComponent>() || !camera || scene->IsPlaying() || scene->IsSimulating() ) {
+        if ( ImGui::IsKeyPressed( ImGuiKey_Escape ) ) {
+            SetCursorTool( CursorTool::eSelect );
+            return;
+        }
+
+        if ( !scene || !current || !mEditorState->mActiveCamera || scene->IsPlaying() || scene->IsSimulating() ) {
             ReleaseTerrainStroke();
             gesture.SetTarget( *mEditorState, nullptr );
             return;
         }
 
         const auto &io{ ImGui::GetIO() };
-        const auto &landscape{ entity->GetComponent<scene::LandscapeComponent>() };
-        gesture.SetTarget( *mEditorState, entity );
+        gesture.SetTarget( *mEditorState, current );
         const bool released{ !ImGui::IsMouseDown( ImGuiMouseButton_Left ) || io.AppFocusLost };
         const bool navigating{ ImGui::IsMouseDown( ImGuiMouseButton_Right ) || ImGui::IsMouseDown( ImGuiMouseButton_Middle ) || io.KeyAlt };
 
         if ( released || navigating ) {
             ReleaseTerrainStroke();
-        }
-
-        if ( ImGui::IsKeyPressed( ImGuiKey_Escape ) ) {
-            SetCursorTool( CursorTool::eSelect );
-            return;
         }
 
         // Ctrl+Z and Ctrl+Shift+Z reach strokes through the editor's undo history.
@@ -2186,54 +2236,72 @@ namespace mikoto::editor {
         ImGui::SetCursorPos( cursorPosition );
         ImGui::Dummy( { 0, 0 } );
 
-        const auto transform{ entity->GetComponent<scene::TransformComponent>().GetWorldTransform() };
-        float3 rayOrigin{};
-        float3 rayDirection{};
-
-        if ( !available || glm::abs( glm::determinant( transform ) ) < glm::epsilon<f32>() || !GetCursorRay( rayOrigin, rayDirection ) ) {
+        if ( !available ) {
             return;
         }
 
-        const auto intersect{ [&]( const scene::LandscapeComponent &ground, const float4x4 &toWorld ) -> eastl::optional<float3> {
-            const auto inverse{ glm::inverse( toWorld ) };
-            float3 point{};
-            return renderer::IntersectTerrain( ground.GetWorldDescription(), ground.GetHeightmap(), float3{ inverse * float4{ rayOrigin, 1.0f } },
-                       float3{ inverse * float4{ rayDirection, 0.0f } }, point )
-                       ? eastl::optional{ point }
-                       : eastl::nullopt;
-        } };
+        // A stroke stays on the terrain where it began; otherwise the brush is on the one under the mouse.
+        const auto hit{ FindTerrainUnderMouse( gesture.IsActive() ? current : nullptr ) };
 
-        const auto found{ intersect( landscape, transform ) };
-
-        // A click beside the terrain takes up the one that is there, such as the next tile.
-        if ( !found ) {
-            for ( auto [other, ground, place, tag]: scene->GetRegistry().view<scene::LandscapeComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
-                if ( brushActive && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && intersect( ground, place.GetWorldTransform() ) ) {
-                    mEditorState->SelectEntity( scene->FindByID( static_cast<u64>( tag.GetGuid() ) ) );
-                    break;
-                }
-            }
-
+        if ( !hit ) {
             return;
         }
-
-        const auto hit{ *found };
-
-        const float2 position{ hit.x, hit.z };
 
         if ( brushActive && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) ) {
-            gesture.Begin( *mEditorState, position, io.KeyCtrl );
+            mEditorState->SetCurrentTerrain( *hit->mTerrain );
+            gesture.SetTarget( *mEditorState, hit->mTerrain );
+            gesture.Begin( *mEditorState, hit->mPosition, io.KeyCtrl );
         }
         else if ( brushActive && !released ) {
-            gesture.Update( *mEditorState, position, { io.MouseDelta.x, io.MouseDelta.y }, io.DeltaTime, io.KeyShift );
+            gesture.Update( *mEditorState, hit->mPosition, { io.MouseDelta.x, io.MouseDelta.y }, io.DeltaTime, io.KeyShift );
         }
 
         ImGui::SetMouseCursor( ImGuiMouseCursor_ResizeAll );
-        DrawTerrainBrush( *entity, position );
+        DrawTerrainBrush( *hit->mTerrain, hit->mPosition );
 
         if ( brushActive && !gesture.GetProblem().empty() ) {
             ImGui::SetTooltip( "%s", gesture.GetProblem().c_str() );
         }
+    }
+
+    auto ViewportPanel::FindTerrainUnderMouse( const scene::Actor *only ) const -> eastl::optional<TerrainHit> {
+        MKT_BEGIN_PROFILER();
+        float3 origin{};
+        float3 direction{};
+
+        if ( !GetCursorRay( origin, direction ) ) {
+            return eastl::nullopt;
+        }
+
+        auto &scene{ *mEditorState->mActiveScene };
+        eastl::optional<TerrainHit> nearest{};
+        f32 nearestDistance{ eastl::numeric_limits<f32>::max() };
+
+        for ( auto [entity, landscape, place, tag]: scene.GetRegistry().view<scene::LandscapeComponent, scene::TransformComponent, scene::TagComponent>().each() ) {
+            auto *terrain{ scene.FindByID( tag.GetGuid() ) };
+            const auto toWorld{ place.GetWorldTransform() };
+
+            if ( !terrain || ( only && terrain != only ) || !tag.IsActive() || glm::abs( glm::determinant( toWorld ) ) < glm::epsilon<f32>() ) {
+                continue;
+            }
+
+            const auto toLocal{ glm::inverse( toWorld ) };
+            float3 position{};
+
+            if ( !renderer::IntersectTerrain( landscape.GetWorldDescription(), landscape.GetHeightmap(), float3{ toLocal * float4{ origin, 1.0f } },
+                     float3{ toLocal * float4{ direction, 0.0f } }, position ) ) {
+                continue;
+            }
+
+            const auto distance{ glm::distance( origin, float3{ toWorld * float4{ position, 1.0f } } ) };
+
+            if ( distance < nearestDistance ) {
+                nearestDistance = distance;
+                nearest = TerrainHit{ .mTerrain = terrain, .mPosition = { position.x, position.z } };
+            }
+        }
+
+        return nearest;
     }
 
     auto ViewportPanel::DrawTerrainBrush( scene::Actor &terrain, const float2 &position ) -> void {
@@ -2366,8 +2434,8 @@ namespace mikoto::editor {
         auto &tool{ mEditorState->mTerrainTool };
         const auto cursor{ ImGui::GetCursorPos() };
         const f32 scale{ ImGui::GetFontSize() / 17.0f };
-        const f32 height{ kToolbarButtonHeight * scale };
-        const f32 inset{ kToolbarInset * scale };
+        const f32 height{ Toolbar::kItemHeight * scale };
+        const f32 inset{ Toolbar::kInset * scale };
         const f32 gap{ 4.0f * scale };
         const bool usesBrush{ tool.GetTool() != renderer::TerrainTool::eRamp };
         const bool usesShape{ usesBrush && tool.GetTool() != renderer::TerrainTool::eCopy };
@@ -2381,16 +2449,16 @@ namespace mikoto::editor {
         const ImVec2 size{ static_cast<f32>( choices ) * choiceWidth + static_cast<f32>( numbers ) * numberWidth + static_cast<f32>( choices + numbers - 1 ) * gap + 2.0f * inset,
             height + 2.0f * inset };
 
-        // Centred below the row of the other toolbars.
+        // Centered below the other toolbars.
         const auto minimum{ DrawToolbarBackground( { mContentViewport.mX + glm::max( ( mContentViewport.mWidth - size.x ) * 0.5f, gap ),
-            mContentViewport.mY + 2.0f * ( height + 2.0f * inset ) + 3.0f * gap }, size, mTerrainToolbarOffset ) };
+            mContentViewport.mY + mToolbarsBottom }, size, mTerrainToolbarOffset ) };
         ImGui::SetCursorScreenPos( { minimum.x + inset, minimum.y + inset } );
         ImGui::BeginGroup();
 
         const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, ImVec2{ 6.0f * scale, ( height - ImGui::GetFontSize() ) * 0.5f } };
         const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ gap, gap } };
         const imgui::ImGuiScopedStyleVar popupPadding{ ImGuiStyleVar_WindowPadding, ImVec2{ 8.0f * scale, 8.0f * scale } };
-        const imgui::ImGuiScopedStyleVar rounding{ ImGuiStyleVar_FrameRounding, 4.0f * scale };
+        const imgui::ImGuiScopedStyleVar rounding{ ImGuiStyleVar_FrameRounding, Toolbar::kRounding * scale };
 
         // Draws a combo of options and returns the one that was picked.
         const auto drawChoice{ [&]( const core::cstr id, const core::cstr tooltipKey, const TerrainOption &current, const u32 count, const auto &getOption ) -> eastl::optional<u32> {
@@ -2465,7 +2533,12 @@ namespace mikoto::editor {
 
         ImGui::EndGroup();
         const ImRect content{ ImGui::GetItemRectMin(), ImGui::GetItemRectMax() };
-        DragToolbar( "##TerrainToolbarDrag", minimum, size, content, mTerrainToolbarOffset );
+
+        // The lists and sliders are not for dragging, but a drag that began beside them goes on over them.
+        if ( !content.Contains( ImGui::GetMousePos() ) || ImGui::GetActiveID() == ImGui::GetID( "##TerrainToolbarDrag" ) ) {
+            DragToolbar( "##TerrainToolbarDrag", minimum, size, mTerrainToolbarOffset );
+        }
+
         ImGui::SetCursorPos( cursor );
     }
 
@@ -3187,7 +3260,7 @@ namespace mikoto::editor {
     auto ViewportPanel::DrawSceneButtonsOverlay() -> void {
         imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, ImVec2{ 10.0f, 5.0f } };
         imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 3.0f, 4.0f } };
-        imgui::ImGuiScopedStyleVar rounding{ ImGuiStyleVar_FrameRounding, 3.0f };
+        imgui::ImGuiScopedStyleVar rounding{ ImGuiStyleVar_FrameRounding, Toolbar::kRounding * ImGui::GetFontSize() / 17.0f };
 
         constexpr SceneControlVisibility controls{};
         const float width{ GetSceneControlsWidth( controls ) };
@@ -3205,7 +3278,7 @@ namespace mikoto::editor {
         mPickingBlockedByOverlay |= ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled );
     }
 
-    auto ViewportPanel::DrawToolbarBackground( const ImVec2 &defaultPosition, const ImVec2 &size, ImVec2 &offset, bool classic ) -> ImVec2 {
+    auto ViewportPanel::DrawToolbarBackground( const ImVec2 &defaultPosition, const ImVec2 &size, ImVec2 &offset ) -> ImVec2 {
         const float scale{ ImGui::GetFontSize() / 17.0f };
         const ImVec2 minimum{ mContentViewport.mX + 8.0f * scale, mContentViewport.mY + 8.0f * scale };
         const ImVec2 maximum{
@@ -3221,30 +3294,18 @@ namespace mikoto::editor {
 
         offset = { ( position.x - defaultPosition.x ) / scale, ( position.y - defaultPosition.y ) / scale };
         const ImVec2 end{ position.x + size.x, position.y + size.y };
-        if ( classic ) {
-            auto color{ ImGui::GetStyleColorVec4( ImGuiCol_Tab ) };
-            color.w = 0.5f;
-            ImGui::RenderFrame( position, end, ImGui::GetColorU32( color ), false, ImGui::GetStyle().FrameRounding );
-        }
-        else {
-            ImGui::GetWindowDrawList()->AddRectFilled( { position.x + scale, position.y + 2.0f * scale },
-                { end.x + scale, end.y + 2.0f * scale }, imgui::GetColorU32( imgui::ThemeColor::eShadow, kOverlayShadowOpacity ), 5.0f * scale );
-            ImGui::RenderFrame( position, end, imgui::GetColorU32( imgui::ThemeColor::eOverlayBackground ), true, 5.0f * scale );
-        }
+        const float rounding{ Toolbar::kRounding * scale };
+
+        ImGui::GetWindowDrawList()->AddRectFilled( { position.x + scale, position.y + 2.0f * scale },
+            { end.x + scale, end.y + 2.0f * scale }, imgui::GetColorU32( imgui::ThemeColor::eShadow, kOverlayShadowOpacity ), rounding );
+        ImGui::RenderFrame( position, end, imgui::GetColorU32( imgui::ThemeColor::eOverlayBackground ), true, rounding );
 
         mPickingBlockedByOverlay |= ImRect{ position, end }.Contains( ImGui::GetMousePos() );
         return position;
     }
 
-    auto ViewportPanel::DragToolbar( core::cstr id, const ImVec2 &minimum, const ImVec2 &size, const ImRect &content, ImVec2 &offset ) -> void {
+    auto ViewportPanel::DragToolbar( core::cstr id, const ImVec2 &minimum, const ImVec2 &size, ImVec2 &offset ) -> void {
         const auto dragID{ ImGui::GetID( id ) };
-
-        // Disabled controls and FPS text may have no hovered ID. Exclude their
-        // content bounds, but keep an existing background drag captured over them.
-        if ( content.Contains( ImGui::GetMousePos() ) && ImGui::GetActiveID() != dragID ) {
-            return;
-        }
-
         const auto cursor{ ImGui::GetCursorScreenPos() };
         ImGui::SetCursorScreenPos( minimum );
 
@@ -3265,252 +3326,287 @@ namespace mikoto::editor {
         ImGui::SetCursorScreenPos( cursor );
     }
 
-    auto ViewportPanel::DrawUtilitiesOverlay() -> void {
+    // The same tools in a column.
+    auto ViewportPanel::DrawClassicTools( const ImVec2 &defaultPosition ) -> void {
+        Toolbar toolbar{ ToolbarDirection::eVertical };
+        toolbar.AddHandle();
+        AddTransformTools( toolbar );
+        toolbar.AddDivider();
+        AddProjectionTool( toolbar );
+        AddGridTool( toolbar );
+
+        DrawToolbar( "##ClassicToolbarDrag", toolbar, true, defaultPosition, mClassicToolbarOffset );
+    }
+
+    auto ViewportPanel::ToggleCursorTool( const CursorTool tool ) -> void {
+        SetCursorTool( mCursorTool == tool ? CursorTool::eSelect : tool );
+
+        // Its settings, and the way to a first terrain.
+        if ( mCursorTool == CursorTool::eLandscape ) {
+            mEditorState->mOpen.mLandscape.Request( mEditorState->mTerrainTool.mMode );
+        }
+    }
+
+    auto ViewportPanel::ToggleProjection() -> void {
+        if ( mEditorState->mCommands.mRequestEditorProjection ) {
+            mEditorState->mCommands.mRequestEditorProjection( IsOrthographic() ? scene::ProjectionType::ePerspective : scene::ProjectionType::eOrthographic );
+        }
+    }
+
+    auto ViewportPanel::IsOrthographic() const -> bool {
+        return mEditorState->mActiveCamera && mEditorState->mActiveCamera->IsOrthographic();
+    }
+
+    auto ViewportPanel::GetPivotTooltipKey() const -> core::cstr {
+        return mEditorState->mCenterPivot ? "viewport_center_pivot_manipulate_around_the_object_s_bounds_click_for"
+                                          : "viewport_pivot_manipulate_around_the_entity_origin_click_for_center";
+    }
+
+    auto ViewportPanel::AddTransformTools( Toolbar &toolbar ) -> void {
+        auto &view{ mEditorState->mViewSettings };
+
+        const auto addGizmo{ [this, &toolbar]( const core::cstr id, const eastl::string &icon, const imgui::GizmoType type, const core::cstr tooltipKey ) {
+            toolbar.Add( {
+                .mId = id,
+                .mIcon = icon,
+                .mTooltip = MKT_LOC( tooltipKey ),
+                .mClick = [this, type] { SetGizmoType( type ); },
+                .mIsActive = mCursorTool == CursorTool::eSelect && mGizmoType == type,
+            } );
+        } };
+
+        addGizmo( "SceneTranslate", imgui::GetStringFromUnicode( 57523 ), imgui::GizmoType::eTranslation, "viewport_tool_move" );
+        addGizmo( "SceneRotate", imgui::GetStringFromUnicode( 58423 ), imgui::GizmoType::eRotation, "viewport_tool_rotate" );
+        addGizmo( "SceneScale", imgui::GetStringFromUnicode( 58165 ), imgui::GizmoType::eScale, "viewport_tool_scale" );
+
+        if ( view.mAllowUniversalGizmo ) {
+            addGizmo( "SceneUniversal", ICON_MD_CONTROL_CAMERA, imgui::GizmoType::eUniversal, "viewport_tool_universal" );
+        }
+
+        toolbar.Add( {
+            .mId = "SceneBounds",
+            .mIcon = imgui::GetStringFromUnicode( 59902 ),
+            .mTooltip = MKT_LOC( "viewport_tool_bounds" ),
+            .mClick = [&view] { view.mShowBounds = !view.mShowBounds; },
+            .mIsActive = view.mShowBounds,
+        } );
+
+        toolbar.AddDivider();
+
+        toolbar.Add( {
+            .mId = "SceneLandscape",
+            .mIcon = ICON_MD_TERRAIN,
+            .mTooltip = MKT_LOC( "terrain_brush_tooltip" ),
+            .mClick = [this] { ToggleCursorTool( CursorTool::eLandscape ); },
+            .mIsActive = mCursorTool == CursorTool::eLandscape,
+        } );
+
+        toolbar.Add( {
+            .mId = "SceneGrabSoftBody",
+            .mIcon = ICON_FA_HAND_BACK_FIST,
+            .mTooltip = MKT_LOC( "viewport_tool_grab_soft_body" ),
+            .mClick = [this] { ToggleCursorTool( CursorTool::eGrabSoftBody ); },
+            .mIsActive = mCursorTool == CursorTool::eGrabSoftBody,
+        } );
+
+        toolbar.AddDivider();
+
+        toolbar.Add( {
+            .mId = "GizmoPivot",
+            .mIcon = imgui::GetStringFromUnicode( mEditorState->mCenterPivot ? 58292 : 58293 ),
+            .mLabel = MKT_LOC( mEditorState->mCenterPivot ? "viewport_toolbar_center" : "viewport_toolbar_pivot" ),
+            .mTooltip = MKT_LOC( GetPivotTooltipKey() ),
+            .mClick = [this] { mEditorState->mCenterPivot = !mEditorState->mCenterPivot; },
+        } );
+
+        const bool isWorld{ mGizmoMode == imgui::GizmoMode::eWorld };
+
+        toolbar.Add( {
+            .mId = "GizmoMode",
+            .mIcon = isWorld ? ICON_MD_PUBLIC : ICON_MDI_CUBE_OUTLINE,
+            .mLabel = MKT_LOC( isWorld ? "viewport_toolbar_world" : "viewport_toolbar_local" ),
+            .mTooltip = MKT_LOC( isWorld ? "viewport_tool_world" : "viewport_tool_local" ),
+            .mClick = [this, isWorld] { mGizmoMode = isWorld ? imgui::GizmoMode::eLocal : imgui::GizmoMode::eWorld; },
+        } );
+
+        toolbar.AddDivider();
+
+        toolbar.Add( {
+            .mId = "SceneSnap",
+            .mIcon = ICON_MDI_ARROW_COLLAPSE_ALL,
+            .mTooltip = MKT_LOC( "viewport_snap_settings" ),
+            .mMenu = [this] { DrawSnapSettings(); },
+            .mMenuWidth = kToolbarMenuWidth,
+        } );
+    }
+
+    auto ViewportPanel::AddProjectionTool( Toolbar &toolbar ) -> void {
+        const bool orthographic{ IsOrthographic() };
+
+        toolbar.Add( {
+            .mId = "SceneProjection",
+            .mIcon = ICON_MD_VIDEOCAM,
+            .mLabel = MKT_LOC( orthographic ? "viewport_toolbar_orthographic" : "viewport_toolbar_perspective" ),
+            .mTooltip = MKT_LOC( orthographic ? "viewport_tool_orthographic" : "viewport_tool_perspective" ),
+            .mClick = [this] { ToggleProjection(); },
+            .mMenu = [this] { DrawCameraLightSettings(); },
+            .mMenuWidth = kToolbarMenuWidth,
+        } );
+    }
+
+    auto ViewportPanel::AddGridTool( Toolbar &toolbar ) -> void {
+        auto &view{ mEditorState->mViewSettings };
+
+        toolbar.Add( {
+            .mId = "SceneGrid",
+            .mIcon = ICON_MD_GRID_ON,
+            .mTooltip = MKT_LOC( "viewport_show_grid" ),
+            .mClick = [&view] { view.mShowGrid = !view.mShowGrid; },
+            .mIsActive = view.mShowGrid,
+        } );
+    }
+
+    auto ViewportPanel::AddViewSettingsTool( Toolbar &toolbar ) -> void {
+        toolbar.Add( {
+            .mId = "SceneViewSettings",
+            .mIcon = ICON_MD_SETTINGS,
+            .mTooltip = MKT_LOC( "viewport_scene_view_settings" ),
+            .mMenu = [this] { DrawViewSettings(); },
+            .mMenuWidth = kViewSettingsWidth,
+        } );
+    }
+
+    auto ViewportPanel::GetViewTools() -> Toolbar {
+        Toolbar toolbar{};
+        auto &view{ mEditorState->mViewSettings };
+
+        toolbar.Add( {
+            .mId = "SceneAspect",
+            .mIcon = ICON_MD_ASPECT_RATIO,
+            .mLabel = GetAspectLabel( mAspectRatio ),
+            .mTooltip = MKT_LOC( "viewport_toolbar_aspect_ratio" ),
+            .mMenu = [this] { DrawAspectRatios(); },
+        } );
+
+        AddProjectionTool( toolbar );
+        toolbar.AddDivider();
+        AddGridTool( toolbar );
+
+        toolbar.Add( {
+            .mId = "SceneGizmos",
+            .mIcon = ICON_MD_OPEN_WITH,
+            .mTooltip = MKT_LOC( "viewport_show_gizmos" ),
+            .mClick = [&view] { view.mShowGizmos = !view.mShowGizmos; },
+            .mMenu = [this] { DrawOverlaySettings(); },
+            .mMenuWidth = kToolbarMenuWidth,
+            .mIsActive = view.mShowGizmos,
+        } );
+
+        auto *sceneRenderer{ mEditorState->mEditorRenderer };
+
+        toolbar.Add( {
+            .mId = "ScenePhysics",
+            .mIcon = ICON_MD_BUG_REPORT,
+            .mTooltip = MKT_LOC( "viewport_tool_physics" ),
+            .mClick = [sceneRenderer] {
+                EditRendererSettings( *sceneRenderer, []( renderer::SceneRenderSettings &settings ) {
+                    settings.mView.mPhysicsDebug.mEnabled = !settings.mView.mPhysicsDebug.mEnabled;
+                } );
+            },
+            .mMenu = [this] { DrawPhysicsSettings(); },
+            .mMenuWidth = kToolbarMenuWidth,
+            .mIsActive = sceneRenderer && sceneRenderer->GetSettings().mView.mPhysicsDebug.mEnabled,
+            .mIsEnabled = sceneRenderer != nullptr,
+        } );
+
+        toolbar.AddDivider();
+
+        if ( view.mShowSettingsButton ) {
+            AddViewSettingsTool( toolbar );
+            toolbar.AddDivider();
+        }
+
+        const float fps{ ImGui::GetIO().Framerate };
+        const float milliseconds{ fps > 0.0f ? 1000.0f / fps : 0.0f };
+
+        toolbar.Add( {
+            .mId = "SceneFrameTiming",
+            .mIcon = imgui::GetStringFromUnicode( 60424 ),
+            .mLabel = mShowFrameTime ? string::Format( "{:.2f} ms", milliseconds ) : string::Format( "{:.0f} FPS", fps ),
+            // Room for both units, so that switching them doesn't move the toolbar.
+            .mWidestLabel = "999.99 ms",
+            .mTooltip = MKT_LOC( mShowFrameTime ? "viewport_show_fps" : "viewport_show_frame_time" ),
+            .mClick = [this] { mShowFrameTime = !mShowFrameTime; },
+            .mAlwaysShowsLabel = true,
+        } );
+
+        return toolbar;
+    }
+
+    auto ViewportPanel::DrawToolbar( const core::cstr dragId, const Toolbar &toolbar, const bool compact, const ImVec2 &defaultPosition, ImVec2 &offset ) -> void {
+        const auto size{ toolbar.GetSize( compact ) };
+        const auto minimum{ DrawToolbarBackground( defaultPosition, size, offset ) };
+
+        if ( toolbar.Draw( minimum, compact ) ) {
+            mPickingBlockedByOverlay = true;
+        }
+        else {
+            DragToolbar( dragId, minimum, size, offset );
+        }
+    }
+
+    auto ViewportPanel::DrawToolbars() -> void {
         MKT_BEGIN_PROFILER();
+        const auto cursor{ ImGui::GetCursorPos() };
+        const core::f32 scale{ ImGui::GetFontSize() / 17.0f };
+        const core::f32 margin{ kToolbarMargin * scale };
+        const core::f32 row{ Toolbar::kHeight * scale + margin };
+        const core::f32 top{ margin + ( mEditorState->mViewSettings.mShowViewportControls ? Toolbar::kHeight * scale : 0.0f ) };
 
-        constexpr core::f32 kClassicButtonSide{ 25.0f };
-        constexpr core::f32 kClassicInset{ 3.5f };
-        constexpr core::f32 kClassicRowSpacing{ 2.0f };
-        constexpr core::f32 kClassicMinimumHeight{ 288.0f };
-        constexpr core::f32 kClassicButtonCount{ 8.0f };
-        constexpr core::f32 kToolbarIconButtonCount{ 5.0f };
-        constexpr core::f32 kToolbarItemSpacing{ 2.0f };
+        // The tools edit a scene, the view settings are there without one.
+        const bool showTools{ mEnableUtilityOverlay && mEditorState->HasWorkspace() && mEditorState->mEditorRenderer &&
+                              mEditorState->mEditorRenderer->IsRenderAvailable() };
 
-        const core::f32 fontSize{ ImGui::GetFontSize() };
-        const core::f32 scale{ fontSize / 17.0f };
-        const bool classic{ mEditorState->mViewSettings.mToolsLayout == EditorState::ViewSettings::ToolsLayout::eClassic };
-        const ImVec2 buttonSize{ ( classic ? kClassicButtonSide : kToolbarButtonWidth ) * scale,
-            ( classic ? kClassicButtonSide : kToolbarButtonHeight ) * scale };
-        const core::f32 inset{ ( classic ? kClassicInset : kToolbarInset ) * scale };
-        const ImVec2 itemSpacing{ kToolbarItemSpacing * scale, ( classic ? kClassicRowSpacing : kToolbarItemSpacing ) * scale };
+        if ( mEditorState->mViewSettings.mToolsLayout == EditorState::ViewSettings::ToolsLayout::eClassic ) {
+            mToolbarsBottom = top + row;
 
-        const imgui::ImGuiScopedStyleVar toolPadding{ ImGuiStyleVar_FramePadding, ImVec2{ 6.0f * scale, ( buttonSize.y - fontSize ) * 0.5f } };
-        const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, itemSpacing };
-        const imgui::ImGuiScopedStyleVar rounding{ ImGuiStyleVar_FrameRounding, ( classic ? 2.0f : 4.0f ) * scale };
-
-        const bool grabActive{ mCursorTool == CursorTool::eGrabSoftBody };
-        const auto *scene{ mEditorState->mActiveScene };
-        const bool showClassicGrab{ classic && ( grabActive || ( scene &&
-                                                                   ( !scene->GetRegistry().view<scene::SoftBodyComponent>().empty() || !scene->GetRegistry().view<scene::ClothComponent>().empty() ) ) ) };
-
-        const bool compact{ classic || mContentViewport.mWidth < 600.0f * scale };
-        const auto modeLabel{ MKT_LOC( mGizmoMode == imgui::GizmoMode::eWorld ? "viewport_toolbar_world" : "viewport_toolbar_local" ) };
-        const auto pivotLabel{ MKT_LOC( mEditorState->mCenterPivot ? "viewport_toolbar_center" : "viewport_toolbar_pivot" ) };
-        const float modeWidth{ compact ? buttonSize.x : ImGui::CalcTextSize( modeLabel.c_str() ).x + 12.0f * scale };
-        const float pivotWidth{ compact ? buttonSize.x : ImGui::CalcTextSize( pivotLabel.c_str() ).x + 12.0f * scale };
-        // The universal gizmo adds one button to either layout while it is allowed.
-        const float universalButtons{ mEditorState->mViewSettings.mAllowUniversalGizmo ? 1.0f : 0.0f };
-        const float width{ ( kToolbarIconButtonCount + 1 + universalButtons ) * buttonSize.x + modeWidth + pivotWidth + 40.0f * scale };
-        const float top{ 8.0f * scale + ( mEditorState->mViewSettings.mShowViewportControls ? ( kToolbarButtonHeight + 2.0f * kToolbarInset ) * scale : 0.0f ) };
-        const float classicRows{ kClassicButtonCount + 1 + universalButtons + ( showClassicGrab ? 1.0f : 0.0f ) };
-        const float classicContentHeight{ fontSize + classicRows * ( buttonSize.y + itemSpacing.y ) + 2.0f * inset };
-        const ImVec2 size{ classic ? buttonSize.x + 2.0f * inset : width,
-            classic ? glm::max( kClassicMinimumHeight * scale, classicContentHeight ) : buttonSize.y + 2.0f * inset };
-
-        auto &offset{ classic ? mClassicToolbarOffset : mTransformToolbarOffset };
-        const auto minimum{ DrawToolbarBackground( { mContentViewport.mX + 8.0f * scale, mContentViewport.mY + top }, size, offset, classic ) };
-
-        ImGui::SetCursorScreenPos( { minimum.x + inset, minimum.y + inset } );
-        ImGui::BeginGroup();
-        {
-            const imgui::ImGuiScopedStyleVar border{ ImGuiStyleVar_FrameBorderSize, 0.0f };
-            auto buttonColor{ ImGui::GetStyleColorVec4( ImGuiCol_Button ) };
-            auto hoverColor{ ImGui::GetStyleColorVec4( ImGuiCol_ButtonHovered ) };
-            auto activeColor{ ImGui::GetStyleColorVec4( ImGuiCol_ButtonActive ) };
-
-            buttonColor.w = classic ? 0.42f : 0.0f;
-            if ( classic ) {
-                hoverColor.w = 0.55f;
-                activeColor.w = 0.65f;
+            if ( mEditorState->mViewSettings.mShowSettingsButton ) {
+                DrawClassicViewSettings( top );
             }
 
-            const imgui::ImGuiScopedColor buttonStyle{ ImGuiCol_Button, buttonColor };
-            const imgui::ImGuiScopedColor hoverStyle{ ImGuiCol_ButtonHovered, hoverColor };
-            const imgui::ImGuiScopedColor activeStyle{ ImGuiCol_ButtonActive, activeColor };
-
-            // Restore the vertical tools and drag handle from ScenePanel's
-            // DrawTransformGizmos (e0887059), using the current widget/input API.
-            if ( classic ) {
-                static const eastl::string icon{ imgui::GetStringFromUnicode( 58835 ) };
-                const ImVec2 dragSize{ buttonSize.x, fontSize };
-                ImGui::InvisibleButton( "ClassicToolbarDrag", dragSize );
-
-                // The dots stay unchanged; this area only captures toolbar dragging.
-                const auto dragMinimum{ ImGui::GetItemRectMin() };
-                const auto textSize{ ImGui::CalcTextSize( icon.c_str() ) };
-                ImGui::GetWindowDrawList()->AddText( { dragMinimum.x + ( dragSize.x - textSize.x ) * 0.5f, dragMinimum.y },
-                    ImGui::GetColorU32( ImGuiCol_Text ), icon.c_str() );
-
-                if ( ImGui::IsItemActive() && ImGui::IsMouseDragging( ImGuiMouseButton_Left ) ) {
-                    const auto delta{ ImGui::GetIO().MouseDelta };
-                    offset.x += delta.x / scale;
-                    offset.y += delta.y / scale;
-                }
-
-                if ( ImGui::IsItemHovered() || ImGui::IsItemActive() ) {
-                    mPickingBlockedByOverlay = true;
-                }
-            }
-
-            const auto drawGrabTool = [&] {
-                if ( imgui::widget::ToggleIconButton( "SceneGrabSoftBody", ICON_FA_HAND_BACK_FIST, grabActive, buttonSize ) ) {
-                    SetCursorTool( grabActive ? CursorTool::eSelect : CursorTool::eGrabSoftBody );
-                }
-
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_tool_grab_soft_body" ).c_str() );
-                imgui::SetCursorHandOnLastItemHovered();
-            };
-
-            if ( !classic ) {
-                drawGrabTool();
-                ImGui::SameLine();
-            }
-
-            // The Material terrain glyph overlaps Font Awesome's road/checkmark.
-            // MDI's elevation-rise symbol has its own code point and conveys sculpting.
-            if ( imgui::widget::ToggleIconButton( "SceneLandscape", ICON_MDI_ELEVATION_RISE, mCursorTool == CursorTool::eLandscape, buttonSize ) ) {
-                SetCursorTool( mCursorTool == CursorTool::eLandscape ? CursorTool::eSelect : CursorTool::eLandscape );
-            }
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "terrain_brush_tooltip" ).c_str() );
-            if ( !classic ) {
-                ImGui::SameLine();
-            }
-
-            const eastl::string iconTranslate{ imgui::GetStringFromUnicode( 57523 ) };
-
-            if ( imgui::widget::ToggleIconButton( "SceneTranslate", iconTranslate.c_str(), mCursorTool == CursorTool::eSelect && mGizmoType == imgui::GizmoType::eTranslation, buttonSize ) ) {
-                SetGizmoType( imgui::GizmoType::eTranslation );
-            }
-
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_tool_move" ).c_str() );
-            imgui::SetCursorHandOnLastItemHovered();
-
-            if ( !classic ) {
-                ImGui::SameLine();
-            }
-
-            const eastl::string iconRotate{ imgui::GetStringFromUnicode( 58423 ) };
-
-            if ( imgui::widget::ToggleIconButton( "SceneRotate", iconRotate.c_str(), mCursorTool == CursorTool::eSelect && mGizmoType == imgui::GizmoType::eRotation, buttonSize ) ) {
-                SetGizmoType( imgui::GizmoType::eRotation );
-            }
-
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_tool_rotate" ).c_str() );
-            imgui::SetCursorHandOnLastItemHovered();
-
-            if ( !classic ) {
-                ImGui::SameLine();
-            }
-
-            const eastl::string iconScale{ imgui::GetStringFromUnicode( 58165 ) };
-
-            if ( imgui::widget::ToggleIconButton( "SceneScale", iconScale.c_str(), mCursorTool == CursorTool::eSelect && mGizmoType == imgui::GizmoType::eScale, buttonSize ) ) {
-                SetGizmoType( imgui::GizmoType::eScale );
-            }
-
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_tool_scale" ).c_str() );
-            imgui::SetCursorHandOnLastItemHovered();
-
-            if ( !classic ) {
-                ImGui::SameLine();
-            }
-
-            if ( mEditorState->mViewSettings.mAllowUniversalGizmo ) {
-                if ( imgui::widget::ToggleIconButton( "SceneUniversal", ICON_MD_CONTROL_CAMERA, mCursorTool == CursorTool::eSelect && mGizmoType == imgui::GizmoType::eUniversal, buttonSize ) ) {
-                    SetGizmoType( imgui::GizmoType::eUniversal );
-                }
-
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_tool_universal" ).c_str() );
-                imgui::SetCursorHandOnLastItemHovered();
-
-                if ( !classic ) {
-                    ImGui::SameLine();
-                }
-            }
-
-            const eastl::string iconBounds{ imgui::GetStringFromUnicode( 59902 ) };
-
-            if ( imgui::widget::ToggleIconButton( "SceneBounds", iconBounds.c_str(), mEditorState->mViewSettings.mShowBounds, buttonSize ) ) {
-                mEditorState->mViewSettings.mShowBounds = !mEditorState->mViewSettings.mShowBounds;
-            }
-
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_tool_bounds" ).c_str() );
-            imgui::SetCursorHandOnLastItemHovered();
-
-            if ( !classic ) {
-                ImGui::SameLine();
-                const auto divider{ ImGui::GetCursorScreenPos() };
-                ImGui::GetWindowDrawList()->AddLine( { divider.x + 5.0f * scale, divider.y + 4.0f * scale },
-                    { divider.x + 5.0f * scale, divider.y + buttonSize.y - 4.0f * scale }, imgui::GetColorU32( imgui::ThemeColor::eOverlayDivider ) );
-                ImGui::Dummy( { 10.0f * scale, buttonSize.y } );
-                ImGui::SameLine();
-            }
-
-            // Gizmo mode (local space or world)
-            const eastl::string iconGizmoMode{ imgui::GetStringFromUnicode( mGizmoMode == imgui::GizmoMode::eWorld ? 58832 : 58833 ) };
-
-            if ( compact ? imgui::widget::IconButton( "GizmoMode", iconGizmoMode.c_str(), buttonSize )
-                         : ImGui::Button( modeLabel.c_str(), { modeWidth, buttonSize.y } ) ) {
-                if ( mGizmoMode == imgui::GizmoMode::eWorld ) {
-                    mGizmoMode = imgui::GizmoMode::eLocal;
-                }
-                else {
-                    mGizmoMode = imgui::GizmoMode::eWorld;
-                }
-            }
-
-            imgui::widget::ItemTooltip( "%s", MKT_LOC(
-                                                  mGizmoMode == imgui::GizmoMode::eWorld ? "viewport_tool_world" : "viewport_tool_local" )
-                                                  .c_str() );
-            imgui::SetCursorHandOnLastItemHovered();
-
-            if ( !classic ) {
-                ImGui::SameLine();
-            }
-
-            const auto iconGizmoCenter{ imgui::GetStringFromUnicode( 58292 ) };
-            const auto iconGizmoNormal{ imgui::GetStringFromUnicode( 58293 ) };
-
-            if ( compact ? imgui::widget::IconButton( "GizmoPivot", mEditorState->mCenterPivot ? iconGizmoCenter.c_str() : iconGizmoNormal.c_str(), buttonSize )
-                         : ImGui::Button( pivotLabel.c_str(), { pivotWidth, buttonSize.y } ) ) {
-                mEditorState->mCenterPivot = !mEditorState->mCenterPivot;
-            }
-
-            imgui::widget::ItemTooltip( "%s", MKT_LOC(
-                                                  mEditorState->mCenterPivot ? "viewport_center_pivot_manipulate_around_the_object_s_bounds_click_for"
-                                                                             : "viewport_pivot_manipulate_around_the_entity_origin_click_for_center" )
-                                                  .c_str() );
-            imgui::SetCursorHandOnLastItemHovered();
-
-            if ( classic ) {
-                const bool orthographic{ mEditorState->mActiveCamera && mEditorState->mActiveCamera->IsOrthographic() };
-                const auto iconProjection{ imgui::GetStringFromUnicode( orthographic ? 58301 : 58381 ) };
-
-                if ( imgui::widget::IconButton( "SceneProjection", iconProjection.c_str(), buttonSize ) && mEditorState->mCommands.mRequestEditorProjection ) {
-                    mEditorState->mCommands.mRequestEditorProjection( orthographic ? scene::ProjectionType::ePerspective : scene::ProjectionType::eOrthographic );
-                }
-
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( orthographic ? "viewport_tool_orthographic" : "viewport_tool_perspective" ).c_str() );
-
-                if ( imgui::widget::ToggleIconButton( "SceneGrid", ICON_MD_GRID_ON, mEditorState->mViewSettings.mShowGrid, buttonSize ) ) {
-                    mEditorState->mViewSettings.mShowGrid = !mEditorState->mViewSettings.mShowGrid;
-                }
-
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_show_grid" ).c_str() );
-
-                if ( showClassicGrab ) {
-                    drawGrabTool();
-                }
+            if ( showTools ) {
+                DrawClassicTools( { mContentViewport.mX + margin, mContentViewport.mY + top } );
             }
         }
+        else {
+            Toolbar tools{};
 
-        ImGui::EndGroup();
-        mPickingBlockedByOverlay |= ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled ) || ImGui::IsItemActive();
-        const ImRect content{ ImGui::GetItemRectMin(), ImGui::GetItemRectMax() };
+            if ( showTools ) {
+                AddTransformTools( tools );
+            }
 
-        if ( !classic ) {
-            DragToolbar( "##TransformToolbarDrag", minimum, size, content, mTransformToolbarOffset );
+            const auto view{ GetViewTools() };
+            const auto getWidth{ [&]( const bool compact ) {
+                return 2.0f * margin + view.GetSize( compact ).x + ( showTools ? tools.GetSize( compact ).x + margin : 0.0f );
+            } };
+
+            // In a narrow viewport the labels go first, then the toolbars take a row each.
+            const bool compact{ getWidth( false ) > mContentViewport.mWidth };
+            const bool stacked{ showTools && getWidth( compact ) > mContentViewport.mWidth };
+            const core::f32 left{ mContentViewport.mX + margin };
+            const core::f32 right{ mContentViewport.mX + mContentViewport.mWidth - margin - view.GetSize( compact ).x };
+            const core::f32 firstRow{ mContentViewport.mY + top };
+
+            if ( showTools ) {
+                DrawToolbar( "##TransformToolbarDrag", tools, compact, { left, firstRow }, mTransformToolbarOffset );
+            }
+
+            DrawToolbar( "##ViewToolbarDrag", view, compact, { glm::max( left, right ), stacked ? firstRow + row : firstRow }, mViewToolbarOffset );
+            mToolbarsBottom = top + ( stacked ? 2.0f * row : row );
         }
+
+        ImGui::SetCursorPos( cursor );
+        ImGui::Dummy( { 0, 0 } );
     }
 
     auto ViewportPanel::DrawManipulationGizmos() -> void {
@@ -4102,7 +4198,7 @@ namespace mikoto::editor {
         }
 
         // Screen-space size follows the UI font, not the camera's FOV, lens or distance.
-        // Upper anchors leave room for both toolbar rows.
+        // Upper anchors leave room for the toolbars.
         constexpr core::f32 kOrientationSizeScale{ 0.88f };
         constexpr core::f32 kOrientationEdgePadding{ 6.0f };
 
@@ -4110,14 +4206,7 @@ namespace mikoto::editor {
         const core::f32 size{ 84.0f * scale };
         const core::f32 padding{ kOrientationEdgePadding * scale };
 
-        const float toolbarScale{ ImGui::GetFontSize() / 17.0f };
-        const float toolbarHeight{ kToolbarButtonHeight + 2.0f * kToolbarInset };
-        const float toolbarBottom{ ( toolbarHeight + 16.0f +
-                                       ( mEnableUtilityOverlay && mContentViewport.mWidth < 900.0f * toolbarScale ? toolbarHeight + 8.0f : 0.0f ) +
-                                       ( mEditorState->mViewSettings.mShowViewportControls ? toolbarHeight : 0.0f ) ) *
-                                   toolbarScale };
-
-        if ( mContentViewport.mWidth < size + padding * 2.0f || mContentViewport.mHeight < size + toolbarBottom + padding ) {
+        if ( mContentViewport.mWidth < size + padding * 2.0f || mContentViewport.mHeight < size + mToolbarsBottom + padding ) {
             return;
         }
 
@@ -4128,7 +4217,7 @@ namespace mikoto::editor {
         const bool top{ anchor == Anchor::eTopLeft || anchor == Anchor::eTopRight };
         const ImVec2 minimum{
             mContentViewport.mX + ( left ? padding : mContentViewport.mWidth - size - padding ),
-            mContentViewport.mY + ( top ? toolbarBottom : mContentViewport.mHeight - size - padding )
+            mContentViewport.mY + ( top ? mToolbarsBottom : mContentViewport.mHeight - size - padding )
         };
         const ImVec2 center{ minimum.x + size * 0.5f, minimum.y + size * 0.5f };
         const core::f32 armLength{ 26.0f * scale };
@@ -4259,368 +4348,216 @@ namespace mikoto::editor {
         }
     }
 
+    // The settings button in the corner, apart from the vertical tools.
+    auto ViewportPanel::DrawClassicViewSettings( const core::f32 top ) -> void {
+        Toolbar toolbar{ ToolbarDirection::eVertical };
+        AddViewSettingsTool( toolbar );
+
+        const auto size{ toolbar.GetSize( true ) };
+        const float margin{ kToolbarMargin * ImGui::GetFontSize() / 17.0f };
+        const ImVec2 corner{ mContentViewport.mX + mContentViewport.mWidth - size.x - margin, mContentViewport.mY + top };
+
+        // It stays in its corner.
+        ImVec2 offset{};
+        mPickingBlockedByOverlay |= toolbar.Draw( DrawToolbarBackground( corner, size, offset ), true );
+    }
+
+    auto ViewportPanel::DrawAspectRatios() -> void {
+        for ( const auto &preset: kAspectPresets ) {
+            if ( ImGui::MenuItem( GetAspectLabel( preset.mRatio ).c_str(), nullptr, mAspectRatio == preset.mRatio ) ) {
+                mAspectRatio = preset.mRatio;
+            }
+        }
+    }
+
     auto ViewportPanel::DrawViewSettings() -> void {
-        const auto cursor{ ImGui::GetCursorPos() };
-        const bool classic{ mEditorState->mViewSettings.mToolsLayout == EditorState::ViewSettings::ToolsLayout::eClassic };
-        const float scale{ ImGui::GetFontSize() / 17.0f };
-        const ImVec2 buttonSize{ kToolbarButtonWidth * scale, kToolbarButtonHeight * scale };
-        const bool compact{ mContentViewport.mWidth < 600.0f * scale };
-        const bool showFps{ mContentViewport.mWidth >= 600.0f * scale };
+        DrawToolbarSettings();
+        DrawSelectionSettings();
+        DrawSnapSettings();
+        DrawOverlaySettings();
+        DrawCameraLightSettings();
+        DrawSimulationSettings();
+        DrawPhysicsSettings();
+    }
 
-        struct AspectPreset {
-            core::cstr mName;
-            float mRatio;
-        };
+    auto ViewportPanel::DrawToolbarSettings() -> void {
+        auto &view{ mEditorState->mViewSettings };
+        const bool classic{ view.mToolsLayout == EditorState::ViewSettings::ToolsLayout::eClassic };
 
-        static constexpr eastl::array<AspectPreset, 6> aspectPresets{ { { "", 0.0f }, { "16:9", 16.0f / 9.0f }, { "16:10", 16.0f / 10.0f }, { "4:3", 4.0f / 3.0f }, { "1:1", 1.0f }, { "9:16", 9.0f / 16.0f } } };
-        const auto freeAspect{ MKT_LOC( "viewport_toolbar_free_aspect" ) };
-        core::cstr aspectLabel{ freeAspect.c_str() };
+        if ( BeginViewSettingsGroup( "viewport_toolbar_settings" ) ) {
+            int toolsLayout{ core::as<int>( view.mToolsLayout ) };
+            const eastl::array<const char *, 2> layouts{
+                MKT_LOC( "viewport_tools_layout_default" ).c_str(),
+                MKT_LOC( "viewport_tools_layout_classic" ).c_str()
+            };
+            ViewSettingsProperty( MKT_LOC( "viewport_tools_layout" ).c_str() );
 
-        for ( const auto &preset: aspectPresets ) {
-            if ( preset.mRatio == mAspectRatio && preset.mRatio != 0.0f ) {
-                aspectLabel = preset.mName;
-            }
-        }
-
-        const float aspectWidth{ compact ? 82.0f * scale : ImGui::CalcTextSize( freeAspect.c_str() ).x + 42.0f * scale };
-
-        const bool orthographic{ mEditorState->mActiveCamera && mEditorState->mActiveCamera->IsOrthographic() };
-        const auto projectionLabel{ MKT_LOC( orthographic ? "viewport_toolbar_orthographic" : "viewport_toolbar_perspective" ) };
-        const auto projectionButtonLabel{ string::Format( "{}###SceneProjection", compact ? ICON_MD_VIDEOCAM : projectionLabel.c_str() ) };
-        const float projectionWidth{ compact ? buttonSize.x : ImGui::CalcTextSize( projectionLabel.c_str() ).x + 12.0f * scale };
-
-        // Reserve both formats so switching units does not move the toolbar.
-        const float counterWidth{ glm::max( ImGui::CalcTextSize( "9999 FPS" ).x, ImGui::CalcTextSize( "999.99 ms" ).x ) };
-
-        // Classic keeps the settings button in the viewport corner, separate
-        // from the original vertical tools. Both layouts share the same popup.
-        if ( classic ) {
-            ImGui::SetCursorScreenPos( { mContentViewport.mX + glm::max( 8.0f * scale, mContentViewport.mWidth - buttonSize.x - 8.0f * scale ),
-                mContentViewport.mY + 8.0f * scale } );
-
-            if ( imgui::widget::IconButton( "SceneViewSettings", ICON_MD_SETTINGS, buttonSize ) ) {
-                ImGui::OpenPopup( imgui::widget::LocalizedLabel( "viewport_scene_view_settings", "Scene view settings" ).c_str() );
+            if ( ImGui::Combo( "##ToolsLayout", &toolsLayout, layouts.data(), core::as<int>( layouts.size() ) ) ) {
+                view.mToolsLayout = static_cast<EditorState::ViewSettings::ToolsLayout>( toolsLayout );
             }
 
-            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_scene_view_settings" ).c_str() );
-            mPickingBlockedByOverlay |= ImGui::IsItemHovered() || ImGui::IsItemActive();
-        }
-        else {
-            const float width{ projectionWidth + aspectWidth + buttonSize.x * 4.0f + 24.0f * scale +
-                               ( showFps ? counterWidth + buttonSize.x + 16.0f * scale : 0.0f ) };
-            float top{ 8.0f * scale + ( mEditorState->mViewSettings.mShowViewportControls ? buttonSize.y + 2.0f * kToolbarInset * scale : 0.0f ) };
-            // Narrow viewports get a second toolbar row instead of overlapping transform controls.
-            if ( mEnableUtilityOverlay && mContentViewport.mWidth < 900.0f * scale ) {
-                top += buttonSize.y + ( 2.0f * kToolbarInset + 8.0f ) * scale;
-            }
+            if ( classic ) {
+                ViewSettingsProperty( MKT_LOC( "viewport_toolbar_aspect_ratio" ).c_str() );
 
-            const ImVec2 size{ width, buttonSize.y + 2.0f * kToolbarInset * scale };
-            const auto minimum{ DrawToolbarBackground(
-                { mContentViewport.mX + glm::max( 8.0f * scale, mContentViewport.mWidth - width - 8.0f * scale ), mContentViewport.mY + top }, size, mViewToolbarOffset ) };
-            ImGui::SetCursorScreenPos( { minimum.x + kToolbarInset * scale, minimum.y + kToolbarInset * scale } );
-            ImGui::BeginGroup();
-            {
-                const imgui::ImGuiScopedStyleVar padding{ ImGuiStyleVar_FramePadding, ImVec2{ 6.0f * scale, ( buttonSize.y - ImGui::GetFontSize() ) * 0.5f } };
-                const imgui::ImGuiScopedStyleVar spacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 2.0f * scale, 2.0f * scale } };
-                const imgui::ImGuiScopedStyleVar comboPadding{ ImGuiStyleVar_WindowPadding, ImVec2{ 8.0f * scale, 8.0f * scale } };
-                const imgui::ImGuiScopedStyleVar rounding{ ImGuiStyleVar_FrameRounding, 4.0f * scale };
-                ImGui::PushStyleColor( ImGuiCol_Button, ImVec4{ 0, 0, 0, 0 } );
-                ImGui::SetNextItemWidth( aspectWidth );
-
-                if ( ImGui::BeginCombo( "##SceneAspect", aspectLabel ) ) {
-                    mPickingBlockedByOverlay = true;
-
-                    for ( const auto &preset: aspectPresets ) {
-                        const bool selected{ mAspectRatio == preset.mRatio };
-
-                        if ( ImGui::Selectable( preset.mRatio == 0.0f ? freeAspect.c_str() : preset.mName, selected ) ) {
-                            mAspectRatio = preset.mRatio;
-                        }
-
-                        if ( selected ) {
-                            ImGui::SetItemDefaultFocus();
-                        }
-                    }
-
+                if ( ImGui::BeginCombo( "##AspectRatio", GetAspectLabel( mAspectRatio ).c_str() ) ) {
+                    DrawAspectRatios();
                     ImGui::EndCombo();
                 }
-
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_toolbar_aspect_ratio" ).c_str() );
-                mPickingBlockedByOverlay |= ImGui::IsItemActive();
-                ImGui::SameLine();
-                const bool projectionClicked{ compact ? imgui::widget::IconButton( "SceneProjection", ICON_MD_VIDEOCAM, buttonSize )
-                                                      : ImGui::Button( projectionButtonLabel.c_str(), { projectionWidth, buttonSize.y } ) };
-
-                if ( projectionClicked && mEditorState->mCommands.mRequestEditorProjection ) {
-                    mEditorState->mCommands.mRequestEditorProjection( orthographic ? scene::ProjectionType::ePerspective : scene::ProjectionType::eOrthographic );
-                }
-
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( orthographic ? "viewport_tool_orthographic" : "viewport_tool_perspective" ).c_str() );
-                ImGui::SameLine();
-                auto &view{ mEditorState->mViewSettings };
-
-                if ( imgui::widget::ToggleIconButton( "SceneGrid", ICON_MD_GRID_ON, view.mShowGrid, buttonSize ) ) {
-                    view.mShowGrid = !view.mShowGrid;
-                }
-
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_show_grid" ).c_str() );
-                ImGui::SameLine();
-
-                if ( imgui::widget::ToggleIconButton( "SceneGizmos", ICON_MD_OPEN_WITH, view.mShowGizmos, buttonSize ) ) {
-                    view.mShowGizmos = !view.mShowGizmos;
-                }
-
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_show_gizmos" ).c_str() );
-                ImGui::SameLine();
-                auto *sceneRenderer{ mEditorState->mEditorRenderer };
-                const bool physicsShown{ sceneRenderer && sceneRenderer->GetSettings().mView.mPhysicsDebug.mEnabled };
-                ImGui::BeginDisabled( !sceneRenderer );
-
-                if ( imgui::widget::ToggleIconButton( "ScenePhysics", ICON_MD_BUG_REPORT, physicsShown, buttonSize ) && sceneRenderer ) {
-                    EditRendererSettings( *sceneRenderer, []( renderer::SceneRenderSettings &settings ) {
-                        settings.mView.mPhysicsDebug.mEnabled = !settings.mView.mPhysicsDebug.mEnabled;
-                    } );
-                }
-
-                ImGui::EndDisabled();
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_tool_physics" ).c_str() );
-                ImGui::SameLine();
-
-                if ( imgui::widget::IconButton( "SceneViewSettings", ICON_MD_SETTINGS, buttonSize ) ) {
-                    ImGui::OpenPopup( imgui::widget::LocalizedLabel( "viewport_scene_view_settings", "Scene view settings" ).c_str() );
-                }
-
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_scene_view_settings" ).c_str() );
-                mPickingBlockedByOverlay |= ImGui::IsItemHovered() || ImGui::IsItemActive();
-
-                if ( showFps ) {
-                    ImGui::SameLine();
-                    const auto divider{ ImGui::GetCursorScreenPos() };
-                    ImGui::GetWindowDrawList()->AddLine( { divider.x + 5.0f * scale, divider.y + 4.0f * scale },
-                        { divider.x + 5.0f * scale, divider.y + buttonSize.y - 4.0f * scale }, imgui::GetColorU32( imgui::ThemeColor::eOverlayDivider ) );
-                    ImGui::Dummy( { 10.0f * scale, buttonSize.y } );
-                    ImGui::SameLine();
-                    static const eastl::string icon{ imgui::GetStringFromUnicode( 60424 ) };
-
-                    if ( imgui::widget::IconButton( "SceneFrameTiming", icon.c_str(), buttonSize ) ) {
-                        mShowFrameTime = !mShowFrameTime;
-                    }
-
-                    mPickingBlockedByOverlay |= ImGui::IsItemHovered() || ImGui::IsItemActive();
-                    imgui::widget::ItemTooltip( "%s", MKT_LOC( mShowFrameTime ? "viewport_show_fps" : "viewport_show_frame_time" ).c_str() );
-                    ImGui::SameLine( 0.0f, 6.0f * scale );
-                    ImGui::AlignTextToFramePadding();
-                    const float fps{ ImGui::GetIO().Framerate };
-
-                    if ( mShowFrameTime ) {
-                        ImGui::Text( "%.2f ms", fps > 0.0f ? 1000.0f / fps : 0.0f );
-                    }
-                    else {
-                        ImGui::Text( "%.0f FPS", fps );
-                    }
-                }
-
-                ImGui::PopStyleColor();
             }
 
-            ImGui::EndGroup();
-            const ImRect content{ ImGui::GetItemRectMin(), ImGui::GetItemRectMax() };
-            DragToolbar( "##ViewToolbarDrag", minimum, size, content, mViewToolbarOffset );
+            ( void )ViewSettingsSwitch( "viewport_show_play_controls", view.mShowViewportControls );
+
+            auto &orientationAnchor{ classic ? view.mClassicOrientationAnchor : view.mOrientationAnchor };
+            int anchor{ core::as<int>( orientationAnchor ) };
+            ViewSettingsProperty( MKT_LOC( "viewport_orientation_anchor" ).c_str() );
+
+            if ( ImGui::Combo( "##OrientationAnchor", &anchor, MKT_LOC( "viewport_orientation_anchor_options" ).c_str() ) ) {
+                orientationAnchor = static_cast<EditorState::ViewSettings::OrientationAnchor>( anchor );
+            }
+
+            ImGui::EndTable();
         }
 
-        // The Scene viewport uses zero padding, restore comfortable popup spacing.
-        imgui::ImGuiScopedStyleVar popupPadding{ ImGuiStyleVar_WindowPadding, ImVec2{ 10.0f, 10.0f } };
-        imgui::ImGuiScopedStyleVar itemSpacing{ ImGuiStyleVar_ItemSpacing, ImVec2{ 8.0f, 6.0f } };
-
-        ImGui::SetNextWindowSizeConstraints( { 440.0f * scale, 0 }, { 540.0f * scale, 900.0f * scale } );
-
-        if ( ImGui::BeginPopup( imgui::widget::LocalizedLabel( "viewport_scene_view_settings", "Scene view settings" ).c_str() ) ) {
-            mPickingBlockedByOverlay = true;
-            auto &view{ mEditorState->mViewSettings };
-
-            if ( BeginViewSettingsGroup( "viewport_toolbar_settings" ) ) {
-                int toolsLayout{ core::as<int>( view.mToolsLayout ) };
-                const eastl::array<const char *, 2> layouts{
-                    MKT_LOC( "viewport_tools_layout_default" ).c_str(),
-                    MKT_LOC( "viewport_tools_layout_classic" ).c_str()
-                };
-                ViewSettingsProperty( MKT_LOC( "viewport_tools_layout" ).c_str() );
-
-                if ( ImGui::Combo( "##ToolsLayout", &toolsLayout, layouts.data(), core::as<int>( layouts.size() ) ) ) {
-                    view.mToolsLayout = static_cast<EditorState::ViewSettings::ToolsLayout>( toolsLayout );
-                }
-
-                if ( classic ) {
-                    ViewSettingsProperty( MKT_LOC( "viewport_toolbar_aspect_ratio" ).c_str() );
-                    if ( ImGui::BeginCombo( "##AspectRatio", aspectLabel ) ) {
-                        for ( const auto &preset: aspectPresets ) {
-                            const bool selected{ mAspectRatio == preset.mRatio };
-
-                            if ( ImGui::Selectable( preset.mRatio == 0.0f ? freeAspect.c_str() : preset.mName, selected ) ) {
-                                mAspectRatio = preset.mRatio;
-                            }
-
-                            if ( selected ) {
-                                ImGui::SetItemDefaultFocus();
-                            }
-                        }
-
-                        ImGui::EndCombo();
-                    }
-                }
-
-                ViewSettingsProperty( MKT_LOC( "viewport_show_play_controls" ).c_str() );
-                imgui::widget::ToggleSwitch( "##ShowPlayControls", view.mShowViewportControls );
-
-                auto &orientationAnchor{ classic ? view.mClassicOrientationAnchor : view.mOrientationAnchor };
-                int anchor{ core::as<int>( orientationAnchor ) };
-                ViewSettingsProperty( MKT_LOC( "viewport_orientation_anchor" ).c_str() );
-
-                if ( ImGui::Combo( "##OrientationAnchor", &anchor, MKT_LOC( "viewport_orientation_anchor_options" ).c_str() ) ) {
-                    orientationAnchor = static_cast<EditorState::ViewSettings::OrientationAnchor>( anchor );
-                }
-
-                ImGui::EndTable();
-            }
-
-            if ( ImGui::Button( imgui::widget::LocalizedLabel( "viewport_restore_toolbar_positions", "RestoreToolbarPositions" ).c_str(), { -1.0f, 0 } ) ) {
-                mTransformToolbarOffset = {};
-                mViewToolbarOffset = {};
-                mClassicToolbarOffset = {};
-            }
-
-            if ( BeginViewSettingsGroup( "viewport_selection_settings" ) ) {
-                int mode{ view.mSelectRoot ? 1 : 0 };
-                ViewSettingsProperty( MKT_LOC( "viewport_selection_mode" ).c_str() );
-
-                if ( ImGui::Combo( "##SelectionMode", &mode, MKT_LOC( "viewport_entity_hierarchy_root" ).c_str() ) ) {
-                    view.mSelectRoot = mode == 1;
-                }
-
-                int pivot{ mEditorState->mCenterPivot ? 0 : 1 };
-                ViewSettingsProperty( MKT_LOC( "viewport_transform_pivot" ).c_str() );
-
-                if ( ImGui::Combo( "##TransformPivot", &pivot, MKT_LOC( "viewport_bounds_center_entity_origin" ).c_str() ) ) {
-                    mEditorState->mCenterPivot = pivot == 0;
-                }
-
-                ImGui::EndTable();
-            }
-
-            // Ctrl's steps while moving, turning or scaling with the gizmo or G, R and S.
-            if ( BeginViewSettingsGroup( "viewport_snap_settings" ) ) {
-                auto &snap{ view.mSnap };
-                ViewSettingsProperty( MKT_LOC( "viewport_snap_move" ).c_str() );
-                DrawFloatProperty( "##SnapMove", &snap.mMove, { kMinMoveStep, kMaxMoveStep }, "%.2f m", true );
-                ViewSettingsProperty( MKT_LOC( "viewport_snap_rotate" ).c_str() );
-                DrawFloatProperty( "##SnapRotate", &snap.mRotate, { kMinRotateStep, kMaxRotateStep }, "%.1f deg", true );
-                ViewSettingsProperty( MKT_LOC( "viewport_snap_scale" ).c_str() );
-                DrawFloatProperty( "##SnapScale", &snap.mScale, { kMinScaleStep, kMaxScaleStep }, "%.2f", true );
-
-                int moves{ snap.mWorldGrid ? 0 : 1 };
-                ViewSettingsProperty( MKT_LOC( "viewport_snap_moves" ).c_str() );
-
-                if ( ImGui::Combo( "##SnapMoves", &moves, MKT_LOC( "viewport_snap_moves_options" ).c_str() ) ) {
-                    snap.mWorldGrid = moves == 0;
-                }
-
-                imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_snap_moves_help" ).c_str() );
-                ImGui::EndTable();
-            }
-
-            if ( BeginViewSettingsGroup( "viewport_overlay_settings" ) ) {
-                ViewSettingsProperty( MKT_LOC( "viewport_show_icons" ).c_str() );
-                imgui::widget::ToggleSwitch( "##ShowIcons", view.mShowIcons );
-                ViewSettingsProperty( MKT_LOC( "viewport_show_gizmos" ).c_str() );
-                imgui::widget::ToggleSwitch( "##ShowGizmos", view.mShowGizmos );
-                ViewSettingsProperty( MKT_LOC( "viewport_show_gizmos_in_play_mode" ).c_str() );
-                imgui::widget::ToggleSwitch( "##ShowGizmosInPlay", view.mShowGizmosInPlayMode );
-                ViewSettingsProperty( MKT_LOC( "viewport_allow_universal_gizmo" ).c_str() );
-                imgui::widget::ToggleSwitch( "##AllowUniversalGizmo", view.mAllowUniversalGizmo );
-                ViewSettingsProperty( MKT_LOC( "viewport_show_grid" ).c_str() );
-                imgui::widget::ToggleSwitch( "##ShowGrid", view.mShowGrid );
-                ViewSettingsProperty( MKT_LOC( "viewport_show_selected_wireframe" ).c_str() );
-                imgui::widget::ToggleSwitch( "##ShowSelectedWireframe", view.mShowSelectedWireframe );
-                ViewSettingsProperty( MKT_LOC( "viewport_show_bounding_boxes" ).c_str() );
-                imgui::widget::ToggleSwitch( "##ShowBounds", view.mShowBounds );
-                ViewSettingsProperty( MKT_LOC( "viewport_renderer_info" ).c_str() );
-                imgui::widget::ToggleSwitch( "##RendererInfo", mEditorState->mShowRendererInfo );
-                ViewSettingsProperty( MKT_LOC( "viewport_line_width" ).c_str() );
-                DrawFloatProperty( "##LineWidth", &view.mLineWidth, { 1.0f, 6.0f }, "%.1f px", true );
-
-                ImGui::EndTable();
-            }
-
-            if ( BeginViewSettingsGroup( "viewport_camera_light_settings" ) ) {
-                ViewSettingsProperty( MKT_LOC( "viewport_show_camera_frustums" ).c_str() );
-                imgui::widget::ToggleSwitch( "##ShowCameraFrustums", view.mShowCameraFrustums );
-                ViewSettingsProperty( MKT_LOC( "viewport_show_point_light_ranges" ).c_str() );
-                imgui::widget::ToggleSwitch( "##ShowPointLightRanges", view.mShowPointLightRanges );
-                ViewSettingsProperty( MKT_LOC( "viewport_show_spot_light_ranges" ).c_str() );
-                imgui::widget::ToggleSwitch( "##ShowSpotLightRanges", view.mShowSpotLightRanges );
-
-                int volumeVisibility{ view.mCameraLightVolumesSelectedOnly ? 0 : 1 };
-                ViewSettingsProperty( MKT_LOC( "viewport_volume_visibility" ).c_str() );
-
-                if ( ImGui::Combo( "##VolumeVisibility", &volumeVisibility, MKT_LOC( "viewport_selected_only_always" ).c_str() ) ) {
-                    view.mCameraLightVolumesSelectedOnly = volumeVisibility == 0;
-                }
-
-                imgui::widget::ItemTooltip( MKT_LOC( "viewport_controls_enabled_camera_frustums_and_point_spot_light_ranges" ).c_str() );
-                ImGui::EndTable();
-            }
-
-            if ( BeginViewSettingsGroup( "viewport_animation_simulation_settings" ) ) {
-                int vertexVisibility{ core::as<int>( view.mSoftBodyVertexVisibility ) };
-                ViewSettingsProperty( MKT_LOC( "viewport_cloth_vertices" ).c_str() );
-
-                if ( ImGui::Combo( "##ClothVertices", &vertexVisibility, MKT_LOC( "viewport_cloth_vertices_options" ).c_str() ) ) {
-                    view.mSoftBodyVertexVisibility = static_cast<EditorState::ViewSettings::SoftBodyVertexVisibility>( vertexVisibility );
-                }
-
-                int windDebugView{ core::as<int>( view.mWindDebugView ) };
-                ViewSettingsProperty( MKT_LOC( "viewport_wind_zones" ).c_str() );
-
-                if ( ImGui::Combo( "##WindZones", &windDebugView, MKT_LOC( "viewport_wind_zone_modes" ).c_str() ) ) {
-                    view.mWindDebugView = static_cast<renderer::WindDebugView>( windDebugView );
-                }
-
-                imgui::widget::ItemTooltip( MKT_LOC( "viewport_wind_zones_hint" ).c_str() );
-                int armatureMode{ core::as<int>( view.mArmatureDebugMode ) };
-                ViewSettingsProperty( MKT_LOC( "viewport_armature" ).c_str() );
-
-                if ( ImGui::Combo( "##Armature", &armatureMode, MKT_LOC( "viewport_armature_modes" ).c_str() ) ) {
-                    view.mArmatureDebugMode = static_cast<renderer::ArmatureDebugMode>( armatureMode );
-                }
-
-                ImGui::EndTable();
-            }
-
-            if ( mEditorState->mEditorRenderer && BeginViewSettingsGroup( "viewport_physics_settings" ) ) {
-                auto settings{ mEditorState->mEditorRenderer->GetSettings() };
-                auto &physics{ settings.mView.mPhysicsDebug };
-                ViewSettingsProperty( MKT_LOC( "viewport_show_physics_colliders" ).c_str() );
-                bool changed{ imgui::widget::ToggleSwitch( "##ShowPhysicsColliders", physics.mEnabled ) };
-                int filter{ physics.mSelectedOnly ? 1 : 0 };
-                ViewSettingsProperty( MKT_LOC( "viewport_physics_collider_mode" ).c_str() );
-
-                if ( ImGui::Combo( "##PhysicsColliderMode", &filter, MKT_LOC( "viewport_all_entities_selected_entity" ).c_str() ) ) {
-                    physics.mSelectedOnly = filter == 1;
-                    changed = true;
-                }
-
-                if ( changed ) {
-                    mEditorState->mEditorRenderer->ApplySettings( settings );
-                }
-
-                ImGui::EndTable();
-            }
-
-            ImGui::EndPopup();
+        if ( ImGui::Button( imgui::widget::LocalizedLabel( "viewport_restore_toolbar_positions", "RestoreToolbarPositions" ).c_str(), { -1.0f, 0 } ) ) {
+            mTransformToolbarOffset = {};
+            mViewToolbarOffset = {};
+            mClassicToolbarOffset = {};
         }
+    }
 
-        ImGui::SetCursorPos( cursor );
-        ImGui::Dummy( { 0, 0 } );
+    auto ViewportPanel::DrawSelectionSettings() -> void {
+        auto &view{ mEditorState->mViewSettings };
+
+        if ( BeginViewSettingsGroup( "viewport_selection_settings" ) ) {
+            int mode{ view.mSelectRoot ? 1 : 0 };
+            ViewSettingsProperty( MKT_LOC( "viewport_selection_mode" ).c_str() );
+
+            if ( ImGui::Combo( "##SelectionMode", &mode, MKT_LOC( "viewport_entity_hierarchy_root" ).c_str() ) ) {
+                view.mSelectRoot = mode == 1;
+            }
+
+            int pivot{ mEditorState->mCenterPivot ? 0 : 1 };
+            ViewSettingsProperty( MKT_LOC( "viewport_transform_pivot" ).c_str() );
+
+            if ( ImGui::Combo( "##TransformPivot", &pivot, MKT_LOC( "viewport_bounds_center_entity_origin" ).c_str() ) ) {
+                mEditorState->mCenterPivot = pivot == 0;
+            }
+
+            ImGui::EndTable();
+        }
+    }
+
+    // Ctrl's steps while moving, turning or scaling with the gizmo or G, R and S.
+    auto ViewportPanel::DrawSnapSettings() -> void {
+        if ( BeginViewSettingsGroup( "viewport_snap_settings" ) ) {
+            auto &snap{ mEditorState->mViewSettings.mSnap };
+            ViewSettingsProperty( MKT_LOC( "viewport_snap_move" ).c_str() );
+            DrawFloatProperty( "##SnapMove", &snap.mMove, { kMinMoveStep, kMaxMoveStep }, "%.2f m", true );
+            ViewSettingsProperty( MKT_LOC( "viewport_snap_rotate" ).c_str() );
+            DrawFloatProperty( "##SnapRotate", &snap.mRotate, { kMinRotateStep, kMaxRotateStep }, "%.1f deg", true );
+            ViewSettingsProperty( MKT_LOC( "viewport_snap_scale" ).c_str() );
+            DrawFloatProperty( "##SnapScale", &snap.mScale, { kMinScaleStep, kMaxScaleStep }, "%.2f", true );
+
+            int moves{ snap.mWorldGrid ? 0 : 1 };
+            ViewSettingsProperty( MKT_LOC( "viewport_snap_moves" ).c_str() );
+
+            if ( ImGui::Combo( "##SnapMoves", &moves, MKT_LOC( "viewport_snap_moves_options" ).c_str() ) ) {
+                snap.mWorldGrid = moves == 0;
+            }
+
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_snap_moves_help" ).c_str() );
+            ImGui::EndTable();
+        }
+    }
+
+    auto ViewportPanel::DrawOverlaySettings() -> void {
+        auto &view{ mEditorState->mViewSettings };
+
+        if ( BeginViewSettingsGroup( "viewport_overlay_settings" ) ) {
+            ( void )ViewSettingsSwitch( "viewport_show_icons", view.mShowIcons );
+            ( void )ViewSettingsSwitch( "viewport_show_gizmos", view.mShowGizmos );
+            ( void )ViewSettingsSwitch( "viewport_show_gizmos_in_play_mode", view.mShowGizmosInPlayMode );
+            ( void )ViewSettingsSwitch( "viewport_allow_universal_gizmo", view.mAllowUniversalGizmo );
+            ( void )ViewSettingsSwitch( "viewport_show_grid", view.mShowGrid );
+            ( void )ViewSettingsSwitch( "viewport_show_selected_wireframe", view.mShowSelectedWireframe );
+            ( void )ViewSettingsSwitch( "viewport_show_bounding_boxes", view.mShowBounds );
+            ( void )ViewSettingsSwitch( "viewport_renderer_info", mEditorState->mShowRendererInfo );
+            ViewSettingsProperty( MKT_LOC( "viewport_line_width" ).c_str() );
+            DrawFloatProperty( "##LineWidth", &view.mLineWidth, { 1.0f, 6.0f }, "%.1f px", true );
+
+            ImGui::EndTable();
+        }
+    }
+
+    auto ViewportPanel::DrawCameraLightSettings() -> void {
+        auto &view{ mEditorState->mViewSettings };
+
+        if ( BeginViewSettingsGroup( "viewport_camera_light_settings" ) ) {
+            ( void )ViewSettingsSwitch( "viewport_show_camera_frustums", view.mShowCameraFrustums );
+            ( void )ViewSettingsSwitch( "viewport_show_point_light_ranges", view.mShowPointLightRanges );
+            ( void )ViewSettingsSwitch( "viewport_show_spot_light_ranges", view.mShowSpotLightRanges );
+
+            int volumeVisibility{ view.mCameraLightVolumesSelectedOnly ? 0 : 1 };
+            ViewSettingsProperty( MKT_LOC( "viewport_volume_visibility" ).c_str() );
+
+            if ( ImGui::Combo( "##VolumeVisibility", &volumeVisibility, MKT_LOC( "viewport_selected_only_always" ).c_str() ) ) {
+                view.mCameraLightVolumesSelectedOnly = volumeVisibility == 0;
+            }
+
+            imgui::widget::ItemTooltip( MKT_LOC( "viewport_controls_enabled_camera_frustums_and_point_spot_light_ranges" ).c_str() );
+            ImGui::EndTable();
+        }
+    }
+
+    auto ViewportPanel::DrawSimulationSettings() -> void {
+        auto &view{ mEditorState->mViewSettings };
+
+        if ( BeginViewSettingsGroup( "viewport_animation_simulation_settings" ) ) {
+            int vertexVisibility{ core::as<int>( view.mSoftBodyVertexVisibility ) };
+            ViewSettingsProperty( MKT_LOC( "viewport_cloth_vertices" ).c_str() );
+
+            if ( ImGui::Combo( "##ClothVertices", &vertexVisibility, MKT_LOC( "viewport_cloth_vertices_options" ).c_str() ) ) {
+                view.mSoftBodyVertexVisibility = static_cast<EditorState::ViewSettings::SoftBodyVertexVisibility>( vertexVisibility );
+            }
+
+            int windDebugView{ core::as<int>( view.mWindDebugView ) };
+            ViewSettingsProperty( MKT_LOC( "viewport_wind_zones" ).c_str() );
+
+            if ( ImGui::Combo( "##WindZones", &windDebugView, MKT_LOC( "viewport_wind_zone_modes" ).c_str() ) ) {
+                view.mWindDebugView = static_cast<renderer::WindDebugView>( windDebugView );
+            }
+
+            imgui::widget::ItemTooltip( MKT_LOC( "viewport_wind_zones_hint" ).c_str() );
+            int armatureMode{ core::as<int>( view.mArmatureDebugMode ) };
+            ViewSettingsProperty( MKT_LOC( "viewport_armature" ).c_str() );
+
+            if ( ImGui::Combo( "##Armature", &armatureMode, MKT_LOC( "viewport_armature_modes" ).c_str() ) ) {
+                view.mArmatureDebugMode = static_cast<renderer::ArmatureDebugMode>( armatureMode );
+            }
+
+            ImGui::EndTable();
+        }
+    }
+
+    auto ViewportPanel::DrawPhysicsSettings() -> void {
+        if ( mEditorState->mEditorRenderer && BeginViewSettingsGroup( "viewport_physics_settings" ) ) {
+            auto settings{ mEditorState->mEditorRenderer->GetSettings() };
+            auto &physics{ settings.mView.mPhysicsDebug };
+            bool changed{ ViewSettingsSwitch( "viewport_show_physics_colliders", physics.mEnabled ) };
+            int filter{ physics.mSelectedOnly ? 1 : 0 };
+            ViewSettingsProperty( MKT_LOC( "viewport_physics_collider_mode" ).c_str() );
+
+            if ( ImGui::Combo( "##PhysicsColliderMode", &filter, MKT_LOC( "viewport_all_entities_selected_entity" ).c_str() ) ) {
+                physics.mSelectedOnly = filter == 1;
+                changed = true;
+            }
+
+            if ( changed ) {
+                mEditorState->mEditorRenderer->ApplySettings( settings );
+            }
+
+            ImGui::EndTable();
+        }
     }
 
     auto ViewportPanel::DrawActorIcon( const scene::Actor &actor, ImVec2 center ) -> void {

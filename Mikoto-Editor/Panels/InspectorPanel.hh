@@ -193,7 +193,6 @@ namespace mikoto::editor {
         eastl::vector<char> mCanvasTextBuffer{};
         eastl::vector<char> mCanvasNameBuffer{};
 
-        bool mDisplayScriptPreview{};
 
         // The behaviour slot whose script the preview shows.
         core::u64 mPreviewSlot{};

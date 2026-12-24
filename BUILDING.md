@@ -25,8 +25,8 @@ Install the development packages before configuring CMake:
 ```bash
 sudo apt update
 sudo apt install -y \
-  build-essential gcc-13 g++-13 git ninja-build python3 pkg-config \
-  curl wget ca-certificates zip unzip tar autoconf automake libtool \
+  build-essential gcc-13 g++-13 git ninja-build python3 python3-venv pkg-config \
+  curl wget ca-certificates zip unzip tar xz-utils autoconf autoconf-archive automake libtool libltdl-dev \
   bison flex gperf patch \
   xorg-dev libwayland-dev wayland-protocols libxkbcommon-dev \
   libxkbcommon-x11-dev libgtk-3-dev libdbus-1-dev \

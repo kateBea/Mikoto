@@ -17,6 +17,7 @@
 
 #include <imgui.h>
 
+#include <EASTL/functional.h>
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
@@ -42,6 +43,7 @@ namespace mikoto::imgui {
 
     /** The editor's color sets. */
     enum class TextEditorPalette : core::i32 {
+        eTheme, /**< Follows the colors of the interface. */
         eDark,
         eLight,
         eRetroBlue
@@ -60,10 +62,22 @@ namespace mikoto::imgui {
         core::i32 mColumn{};
     };
 
+    /** The words of the find and replace box. */
+    struct TextFindLabels {
+        eastl::string mFind{};
+        eastl::string mFindAll{};
+        eastl::string mReplace{};
+        eastl::string mReplaceAll{};
+    };
+
     /** A code editor with syntax colors, line numbers and undo. */
     class TextEditor {
     public:
         TextEditor();
+
+        // Its completion looks into this very editor.
+        TextEditor( const TextEditor& ) = delete;
+        auto operator=( const TextEditor& ) -> TextEditor& = delete;
 
         auto SetReadOnly( bool isReadOnly ) -> void;
         auto SetShowWhitespaces( bool enable ) -> void;
@@ -71,9 +85,44 @@ namespace mikoto::imgui {
         auto SetLanguage( TextLanguage language ) -> void;
         auto SetPalette( TextEditorPalette palette ) -> void;
 
+        auto SetWordWrap( bool enable ) -> void;
+        auto SetShowMinimap( bool enable ) -> void;
+        auto SetLineFolding( bool enable ) -> void;
+
+        /** The text's size, times that of the interface's code font. */
+        auto SetTextScale( core::f32 scale ) -> void;
+
+        /** Whether Tab types spaces. */
+        auto SetInsertSpaces( bool enable ) -> void;
+
+        /** Suggests the language's words, the scripting API's types and the words of the text while typing. */
+        auto SetCompletion( bool enable ) -> void;
+
+        auto SetFindLabels( const TextFindLabels& labels ) -> void;
+
+        /** @param drawItems Fills the menu of a right click in the text. */
+        auto SetContextMenu( eastl::function<void()> drawItems ) -> void;
+
         auto SetSelection( const TextCoordinates& start, const TextCoordinates& end, TextSelectionMode mode = TextSelectionMode::eNormal ) -> void;
 
         auto SelectAll() -> void;
+
+        /** Puts the cursor at the start of @p line, counted from 0, and scrolls to it. */
+        auto GoToLine( core::i32 line ) -> void;
+
+        /** Opens the find and replace box with the selected word. */
+        auto OpenFind() -> void;
+        auto FindNext() -> void;
+
+        /** Comments the selected lines in or out. */
+        auto ToggleComments() -> void;
+
+        /** Colors a line, counted from 0, and its number. Edits above move it along. */
+        auto AddMarker( core::i32 line, const ImVec4& color, eastl::string_view tooltip ) -> void;
+        auto ClearMarkers() -> void;
+
+        /** Takes the keyboard when it is drawn next. */
+        auto Focus() -> void;
 
         auto Cut() -> void;
         auto Undo() -> void;
@@ -91,6 +140,9 @@ namespace mikoto::imgui {
         MKT_NODISCARD auto GetLanguage() const -> TextLanguage;
         MKT_NODISCARD auto GetPalette() const -> TextEditorPalette;
 
+        /** Changes with every edit, undo and redo. */
+        MKT_NODISCARD auto GetRevision() const -> core::u64;
+
         MKT_NODISCARD auto CanUndo() const -> bool;
         MKT_NODISCARD auto CanRedo() const -> bool;
         MKT_NODISCARD auto IsOverwrite() const -> bool;
@@ -103,13 +155,16 @@ namespace mikoto::imgui {
 
     private:
         // [Internal usage]
+        auto Complete( ::TextEditor::AutoCompleteState& state ) const -> void;
+
         MKT_NODISCARD auto ToDocumentPosition( const TextCoordinates& position ) const -> ::TextEditor::DocPos;
 
     private:
         ::TextEditor mEditor{};
 
         TextLanguage mLanguage{ TextLanguage::eNone };
-        TextEditorPalette mPalette{ TextEditorPalette::eDark };
+        TextEditorPalette mPalette{ TextEditorPalette::eTheme };
+        core::f32 mTextScale{ 1.0f };
     };
 }// namespace mikoto::imgui
 

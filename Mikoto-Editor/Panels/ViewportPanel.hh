@@ -30,6 +30,7 @@
 #include <Application/SceneUndo.hh>
 #include <Application/SurfacePick.hh>
 #include <Application/TerrainPaths.hh>
+#include <Application/Toolbar.hh>
 
 #include <Assets/AssetLoadRegistry.hh>
 #include <Assets/AssetMaterial.hh>
@@ -85,6 +86,9 @@ namespace mikoto::editor {
         auto SetEnableUtilityOverlay( bool enable ) -> void;
         auto SetEnablePerformanceOverlay( bool enable ) -> void;
 
+        /** The view settings, into the current window: the toolbar's menu and the preferences show the same ones. */
+        auto DrawViewSettings() -> void;
+
         MKT_NODISCARD auto GetWidth() const -> float;
         MKT_NODISCARD auto GetHeight() const -> float;
         MKT_NODISCARD auto IsCameraNavigating() const -> bool;
@@ -103,6 +107,12 @@ namespace mikoto::editor {
             eIdle,
             ePendingClick,
             eNavigate
+        };
+
+        // A point of a terrain, in metres of its own space.
+        struct TerrainHit {
+            scene::Actor *mTerrain{};
+            core::float2 mPosition{};
         };
 
         struct CachedMeshBounds {
@@ -127,10 +137,6 @@ namespace mikoto::editor {
             core::f32 mDepth{};
             core::float3 mOffset{};
         };
-
-        static constexpr core::f32 kToolbarButtonHeight{ 32.0f };
-        static constexpr core::f32 kToolbarButtonWidth{ 34.0f };
-        static constexpr core::f32 kToolbarInset{ 6.0f };
 
         // A vertex snap drag: the actor, its gizmo frame and grabbed vertex at the start.
         struct VertexSnapDrag {
@@ -215,6 +221,10 @@ namespace mikoto::editor {
         auto UpdateCursorTool() -> void;
         auto UpdateTerrainTool() -> void;
 
+        /** The nearest terrain under the mouse, or @p only when it is there. */
+        MKT_NODISCARD auto FindTerrainUnderMouse( const scene::Actor *only ) const -> eastl::optional<TerrainHit>;
+
+
         /** Draws where the terrain brush works: its rings, its mask, or a ramp's edges. */
         auto DrawTerrainBrush( scene::Actor &terrain, const core::float2 &position ) -> void;
         auto UpdateTextureDrop() -> void;
@@ -237,8 +247,34 @@ namespace mikoto::editor {
         auto DropDecal( const filesystem::Path &asset ) -> void;
         auto DrawSoftBodyVertices( entt::entity hovered, core::u32 hoveredParticle ) -> void;
 
-        auto DrawViewSettings() -> void;
-        auto DrawUtilitiesOverlay() -> void;
+        // The toolbars over the scene, or the vertical tools of the classic layout.
+        auto DrawToolbars() -> void;
+        auto DrawClassicTools( const ImVec2 &defaultPosition ) -> void;
+        auto DrawClassicViewSettings( core::f32 top ) -> void;
+        auto DrawToolbar( core::cstr dragId, const Toolbar &toolbar, bool compact, const ImVec2 &defaultPosition, ImVec2 &offset ) -> void;
+
+        auto ToggleProjection() -> void;
+        auto ToggleCursorTool( CursorTool tool ) -> void;
+
+        // The view settings, all of them or one group. The toolbars' arrows open single groups.
+        auto DrawAspectRatios() -> void;
+        auto DrawSnapSettings() -> void;
+        auto DrawOverlaySettings() -> void;
+        auto DrawPhysicsSettings() -> void;
+        auto DrawToolbarSettings() -> void;
+        auto DrawSelectionSettings() -> void;
+        auto DrawSimulationSettings() -> void;
+        auto DrawCameraLightSettings() -> void;
+
+        MKT_NODISCARD auto IsOrthographic() const -> bool;
+        MKT_NODISCARD auto GetPivotTooltipKey() const -> core::cstr;
+        MKT_NODISCARD auto GetViewTools() -> Toolbar;
+
+        // The tools both layouts share.
+        auto AddGridTool( Toolbar &toolbar ) -> void;
+        auto AddTransformTools( Toolbar &toolbar ) -> void;
+        auto AddProjectionTool( Toolbar &toolbar ) -> void;
+        auto AddViewSettingsTool( Toolbar &toolbar ) -> void;
 
         /** The landscape tool's own toolbar: tool, brush, falloff and the numbers that change most. */
         auto DrawTerrainToolbar() -> void;
@@ -246,8 +282,8 @@ namespace mikoto::editor {
         auto DrawActorIcon( const scene::Actor &actor, ImVec2 center ) -> void;
         auto DrawSceneButtonsOverlay() -> void;
         auto DrawPerformanceOverlay( bool showOnlyFps ) -> void;
-        auto DragToolbar( core::cstr id, const ImVec2 &minimum, const ImVec2 &size, const ImRect &content, ImVec2 &offset ) -> void;
-        auto DrawToolbarBackground( const ImVec2 &defaultPosition, const ImVec2 &size, ImVec2 &offset, bool classic = false ) -> ImVec2;
+        auto DragToolbar( core::cstr id, const ImVec2 &minimum, const ImVec2 &size, ImVec2 &offset ) -> void;
+        auto DrawToolbarBackground( const ImVec2 &defaultPosition, const ImVec2 &size, ImVec2 &offset ) -> ImVec2;
 
         auto BlankSpacePopupMenu() -> void;
         auto OnEntityRightClickMenu() -> void;
@@ -340,6 +376,7 @@ namespace mikoto::editor {
 
         bool mEnableUtilityOverlay{ true };
         bool mShowFrameTime{};
+        core::f32 mToolbarsBottom{};// where free space begins below them, from the top of the picture
         ImVec2 mTransformToolbarOffset{};
         ImVec2 mViewToolbarOffset{};
         ImVec2 mClassicToolbarOffset{};

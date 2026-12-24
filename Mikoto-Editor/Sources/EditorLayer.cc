@@ -522,6 +522,14 @@ namespace mikoto::editor {
             return;
         }
 
+        // Changed scripts come first; the close then goes on to the project's own question.
+        if ( mContext.mPanelRegistry.Get<HierarchyPanel>()->GetScriptEditor().AskToSave( [] {
+                 platform::EventSystem::Get()->Queue<platform::WindowCloseEvent>();
+             } ) ) {
+            event.SetHandled( true );
+            return;
+        }
+
         if ( mContext.mProject && !mContext.mEditorState->mViewerMode ) {
             try {
                 mContext.mProject->SetSceneRendererSettings( mContext.mEditorRenderer->GetSettings() );

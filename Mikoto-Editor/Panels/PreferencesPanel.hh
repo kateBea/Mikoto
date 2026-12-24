@@ -75,7 +75,7 @@ namespace mikoto::editor {
         static constexpr core::cstr kDefaultTheme{ "Mikoto" };
 
         // Defaults of the text settings.
-        static constexpr core::f32 kDefaultTextScale{ 1.20f };
+        static constexpr core::f32 kDefaultTextScale{ 0.98f };
         static constexpr core::cstr kDefaultConsoleFontFamily{ "JetBrains Mono" };
         static constexpr core::f32 kDefaultConsoleTextScale{ 0.95f };
         static constexpr bool kDefaultConsoleUseEditorFont{ false };

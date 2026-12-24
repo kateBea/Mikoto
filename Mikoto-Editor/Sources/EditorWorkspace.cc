@@ -112,6 +112,7 @@
 #include <Layers/EditorLayer.hh>
 
 #include <Panels/ContentBrowserPanel.hh>
+#include <Panels/HierarchyPanel.hh>
 
 #include <Layers/EditorWidgets.hh>
 
@@ -914,12 +915,24 @@ namespace mikoto::editor {
             mWorkspaceChangeApproved = false;
             return true;
         }
-        // Conservative confirmation also covers changes made by component tabs
-        // which do not yet publish a common scene-dirty notification.
-        mContext.mPendingWorkspaceAction = action;
         // Keep the destination through Save/Discard. Empty means the request
         // came from a menu or shortcut and still needs a file picker.
-        mPendingWorkspacePath = path.IsEmpty() ? filesystem::Path{} : path.ToAbsolute();
+        const auto destination{ path.IsEmpty() ? filesystem::Path{} : path.ToAbsolute() };
+
+        // Conservative confirmation also covers changes made by component tabs
+        // which do not yet publish a common scene-dirty notification.
+        const auto confirmScene{ [this, action, destination] {
+            mContext.mPendingWorkspaceAction = action;
+            mPendingWorkspacePath = destination;
+        } };
+
+        // The scripts belong to the project, so another scene of it leaves them open.
+        const bool leavesProject{ action != WorkspaceAction::eCreateScene && action != WorkspaceAction::eOpenScene };
+
+        if ( !leavesProject || !mContext.mPanelRegistry.Get<HierarchyPanel>()->GetScriptEditor().AskToSave( confirmScene ) ) {
+            confirmScene();
+        }
+
         return false;
     }
 

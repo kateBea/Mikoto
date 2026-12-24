@@ -154,10 +154,50 @@ namespace mikoto::editor {
         }
     }
 
+    auto LandscapePanel::AddTerrain() -> void {
+        if ( CreateTerrain( *mEditorState ) ) {
+            SetMode( TerrainEditMode::eManage );
+        }
+    }
+
+    auto LandscapePanel::SetMode( const TerrainEditMode mode ) -> void {
+        mEditorState->mTerrainGesture.End( *mEditorState );
+        mEditorState->mTerrainTool.mMode = mode;
+        mEditorState->mTerrainTool.mEnabled = mode != TerrainEditMode::eManage;
+    }
+
+    auto LandscapePanel::DrawTerrains( const scene::Actor &current ) -> bool {
+        const auto &style{ ImGui::GetStyle() };
+        const auto label{ imgui::widget::LocalizedLabel( "landscape_new_terrain" ) };
+        const float buttonWidth{ ImGui::CalcTextSize( label.c_str(), nullptr, true ).x + 2.0f * style.FramePadding.x };
+        ImGui::SetNextItemWidth( glm::max( ImGui::GetContentRegionAvail().x - buttonWidth - style.ItemSpacing.x, 1.0f ) );
+
+        if ( ImGui::BeginCombo( "##CurrentTerrain", current.GetComponent<scene::TagComponent>().GetTag().c_str() ) ) {
+            for ( auto [entity, landscape, tag]: mEditorState->mActiveScene->GetRegistry().view<scene::LandscapeComponent, scene::TagComponent>().each() ) {
+                const auto *terrain{ mEditorState->mActiveScene->FindByID( tag.GetGuid() ) };
+
+                // Tiles can share a name.
+                ImGui::PushID( static_cast<int>( entt::to_integral( entity ) ) );
+
+                if ( terrain && ImGui::Selectable( tag.GetTag().c_str(), terrain == MKT_ADDRESSOF( current ) ) ) {
+                    mEditorState->SetCurrentTerrain( *terrain );
+                }
+
+                ImGui::PopID();
+            }
+
+            ImGui::EndCombo();
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "landscape_current_terrain_help" ).c_str() );
+        ImGui::SameLine();
+        return ImGui::Button( label.c_str() );
+    }
+
     auto LandscapePanel::DrawModes() -> void {
         static constexpr eastl::array<core::cstr, static_cast<core::usize>( TerrainEditMode::eCount )> kModes{
             "terrain_mode_manage", "terrain_mode_sculpt", "terrain_mode_paint" };
-        auto &tool{ mEditorState->mTerrainTool };
+        const auto current{ mEditorState->mTerrainTool.mMode };
 
         if ( !ImGui::BeginTable( "##TerrainModeTabs", static_cast<int>( kModes.size() ), ImGuiTableFlags_SizingStretchSame ) ) {
             return;
@@ -165,7 +205,7 @@ namespace mikoto::editor {
 
         for ( core::u32 index{}; index < kModes.size(); ++index ) {
             const auto mode{ static_cast<TerrainEditMode>( index ) };
-            const bool isSelected{ tool.mMode == mode };
+            const bool isSelected{ current == mode };
             ImGui::TableNextColumn();
 
             if ( isSelected ) {
@@ -176,9 +216,7 @@ namespace mikoto::editor {
             }
 
             if ( ImGui::Button( MKT_LOC( kModes[index] ).c_str(), { -1.0f, ImGui::GetFrameHeight() * kModeButtonHeight } ) ) {
-                mEditorState->mTerrainGesture.End( *mEditorState );
-                tool.mMode = mode;
-                tool.mEnabled = mode != TerrainEditMode::eManage;
+                SetMode( mode );
                 mSelectGeneratedNoise = !isSelected && mode == TerrainEditMode::eManage;
             }
 
@@ -330,6 +368,12 @@ namespace mikoto::editor {
     auto LandscapePanel::OnRender( float ) -> void {
         MKT_BEGIN_PROFILER();
 
+        if ( const auto requested{ mEditorState->mOpen.mLandscape.Take() } ) {
+            SetVisible( true );
+            SetMode( *requested );
+            ImGui::SetNextWindowFocus();
+        }
+
         if ( !mPanelIsVisible ) {
             return;
         }
@@ -342,20 +386,15 @@ namespace mikoto::editor {
         }
 
         auto *scene{ mEditorState->mActiveScene };
-        auto *entity{ mEditorState->mSelectedEntity };
+        auto *entity{ mEditorState->GetCurrentTerrain() };
 
-        if ( !scene || !entity || !entity->HasComponent<scene::LandscapeComponent>() ) {
+        if ( !entity ) {
             UpdateHeightmapPreview( {} );
-            ImGui::TextWrapped( "%s", MKT_LOC( "landscape_select_terrain_to_edit" ).c_str() );
+            ImGui::TextWrapped( "%s", MKT_LOC( "landscape_no_terrain" ).c_str() );
             ImGui::BeginDisabled( !scene );
 
-            if ( ImGui::Button( "Create terrain", { -1.0f, 0.0f } ) ) {
-                if ( auto *terrain{ scene->CreateActor( scene::ActorCreateInfo{
-                         .mName = "Terrain",
-                         .mEntityType = scene::ActorType::eTerrain } ) } ) {
-                    RecordCreatedActor( *mEditorState, *terrain );
-                    mEditorState->SelectEntity( terrain );
-                }
+            if ( ImGui::Button( imgui::widget::LocalizedLabel( "landscape_new_terrain" ).c_str(), { -1.0f, 0.0f } ) ) {
+                AddTerrain();
             }
 
             ImGui::EndDisabled();
@@ -374,7 +413,12 @@ namespace mikoto::editor {
             mPreviewSelected = false;
         }
 
-        ImGui::Text( "Landscape: %s", entity->GetComponent<scene::TagComponent>().GetTag().data() );
+        if ( DrawTerrains( *entity ) ) {
+            AddTerrain();
+            ImGui::End();
+            return;
+        }
+
         DrawModes();
 
         const auto mode{ mEditorState->mTerrainTool.mMode };

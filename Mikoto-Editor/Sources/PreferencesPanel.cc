@@ -39,6 +39,7 @@
 #include <ImGui/IconsMaterialDesign.h>
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
+#include <ImGui/TextEditor.hh>
 #include <ImGui/Utility.hh>
 
 #include <Application/EditorPaths.hh>
@@ -79,6 +80,29 @@ namespace mikoto::editor {
         { "play", "viewport_play", &EditorState::ToolbarSettings::mPlay },
         { "simulate", "viewport_simulate", &EditorState::ToolbarSettings::mSimulate },
         { "stop", "viewport_stop", &EditorState::ToolbarSettings::mStop } } };
+
+    // A switch of the viewport's settings, and its key in the preferences file.
+    struct ViewSwitchPreference {
+        core::cstr mKey{};
+        bool EditorState::ViewSettings::*mValue{};
+    };
+
+    static constexpr eastl::array<ViewSwitchPreference, 14> kViewSwitchPreferences{ {
+        { "show_settings_button", &EditorState::ViewSettings::mShowSettingsButton },
+        { "show_play_controls", &EditorState::ViewSettings::mShowViewportControls },
+        { "show_icons", &EditorState::ViewSettings::mShowIcons },
+        { "show_gizmos", &EditorState::ViewSettings::mShowGizmos },
+        { "show_gizmos_in_play_mode", &EditorState::ViewSettings::mShowGizmosInPlayMode },
+        { "universal_gizmo", &EditorState::ViewSettings::mAllowUniversalGizmo },
+        { "show_grid", &EditorState::ViewSettings::mShowGrid },
+        { "show_bounds", &EditorState::ViewSettings::mShowBounds },
+        { "show_selected_wireframe", &EditorState::ViewSettings::mShowSelectedWireframe },
+        { "show_camera_frustums", &EditorState::ViewSettings::mShowCameraFrustums },
+        { "show_point_light_ranges", &EditorState::ViewSettings::mShowPointLightRanges },
+        { "show_spot_light_ranges", &EditorState::ViewSettings::mShowSpotLightRanges },
+        { "volumes_selected_only", &EditorState::ViewSettings::mCameraLightVolumesSelectedOnly },
+        { "select_root", &EditorState::ViewSettings::mSelectRoot },
+    } };
 
     // Ports below 1024 need administrator rights on most systems.
     static constexpr int kMinMcpPort{ 1024 };
@@ -141,12 +165,12 @@ namespace mikoto::editor {
 
         // The first family is the editor default; the console selects its own face.
         return {
+            { .mFamily = "Inter", .mPath = "Resources/Fonts/Inter/static/Inter-Regular.ttf" },
             { .mFamily = "Rajdhani", .mPath = filesystem::Path{ fonts / "Rajdhani/Rajdhani-Regular.ttf" } },
             { .mFamily = "Fira Sans" },
             { .mFamily = "Lexend", .mPath = filesystem::Path{ fonts / "Lexend/static/Lexend-Regular.ttf" } },
             { .mFamily = "JetBrains Mono", .mPath = "Resources/Fonts/JetBrains_Mono/static/JetBrainsMono-Regular.ttf" },
-            { .mFamily = "Noto Sans JP", .mPath = "Resources/Fonts/Noto_Sans_JP/static/NotoSansJP-Regular.ttf" },
-            { .mFamily = "Inter", .mPath = "Resources/Fonts/Inter/static/Inter-Regular.ttf" }
+            { .mFamily = "Noto Sans JP", .mPath = "Resources/Fonts/Noto_Sans_JP/static/NotoSansJP-Regular.ttf" }
         };
     }
 
@@ -331,7 +355,28 @@ namespace mikoto::editor {
             glm::clamp( table["viewport"]["classic_orientation_anchor"].value_or( as<i32>( OrientationAnchor::eBottomLeft ) ),
                 as<i32>( OrientationAnchor::eBottomLeft ), as<i32>( OrientationAnchor::eTopRight ) ) );
 
+        const EditorState::ViewSettings defaultView{};
+
+        for ( const auto &preference: kViewSwitchPreferences ) {
+            mState->mViewSettings.*( preference.mValue ) = table["viewport"][preference.mKey].value_or( defaultView.*( preference.mValue ) );
+        }
+
+        mState->mViewSettings.mLineWidth = table["viewport"]["line_width"].value_or( defaultView.mLineWidth );
+
         mState->mExternalEditor = filesystem::Path{ table["scripting"]["editor"].value_or( std::string{} ) };
+
+        using ScriptEditorSettings = EditorState::ScriptEditorSettings;
+        constexpr ScriptEditorSettings kDefaultScriptEditor{};
+        const auto scriptEditor{ table["script_editor"] };
+        mState->mScriptEditorSettings = {
+            .mMinimap = scriptEditor["minimap"].value_or( kDefaultScriptEditor.mMinimap ),
+            .mWordWrap = scriptEditor["word_wrap"].value_or( kDefaultScriptEditor.mWordWrap ),
+            .mWhitespace = scriptEditor["whitespace"].value_or( kDefaultScriptEditor.mWhitespace ),
+            .mLineFolding = scriptEditor["line_folding"].value_or( kDefaultScriptEditor.mLineFolding ),
+            .mTextScale = glm::clamp( scriptEditor["text_scale"].value_or( kDefaultScriptEditor.mTextScale ), ScriptEditorSettings::kMinimumTextScale, ScriptEditorSettings::kMaximumTextScale ),
+            .mPalette = static_cast<imgui::TextEditorPalette>( glm::clamp( scriptEditor["palette"].value_or( 0 ), 0, as<i32>( imgui::TextEditorPalette::eRetroBlue ) ) ),
+        };
+
         ApplyMcpSettings( table["mcp"], mState->mMcpSettings );
 
         const auto cacheLimit{ table["cache"]["limit_gigabytes"].value_or( static_cast<i32>( EditorState::kDefaultCacheLimitGigabytes ) ) };
@@ -346,7 +391,30 @@ namespace mikoto::editor {
             toolbarButtons.insert( button.mKey, mState->mToolbarSettings.*( button.mVisible ) );
         }
 
+        const auto &view{ mState->mViewSettings };
+        toml::table viewport{
+            { "vsync", mVsync },
+            { "performance_overlay", mPerformanceOverlay },
+            { "utility_overlay", mUtilityOverlay },
+            { "center_pivot", mState->mCenterPivot },
+            { "transform_children", mState->mTransformChildren },
+            { "cloth_vertices", as<i32>( view.mSoftBodyVertexVisibility ) },
+            { "tools_layout", as<i32>( view.mToolsLayout ) },
+            { "orientation_anchor", as<i32>( view.mOrientationAnchor ) },
+            { "classic_orientation_anchor", as<i32>( view.mClassicOrientationAnchor ) },
+            { "snap_move", view.mSnap.mMove },
+            { "snap_rotate", view.mSnap.mRotate },
+            { "snap_scale", view.mSnap.mScale },
+            { "snap_world_grid", view.mSnap.mWorldGrid },
+            { "line_width", view.mLineWidth }
+        };
+
+        for ( const auto &preference: kViewSwitchPreferences ) {
+            viewport.insert( preference.mKey, view.*( preference.mValue ) );
+        }
+
         const auto color{ mState->mHeaderGradientColor };
+        const auto &scriptEditor{ mState->mScriptEditorSettings };
         const toml::table table{
             { "version", 3 },
             { "appearance", toml::table{
@@ -361,7 +429,15 @@ namespace mikoto::editor {
                                 { "show_status_date_time", mState->mShowStatusDateTime },
                                 { "header_gradient_color", toml::array{ color.r, color.g, color.b, color.a } },
                                 { "toolbar_buttons", std::move( toolbarButtons ) } } },
-            { "viewport", toml::table{ { "vsync", mVsync }, { "performance_overlay", mPerformanceOverlay }, { "utility_overlay", mUtilityOverlay }, { "center_pivot", mState->mCenterPivot }, { "transform_children", mState->mTransformChildren }, { "cloth_vertices", as<i32>( mState->mViewSettings.mSoftBodyVertexVisibility ) }, { "tools_layout", as<i32>( mState->mViewSettings.mToolsLayout ) }, { "orientation_anchor", as<i32>( mState->mViewSettings.mOrientationAnchor ) }, { "classic_orientation_anchor", as<i32>( mState->mViewSettings.mClassicOrientationAnchor ) }, { "snap_move", mState->mViewSettings.mSnap.mMove }, { "snap_rotate", mState->mViewSettings.mSnap.mRotate }, { "snap_scale", mState->mViewSettings.mSnap.mScale }, { "snap_world_grid", mState->mViewSettings.mSnap.mWorldGrid } } }, { "scripting", toml::table{ { "editor", mState->mExternalEditor.GetC_Str() } } },
+            { "viewport", std::move( viewport ) },
+            { "scripting", toml::table{ { "editor", mState->mExternalEditor.GetC_Str() } } },
+            { "script_editor", toml::table{
+                                   { "minimap", scriptEditor.mMinimap },
+                                   { "word_wrap", scriptEditor.mWordWrap },
+                                   { "whitespace", scriptEditor.mWhitespace },
+                                   { "line_folding", scriptEditor.mLineFolding },
+                                   { "text_scale", scriptEditor.mTextScale },
+                                   { "palette", as<i32>( scriptEditor.mPalette ) } } },
             { "mcp", CaptureMcpSettings( mState->mMcpSettings ) },
             { "cache", toml::table{ { "limit_gigabytes", static_cast<i32>( mState->mCacheLimitGigabytes ) } } }
         };
@@ -810,25 +886,22 @@ namespace mikoto::editor {
 
             if ( section( 1, MKT_LOC( "preferences_viewport_search" ).c_str() ) ) {
                 ImGui::SeparatorText( MKT_LOC( "preferences_viewport" ).c_str() );
-                int toolsLayout{ core::as<int>( mState->mViewSettings.mToolsLayout ) };
-                const eastl::array<const char *, 2> layouts{ MKT_LOC( "viewport_tools_layout_default" ).c_str(), MKT_LOC( "viewport_tools_layout_classic" ).c_str() };
-
-                if ( ImGui::Combo( imgui::widget::LocalizedLabel( "viewport_tools_layout", "Viewport tools" ).c_str(), &toolsLayout, layouts.data(), core::as<int>( layouts.size() ) ) ) {
-                    mState->mViewSettings.mToolsLayout = static_cast<EditorState::ViewSettings::ToolsLayout>( toolsLayout );
-                    changed = true;
-                }
-
                 changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_vertical_sync" ).c_str(), mVsync );
                 changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_performance_overlay" ).c_str(), mPerformanceOverlay );
                 changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_utility_toolbar" ).c_str(), mUtilityOverlay );
-                changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_selection_center_pivot" ).c_str(), mState->mCenterPivot );
-                ImGui::TextWrapped( MKT_LOC( "preferences_pivot_help" ).c_str() );
+                changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "preferences_viewport_settings_button" ).c_str(), mState->mViewSettings.mShowSettingsButton );
 
                 if ( ImGui::Button( imgui::widget::LocalizedLabel( "preferences_camera_settings" ).c_str() ) ) {
                     mCameraPanel->SetVisible( true );
                 }
 
                 ImGui::TextWrapped( MKT_LOC( "preferences_camera_help" ).c_str() );
+                ImGui::Spacing();
+
+                // The same settings as behind that button.
+                const auto before{ CaptureText() };
+                mViewportPanel->DrawViewSettings();
+                changed |= CaptureText() != before;
             }
 
             if ( section( 2, MKT_LOC( "preferences_external_tools_search" ).c_str() ) ) {
@@ -1013,9 +1086,7 @@ namespace mikoto::editor {
                 mVsync = true;
                 mPerformanceOverlay = false;
                 mUtilityOverlay = true;
-                mState->mViewSettings.mToolsLayout = EditorState::ViewSettings::ToolsLayout::eDefault;
-                mState->mViewSettings.mOrientationAnchor = EditorState::ViewSettings::OrientationAnchor::eBottomLeft;
-                mState->mViewSettings.mClassicOrientationAnchor = EditorState::ViewSettings::OrientationAnchor::eBottomLeft;
+                mState->mViewSettings = {};
                 mState->mCenterPivot = true;
                 mState->mTransformChildren = true;
                 mState->mTransformEditRejected = false;

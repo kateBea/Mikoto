@@ -359,6 +359,9 @@ namespace mikoto::imgui::widget {
      */
     auto SearchFilter( core::cstr id, ImGuiTextFilter& filter, eastl::string_view hint, float width = -1.0f ) -> bool;
 
+    /** Draws one icon in the text color with its visible bounds centered in a rectangle. */
+    auto DrawCenteredIcon( core::cstr icon, ImVec2 min, ImVec2 max ) -> void;
+
     // Icon-only action using theme colors, spacing, and a delayed fading tooltip.
     /**
      * Draws a button with its icon's visible bounds centered in the frame.

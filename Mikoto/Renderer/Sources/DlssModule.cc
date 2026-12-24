@@ -191,50 +191,48 @@ namespace mikoto::renderer {
 
         graph.SetExecutionPolicy( "DLSS_Initialize", FGExecutionPolicy::eOnce );
 
-        {
-            auto task{ FGTask::Compute( "DLSS_Reconstruct" ) };
+        auto task{ FGTask::Compute( "DLSS_Reconstruct" ) };
 
-            task.Uses( FGPipelineStage::eComputeShader, mState->mDenoiser, FGResourceAccess::eWrite );
+        task.Uses( FGPipelineStage::eComputeShader, mState->mDenoiser, FGResourceAccess::eWrite );
 
-            for ( const auto texture: mState->mInputs.GetTextures() ) {
-                task.ReadsStorage( texture );
+        for ( const auto texture: mState->mInputs.GetTextures() ) {
+            task.ReadsStorage( texture );
+        }
+
+        task.Writes( mState->mReconstructed );
+
+        graph.AddTask( task.Executes( [this]( ComputeContext &context, core::Blackboard &blackboard ) {
+            auto &state{ *mState };
+            state.mExecuted = false;
+
+            if ( !state.mInitialized || !state.mReady || !blackboard.Get<RayTracingInfo>().mReconstructionReady ) {
+                state.mHistoryValid = false;
+                return;
             }
 
-            task.Writes( mState->mReconstructed );
+            const auto &guides{ mRays->GetReconstructionData() };
+            state.mEvaluation.mJitter = { guides.mJitter.x, guides.mJitter.y };
+            state.mEvaluation.mReset = !state.mHistoryValid || guides.mJitter.z == 0.0f;
+            const FGDenoiserDispatch dispatch{
+                .mColor = state.mInputs.mNoisyColor,
+                .mDiffuseAlbedo = state.mInputs.mDiffuseAlbedo,
+                .mSpecularAlbedo = state.mInputs.mSpecularAlbedo,
+                .mNormalRoughness = state.mInputs.mNormalRoughness,
+                .mDepth = state.mInputs.mDepth,
+                .mMotion = state.mInputs.mMotion,
+                .mOutput = state.mReconstructed,
+                .mFrame = state.mEvaluation,
+            };
 
-            graph.AddTask( task.Executes( [this]( ComputeContext &context, core::Blackboard &blackboard ) {
-                auto &state{ *mState };
-                state.mExecuted = false;
+            const auto result{ context.DispatchDenoiser( state.mDenoiser, dispatch ) };
 
-                if ( !state.mInitialized || !state.mReady || !blackboard.Get<RayTracingInfo>().mReconstructionReady ) {
-                    state.mHistoryValid = false;
-                    return;
-                }
-
-                const auto &guides{ mRays->GetReconstructionData() };
-                state.mEvaluation.mJitter = { guides.mJitter.x, guides.mJitter.y };
-                state.mEvaluation.mReset = !state.mHistoryValid || guides.mJitter.z == 0.0f;
-                const FGDenoiserDispatch dispatch{
-                    .mColor = state.mInputs.mNoisyColor,
-                    .mDiffuseAlbedo = state.mInputs.mDiffuseAlbedo,
-                    .mSpecularAlbedo = state.mInputs.mSpecularAlbedo,
-                    .mNormalRoughness = state.mInputs.mNormalRoughness,
-                    .mDepth = state.mInputs.mDepth,
-                    .mMotion = state.mInputs.mMotion,
-                    .mOutput = state.mReconstructed,
-                    .mFrame = state.mEvaluation,
-                };
-
-                const auto result{ context.DispatchDenoiser( state.mDenoiser, dispatch ) };
-
-                state.mExecuted = result == DenoiserResult::eSuccess;
-                state.mHistoryValid = state.mExecuted;
-                if ( result == DenoiserResult::eFailed ) {
-                    state.mError = context.GetDenoiserError( state.mDenoiser );
-                    state.mReady = false;
-                }
-            } ) );
-        }
+            state.mExecuted = result == DenoiserResult::eSuccess;
+            state.mHistoryValid = state.mExecuted;
+            if ( result == DenoiserResult::eFailed ) {
+                state.mError = context.GetDenoiserError( state.mDenoiser );
+                state.mReady = false;
+            }
+        } ) );
 
         // The hand-off: RR's input accumulated at its own size, then filtered by OIDN while handing off.
         state.mHandOff = handOff;

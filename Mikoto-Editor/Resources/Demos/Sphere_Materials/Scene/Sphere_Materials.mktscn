@@ -1,5 +1,6 @@
 # A five-by-five sphere grid compares surface materials under a common light.
 # Each sphere references its own project material, while all reuse the same sphere model.
+# Metalness grows from left to right, roughness from bottom to top, as the labels show.
 # Select a sphere and open its material to compare roughness, metalness and color.
 # Keep lighting and camera unchanged when comparing two material settings.
 
@@ -632,6 +633,402 @@ Objects:
     Children: []
     SkyboxMaterialComponent:
       MaterialPath: "../Assets/Materials/Evening.mktmtl"
+  -
+    Type: 0
+    ID: 30
+    TagComponent:
+      Name: "Axis Labels"
+      Visibility: true
+    TransformComponent:
+      Position: [0,0.1,0]
+      Rotation: [0,0,0]
+      Scale: [1,1,1]
+      Uniform Scale: false
+    Children:
+      -
+        Type: 4
+        ID: 31
+        TagComponent:
+          Name: "Metalness"
+          Visibility: true
+        TransformComponent:
+          Position: [60,-22,0]
+          Rotation: [0,0,0]
+          Scale: [1,1,1]
+          Uniform Scale: false
+          Local Transform:
+            - [1,0,0,0]
+            - [0,1,0,0]
+            - [0,0,1,0]
+            - [60,-22,0,1]
+        Children: []
+        TextComponent:
+          Contents: "Metalness →"
+          FontPath: "engine:/Fonts/Inter/static/Inter-Regular.ttf"
+          IsWorldText: true
+          Size: 8
+          WorldSize: 8
+          ScreenSize: 24
+          Spacing: 0
+          WorldSpacing: 0
+          ScreenSpacing: 0
+          LineSpacing: 1.25
+          Alignment: 1
+          Color: [0.92,0.94,1,1]
+          OutlineWidth: 0.04
+          OutlineColor: [0.01,0.01,0.02,1]
+      -
+        Type: 4
+        ID: 32
+        TagComponent:
+          Name: "Metalness 0"
+          Visibility: true
+        TransformComponent:
+          Position: [0,-9,0]
+          Rotation: [0,0,0]
+          Scale: [1,1,1]
+          Uniform Scale: false
+          Local Transform:
+            - [1,0,0,0]
+            - [0,1,0,0]
+            - [0,0,1,0]
+            - [0,-9,0,1]
+        Children: []
+        TextComponent:
+          Contents: "0"
+          FontPath: "engine:/Fonts/Inter/static/Inter-Regular.ttf"
+          IsWorldText: true
+          Size: 6
+          WorldSize: 6
+          ScreenSize: 24
+          Spacing: 0
+          WorldSpacing: 0
+          ScreenSpacing: 0
+          LineSpacing: 1.25
+          Alignment: 1
+          Color: [0.92,0.94,1,1]
+          OutlineWidth: 0.04
+          OutlineColor: [0.01,0.01,0.02,1]
+      -
+        Type: 4
+        ID: 33
+        TagComponent:
+          Name: "Metalness 0.25"
+          Visibility: true
+        TransformComponent:
+          Position: [30,-9,0]
+          Rotation: [0,0,0]
+          Scale: [1,1,1]
+          Uniform Scale: false
+          Local Transform:
+            - [1,0,0,0]
+            - [0,1,0,0]
+            - [0,0,1,0]
+            - [30,-9,0,1]
+        Children: []
+        TextComponent:
+          Contents: "0.25"
+          FontPath: "engine:/Fonts/Inter/static/Inter-Regular.ttf"
+          IsWorldText: true
+          Size: 6
+          WorldSize: 6
+          ScreenSize: 24
+          Spacing: 0
+          WorldSpacing: 0
+          ScreenSpacing: 0
+          LineSpacing: 1.25
+          Alignment: 1
+          Color: [0.92,0.94,1,1]
+          OutlineWidth: 0.04
+          OutlineColor: [0.01,0.01,0.02,1]
+      -
+        Type: 4
+        ID: 34
+        TagComponent:
+          Name: "Metalness 0.5"
+          Visibility: true
+        TransformComponent:
+          Position: [60,-9,0]
+          Rotation: [0,0,0]
+          Scale: [1,1,1]
+          Uniform Scale: false
+          Local Transform:
+            - [1,0,0,0]
+            - [0,1,0,0]
+            - [0,0,1,0]
+            - [60,-9,0,1]
+        Children: []
+        TextComponent:
+          Contents: "0.5"
+          FontPath: "engine:/Fonts/Inter/static/Inter-Regular.ttf"
+          IsWorldText: true
+          Size: 6
+          WorldSize: 6
+          ScreenSize: 24
+          Spacing: 0
+          WorldSpacing: 0
+          ScreenSpacing: 0
+          LineSpacing: 1.25
+          Alignment: 1
+          Color: [0.92,0.94,1,1]
+          OutlineWidth: 0.04
+          OutlineColor: [0.01,0.01,0.02,1]
+      -
+        Type: 4
+        ID: 35
+        TagComponent:
+          Name: "Metalness 0.75"
+          Visibility: true
+        TransformComponent:
+          Position: [90,-9,0]
+          Rotation: [0,0,0]
+          Scale: [1,1,1]
+          Uniform Scale: false
+          Local Transform:
+            - [1,0,0,0]
+            - [0,1,0,0]
+            - [0,0,1,0]
+            - [90,-9,0,1]
+        Children: []
+        TextComponent:
+          Contents: "0.75"
+          FontPath: "engine:/Fonts/Inter/static/Inter-Regular.ttf"
+          IsWorldText: true
+          Size: 6
+          WorldSize: 6
+          ScreenSize: 24
+          Spacing: 0
+          WorldSpacing: 0
+          ScreenSpacing: 0
+          LineSpacing: 1.25
+          Alignment: 1
+          Color: [0.92,0.94,1,1]
+          OutlineWidth: 0.04
+          OutlineColor: [0.01,0.01,0.02,1]
+      -
+        Type: 4
+        ID: 36
+        TagComponent:
+          Name: "Metalness 1"
+          Visibility: true
+        TransformComponent:
+          Position: [120,-9,0]
+          Rotation: [0,0,0]
+          Scale: [1,1,1]
+          Uniform Scale: false
+          Local Transform:
+            - [1,0,0,0]
+            - [0,1,0,0]
+            - [0,0,1,0]
+            - [120,-9,0,1]
+        Children: []
+        TextComponent:
+          Contents: "1"
+          FontPath: "engine:/Fonts/Inter/static/Inter-Regular.ttf"
+          IsWorldText: true
+          Size: 6
+          WorldSize: 6
+          ScreenSize: 24
+          Spacing: 0
+          WorldSpacing: 0
+          ScreenSpacing: 0
+          LineSpacing: 1.25
+          Alignment: 1
+          Color: [0.92,0.94,1,1]
+          OutlineWidth: 0.04
+          OutlineColor: [0.01,0.01,0.02,1]
+      -
+        Type: 4
+        ID: 37
+        TagComponent:
+          Name: "Roughness"
+          Visibility: true
+        TransformComponent:
+          Position: [-34,70,0]
+          Rotation: [0,0,90]
+          Scale: [1,1,1]
+          Uniform Scale: false
+          Local Transform:
+            - [0,1,0,0]
+            - [-1,0,0,0]
+            - [0,0,1,0]
+            - [-34,70,0,1]
+        Children: []
+        TextComponent:
+          Contents: "Roughness →"
+          FontPath: "engine:/Fonts/Inter/static/Inter-Regular.ttf"
+          IsWorldText: true
+          Size: 8
+          WorldSize: 8
+          ScreenSize: 24
+          Spacing: 0
+          WorldSpacing: 0
+          ScreenSpacing: 0
+          LineSpacing: 1.25
+          Alignment: 1
+          Color: [0.92,0.94,1,1]
+          OutlineWidth: 0.04
+          OutlineColor: [0.01,0.01,0.02,1]
+      -
+        Type: 4
+        ID: 38
+        TagComponent:
+          Name: "Roughness 0"
+          Visibility: true
+        TransformComponent:
+          Position: [-15,8,0]
+          Rotation: [0,0,0]
+          Scale: [1,1,1]
+          Uniform Scale: false
+          Local Transform:
+            - [1,0,0,0]
+            - [0,1,0,0]
+            - [0,0,1,0]
+            - [-15,8,0,1]
+        Children: []
+        TextComponent:
+          Contents: "0"
+          FontPath: "engine:/Fonts/Inter/static/Inter-Regular.ttf"
+          IsWorldText: true
+          Size: 6
+          WorldSize: 6
+          ScreenSize: 24
+          Spacing: 0
+          WorldSpacing: 0
+          ScreenSpacing: 0
+          LineSpacing: 1.25
+          Alignment: 2
+          Color: [0.92,0.94,1,1]
+          OutlineWidth: 0.04
+          OutlineColor: [0.01,0.01,0.02,1]
+      -
+        Type: 4
+        ID: 39
+        TagComponent:
+          Name: "Roughness 0.25"
+          Visibility: true
+        TransformComponent:
+          Position: [-15,38,0]
+          Rotation: [0,0,0]
+          Scale: [1,1,1]
+          Uniform Scale: false
+          Local Transform:
+            - [1,0,0,0]
+            - [0,1,0,0]
+            - [0,0,1,0]
+            - [-15,38,0,1]
+        Children: []
+        TextComponent:
+          Contents: "0.25"
+          FontPath: "engine:/Fonts/Inter/static/Inter-Regular.ttf"
+          IsWorldText: true
+          Size: 6
+          WorldSize: 6
+          ScreenSize: 24
+          Spacing: 0
+          WorldSpacing: 0
+          ScreenSpacing: 0
+          LineSpacing: 1.25
+          Alignment: 2
+          Color: [0.92,0.94,1,1]
+          OutlineWidth: 0.04
+          OutlineColor: [0.01,0.01,0.02,1]
+      -
+        Type: 4
+        ID: 40
+        TagComponent:
+          Name: "Roughness 0.5"
+          Visibility: true
+        TransformComponent:
+          Position: [-15,68,0]
+          Rotation: [0,0,0]
+          Scale: [1,1,1]
+          Uniform Scale: false
+          Local Transform:
+            - [1,0,0,0]
+            - [0,1,0,0]
+            - [0,0,1,0]
+            - [-15,68,0,1]
+        Children: []
+        TextComponent:
+          Contents: "0.5"
+          FontPath: "engine:/Fonts/Inter/static/Inter-Regular.ttf"
+          IsWorldText: true
+          Size: 6
+          WorldSize: 6
+          ScreenSize: 24
+          Spacing: 0
+          WorldSpacing: 0
+          ScreenSpacing: 0
+          LineSpacing: 1.25
+          Alignment: 2
+          Color: [0.92,0.94,1,1]
+          OutlineWidth: 0.04
+          OutlineColor: [0.01,0.01,0.02,1]
+      -
+        Type: 4
+        ID: 41
+        TagComponent:
+          Name: "Roughness 0.75"
+          Visibility: true
+        TransformComponent:
+          Position: [-15,98,0]
+          Rotation: [0,0,0]
+          Scale: [1,1,1]
+          Uniform Scale: false
+          Local Transform:
+            - [1,0,0,0]
+            - [0,1,0,0]
+            - [0,0,1,0]
+            - [-15,98,0,1]
+        Children: []
+        TextComponent:
+          Contents: "0.75"
+          FontPath: "engine:/Fonts/Inter/static/Inter-Regular.ttf"
+          IsWorldText: true
+          Size: 6
+          WorldSize: 6
+          ScreenSize: 24
+          Spacing: 0
+          WorldSpacing: 0
+          ScreenSpacing: 0
+          LineSpacing: 1.25
+          Alignment: 2
+          Color: [0.92,0.94,1,1]
+          OutlineWidth: 0.04
+          OutlineColor: [0.01,0.01,0.02,1]
+      -
+        Type: 4
+        ID: 42
+        TagComponent:
+          Name: "Roughness 1"
+          Visibility: true
+        TransformComponent:
+          Position: [-15,128,0]
+          Rotation: [0,0,0]
+          Scale: [1,1,1]
+          Uniform Scale: false
+          Local Transform:
+            - [1,0,0,0]
+            - [0,1,0,0]
+            - [0,0,1,0]
+            - [-15,128,0,1]
+        Children: []
+        TextComponent:
+          Contents: "1"
+          FontPath: "engine:/Fonts/Inter/static/Inter-Regular.ttf"
+          IsWorldText: true
+          Size: 6
+          WorldSize: 6
+          ScreenSize: 24
+          Spacing: 0
+          WorldSpacing: 0
+          ScreenSpacing: 0
+          LineSpacing: 1.25
+          Alignment: 2
+          Color: [0.92,0.94,1,1]
+          OutlineWidth: 0.04
+          OutlineColor: [0.01,0.01,0.02,1]
 Materials:
   -
     MaterialPath: "../Assets/Materials/Metal0_Rough0.mktmtl"

@@ -136,26 +136,25 @@ namespace mikoto::renderer {
         mArenaAttributeBuffer = geometry.mAttributeBuffer;
         mArenaIndexBuffer = geometry.mIndexBuffer;
 
-        {
-            auto task{ FGTask::Transfer( "RayTracing_PrepareGeometry" ) };
+        auto task{ FGTask::Transfer( "RayTracing_PrepareGeometry" ) };
 
-            for ( const auto handle: { mAttributeBuffer, mIndexBuffer } ) {
-                task.CopyDestination( handle );
-            }
-
-            graph.AddTask( task.RunsWhen( [this] { return mCanTraceFrame && mGeometryUploadPending; } )
-                .Executes( [this]( TransferContext &context, core::Blackboard & ) {
-                mGeometryUploads.Clear();
-                mPreparedGeometryRevision = 0;
-
-                try {
-                    PrepareGeometryUpload( context );
-                    mPreparedGeometryRevision = mSharedRay->mGeometryRevision;
-                } catch ( const std::exception &error ) {
-                    RecordTraceError( error.what() );
-                }
-            } ) );
+        for ( const auto handle: { mAttributeBuffer, mIndexBuffer } ) {
+            task.CopyDestination( handle );
         }
+
+        graph.AddTask( task.RunsWhen( [this] { return mCanTraceFrame && mGeometryUploadPending; } )
+            .Executes( [this]( TransferContext &context, core::Blackboard & ) {
+            mGeometryUploads.Clear();
+            mPreparedGeometryRevision = 0;
+
+            try {
+                PrepareGeometryUpload( context );
+                mPreparedGeometryRevision = mSharedRay->mGeometryRevision;
+            } catch ( const std::exception &error ) {
+                RecordTraceError( error.what() );
+            }
+        } ) );
+
         // A copy read only orders preparation after the previous uses; it reads nothing on the GPU.
         graph.SetFrameResourceSetup( "RayTracing_PrepareGeometry",
             [this]( FGNodeBuilder &builder, core::Blackboard & ) {
@@ -166,24 +165,23 @@ namespace mikoto::renderer {
     }
 
     auto RayTracingModule::RegisterGeometryTransferPass( FrameGraph &graph ) -> void {
-        {
-            auto task{ FGTask::Transfer( "RayTracing_UploadGeometry" ) };
+        auto task{ FGTask::Transfer( "RayTracing_UploadGeometry" ) };
 
-            for ( const auto handle: { mAttributeBuffer, mIndexBuffer } ) {
-                task.CopyDestination( handle );
+        for ( const auto handle: { mAttributeBuffer, mIndexBuffer } ) {
+            task.CopyDestination( handle );
+        }
+
+        graph.AddTask( task.RunsWhen( [this] { return mCanTraceFrame && mGeometryUploadPending; } )
+            .Executes( [this]( TransferContext &context, core::Blackboard & ) {
+            if ( !mCanTraceFrame || !mGeometryUploadPending || mPreparedGeometryRevision != mSharedRay->mGeometryRevision ) {
+                return;
             }
 
-            graph.AddTask( task.RunsWhen( [this] { return mCanTraceFrame && mGeometryUploadPending; } )
-                .Executes( [this]( TransferContext &context, core::Blackboard & ) {
-                if ( !mCanTraceFrame || !mGeometryUploadPending || mPreparedGeometryRevision != mSharedRay->mGeometryRevision ) {
-                    return;
-                }
+            mGeometryUploads.Submit( context );
+            mSharedRay->mUploadedRevision = mSharedRay->mGeometryRevision;
+            mAccelerationBuildPending = true;
+        } ) );
 
-                mGeometryUploads.Submit( context );
-                mSharedRay->mUploadedRevision = mSharedRay->mGeometryRevision;
-                mAccelerationBuildPending = true;
-            } ) );
-        }
         graph.SetFrameResourceSetup( "RayTracing_UploadGeometry",
             [this]( FGNodeBuilder &builder, core::Blackboard & ) {
                 for ( const auto handle: { mAttributeBuffer, mIndexBuffer } ) {
@@ -779,153 +777,150 @@ namespace mikoto::renderer {
             mReconstructionDataBuffer = CreateUploadBuffer( graph, "DLSS_RayData", sizeof( DlssRayData ) );
             mReconstructionPositionsBuffer = CreateUploadBuffer( graph, "DLSS_PreviousPositions", sizeof( core::float4 ) );
         }
-        {
-            auto task{ FGTask::Transfer( "RayTracing_PrepareFrame" ) };
 
-            // Only their addresses go into the frame constants here: copy reads keep them
-            // allocated and ordered, and the tracing passes declare the shader reads.
-            if ( const auto *volumes{ graph.TryGetData<VolumeModuleInfo>() } ) {
-                task.CopySource( volumes->mData );
-            }
+        auto task{ FGTask::Transfer( "RayTracing_PrepareFrame" ) };
 
-            if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-                task.CopySource( clouds->mFrame );
-            }
-
-            // ReSTIR's records: its frame record is uploaded here, its buffers' addresses go into it.
-            if ( mTracePassUsesRestir ) {
-                task.CopyDestination( mRestirFrameBuffer )
-                    .CopySource( mRestirSurfaces[0] )
-                    .CopySource( mRestirSurfaces[1] );
-
-                if ( mRestirFlags & kRestirDirect ) {
-                    task.CopySource( mRestirReservoirs );
-                }
-
-                if ( mRestirFlags & kRestirIndirect ) {
-                    task.CopySource( mRestirGiSamples ).CopySource( mRestirGiReservoirs );
-                }
-            }
-
-            // The radiance cache's frame record, which names its buffers.
-            if ( mTracePassUsesRadianceCache ) {
-                task.CopyDestination( mRadianceCacheFrameBuffer )
-                    .CopySource( mRadianceCacheKeys )
-                    .CopySource( mRadianceCacheSums )
-                    .CopySource( mRadianceCacheEntries );
-            }
-
-            // Path guiding's frame record, which names its buffers.
-            if ( mTracePassUsesPathGuiding ) {
-                task.CopyDestination( mPathGuidingFrameBuffer )
-                    .CopySource( mPathGuidingKeys )
-                    .CopySource( mPathGuidingSums )
-                    .CopySource( mPathGuidingBins );
-            }
-
-            if ( const auto *water{ graph.TryGetData<WaterSimulationModuleInfo>() } ) {
-                task.CopySource( water->mSurfaces );
-            }
-
-            // Terrain hits evaluate the layers from these records and paint weights.
-            if ( const auto *terrain{ graph.TryGetData<TerrainModuleInfo>() } ) {
-                task.CopySource( terrain->mSurfaces )
-                    .CopySource( terrain->mPaintWeights );
-            }
-
-            // Frame preparation requests the TLAS descriptor after the build pass runs.
-            task.Reads( FGPipelineStage::eAccelStructRead, mSceneAccelerationStructure );
-
-            task.CopySource( mEnvironmentDistributionBuffer )
-                .CopySource( mRgbToSpectrumTable );
-
-            // Decals on traced hits ( base/Decal_Helpers' BVH walk ).
-            if ( const auto *decals{ graph.TryGetData<DecalModuleInfo>() } ) {
-                task.CopySource( decals->mFrame );
-            }
-
-            if ( mDenoiserDataBuffer.mHandle ) {
-                task.CopyDestination( mDenoiserDataBuffer )
-                    .CopyDestination( mPreviousPositionsBuffer );
-            }
-
-            if ( mReconstructionDataBuffer.mHandle ) {
-                task.CopyDestination( mReconstructionDataBuffer )
-                    .CopyDestination( mReconstructionPositionsBuffer );
-            }
-
-            for ( const auto handle: { mFrameConstantsBuffer, mViewEffectsBuffer, mSceneDataBuffer } ) {
-                task.CopyDestination( handle );
-            }
-
-            graph.AddTask( task.Executes( [this]( TransferContext &context, core::Blackboard &b ) {
-                // Zero tells the shader that this graph has no volume buffer.
-                mFrameConstants.mVolumes = b.Contains<VolumeModuleInfo>()
-                                               ? context.GetAddress( b.Get<VolumeModuleInfo>().mData )
-                                               : 0;
-                // Only the path tracer traces clouds; hybrid ray tracing leaves them to the raster march.
-                mFrameConstants.mClouds = mTracePassUsesPathTracing && b.Contains<CloudsModuleInfo>()
-                                              ? context.GetAddress( b.Get<CloudsModuleInfo>().mFrame )
-                                              : 0;
-                // Traced terrain reads the raster terrain's surface records ( TerrainSurface_Helpers ).
-                mFrameConstants.mTerrainSurfaces = b.Contains<TerrainModuleInfo>()
-                                                       ? context.GetAddress( b.Get<TerrainModuleInfo>().mSurfaces )
-                                                       : 0;
-                // Traced water takes its waves and foam from the simulation ( PathTracing_Water ).
-                mFrameConstants.mWaterSurfaces = b.Contains<WaterSimulationModuleInfo>()
-                                                     ? context.GetAddress( b.Get<WaterSimulationModuleInfo>().mSurfaces )
-                                                     : 0;
-                mFrameConstants.mEnvironmentDistribution = context.GetAddress( mEnvironmentDistributionBuffer );
-                mFrameConstants.mRgbToSpectrumTable = context.GetAddress( mRgbToSpectrumTable );
-                mFrameConstants.mDecals = b.Contains<DecalModuleInfo>() ? context.GetAddress( b.Get<DecalModuleInfo>().mFrame ) : 0;
-                mFrameUploads.Clear();
-
-                if ( !mCanTraceFrame ) {
-                    return;
-                }
-
-                try {
-                    PrepareFrameUpload( context );
-                } catch ( const std::exception &error ) {
-                    RecordTraceError( error.what() );
-                }
-            } ) );
+        // Only their addresses go into the frame constants here: copy reads keep them
+        // allocated and ordered, and the tracing passes declare the shader reads.
+        if ( const auto *volumes{ graph.TryGetData<VolumeModuleInfo>() } ) {
+            task.CopySource( volumes->mData );
         }
+
+        if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
+            task.CopySource( clouds->mFrame );
+        }
+
+        // ReSTIR's records: its frame record is uploaded here, its buffers' addresses go into it.
+        if ( mTracePassUsesRestir ) {
+            task.CopyDestination( mRestirFrameBuffer )
+                .CopySource( mRestirSurfaces[0] )
+                .CopySource( mRestirSurfaces[1] );
+
+            if ( mRestirFlags & kRestirDirect ) {
+                task.CopySource( mRestirReservoirs );
+            }
+
+            if ( mRestirFlags & kRestirIndirect ) {
+                task.CopySource( mRestirGiSamples ).CopySource( mRestirGiReservoirs );
+            }
+        }
+
+        // The radiance cache's frame record, which names its buffers.
+        if ( mTracePassUsesRadianceCache ) {
+            task.CopyDestination( mRadianceCacheFrameBuffer )
+                .CopySource( mRadianceCacheKeys )
+                .CopySource( mRadianceCacheSums )
+                .CopySource( mRadianceCacheEntries );
+        }
+
+        // Path guiding's frame record, which names its buffers.
+        if ( mTracePassUsesPathGuiding ) {
+            task.CopyDestination( mPathGuidingFrameBuffer )
+                .CopySource( mPathGuidingKeys )
+                .CopySource( mPathGuidingSums )
+                .CopySource( mPathGuidingBins );
+        }
+
+        if ( const auto *water{ graph.TryGetData<WaterSimulationModuleInfo>() } ) {
+            task.CopySource( water->mSurfaces );
+        }
+
+        // Terrain hits evaluate the layers from these records and paint weights.
+        if ( const auto *terrain{ graph.TryGetData<TerrainModuleInfo>() } ) {
+            task.CopySource( terrain->mSurfaces )
+                .CopySource( terrain->mPaintWeights );
+        }
+
+        // Frame preparation requests the TLAS descriptor after the build pass runs.
+        task.Reads( FGPipelineStage::eAccelStructRead, mSceneAccelerationStructure );
+
+        task.CopySource( mEnvironmentDistributionBuffer )
+            .CopySource( mRgbToSpectrumTable );
+
+        // Decals on traced hits ( base/Decal_Helpers' BVH walk ).
+        if ( const auto *decals{ graph.TryGetData<DecalModuleInfo>() } ) {
+            task.CopySource( decals->mFrame );
+        }
+
+        if ( mDenoiserDataBuffer.mHandle ) {
+            task.CopyDestination( mDenoiserDataBuffer )
+                .CopyDestination( mPreviousPositionsBuffer );
+        }
+
+        if ( mReconstructionDataBuffer.mHandle ) {
+            task.CopyDestination( mReconstructionDataBuffer )
+                .CopyDestination( mReconstructionPositionsBuffer );
+        }
+
+        for ( const auto handle: { mFrameConstantsBuffer, mViewEffectsBuffer, mSceneDataBuffer } ) {
+            task.CopyDestination( handle );
+        }
+
+        graph.AddTask( task.Executes( [this]( TransferContext &context, core::Blackboard &b ) {
+            // Zero tells the shader that this graph has no volume buffer.
+            mFrameConstants.mVolumes = b.Contains<VolumeModuleInfo>()
+                                           ? context.GetAddress( b.Get<VolumeModuleInfo>().mData )
+                                           : 0;
+            // Only the path tracer traces clouds; hybrid ray tracing leaves them to the raster march.
+            mFrameConstants.mClouds = mTracePassUsesPathTracing && b.Contains<CloudsModuleInfo>()
+                                          ? context.GetAddress( b.Get<CloudsModuleInfo>().mFrame )
+                                          : 0;
+            // Traced terrain reads the raster terrain's surface records ( TerrainSurface_Helpers ).
+            mFrameConstants.mTerrainSurfaces = b.Contains<TerrainModuleInfo>()
+                                                   ? context.GetAddress( b.Get<TerrainModuleInfo>().mSurfaces )
+                                                   : 0;
+            // Traced water takes its waves and foam from the simulation ( PathTracing_Water ).
+            mFrameConstants.mWaterSurfaces = b.Contains<WaterSimulationModuleInfo>()
+                                                 ? context.GetAddress( b.Get<WaterSimulationModuleInfo>().mSurfaces )
+                                                 : 0;
+            mFrameConstants.mEnvironmentDistribution = context.GetAddress( mEnvironmentDistributionBuffer );
+            mFrameConstants.mRgbToSpectrumTable = context.GetAddress( mRgbToSpectrumTable );
+            mFrameConstants.mDecals = b.Contains<DecalModuleInfo>() ? context.GetAddress( b.Get<DecalModuleInfo>().mFrame ) : 0;
+            mFrameUploads.Clear();
+
+            if ( !mCanTraceFrame ) {
+                return;
+            }
+
+            try {
+                PrepareFrameUpload( context );
+            } catch ( const std::exception &error ) {
+                RecordTraceError( error.what() );
+            }
+        } ) );
     }
 
     auto RayTracingModule::RegisterFrameTransferPass( FrameGraph &graph ) -> void {
-        {
-            auto task{ FGTask::Transfer( "RayTracing_UploadFrame" ) };
+        auto task{ FGTask::Transfer( "RayTracing_UploadFrame" ) };
 
-            task.Reads( FGPipelineStage::eAccelStructRead, mSceneAccelerationStructure );
+        task.Reads( FGPipelineStage::eAccelStructRead, mSceneAccelerationStructure );
 
-            if ( mDenoiserDataBuffer.mHandle ) {
-                task.CopyDestination( mDenoiserDataBuffer )
-                    .CopyDestination( mPreviousPositionsBuffer );
-            }
-
-            if ( mReconstructionDataBuffer.mHandle ) {
-                task.CopyDestination( mReconstructionDataBuffer )
-                    .CopyDestination( mReconstructionPositionsBuffer );
-            }
-
-            for ( const auto handle: { mFrameConstantsBuffer, mViewEffectsBuffer, mSceneDataBuffer } ) {
-                task.CopyDestination( handle );
-            }
-
-            graph.AddTask( task.Executes( [this]( TransferContext &context, core::Blackboard & ) {
-                if ( !mCanTraceFrame ) {
-                    return;
-                }
-
-                mFrameUploads.Submit( context );
-                mGraphPayload.Upload( context, mSceneDataBuffer, mGraphParameterBytes );
-                // Preparation only stages bytes. Keep them dirty if preparation or
-                // transfer fails, and acknowledge residency after recording the copies.
-                mPreviousPositions.mUploadPending = false;
-                mReconstructionPositions.mUploadPending = false;
-            } ) );
+        if ( mDenoiserDataBuffer.mHandle ) {
+            task.CopyDestination( mDenoiserDataBuffer )
+                .CopyDestination( mPreviousPositionsBuffer );
         }
+
+        if ( mReconstructionDataBuffer.mHandle ) {
+            task.CopyDestination( mReconstructionDataBuffer )
+                .CopyDestination( mReconstructionPositionsBuffer );
+        }
+
+        for ( const auto handle: { mFrameConstantsBuffer, mViewEffectsBuffer, mSceneDataBuffer } ) {
+            task.CopyDestination( handle );
+        }
+
+        graph.AddTask( task.Executes( [this]( TransferContext &context, core::Blackboard & ) {
+            if ( !mCanTraceFrame ) {
+                return;
+            }
+
+            mFrameUploads.Submit( context );
+            mGraphPayload.Upload( context, mSceneDataBuffer, mGraphParameterBytes );
+            // Preparation only stages bytes. Keep them dirty if preparation or
+            // transfer fails, and acknowledge residency after recording the copies.
+            mPreviousPositions.mUploadPending = false;
+            mReconstructionPositions.mUploadPending = false;
+        } ) );
     }
 
     template<typename TraceFunction>
@@ -1043,72 +1038,70 @@ namespace mikoto::renderer {
         CreateTracePipeline( graph );
         RegisterEnvironmentPass( graph, atmosphere );
 
-        {
-            // The compute variant reads and writes the same resources, from the compute stage.
-            const auto stage{ rayQueryCompute ? FGPipelineStage::eComputeShader : FGPipelineStage::eRayTracingShader };
-            auto task{ rayQueryCompute ? FGTask::Compute( "RayTracing_Lighting" ) : FGTask::RayTracing( "RayTracing_Lighting" ) };
+        // The compute variant reads and writes the same resources, from the compute stage.
+        const auto stage{ rayQueryCompute ? FGPipelineStage::eComputeShader : FGPipelineStage::eRayTracingShader };
+        auto task{ rayQueryCompute ? FGTask::Compute( "RayTracing_Lighting" ) : FGTask::RayTracing( "RayTracing_Lighting" ) };
 
-            DeclareSceneReads( task, stage, graph, atmosphere, options.mPathTracing );
+        DeclareSceneReads( task, stage, graph, atmosphere, options.mPathTracing );
 
-            if ( mDenoiserDataBuffer.mHandle ) {
-                for ( auto texture: mDenoiserInputs.Textures() ) {
-                    task.Writes( stage, texture );
-                }
+        if ( mDenoiserDataBuffer.mHandle ) {
+            for ( auto texture: mDenoiserInputs.Textures() ) {
+                task.Writes( stage, texture );
             }
-
-            if ( mReconstructionPipeline.mHandle ) {
-                for ( auto texture: mReconstructionInputs.GetTextures() ) {
-                    task.Writes( stage, texture );
-                }
-            }
-
-            // eWrite includes shader-storage read/modify/write access.
-            // Hybrid shadow history is updated in place, so the graph must
-            // order the previous trace and raster consumers before this use.
-            if ( mTracePassUsesAovs ) {
-                for ( const auto aov: { mAovs.mAlbedoDepth, mAovs.mNormal, mAovs.mSpecular } ) {
-                    task.Writes( stage, aov );
-                }
-            }
-
-            if ( mTracePassUsesAdaptiveSampling ) {
-                task.Writes( stage, mSampleStatistics );
-            }
-
-            // The DLSS RR input records each pixel's first surface and first bounce for ReSTIR.
-            if ( mTracePassUsesRestir ) {
-                DeclareRestirBuffers( task, stage, true );
-            }
-
-            // The DLSS RR input's paths end in the radiance cache.
-            if ( mTracePassUsesRadianceCache ) {
-                DeclareRadianceCacheBuffers( task, stage, false );
-            }
-
-            // Reference paths train the guide and draw from it.
-            if ( mTracePassUsesPathGuiding ) {
-                DeclarePathGuidingBuffers( task, stage );
-            }
-
-            task.Reads( stage, mLightingHistory )
-                .Writes( stage, mRadianceOutput )
-                .Writes( stage, mAccumulatedLightingOutput )
-                .Writes( stage, mOcclusionOutput )
-                .Reads( stage, mOcclusionHistory );
-
-            if ( rayQueryCompute ) {
-                task.Executes( [this]( ComputeContext &context, core::Blackboard &b ) {
-                    RecordTrace( b, [this, &context] { Trace( context ); } );
-                } );
-            }
-            else {
-                task.Executes( [this]( RayTracingContext &context, core::Blackboard &b ) {
-                    RecordTrace( b, [this, &context] { Trace( context ); } );
-                } );
-            }
-
-            graph.AddTask( task );
         }
+
+        if ( mReconstructionPipeline.mHandle ) {
+            for ( auto texture: mReconstructionInputs.GetTextures() ) {
+                task.Writes( stage, texture );
+            }
+        }
+
+        // eWrite includes shader-storage read/modify/write access.
+        // Hybrid shadow history is updated in place, so the graph must
+        // order the previous trace and raster consumers before this use.
+        if ( mTracePassUsesAovs ) {
+            for ( const auto aov: { mAovs.mAlbedoDepth, mAovs.mNormal, mAovs.mSpecular } ) {
+                task.Writes( stage, aov );
+            }
+        }
+
+        if ( mTracePassUsesAdaptiveSampling ) {
+            task.Writes( stage, mSampleStatistics );
+        }
+
+        // The DLSS RR input records each pixel's first surface and first bounce for ReSTIR.
+        if ( mTracePassUsesRestir ) {
+            DeclareRestirBuffers( task, stage, true );
+        }
+
+        // The DLSS RR input's paths end in the radiance cache.
+        if ( mTracePassUsesRadianceCache ) {
+            DeclareRadianceCacheBuffers( task, stage, false );
+        }
+
+        // Reference paths train the guide and draw from it.
+        if ( mTracePassUsesPathGuiding ) {
+            DeclarePathGuidingBuffers( task, stage );
+        }
+
+        task.Reads( stage, mLightingHistory )
+            .Writes( stage, mRadianceOutput )
+            .Writes( stage, mAccumulatedLightingOutput )
+            .Writes( stage, mOcclusionOutput )
+            .Reads( stage, mOcclusionHistory );
+
+        if ( rayQueryCompute ) {
+            task.Executes( [this]( ComputeContext &context, core::Blackboard &b ) {
+                RecordTrace( b, [this, &context] { Trace( context ); } );
+            } );
+        }
+        else {
+            task.Executes( [this]( RayTracingContext &context, core::Blackboard &b ) {
+                RecordTrace( b, [this, &context] { Trace( context ); } );
+            } );
+        }
+
+        graph.AddTask( task );
 
         // ReSTIR resamples the DLSS RR input's light after the trace and before DLSS RR.
         if ( mTracePassUsesRestir && mReconstructionPipeline.mHandle ) {

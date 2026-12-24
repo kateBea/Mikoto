@@ -39,10 +39,13 @@ namespace mikoto::renderer::rhi {
     enum struct PresentMode : core::i32 {
         /** As soon as the image is done; it may tear. */
         eTearing,
+        
         /** Not limited to the refresh rate, without tearing where the system allows it. */
         eLowLatency,
+        
         /** One image per refresh. */
         eVSync,
+        
         /** Like eVSync, but a late image is shown at once. */
         eVSyncAdaptive
     };
@@ -50,8 +53,10 @@ namespace mikoto::renderer::rhi {
     /** Whether there is an image to draw into. */
     enum struct SwapChainStatus : core::u8 {
         eReady,
+
         /** The window changed: call OnResize, then try again. */
         eOutOfDate,
+        
         /** The window is minimized: there is nothing to draw to. */
         eUnavailable
     };

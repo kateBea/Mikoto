@@ -457,29 +457,26 @@ namespace mikoto::renderer {
             .SetFilter( rhi::SamplerFilter::eLinear )
             .SetWrap( rhi::SamplerWrapMode::eRepeat ) );
 
-        {
-            const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
-            const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
+        const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
 
-            auto task{ FGTask::Transfer( "WaterSimulation_Prepare" ) };
+        auto task{ FGTask::Transfer( "WaterSimulation_Prepare" ) };
 
-            // Preparation captures device addresses after terrain growth has
-            // finished; the graph must order these CPU recording callbacks too.
-            task.CopySource( terrain.mGrids )
-                .CopySource( terrain.mHeights )
-                .CopySource( info.mFftDisplacement )
-                .CopySource( info.mFftGradients );
+        // Preparation captures device addresses after terrain growth has
+        // finished; the graph must order these CPU recording callbacks too.
+        task.CopySource( terrain.mGrids )
+            .CopySource( terrain.mHeights )
+            .CopySource( info.mFftDisplacement )
+            .CopySource( info.mFftGradients );
 
-            for ( const auto handle: { info.mVertices, info.mIndices, info.mWaves, info.mSurfaces, info.mCoast, info.mCoastHistory,
-                      info.mCoastScratch, info.mInteractors, info.mPatches, info.mWake, info.mWakeSources, info.mRivers, info.mDryAreas } ) {
-                task.CopyDestination( handle );
-            }
-
-            graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
-                mUploads.Clear();
-                FilterWaterSimulators( ctx, b );
-            } ) );
+        for ( const auto handle: { info.mVertices, info.mIndices, info.mWaves, info.mSurfaces, info.mCoast, info.mCoastHistory,
+                  info.mCoastScratch, info.mInteractors, info.mPatches, info.mWake, info.mWakeSources, info.mRivers, info.mDryAreas } ) {
+            task.CopyDestination( handle );
         }
+
+        graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
+            mUploads.Clear();
+            FilterWaterSimulators( ctx, b );
+        } ) );
 
         // Raster and traced water sample the foam mask and the detail normals of every water.
         graph.SetFrameResourceSetup( "WaterSimulation_Prepare",
@@ -514,23 +511,19 @@ namespace mikoto::renderer {
                 }
             } );
 
-        {
-            const auto &waterData{ graph.GetData<WaterSimulationModuleInfo>() };
-
-            graph.AddTask( FGTask::Transfer( "WaterSimulation_Filter" )
-                .CopyDestination( waterData.mVertices )
-                .CopyDestination( waterData.mIndices )
-                .CopyDestination( waterData.mWaves )
-                .CopyDestination( waterData.mSurfaces )
-                .CopyDestination( waterData.mInteractors )
-                .CopyDestination( waterData.mPatches )
-                .CopyDestination( waterData.mWakeSources )
-                .CopyDestination( waterData.mRivers )
-                .CopyDestination( waterData.mDryAreas )
-                .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
-                    mUploads.Submit( ctx );
-                } ) );
-        }
+        graph.AddTask( FGTask::Transfer( "WaterSimulation_Filter" )
+            .CopyDestination( info.mVertices )
+            .CopyDestination( info.mIndices )
+            .CopyDestination( info.mWaves )
+            .CopyDestination( info.mSurfaces )
+            .CopyDestination( info.mInteractors )
+            .CopyDestination( info.mPatches )
+            .CopyDestination( info.mWakeSources )
+            .CopyDestination( info.mRivers )
+            .CopyDestination( info.mDryAreas )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard & ) {
+                mUploads.Submit( ctx );
+            } ) );
 
         RegisterCoastPass( graph );
         RegisterWakePass( graph );
@@ -637,109 +630,105 @@ namespace mikoto::renderer {
             .PushShader( "WaterPlane_Vert.slang", FGStageType::eVertex )
             .PushShader( "WaterPlane_Frag.slang", FGStageType::ePixel ) );
 
-        {
-            const auto &waterData{ graph.GetData<WaterSimulationModuleInfo>() };
+        auto task{ FGTask::Raster( "WaterSimulation_Render" ) };
 
-            auto task{ FGTask::Raster( "WaterSimulation_Render" ) };
+        const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
 
-            const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
+        DeclareActorReads( graph, task );
+        task.Reads( terrain.mGrids )
+            .Reads( terrain.mHeights )
+            .Reads( terrain.mHoles )
+            .Reads( info.mCoast )
+            .Reads( info.mWake )
+            .Reads( info.mWaves )
+            .Reads( info.mSurfaces )
+            .Reads( info.mFftDisplacement )
+            .Reads( info.mFftGradients )
+            .Reads( info.mInteractors )
+            .Reads( info.mDryAreas )
+            .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+            .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
+            .ColorAttachment( colorTarget );
 
-            DeclareActorReads( graph, task );
-            task.Reads( terrain.mGrids )
-                .Reads( terrain.mHeights )
-                .Reads( terrain.mHoles )
-                .Reads( waterData.mCoast )
-                .Reads( waterData.mWake )
-                .Reads( waterData.mWaves )
-                .Reads( waterData.mSurfaces )
-                .Reads( waterData.mFftDisplacement )
-                .Reads( waterData.mFftGradients )
-                .Reads( waterData.mInteractors )
-                .Reads( waterData.mDryAreas )
-                .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
-                .DepthAttachment( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
-                .ColorAttachment( colorTarget );
-
-            if ( const auto *refraction{ graph.TryGetData<WaterRefractionInfo>() } ) {
-                for ( const auto &layer: refraction->mLayers ) {
-                    task.Reads( layer.mColor )
-                        .Reads( layer.mDepth );
-                }
+        if ( const auto *refraction{ graph.TryGetData<WaterRefractionInfo>() } ) {
+            for ( const auto &layer: refraction->mLayers ) {
+                task.Reads( layer.mColor )
+                    .Reads( layer.mDepth );
             }
-
-            task.Reads( waterData.mSceneColor )
-                .Reads( waterData.mSceneDepth );
-            const auto &shadows{ graph.GetData<ShadowMapInfo>() };
-            task.Reads( shadows.mRecordsBuffer );
-            for ( const auto map: shadows.mMaps ) {
-                task.Reads( map );
-            }
-            if ( const auto *atmosphere{ graph.TryGetData<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mAerialRadiance.mHandle != 0 ) {
-                task.Reads( atmosphere->mParameters )
-                    .Reads( atmosphere->mAerialRadiance )
-                    .Reads( atmosphere->mAerialTransmittance );
-            }
-            const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
-            task.Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer );
-            if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-                DeclareCloudShadowReads( task, *clouds );
-            }
-
-            for ( const auto texture: { lighting.mPrefilterCubeRT, lighting.mAtmospherePrefilter, lighting.mIrradianceCubeRT, lighting.mBrdfColorTarget } ) {
-                task.Reads( texture );
-            }
-
-            ReadReflectionProbes( task, graph );
-
-            graph.AddTask( task.RunsWhen( [this] { return HasWater(); } )
-                .Executes( [this, colorTarget]( RasterContext &ctx, core::Blackboard &b ) {
-                if ( !mScene || !mCamera || mPlanes.empty() ) {
-                    return;
-                }
-
-                const auto &info{ b.Get<WaterSimulationModuleInfo>() };
-                const auto [width, height]{ rhi::InferDimensions( mResolution ) };
-
-                ctx.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ static_cast<core::i32>( width ), static_cast<core::i32>( height ) } )
-                    .AddRenderTarget( colorTarget, rhi::Color{}, rhi::LoadOp::eLoad )
-                    .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
-
-                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
-                    rhi::Viewport( static_cast<float>( width ), static_cast<float>( height ) ) ) );
-
-                ctx.Bind( info.mPipeline );
-
-                auto params{ GetSurfaceParameters( ctx, b ) };
-
-                params.mSceneColor = ctx.GetSRV( info.mSceneColor );
-                params.mSceneDepth = ctx.GetSRV( info.mSceneDepth );
-                params.mScreenSampler = ctx.GetSampler( info.mSampler );
-                const auto &lighting{ b.Get<GeomShadingModuleInfo>() };
-                const auto &prepass{ b.Get<PrepassModuleInfo>() };
-                params.mLights = ctx.GetAddress( prepass.mLightsBuffer );
-                params.mShadows = ctx.GetAddress( b.Get<ShadowMapInfo>().mRecordsBuffer );
-                params.mShadowCount = b.Get<ShadowMapInfo>().mRecordCount;
-                params.mLightCount = prepass.mActiveLightCount;
-                const bool atmosphere{ mScene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere };
-                const auto environment{ mScene->GetEnvironmentMaterial() };
-
-                if ( atmosphere || ( mScene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eEnvironmentMap && environment ) ) {
-                    params.mEnvironment = ctx.GetSRV( atmosphere ? lighting.mAtmospherePrefilter : lighting.mPrefilterCubeRT );
-                    params.mIrradiance = ctx.GetSRV( lighting.mIrradianceCubeRT );
-                    params.mBrdf = ctx.GetSRV( lighting.mBrdfColorTarget );
-                    params.mSampler = ctx.GetSampler( lighting.mSkyboxCubeSampler );
-                    params.mEnvironmentScale = mScene->GetEnvironmentIntensity();
-                }
-
-                for ( const auto &plane: mPlanes ) {
-                    DrawPlane( ctx, params, plane );
-                    ++params.mSurface;
-                }
-
-                ctx.EndRender();
-            } ) );
         }
+
+        task.Reads( info.mSceneColor )
+            .Reads( info.mSceneDepth );
+        const auto &shadows{ graph.GetData<ShadowMapInfo>() };
+        task.Reads( shadows.mRecordsBuffer );
+        for ( const auto map: shadows.mMaps ) {
+            task.Reads( map );
+        }
+        if ( const auto *atmosphere{ graph.TryGetData<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mAerialRadiance.mHandle != 0 ) {
+            task.Reads( atmosphere->mParameters )
+                .Reads( atmosphere->mAerialRadiance )
+                .Reads( atmosphere->mAerialTransmittance );
+        }
+        const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
+        task.Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer );
+        if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
+            DeclareCloudShadowReads( task, *clouds );
+        }
+
+        for ( const auto texture: { lighting.mPrefilterCubeRT, lighting.mAtmospherePrefilter, lighting.mIrradianceCubeRT, lighting.mBrdfColorTarget } ) {
+            task.Reads( texture );
+        }
+
+        ReadReflectionProbes( task, graph );
+
+        graph.AddTask( task.RunsWhen( [this] { return HasWater(); } )
+            .Executes( [this, colorTarget]( RasterContext &ctx, core::Blackboard &b ) {
+            if ( !mScene || !mCamera || mPlanes.empty() ) {
+                return;
+            }
+
+            const auto &info{ b.Get<WaterSimulationModuleInfo>() };
+            const auto [width, height]{ rhi::InferDimensions( mResolution ) };
+
+            ctx.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( rhi::Rect{ static_cast<core::i32>( width ), static_cast<core::i32>( height ) } )
+                .AddRenderTarget( colorTarget, rhi::Color{}, rhi::LoadOp::eLoad )
+                .AddDepthTarget( b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
+
+            ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
+                rhi::Viewport( static_cast<float>( width ), static_cast<float>( height ) ) ) );
+
+            ctx.Bind( info.mPipeline );
+
+            auto params{ GetSurfaceParameters( ctx, b ) };
+
+            params.mSceneColor = ctx.GetSRV( info.mSceneColor );
+            params.mSceneDepth = ctx.GetSRV( info.mSceneDepth );
+            params.mScreenSampler = ctx.GetSampler( info.mSampler );
+            const auto &lighting{ b.Get<GeomShadingModuleInfo>() };
+            const auto &prepass{ b.Get<PrepassModuleInfo>() };
+            params.mLights = ctx.GetAddress( prepass.mLightsBuffer );
+            params.mShadows = ctx.GetAddress( b.Get<ShadowMapInfo>().mRecordsBuffer );
+            params.mShadowCount = b.Get<ShadowMapInfo>().mRecordCount;
+            params.mLightCount = prepass.mActiveLightCount;
+            const bool atmosphere{ mScene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eAtmosphere };
+            const auto environment{ mScene->GetEnvironmentMaterial() };
+
+            if ( atmosphere || ( mScene->GetEnvironmentLightingSource() == scene::EnvironmentLightingSource::eEnvironmentMap && environment ) ) {
+                params.mEnvironment = ctx.GetSRV( atmosphere ? lighting.mAtmospherePrefilter : lighting.mPrefilterCubeRT );
+                params.mIrradiance = ctx.GetSRV( lighting.mIrradianceCubeRT );
+                params.mBrdf = ctx.GetSRV( lighting.mBrdfColorTarget );
+                params.mSampler = ctx.GetSampler( lighting.mSkyboxCubeSampler );
+                params.mEnvironmentScale = mScene->GetEnvironmentIntensity();
+            }
+
+            for ( const auto &plane: mPlanes ) {
+                DrawPlane( ctx, params, plane );
+                ++params.mSurface;
+            }
+
+            ctx.EndRender();
+        } ) );
 
         RegisterCoastHistory( graph );
     }
@@ -854,86 +843,84 @@ namespace mikoto::renderer {
                 ctx.CopyTexture( b.Get<GeomShadingModuleInfo>().mColorImage, slice, b.Get<WaterSimulationModuleInfo>().mSceneColor, slice );
             } ) );
 
-        {
-            const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
-            const auto &shadows{ graph.GetData<ShadowMapInfo>() };
-            const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
+        const auto &info{ graph.GetData<WaterSimulationModuleInfo>() };
+        const auto &shadows{ graph.GetData<ShadowMapInfo>() };
+        const auto &terrain{ graph.GetData<TerrainModuleInfo>() };
 
-            auto task{ FGTask::Raster( "Pass_WaterMediumScattering" ) };
+        auto task{ FGTask::Raster( "Pass_WaterMediumScattering" ) };
 
-            // The surface where each pixel leaves the lens, and what light its waves gather below.
-            task.Reads( info.mSurfaces )
-                .Reads( info.mWaves )
-                .Reads( info.mCoast )
-                .Reads( info.mWake )
-                .Reads( info.mDryAreas )
-                .Reads( info.mFftDisplacement )
-                .Reads( info.mFftGradients )
-                .Reads( terrain.mGrids )
-                .Reads( terrain.mHeights )
-                .Reads( terrain.mHoles )
-                .Reads( info.mSceneColor )
-                .Reads( info.mSceneDepth )
-                .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
-                .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
-                .Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer )
-                .Reads( shadows.mRecordsBuffer );
+        // The surface where each pixel leaves the lens, and what light its waves gather below.
+        task.Reads( info.mSurfaces )
+            .Reads( info.mWaves )
+            .Reads( info.mCoast )
+            .Reads( info.mWake )
+            .Reads( info.mDryAreas )
+            .Reads( info.mFftDisplacement )
+            .Reads( info.mFftGradients )
+            .Reads( terrain.mGrids )
+            .Reads( terrain.mHeights )
+            .Reads( terrain.mHoles )
+            .Reads( info.mSceneColor )
+            .Reads( info.mSceneDepth )
+            .Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+            .Reads( graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
+            .Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer )
+            .Reads( shadows.mRecordsBuffer );
 
-            for ( const auto map: shadows.mMaps ) {
-                task.Reads( map );
-            }
-
-            if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-                DeclareCloudShadowReads( task, *clouds );
-            }
-
-            task.ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage );
-
-            graph.AddTask( task.RunsWhen( [this] { return HasWater(); } )
-                .Executes( [this, pipeline]( RasterContext &ctx, core::Blackboard &b ) {
-                if ( !IsCameraUnderwater() ) {
-                    return;
-                }
-
-                const auto &info{ b.Get<WaterSimulationModuleInfo>() };
-                const auto &prepass{ b.Get<PrepassModuleInfo>() };
-                const auto &shadows{ b.Get<ShadowMapInfo>() };
-                struct Parameters {
-                    SPointer mCamera{};
-                    SPointer mSurfaces{};
-                    SPointer mLights{};
-                    SPointer mShadows{};
-                    u32 mSource{};
-                    u32 mDepth{};
-                    u32 mOpaqueDepth{};
-                    u32 mSampler{};
-                    u32 mSurfaceCount{};
-                    u32 mLightCount{};
-                    u32 mShadowCount{};
-                } parameters{};
-                parameters.mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
-                parameters.mSurfaces = ctx.GetAddress( info.mSurfaces );
-                parameters.mLights = ctx.GetAddress( prepass.mLightsBuffer );
-                parameters.mShadows = ctx.GetAddress( shadows.mRecordsBuffer );
-                parameters.mSource = ctx.GetSRV( info.mSceneColor );
-                parameters.mDepth = ctx.GetSRV( prepass.mPrepassDepthTarget );
-                parameters.mOpaqueDepth = ctx.GetSRV( info.mSceneDepth );
-                parameters.mSampler = ctx.GetSampler( info.mSampler );
-                parameters.mSurfaceCount = as<u32>( mPlanes.size() );
-                parameters.mLightCount = prepass.mActiveLightCount;
-                parameters.mShadowCount = shadows.mRecordCount;
-
-                const auto [width, height]{ rhi::InferDimensions( mResolution ) };
-                ctx.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ as<i32>( width ), as<i32>( height ) } )
-                    .AddRenderTarget( b.Get<GeomShadingModuleInfo>().mColorImage, rhi::Color{}, rhi::LoadOp::eClear ) );
-                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport{ width, height } ) );
-                ctx.Bind( pipeline );
-                ctx.SetParameters( parameters );
-                ctx.Draw( 3 );
-                ctx.EndRender();
-            } ) );
+        for ( const auto map: shadows.mMaps ) {
+            task.Reads( map );
         }
+
+        if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
+            DeclareCloudShadowReads( task, *clouds );
+        }
+
+        task.ColorAttachment( graph.GetData<GeomShadingModuleInfo>().mColorImage );
+
+        graph.AddTask( task.RunsWhen( [this] { return HasWater(); } )
+            .Executes( [this, pipeline]( RasterContext &ctx, core::Blackboard &b ) {
+            if ( !IsCameraUnderwater() ) {
+                return;
+            }
+
+            const auto &info{ b.Get<WaterSimulationModuleInfo>() };
+            const auto &prepass{ b.Get<PrepassModuleInfo>() };
+            const auto &shadows{ b.Get<ShadowMapInfo>() };
+            struct Parameters {
+                SPointer mCamera{};
+                SPointer mSurfaces{};
+                SPointer mLights{};
+                SPointer mShadows{};
+                u32 mSource{};
+                u32 mDepth{};
+                u32 mOpaqueDepth{};
+                u32 mSampler{};
+                u32 mSurfaceCount{};
+                u32 mLightCount{};
+                u32 mShadowCount{};
+            } parameters{};
+            parameters.mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
+            parameters.mSurfaces = ctx.GetAddress( info.mSurfaces );
+            parameters.mLights = ctx.GetAddress( prepass.mLightsBuffer );
+            parameters.mShadows = ctx.GetAddress( shadows.mRecordsBuffer );
+            parameters.mSource = ctx.GetSRV( info.mSceneColor );
+            parameters.mDepth = ctx.GetSRV( prepass.mPrepassDepthTarget );
+            parameters.mOpaqueDepth = ctx.GetSRV( info.mSceneDepth );
+            parameters.mSampler = ctx.GetSampler( info.mSampler );
+            parameters.mSurfaceCount = as<u32>( mPlanes.size() );
+            parameters.mLightCount = prepass.mActiveLightCount;
+            parameters.mShadowCount = shadows.mRecordCount;
+
+            const auto [width, height]{ rhi::InferDimensions( mResolution ) };
+            ctx.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( rhi::Rect{ as<i32>( width ), as<i32>( height ) } )
+                .AddRenderTarget( b.Get<GeomShadingModuleInfo>().mColorImage, rhi::Color{}, rhi::LoadOp::eClear ) );
+            ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport{ width, height } ) );
+            ctx.Bind( pipeline );
+            ctx.SetParameters( parameters );
+            ctx.Draw( 3 );
+            ctx.EndRender();
+        } ) );
     }
 
     auto WaterSimulationModule::RegisterCoastPass( FrameGraph &graph ) -> void {

@@ -66,6 +66,11 @@ namespace mikoto::renderer {
         } );
 
         InitContext();
+
+        // From here on there is a device to shut down, also when a later step throws: the engine
+        // calls Shutdown only on services that say they are initialized.
+        mIsInitialized = true;
+
         mShaderLibrary->SetDevice( GetGpuDevice() );
 
         RegisterCrashTests();
@@ -83,8 +88,6 @@ namespace mikoto::renderer {
         if ( mPhysicsDebugRenderer ) {
             mPhysicsDebugRenderer->Initialize();
         }
-
-        mIsInitialized = true;
     }
 
     auto RenderSystem::Shutdown() -> void {
@@ -109,6 +112,7 @@ namespace mikoto::renderer {
         // Modules release their device objects before the context destroys the device.
         mShaderLibrary.reset();
 
+        mContext->Shutdown();
         mContext.reset();
 
         mIsInitialized = false;
@@ -266,7 +270,7 @@ namespace mikoto::renderer {
         const bool generalLayout{ mApi == rhi::GraphicsAPI::eVulkan && core::CVarRegistry::Get()->GetValue<bool>( "renderer.general_layout", false ) };
         SetGeneralTextureLayout( generalLayout );
 
-        mContext = eastl::make_unique<RenderContext>( RenderContextCreateInfo{
+        auto context{ eastl::make_unique<RenderContext>( RenderContextCreateInfo{
             .mWindow = mWindow,
             .mApi = mApi,
             .mDeviceType = ReadDeviceType(),
@@ -276,7 +280,11 @@ namespace mikoto::renderer {
             .mFeatures = ReadRequestedFeatures(),
             .mPresentMode = mPresentMode,
             .mPresentMethod = ReadPresentMethod()
-        } );
+        } ) };
+
+        // Kept only once it works: a context whose setup throws is gone at once.
+        context->Initialize();
+        mContext = eastl::move( context );
     }
 
     auto RenderSystem::ReadDeviceType() const -> rhi::GpuDeviceType {

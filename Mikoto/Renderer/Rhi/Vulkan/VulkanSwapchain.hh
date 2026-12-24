@@ -44,15 +44,15 @@ namespace mikoto::renderer::vulkan {
      */
     class SwapChain final : public rhi::ISwapChain {
     public:
-        explicit SwapChain( const rhi::SwapChainDescription& description );
-
         using renderer::rhi::DeviceObject::Initialize;
 
-        MKT_NODISCARD auto AcquireNextImage() -> rhi::SwapChainStatus override;
-        MKT_NODISCARD auto Present() -> rhi::SwapChainStatus override;
+        explicit SwapChain( const rhi::SwapChainDescription& description );
 
-        auto OnResize( const rhi::Extent2D& dimensions ) -> void override;
+        auto OnResize( const rhi::Extent2D &dimensions ) -> void override;
         auto SetPresentMode( rhi::PresentMode presentMode ) -> void override;
+
+        MKT_NODISCARD auto Present() -> rhi::SwapChainStatus override;
+        MKT_NODISCARD auto AcquireNextImage() -> rhi::SwapChainStatus override;
 
         MKT_NODISCARD auto GetExtent() const -> rhi::Extent2D override;
         MKT_NODISCARD auto GetImageFormat() const -> rhi::Format override;
@@ -123,8 +123,8 @@ namespace mikoto::renderer::vulkan {
         eastl::vector<core::u64> mImagePresentSerials{};
         eastl::vector<core::Ref<BinarySemaphore>> mPresentSemaphores{};
 
-        eastl::vector<AcquireSemaphore> mAcquireSemaphores{};
         core::usize mAcquired{ kNoSemaphore };
+        eastl::vector<AcquireSemaphore> mAcquireSemaphores{};
 
         core::u32 mImageIndex{};
         core::u64 mPresentSerial{};

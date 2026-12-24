@@ -20,6 +20,7 @@
 #include <Application/WaterInspector.hh>
 
 #include <ImGui/IconsMaterialDesign.h>
+#include <ImGui/IconsMaterialDesignIcons.h>
 #include <ImGui/ImGuiWidget.hh>
 
 #include <Panels/WaterPanel.hh>
@@ -44,7 +45,7 @@ namespace mikoto::editor {
     WaterPanel::WaterPanel( const WaterPanelCreateInfo &info )
         : Panel{ "Water", "Panel", info.mGroup, info.mIsToggleable },
           mEditorState{ info.mState } {
-        mPanelHeaderName = imgui::widget::MakeIconTitle( ICON_MD_WATER, mPanelName );
+        mPanelHeaderName = imgui::widget::MakeIconTitle( ICON_MDI_WATER, mPanelName );
         mPanelIsVisible = false;
     }
 

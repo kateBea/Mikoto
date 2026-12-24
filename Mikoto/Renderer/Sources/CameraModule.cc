@@ -70,95 +70,93 @@ namespace mikoto::renderer {
             .SetHeapType( renderer::rhi::HeapType::eDeviceLocal ) };
         info.mCameraData = graph.Create( bufferDesc );
 
-        {
-            auto task{ FGTask::Transfer( "CameraInfoPass" ) };
+        auto task{ FGTask::Transfer( "CameraInfoPass" ) };
 
-            task.CopyDestination( graph.GetData<CameraModuleInfo>().mCameraData );
+        task.CopyDestination( graph.GetData<CameraModuleInfo>().mCameraData );
 
-            if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-                task.CopySource( clouds->mFrame );
-            }
-
-            if ( const auto *volumes{ graph.TryGetData<VolumeModuleInfo>() } ) {
-                task.CopySource( volumes->mData );
-            }
-
-            if ( const auto *fog{ graph.TryGetData<FogModuleInfo>() } ) {
-                task.CopySource( fog->mFrame );
-            }
-
-            if ( const auto *hair{ graph.TryGetData<HairModuleInfo>() } ) {
-                task.CopySource( hair->Get( HairStorage::eGrooms ) )
-                    .CopySource( hair->Get( HairStorage::eDensity ) );
-            }
-
-            if ( const auto *transparency{ graph.TryGetData<TransparencyModuleInfo>() } ) {
-                task.CopySource( transparency->mFrame );
-            }
-
-            if ( const auto *decals{ graph.TryGetData<DecalModuleInfo>() } ) {
-                task.CopySource( decals->mFrame );
-            }
-
-            graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard &b ) -> void {
-                const auto &data{ b.Get<CameraModuleInfo>() };
-
-                auto dimensions{ InferDimensions( mResolution ) };
-                mCameraData.mProjection = mCamera->GetProjection();
-                mCameraData.mView = mCamera->GetViewMatrix();
-                mCameraData.mInverseProjection = glm::inverse( mCamera->GetProjection() );
-
-                mCameraData.mPlaneBounds = core::float4{ mCamera->GetNearPlane(), mCamera->GetFarPlane(), .0f, .0f };
-                mCameraData.mScreenDimensions = core::float4{ dimensions.first, dimensions.second, .0f, .0f };
-                mCameraData.mCameraPosition = core::float4{ mCamera->GetPosition(), 1.0f };
-                // Inverted in double precision: in float the camera's position, mixed into the
-                // projection's large terms, costs millimetres of reconstructed position. Shaders that
-                // need the receiver exactly ( shadow visibility ) go through view space instead.
-                mCameraData.mInverseViewProjection = core::float4x4{ glm::inverse( glm::dmat4{ mCameraData.mProjection } * glm::dmat4{ mCameraData.mView } ) };
-
-                mCameraData.mGamma = mGamma;
-                mCameraData.mExposure = mExposure;
-                mCameraData.mVolumes = b.Contains<VolumeModuleInfo>() ? ctx.GetAddress( b.Get<VolumeModuleInfo>().mData ) : 0;
-                mCameraData.mFogFrame = b.Contains<FogModuleInfo>() ? ctx.GetAddress( b.Get<FogModuleInfo>().mFrame ) : 0;
-
-                mCameraData.mClouds = b.Contains<CloudsModuleInfo>() ? ctx.GetAddress( b.Get<CloudsModuleInfo>().mFrame ) : 0;
-
-                // Hair shadows on surfaces need the world's grooms; none while the scene has none.
-                const auto *hair{ b.TryGet<HairModuleInfo>() };
-                const auto *hairWorld{ hair && hair->mModule ? hair->mModule->GetWorld() : nullptr };
-                mCameraData.mHairGroomCount = hairWorld ? static_cast<core::u32>( hairWorld->GetGrooms().size() ) : 0;
-                mCameraData.mHairGrooms = mCameraData.mHairGroomCount > 0 ? ctx.GetAddress( hair->Get( HairStorage::eGrooms ) ) : 0;
-                mCameraData.mHairDensity = mCameraData.mHairGroomCount > 0 ? ctx.GetAddress( hair->Get( HairStorage::eDensity ) ) : 0;
-
-                // Hair's opacity shadow maps, when this view renders them ( HairModule::RegisterHairShadows ).
-                const auto *opacity{ b.TryGet<HairOpacityInfo>() };
-                mCameraData.mHairShadow = mCameraData.mHairGroomCount > 0 && opacity ? ctx.GetAddress( opacity->mRecord ) : 0;
-
-                const auto *transparency{ b.TryGet<TransparencyModuleInfo>() };
-                mCameraData.mTransparency = transparency ? ctx.GetAddress( transparency->mFrame ) : 0;
-
-                const auto *decals{ b.TryGet<DecalModuleInfo>() };
-                mCameraData.mDecals = decals ? ctx.GetAddress( decals->mFrame ) : 0;
-
-                const auto *probes{ b.TryGet<ReflectionProbeModuleInfo>() };
-                mCameraData.mReflectionProbes = probes ? ctx.GetAddress( probes->mFrame ) : 0;
-
-                const auto &tables{ b.Get<OpenPbrTablesInfo>() };
-                for ( core::usize table{}; table < tables.mTables.size(); ++table ) {
-                    mCameraData.mOpenPbrTables[table] = ctx.GetSRV( tables.mTables[table] );
-                }
-                mCameraData.mOpenPbrSampler = ctx.GetSampler( tables.mSampler );
-                mCameraData.mAtmosphere = 0;
-                if ( const auto *atmosphere{ b.TryGet<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mSunLight ) {
-                    // Surface passes consume these bindings after the LUT bake.
-                    mCameraData.mAtmosphere = ctx.GetAddress( atmosphere->mParameters );
-                    mCameraData.mAtmosphereTransmittance = ctx.GetSRV( atmosphere->mTransmittance );
-                    mCameraData.mAtmosphereSampler = ctx.GetSampler( atmosphere->mSampler );
-                }
-
-                ctx.UploadValue( data.mCameraData, 0, mCameraData );
-            } ) );
+        if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
+            task.CopySource( clouds->mFrame );
         }
+
+        if ( const auto *volumes{ graph.TryGetData<VolumeModuleInfo>() } ) {
+            task.CopySource( volumes->mData );
+        }
+
+        if ( const auto *fog{ graph.TryGetData<FogModuleInfo>() } ) {
+            task.CopySource( fog->mFrame );
+        }
+
+        if ( const auto *hair{ graph.TryGetData<HairModuleInfo>() } ) {
+            task.CopySource( hair->Get( HairStorage::eGrooms ) )
+                .CopySource( hair->Get( HairStorage::eDensity ) );
+        }
+
+        if ( const auto *transparency{ graph.TryGetData<TransparencyModuleInfo>() } ) {
+            task.CopySource( transparency->mFrame );
+        }
+
+        if ( const auto *decals{ graph.TryGetData<DecalModuleInfo>() } ) {
+            task.CopySource( decals->mFrame );
+        }
+
+        graph.AddTask( task.Executes( [this]( TransferContext &ctx, core::Blackboard &b ) -> void {
+            const auto &data{ b.Get<CameraModuleInfo>() };
+
+            auto dimensions{ InferDimensions( mResolution ) };
+            mCameraData.mProjection = mCamera->GetProjection();
+            mCameraData.mView = mCamera->GetViewMatrix();
+            mCameraData.mInverseProjection = glm::inverse( mCamera->GetProjection() );
+
+            mCameraData.mPlaneBounds = core::float4{ mCamera->GetNearPlane(), mCamera->GetFarPlane(), .0f, .0f };
+            mCameraData.mScreenDimensions = core::float4{ dimensions.first, dimensions.second, .0f, .0f };
+            mCameraData.mCameraPosition = core::float4{ mCamera->GetPosition(), 1.0f };
+            // Inverted in double precision: in float the camera's position, mixed into the
+            // projection's large terms, costs millimetres of reconstructed position. Shaders that
+            // need the receiver exactly ( shadow visibility ) go through view space instead.
+            mCameraData.mInverseViewProjection = core::float4x4{ glm::inverse( glm::dmat4{ mCameraData.mProjection } * glm::dmat4{ mCameraData.mView } ) };
+
+            mCameraData.mGamma = mGamma;
+            mCameraData.mExposure = mExposure;
+            mCameraData.mVolumes = b.Contains<VolumeModuleInfo>() ? ctx.GetAddress( b.Get<VolumeModuleInfo>().mData ) : 0;
+            mCameraData.mFogFrame = b.Contains<FogModuleInfo>() ? ctx.GetAddress( b.Get<FogModuleInfo>().mFrame ) : 0;
+
+            mCameraData.mClouds = b.Contains<CloudsModuleInfo>() ? ctx.GetAddress( b.Get<CloudsModuleInfo>().mFrame ) : 0;
+
+            // Hair shadows on surfaces need the world's grooms; none while the scene has none.
+            const auto *hair{ b.TryGet<HairModuleInfo>() };
+            const auto *hairWorld{ hair && hair->mModule ? hair->mModule->GetWorld() : nullptr };
+            mCameraData.mHairGroomCount = hairWorld ? static_cast<core::u32>( hairWorld->GetGrooms().size() ) : 0;
+            mCameraData.mHairGrooms = mCameraData.mHairGroomCount > 0 ? ctx.GetAddress( hair->Get( HairStorage::eGrooms ) ) : 0;
+            mCameraData.mHairDensity = mCameraData.mHairGroomCount > 0 ? ctx.GetAddress( hair->Get( HairStorage::eDensity ) ) : 0;
+
+            // Hair's opacity shadow maps, when this view renders them ( HairModule::RegisterHairShadows ).
+            const auto *opacity{ b.TryGet<HairOpacityInfo>() };
+            mCameraData.mHairShadow = mCameraData.mHairGroomCount > 0 && opacity ? ctx.GetAddress( opacity->mRecord ) : 0;
+
+            const auto *transparency{ b.TryGet<TransparencyModuleInfo>() };
+            mCameraData.mTransparency = transparency ? ctx.GetAddress( transparency->mFrame ) : 0;
+
+            const auto *decals{ b.TryGet<DecalModuleInfo>() };
+            mCameraData.mDecals = decals ? ctx.GetAddress( decals->mFrame ) : 0;
+
+            const auto *probes{ b.TryGet<ReflectionProbeModuleInfo>() };
+            mCameraData.mReflectionProbes = probes ? ctx.GetAddress( probes->mFrame ) : 0;
+
+            const auto &tables{ b.Get<OpenPbrTablesInfo>() };
+            for ( core::usize table{}; table < tables.mTables.size(); ++table ) {
+                mCameraData.mOpenPbrTables[table] = ctx.GetSRV( tables.mTables[table] );
+            }
+            mCameraData.mOpenPbrSampler = ctx.GetSampler( tables.mSampler );
+            mCameraData.mAtmosphere = 0;
+            if ( const auto *atmosphere{ b.TryGet<AtmosphereModuleInfo>() }; atmosphere && atmosphere->mSunLight ) {
+                // Surface passes consume these bindings after the LUT bake.
+                mCameraData.mAtmosphere = ctx.GetAddress( atmosphere->mParameters );
+                mCameraData.mAtmosphereTransmittance = ctx.GetSRV( atmosphere->mTransmittance );
+                mCameraData.mAtmosphereSampler = ctx.GetSampler( atmosphere->mSampler );
+            }
+
+            ctx.UploadValue( data.mCameraData, 0, mCameraData );
+        } ) );
     }
 
     auto CameraModule::SetShadowDebugView( const ShadowDebugView view ) -> void {

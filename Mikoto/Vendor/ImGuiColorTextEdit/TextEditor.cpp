@@ -2181,7 +2181,7 @@ void TextEditor::compressMarkers() {
 		// references to current markers
 		struct Reference {
 			bool used = false;
-			bool index = 0;
+			size_t index = 0;
 		};
 
 		std::vector<Reference> references(markers.size());
@@ -2296,7 +2296,7 @@ void TextEditor::compressSquiggles() {
 		// references to current squiggles;
 		struct Reference {
 			bool used = false;
-			bool index = 0;
+			size_t index = 0;
 		};
 
 		std::vector<Reference> references(squiggles.size());

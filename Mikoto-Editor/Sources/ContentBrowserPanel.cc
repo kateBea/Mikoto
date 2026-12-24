@@ -846,7 +846,11 @@ namespace mikoto::editor {
         MKT_BEGIN_PROFILER();
         auto* drawList{ ImGui::GetWindowDrawList() };
         const auto minimum{ drawList->GetClipRectMin() };
-        const auto maximum{ drawList->GetClipRectMax() };
+
+        // Down to the line under the files, not over it: past the tree by the space that the table leaves above that line.
+        const auto& style{ ImGui::GetStyle() };
+        const core::f32 treeBottom{ ImGui::GetWindowPos().y + ImGui::GetWindowHeight() };
+        const ImVec2 maximum{ drawList->GetClipRectMax().x, treeBottom + style.CellPadding.y + style.ItemSpacing.y };
         const core::f32 width{ eastl::min( kSidebarShadowWidth, maximum.x - minimum.x ) };
         const core::f32 height{ maximum.y - minimum.y };
 
@@ -855,7 +859,7 @@ namespace mikoto::editor {
         }
 
         // Cast leftwards into the sidebar, with the darkest edge at the divider.
-        // A short smoothstep fade at each end removes the hard top/bottom cutoff.
+        // A short smoothstep fade at both ends removes the hard cutoffs.
         // Subdividing those caps approximates the curved falloff with ImGui quads.
         const core::f32 left{ maximum.x - width };
         const core::f32 knee{ maximum.x - width * kSidebarShadowKnee };
@@ -876,6 +880,7 @@ namespace mikoto::editor {
             drawList->AddRectFilledMultiColor( ImVec2{ knee, top }, ImVec2{ maximum.x, bottom }, topMiddle, color( kSidebarShadowOpacity * topFade ), color( kSidebarShadowOpacity * bottomFade ), bottomMiddle );
         };
 
+        drawList->PushClipRect( minimum, maximum );
         constexpr core::u32 capSegments{ 4 };
 
         for ( core::u32 segment{}; segment < capSegments; ++segment ) {
@@ -888,6 +893,7 @@ namespace mikoto::editor {
         }
 
         drawBand( minimum.y + capHeight, maximum.y - capHeight, 1.0f, 1.0f );
+        drawList->PopClipRect();
     }
 
     auto ContentBrowserPanel::OnRender( float timeStep ) -> void {

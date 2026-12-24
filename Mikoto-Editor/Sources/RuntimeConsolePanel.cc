@@ -472,18 +472,18 @@ namespace mikoto::editor {
         for ( const auto level: levels ) {
             const auto index{ static_cast<core::usize>( level ) };
             const auto appearance{ GetLogAppearance( level ) };
-            const auto label{ string::Format( "{} {} {}###ConsoleLevel{}", appearance.mIcon,
-                MKT_LOC( appearance.mLevelKey ), mLevelCounts[index], index ) };
-            const float buttonWidth{ ImGui::CalcTextSize( label.c_str(), nullptr, true ).x +
-                ImGui::GetStyle().FramePadding.x * 2.0f };
-            if ( level != levels[0] && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + buttonWidth <= rightEdge ) {
+            const auto label{ string::Format( "{} {}", MKT_LOC( appearance.mLevelKey ), mLevelCounts[index] ) };
+            const ImVec2 size{ imgui::widget::IconLabelButtonWidth( appearance.mIcon, label ), ImGui::GetFrameHeight() };
+            if ( level != levels[0] && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + size.x <= rightEdge ) {
                 ImGui::SameLine();
             }
             ImGui::PushStyleColor( ImGuiCol_Text, mShowLevels[index] ? appearance.mColor : ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
-            if ( ImGui::SmallButton( label.c_str() ) ) {
+
+            if ( imgui::widget::IconLabelButton( appearance.mLevelName, appearance.mIcon, label, false, size ) ) {
                 mShowLevels[index] = !mShowLevels[index];
                 changed = true;
             }
+
             ImGui::PopStyleColor();
         }
         return changed;

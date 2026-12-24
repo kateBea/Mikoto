@@ -24,6 +24,7 @@
 
 #include <Core/Core.hh>
 #include <Core/Types.hh>
+#include <Core/Service.hh>
 
 #include <Renderer/Rhi/Types.hh>
 #include <Renderer/Rhi/Fence.hh>
@@ -41,17 +42,18 @@ namespace mikoto::platform {
 
 namespace mikoto::renderer {
 
-    /** How the finished picture gets into the window's image. */
+    // How the finished picture gets into the window's image.
     enum struct PresentMethod : core::u8 {
         /** Samples the picture: scales, and converts the format. */
         eFullQuad,
+
         /** Copies it: no pipeline, but no scaling, and the formats must match. */
         eCopy
     };
 
-    /** The device to make and how frames reach the window. */
+    // The device to make and how frames reach the window.
     struct RenderContextCreateInfo {
-        /** Null renders without a window. */
+        // Null means we go headless
         platform::IWindow* mWindow{};
 
         rhi::GraphicsAPI mApi{ rhi::GraphicsAPI::eInvalid };
@@ -71,16 +73,15 @@ namespace mikoto::renderer {
      * Each frame: PrepareFrame, any number of BatchSubmission calls, SubmitFrame, Present.
      * An application that draws with the RHI alone does without it.
      */
-    class RenderContext final {
+    class RenderContext final : public core::ServiceBase {
     public:
         explicit RenderContext( const RenderContextCreateInfo& createInfo );
 
-        DISABLE_COPY_AND_MOVE_FOR( RenderContext );
+        auto Initialize() -> void override;
+        auto Shutdown() -> void override;
 
-        /** Waits for a free frame, then for an image of the window. */
         auto PrepareFrame() -> void;
 
-        /** Submits what was batched, in order, then the present target into the window's image. */
         auto SubmitFrame() -> void;
         auto Present() -> void;
 
@@ -114,7 +115,7 @@ namespace mikoto::renderer {
         /** Null without a window. */
         MKT_NODISCARD auto GetSwapChain() const -> const rhi::ISwapChain*;
 
-        ~RenderContext();
+        ~RenderContext() override = default;
 
     private:
         // [Internal constants]
@@ -155,8 +156,8 @@ namespace mikoto::renderer {
 
     private:
         // [Internal usage]
-        auto CreateFrames() -> void;
-        auto CreateQuadPipeline() -> void;
+        auto CreateFrameResources() -> void;
+        auto CreateRenderResources() -> void;
         auto OpenWindow( WindowTarget& target, platform::IWindowSurface& window, rhi::PresentMode mode ) -> void;
 
         auto ReadPresentTime( Frame& frame ) -> void;
@@ -174,7 +175,10 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto TakeSubmissions() -> eastl::vector<eastl::pair<rhi::QueueType, rhi::SubmitInfo>>;
 
     private:
-        // Every member below belongs to the device.
+        // What was asked for, until Initialize. The settings that change later have members of their own.
+        RenderContextCreateInfo mCreateInfo{};
+
+        // Every member below belongs to the device. Shutdown releases them before it.
         eastl::unique_ptr<rhi::IGpuDevice> mDevice{};
 
         WindowTarget mMainWindow{};// without a swap chain when nothing is shown

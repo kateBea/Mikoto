@@ -390,68 +390,66 @@ namespace mikoto::renderer {
                 const core::u32 width{ fullResolution ? imageWidth : ( imageWidth + 1 ) / 2 };
                 const core::u32 height{ fullResolution ? imageHeight : ( imageHeight + 1 ) / 2 };
 
-                {
-                    const auto& data{ graph.GetData<ShadowMapInfo>() };
+                const auto& data{ graph.GetData<ShadowMapInfo>() };
 
-                    auto task{ FGTask::Compute( string::Format( "ShadowMaps_{}_{}", stageNames[index], light ) ) };
+                auto task{ FGTask::Compute( string::Format( "ShadowMaps_{}_{}", stageNames[index], light ) ) };
 
-                    task.Reads( graph.GetData<CameraModuleInfo>().mCameraData )
-                        .Reads( data.mVisibilityDepth )
-                        .Writes( output );
+                task.Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+                    .Reads( data.mVisibilityDepth )
+                    .Writes( output );
 
-                    if ( stage == VisibilityStage::eEvaluate ) {
-                        task.Reads( data.mRecordsBuffer );
+                if ( stage == VisibilityStage::eEvaluate ) {
+                    task.Reads( data.mRecordsBuffer );
 
-                        // Hair's opacity shadow maps darken the sun's visibility ( HairModule ).
-                        if ( const auto *hair{ graph.TryGetData<HairOpacityInfo>() } ) {
-                            hair->DeclareReads( task );
-                        }
-
-                        for ( const auto map: data.mDirectional[light] ) {
-                            if ( map.mHandle ) {
-                                task.Reads( map );
-                            }
-                        }
-                    }
-                    else {
-                        task.Reads( input );
-
-                        if ( stage == VisibilityStage::eUpsample ) {
-                            task.Reads( raw );
-                        }
+                    // Hair's opacity shadow maps darken the sun's visibility ( HairModule ).
+                    if ( const auto *hair{ graph.TryGetData<HairOpacityInfo>() } ) {
+                        hair->DeclareReads( task );
                     }
 
-                    graph.AddTask( task.RunsWhen( [this, light] { return mSoftShadowsEnabled && HasShadowLight( mScene, LightType::eDirectional, light ); } )
-                        .Executes( [this, stage, light, input, raw, output, pipeline, width, height]( ComputeContext& ctx, core::Blackboard& b ) {
-                        const auto& data{ b.Get<ShadowMapInfo>() };
-
-                        if ( data.mDirectionalRecords[light] == ~core::u32{} ) {
-                            return;
+                    for ( const auto map: data.mDirectional[light] ) {
+                        if ( map.mHandle ) {
+                            task.Reads( map );
                         }
-
-                        VisibilityParameters parameters{
-                            .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                            .mRecords = ctx.GetSRV( data.mRecordsBuffer ),
-                            .mRecord = data.mDirectionalRecords[light],
-                            .mDepth = ctx.GetSRV( data.mVisibilityDepth ),
-                            .mOutput = ctx.GetUAV( output ),
-                            .mStage = as<core::u32>( stage ),
-                            .mToLight = data.mDirectionalToLight[light]
-                        };
-
-                        if ( input.mHandle ) {
-                            parameters.mInput = ctx.GetSRV( input );
-                        }
-
-                        if ( stage == VisibilityStage::eUpsample ) {
-                            parameters.mRawVisibility = ctx.GetSRV( raw );
-                        }
-
-                        ctx.Bind( pipeline );
-                        ctx.SetParameters( parameters );
-                        ctx.Dispatch( ( width + 7 ) / 8, ( height + 7 ) / 8, 1 );
-                    } ) );
+                    }
                 }
+                else {
+                    task.Reads( input );
+
+                    if ( stage == VisibilityStage::eUpsample ) {
+                        task.Reads( raw );
+                    }
+                }
+
+                graph.AddTask( task.RunsWhen( [this, light] { return mSoftShadowsEnabled && HasShadowLight( mScene, LightType::eDirectional, light ); } )
+                    .Executes( [this, stage, light, input, raw, output, pipeline, width, height]( ComputeContext& ctx, core::Blackboard& b ) {
+                    const auto& data{ b.Get<ShadowMapInfo>() };
+
+                    if ( data.mDirectionalRecords[light] == ~core::u32{} ) {
+                        return;
+                    }
+
+                    VisibilityParameters parameters{
+                        .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                        .mRecords = ctx.GetSRV( data.mRecordsBuffer ),
+                        .mRecord = data.mDirectionalRecords[light],
+                        .mDepth = ctx.GetSRV( data.mVisibilityDepth ),
+                        .mOutput = ctx.GetUAV( output ),
+                        .mStage = as<core::u32>( stage ),
+                        .mToLight = data.mDirectionalToLight[light]
+                    };
+
+                    if ( input.mHandle ) {
+                        parameters.mInput = ctx.GetSRV( input );
+                    }
+
+                    if ( stage == VisibilityStage::eUpsample ) {
+                        parameters.mRawVisibility = ctx.GetSRV( raw );
+                    }
+
+                    ctx.Bind( pipeline );
+                    ctx.SetParameters( parameters );
+                    ctx.Dispatch( ( width + 7 ) / 8, ( height + 7 ) / 8, 1 );
+                } ) );
             }
         }
     }

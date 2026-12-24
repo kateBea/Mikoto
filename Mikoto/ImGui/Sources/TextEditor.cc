@@ -12,20 +12,82 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <algorithm>
 #include <cstddef>
+#include <string>
 #include <string_view>
+#include <unordered_set>
+#include <vector>
 
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
+#include <EASTL/utility.h>
 
 #include <glm/common.hpp>
 
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/TextEditor.hh>
+#include <ImGui/Theme.hh>
 
 namespace mikoto::imgui {
     using namespace mikoto::core;
 
+    // How many words the completion offers.
+    static constexpr usize kMaximumSuggestions{ 60 };
+
+    // How much of the text's own color goes into the theme's, so that code stays calm to read.
+    static constexpr f32 kSyntaxSoftness{ 0.35f };
+
+    // @p color of the theme, softened with the color of plain text.
+    static auto GetSyntaxColor( const ThemeColor color ) -> ImU32 {
+        return ImGui::ColorConvertFloat4ToU32( ImLerp( GetColor( color ), ImGui::GetStyleColorVec4( ImGuiCol_Text ), kSyntaxSoftness ) );
+    }
+
+    static auto WithOpacity( ImVec4 color, const f32 opacity ) -> ImU32 {
+        color.w *= opacity;
+        return ImGui::ColorConvertFloat4ToU32( color );
+    }
+
+    static auto GetThemePalette() -> ::TextEditor::Palette {
+        using Color = ::TextEditor::Color;
+
+        ::TextEditor::Palette palette{};
+        const auto set{ [&palette]( const Color color, const ImU32 value ) {
+            palette[static_cast<usize>( color )] = value;
+        } };
+
+        const auto text{ ImGui::GetStyleColorVec4( ImGuiCol_Text ) };
+        const auto accent{ GetColor( ThemeColor::eAccent ) };
+
+        set( Color::text, WithOpacity( text, 1.0f ) );
+        set( Color::identifier, WithOpacity( text, 1.0f ) );
+        set( Color::punctuation, WithOpacity( text, 0.75f ) );
+        set( Color::comment, WithOpacity( ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ), 1.0f ) );
+        set( Color::keyword, WithOpacity( accent, 1.0f ) );
+        set( Color::declaration, GetSyntaxColor( ThemeColor::eInfo ) );
+        set( Color::knownIdentifier, GetSyntaxColor( ThemeColor::ePinInteger ) );
+        set( Color::string, GetSyntaxColor( ThemeColor::eSuccess ) );
+        set( Color::number, GetSyntaxColor( ThemeColor::ePinColor ) );
+        set( Color::preprocessor, GetSyntaxColor( ThemeColor::eError ) );
+
+        set( Color::background, WithOpacity( ImGui::GetStyleColorVec4( ImGuiCol_FrameBg ), 1.0f ) );
+        set( Color::cursor, WithOpacity( accent, 1.0f ) );
+        set( Color::selection, WithOpacity( accent, 0.28f ) );
+        set( Color::whitespace, WithOpacity( text, 0.18f ) );
+        set( Color::lineNumber, WithOpacity( text, 0.35f ) );
+        set( Color::currentLineNumber, WithOpacity( accent, 1.0f ) );
+        set( Color::currentLineHighlight, WithOpacity( text, 0.05f ) );
+        set( Color::currentLineHighlightBorder, WithOpacity( text, 0.0f ) );
+
+        set( Color::matchingBracketBackground, WithOpacity( accent, 0.22f ) );
+        set( Color::matchingBracketActive, WithOpacity( accent, 1.0f ) );
+        set( Color::matchingBracketLevel1, GetSyntaxColor( ThemeColor::eAccent ) );
+        set( Color::matchingBracketLevel2, GetSyntaxColor( ThemeColor::eInfo ) );
+        set( Color::matchingBracketLevel3, GetSyntaxColor( ThemeColor::ePinInteger ) );
+        set( Color::matchingBracketError, WithOpacity( GetColor( ThemeColor::eError ), 1.0f ) );
+
+        return palette;
+    }
 
     static auto RetroBluePalette() -> const ::TextEditor::Palette& {
         static const auto palette = [] {
@@ -101,9 +163,6 @@ namespace mikoto::imgui {
     }
 
     TextEditor::TextEditor() {
-        mEditor.SetPalette(
-            ::TextEditor::GetDarkPalette() );
-
         SetLanguage( TextLanguage::eCpp );
     }
 
@@ -177,6 +236,99 @@ namespace mikoto::imgui {
         mEditor.SetShowWhitespacesEnabled( enable );
     }
 
+    auto TextEditor::SetWordWrap( bool enable ) -> void {
+        mEditor.SetWordWrapEnabled( enable );
+    }
+
+    auto TextEditor::SetShowMinimap( bool enable ) -> void {
+        mEditor.SetShowMiniMapEnabled( enable );
+    }
+
+    auto TextEditor::SetLineFolding( bool enable ) -> void {
+        // Folded lines would stay hidden without a way to open them.
+        if ( !enable ) {
+            mEditor.UnfoldAll();
+        }
+
+        mEditor.SetLineFoldingEnabled( enable );
+    }
+
+    auto TextEditor::SetTextScale( f32 scale ) -> void {
+        mTextScale = scale;
+    }
+
+    auto TextEditor::SetInsertSpaces( bool enable ) -> void {
+        mEditor.SetInsertSpacesOnTabs( enable );
+    }
+
+    auto TextEditor::SetCompletion( bool enable ) -> void {
+        if ( !enable ) {
+            mEditor.SetAutoCompleteConfig( nullptr );
+            return;
+        }
+
+        ::TextEditor::AutoCompleteConfig config{};
+        config.callback = [this]( ::TextEditor::AutoCompleteState& state ) {
+            Complete( state );
+        };
+
+        mEditor.SetAutoCompleteConfig( &config );
+    }
+
+    auto TextEditor::SetFindLabels( const TextFindLabels& labels ) -> void {
+        mEditor.SetFindButtonLabel( labels.mFind.c_str() );
+        mEditor.SetFindAllButtonLabel( labels.mFindAll.c_str() );
+        mEditor.SetReplaceButtonLabel( labels.mReplace.c_str() );
+        mEditor.SetReplaceAllButtonLabel( labels.mReplaceAll.c_str() );
+    }
+
+    auto TextEditor::SetContextMenu( eastl::function<void()> drawItems ) -> void {
+        mEditor.SetTextContextMenuCallback( [drawItems = eastl::move( drawItems )]( ::TextEditor::PopupData& ) {
+            drawItems();
+        } );
+    }
+
+    auto TextEditor::Complete( ::TextEditor::AutoCompleteState& state ) const -> void {
+        state.suggestions.clear();
+
+        const auto& term{ state.searchTerm };
+        std::unordered_set<std::string> words{};
+
+        const auto add{ [&term, &words]( const std::string& word ) {
+            const auto isSameLetter{ []( const unsigned char left, const unsigned char right ) {
+                return std::tolower( left ) == std::tolower( right );
+            } };
+
+            // The word being typed is one of the text's own.
+            if ( word.size() > term.size() && std::equal( term.begin(), term.end(), word.begin(), isSameLetter ) ) {
+                words.insert( word );
+            }
+        } };
+
+        if ( state.language ) {
+            for ( const auto* list: { &state.language->keywords, &state.language->declarations, &state.language->identifiers } ) {
+                for ( const auto& word: *list ) {
+                    add( word );
+                }
+            }
+        }
+
+        mEditor.IterateIdentifiers( add );
+        state.suggestions.assign( words.begin(), words.end() );
+
+        // Those spelled as typed first, then by name.
+        std::sort( state.suggestions.begin(), state.suggestions.end(), [&term]( const std::string& left, const std::string& right ) {
+            const bool leftMatches{ left.starts_with( term ) };
+            const bool rightMatches{ right.starts_with( term ) };
+
+            return leftMatches != rightMatches ? leftMatches : left < right;
+        } );
+
+        if ( state.suggestions.size() > kMaximumSuggestions ) {
+            state.suggestions.resize( kMaximumSuggestions );
+        }
+    }
+
     auto TextEditor::GetLanguage() const -> TextLanguage {
         return mLanguage;
     }
@@ -186,10 +338,21 @@ namespace mikoto::imgui {
         // Suppress that decoration locally without disabling keyboard navigation
         // or changing the caller's optional child border.
         ImGui::PushStyleColor( ImGuiCol_NavCursor, ImVec4{} );
+
+        // Behind the find box: the text has its palette's background.
+        ImGui::PushStyleColor( ImGuiCol_ChildBg, ImGui::GetStyleColorVec4( ImGuiCol_PopupBg ) );
+
+        // The theme can change at any time.
+        if ( mPalette == TextEditorPalette::eTheme ) {
+            if ( const auto palette{ GetThemePalette() }; palette != mEditor.GetPalette() ) {
+                mEditor.SetPalette( palette );
+            }
+        }
+
         // Every code view in the editor shares the code face.
-        ImGuiScopedTextFont codeFont{ ImGuiService::Get()->PushCodeFont() };
+        ImGuiScopedTextFont codeFont{ ImGuiService::Get()->PushCodeFont( mTextScale ) };
         mEditor.Render( title, size, showBorder ? ImGuiChildFlags_Borders : ImGuiChildFlags_None );
-        ImGui::PopStyleColor();
+        ImGui::PopStyleColor( 2 );
     }
 
     auto TextEditor::GetLanguageName( TextLanguage language ) -> core::cstr {
@@ -277,10 +440,54 @@ namespace mikoto::imgui {
         mEditor.SelectAll();
     }
 
+    auto TextEditor::GoToLine( i32 line ) -> void {
+        const auto target{ static_cast<usize>( glm::max( line, 0 ) ) };
+        mEditor.SetCursor( { target, 0 } );
+        mEditor.ScrollToLine( target );
+        Focus();
+    }
+
+    auto TextEditor::OpenFind() -> void {
+        mEditor.OpenFindReplaceWindow();
+    }
+
+    auto TextEditor::FindNext() -> void {
+        if ( mEditor.HasFindString() ) {
+            mEditor.FindNext();
+        }
+        else {
+            mEditor.OpenFindReplaceWindow();
+        }
+    }
+
+    auto TextEditor::ToggleComments() -> void {
+        mEditor.ToggleComments();
+    }
+
+    auto TextEditor::AddMarker( i32 line, const ImVec4& color, eastl::string_view tooltip ) -> void {
+        static constexpr f32 kLineOpacity{ 0.12f };
+        static constexpr f32 kNumberOpacity{ 0.4f };
+
+        const std::string_view text{ tooltip.data(), tooltip.size() };
+        mEditor.AddMarker( static_cast<usize>( glm::max( line, 0 ) ), WithOpacity( color, kNumberOpacity ), WithOpacity( color, kLineOpacity ), text, text );
+    }
+
+    auto TextEditor::ClearMarkers() -> void {
+        mEditor.ClearMarkers();
+    }
+
+    auto TextEditor::Focus() -> void {
+        mEditor.SetFocus();
+    }
+
     auto TextEditor::SetPalette( TextEditorPalette palette ) -> void {
         mPalette = palette;
 
         switch ( palette ) {
+            case TextEditorPalette::eTheme:
+                mEditor.SetPalette( GetThemePalette() );
+                break;
+
             case TextEditorPalette::eDark:
                 mEditor.SetPalette(
                     ::TextEditor::GetDarkPalette() );
@@ -353,6 +560,10 @@ namespace mikoto::imgui {
 
     auto TextEditor::GetPalette() const -> TextEditorPalette {
         return mPalette;
+    }
+
+    auto TextEditor::GetRevision() const -> core::u64 {
+        return mEditor.GetUndoIndex();
     }
 
     auto TextEditor::CanUndo() const -> bool {

@@ -16,6 +16,8 @@
 
 #include <EASTL/algorithm.h>
 
+#include <Core/String.hh>
+
 #include <ImGui/ImGuiWidget.hh>
 
 #include <Text/LocalizationService.hh>
@@ -192,4 +194,41 @@ namespace mikoto::editor {
         return changed ? eastl::optional<scene::TagsAndLayers>{ eastl::move( edited ) } : eastl::nullopt;
     }
 
+    auto GetLayerLabel( const scene::TagsAndLayers &table, const core::u32 layer ) -> eastl::string {
+        const auto &name{ table.mLayers[layer] };
+        return name.empty() ? string::Format( "{}", layer ) : string::Format( "{}: {}", layer, name.c_str() );
+    }
+
+    auto DrawLayerChoices( const core::u32 current ) -> eastl::optional<core::u32> {
+        const auto &table{ scene::ProjectTagsAndLayers::Get() };
+        eastl::optional<core::u32> picked{};
+
+        for ( core::u32 layer{}; layer < scene::kLayerCount; ++layer ) {
+            if ( table.mLayers[layer].empty() && layer != current ) {
+                continue;
+            }
+
+            if ( ImGui::Selectable( GetLayerLabel( table, layer ).c_str(), layer == current ) ) {
+                picked = layer;
+            }
+        }
+
+        return picked;
+    }
+
+    auto DrawTagChoices( const eastl::string_view current ) -> eastl::optional<eastl::string> {
+        eastl::optional<eastl::string> picked{};
+
+        if ( ImGui::Selectable( scene::kUntagged.data(), current.empty() ) ) {
+            picked = eastl::string{ scene::kUntagged };
+        }
+
+        for ( const auto &tag: scene::ProjectTagsAndLayers::Get().mTags ) {
+            if ( ImGui::Selectable( tag.c_str(), current == eastl::string_view{ tag } ) ) {
+                picked = tag;
+            }
+        }
+
+        return picked;
+    }
 }// namespace mikoto::editor

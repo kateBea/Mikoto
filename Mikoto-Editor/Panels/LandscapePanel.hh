@@ -53,11 +53,20 @@ namespace mikoto::editor {
 
     private:
         // [Internal usage]
+        /** The scene's terrains, to edit another one, and the button for a new one. @return Whether it was pressed. */
+        auto DrawTerrains( const scene::Actor &current ) -> bool;
+
         /** The Manage, Sculpt and Paint tabs. */
         auto DrawModes() -> void;
 
         /** The terrain's size, heights, noise, import and export. */
         auto DrawManage( scene::Actor &entity ) -> void;
+
+        /** Takes the brush up in the viewport, or puts it away for the Manage tab. */
+        auto SetMode( TerrainEditMode mode ) -> void;
+
+        /** Adds a terrain and shows its settings. */
+        auto AddTerrain() -> void;
 
         auto DrawSculpt( scene::Actor &entity ) -> void;
         auto DrawPaint( scene::Actor &entity ) -> void;

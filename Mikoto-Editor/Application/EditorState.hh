@@ -70,6 +70,10 @@
 
 #include <Mcp/McpSettings.hh>
 
+namespace mikoto::imgui {
+    enum class TextEditorPalette : core::i32;
+}// namespace mikoto::imgui
+
 namespace mikoto::platform {
     class KeyPressedEvent;
     class ContentDroppedEvent;
@@ -133,6 +137,7 @@ namespace mikoto::editor {
         EditorRequest<filesystem::Path> mMaterialFunction{};
         EditorRequest<filesystem::Path> mParameterCollection{};
         EditorRequest<filesystem::Path> mScriptGraph{};
+        EditorRequest<filesystem::Path> mScript{};
         EditorRequest<filesystem::Path> mAnimationGraph{};
         EditorRequest<filesystem::Path> mAnimationRig{};
         EditorRequest<ClipSettingsRequest> mClipSettings{};
@@ -141,6 +146,9 @@ namespace mikoto::editor {
         EditorRequest<asset::AssetRef<asset::AudioClip>> mAudio{};
         EditorRequest<filesystem::Path> mAnimation{};
         EditorRequest<filesystem::Path> mVideo{};
+
+        /** The mode the Landscape panel opens in. */
+        EditorRequest<TerrainEditMode> mLandscape{};
     };
 
     /** What panels may ask the editor to do; the EditorLayer fills these at startup. */
@@ -208,6 +216,7 @@ namespace mikoto::editor {
 
             // What the overlay draws over the scene.
             bool mShowIcons{ true };
+            bool mShowSettingsButton{ true }; /**< The button that opens these settings, which Preferences has too. */
             bool mShowViewportControls{};
             bool mShowCameraFrustums{};
             bool mShowPointLightRanges{};
@@ -258,6 +267,20 @@ namespace mikoto::editor {
             bool mStop{ true };
         } mToolbarSettings{};
 
+        /** How the script editor shows its text. */
+        struct ScriptEditorSettings {
+            static constexpr core::f32 kMinimumTextScale{ 0.6f };
+            static constexpr core::f32 kMaximumTextScale{ 2.0f };
+
+            bool mMinimap{};
+            bool mWordWrap{};
+            bool mWhitespace{};
+            bool mLineFolding{ true };
+
+            core::f32 mTextScale{ 1.0f };
+            imgui::TextEditorPalette mPalette{};
+        } mScriptEditorSettings{};
+
         /** How agents may use the editor through its MCP server ( Preferences › Assistant ). */
         mcp::McpSettings mMcpSettings{};
 
@@ -276,6 +299,8 @@ namespace mikoto::editor {
 
         core::float4 mHeaderGradientColor{ kDefaultHeaderGradientColor };
 
+        /** The terrain last selected or painted on; the tools ask GetCurrentTerrain. */
+        core::u64 mCurrentTerrainID{};
         TerrainToolState mTerrainTool{};
         TerrainGesture mTerrainGesture{};
 
@@ -379,6 +404,12 @@ namespace mikoto::editor {
         auto RefreshSelection() -> void;
         auto SelectEntity( scene::Actor *entity ) -> void;
         auto SelectEntities( const eastl::vector<core::u64> &ids, bool append = false ) -> void;
+
+        /** Chooses the terrain that the Landscape tools edit. Selecting a terrain does so too. */
+        auto SetCurrentTerrain( const scene::Actor &terrain ) -> void;
+
+        /** The terrain that the Landscape tools edit: the last one chosen, or the scene's first. Null without any. */
+        MKT_NODISCARD auto GetCurrentTerrain() const -> scene::Actor *;
 
         MKT_NODISCARD auto HasWorkspace() const -> bool;
 

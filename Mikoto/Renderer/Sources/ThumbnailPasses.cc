@@ -212,25 +212,23 @@ namespace mikoto::renderer {
             .PushShader( "ThumbnailMesh_Vert.slang", FGStageType::eVertex )
             .PushShader( "ThumbnailShadow_Frag.slang", FGStageType::ePixel ) );
 
-        {
-            auto task{ FGTask::Raster( "Preview.Shadows" ) };
+        auto task{ FGTask::Raster( "Preview.Shadows" ) };
 
-            DeclareGeometryReads( task );
-            task.DepthAttachment( mShadow );
+        DeclareGeometryReads( task );
+        task.DepthAttachment( mShadow );
 
-            graph.AddTask( task.Executes( [this]( RasterContext& context, core::Blackboard& ) {
-                context.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( renderer::rhi::Rect{ 1024, 1024 } )
-                    .AddDepthTarget( mShadow ) );
-                SetViewport( context, 1024, 1024 );
+        graph.AddTask( task.Executes( [this]( RasterContext& context, core::Blackboard& ) {
+            context.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( renderer::rhi::Rect{ 1024, 1024 } )
+                .AddDepthTarget( mShadow ) );
+            SetViewport( context, 1024, 1024 );
 
-                if ( mSettings.mShadows ) {
-                    DrawMeshes( context, true );
-                }
+            if ( mSettings.mShadows ) {
+                DrawMeshes( context, true );
+            }
 
-                context.EndRender();
-            } ) );
-        }
+            context.EndRender();
+        } ) );
     }
 
     auto ThumbnailPasses::RegisterAudioFrame( FrameGraph& graph ) -> void {
@@ -332,34 +330,32 @@ namespace mikoto::renderer {
             .SetDepthWrite( false )
             .SetBlendEnable( true ) );
 
-        {
-            auto task{ FGTask::Raster( "Preview.Materials" ) };
+        auto task{ FGTask::Raster( "Preview.Materials" ) };
 
-            DeclareGeometryReads( task );
-            for ( const auto table: mOpenPbrTables.mTables ) {
-                task.Reads( table );
-            }
-
-            task.Reads( mPrefilter )
-                .Reads( mShadow )
-                .DepthAttachment( mDepth )
-                .ColorAttachment( mHdr )
-                .ColorAttachment( mBloomSeed );
-
-            graph.AddTask( task.Executes( [this]( RasterContext& context, core::Blackboard& ) {
-                context.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( renderer::rhi::Rect{ static_cast<core::i32>( mWidth ), static_cast<core::i32>( mHeight ) } )
-                    .AddRenderTarget( mHdr, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eLoad )
-                    .AddRenderTarget( mBloomSeed, renderer::rhi::kColorBlack )
-                    .AddDepthTarget( mDepth ) );
-
-                SetViewport( context, mWidth, mHeight );
-
-                DrawMeshes( context, false );
-                
-                context.EndRender();
-            } ) );
+        DeclareGeometryReads( task );
+        for ( const auto table: mOpenPbrTables.mTables ) {
+            task.Reads( table );
         }
+
+        task.Reads( mPrefilter )
+            .Reads( mShadow )
+            .DepthAttachment( mDepth )
+            .ColorAttachment( mHdr )
+            .ColorAttachment( mBloomSeed );
+
+        graph.AddTask( task.Executes( [this]( RasterContext& context, core::Blackboard& ) {
+            context.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( renderer::rhi::Rect{ static_cast<core::i32>( mWidth ), static_cast<core::i32>( mHeight ) } )
+                .AddRenderTarget( mHdr, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eLoad )
+                .AddRenderTarget( mBloomSeed, renderer::rhi::kColorBlack )
+                .AddDepthTarget( mDepth ) );
+
+            SetViewport( context, mWidth, mHeight );
+
+            DrawMeshes( context, false );
+                
+            context.EndRender();
+        } ) );
     }
 
     auto ThumbnailPasses::RegisterBloom( FrameGraph& graph ) -> void {
@@ -406,39 +402,38 @@ namespace mikoto::renderer {
             {
             const auto width{ eastl::max( 1u, mWidth >> ( level + 1 ) ) };
             const auto height{ eastl::max( 1u, mHeight >> ( level + 1 ) ) };
-            {
-                auto task{ FGTask::Raster( name ) };
 
-                task.Reads( mSceneBuffer )
-                    .Reads( source );
+            auto task{ FGTask::Raster( name ) };
+
+            task.Reads( mSceneBuffer )
+                .Reads( source );
+
+            if ( upsample ) {
+                task.Reads( detail );
+            }
+
+            task.ColorAttachment( output );
+
+            graph.AddTask( task.Executes( [this, source, detail, output, level, width, height, upsample]( RasterContext& context, core::Blackboard& ) {
+                context.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( renderer::rhi::Rect{ static_cast<core::i32>( width ), static_cast<core::i32>( height ) } )
+                    .AddRenderTarget( output, renderer::rhi::kColorBlack ) );
+
+                SetViewport( context, width, height );
+
+                auto parameters{ ParametersFor( context, upsample ? 5u : 4u ) };
+                parameters.mColor = context.GetSRV( source );
+                parameters.mDrawIndex = level;
 
                 if ( upsample ) {
-                    task.Reads( detail );
+                    parameters.mBloom = context.GetSRV( detail );
                 }
 
-                task.ColorAttachment( output );
-
-                graph.AddTask( task.Executes( [this, source, detail, output, level, width, height, upsample]( RasterContext& context, core::Blackboard& ) {
-                    context.BeginRender( RenderBeginDescription{}
-                        .SetRenderArea( renderer::rhi::Rect{ static_cast<core::i32>( width ), static_cast<core::i32>( height ) } )
-                        .AddRenderTarget( output, renderer::rhi::kColorBlack ) );
-
-                    SetViewport( context, width, height );
-
-                    auto parameters{ ParametersFor( context, upsample ? 5u : 4u ) };
-                    parameters.mColor = context.GetSRV( source );
-                    parameters.mDrawIndex = level;
-
-                    if ( upsample ) {
-                        parameters.mBloom = context.GetSRV( detail );
-                    }
-
-                    context.SetParameters( parameters );
-                    context.Bind( mBloomPipeline );
-                    context.Draw( 3 );
-                    context.EndRender();
-                } ) );
-            }
+                context.SetParameters( parameters );
+                context.Bind( mBloomPipeline );
+                context.Draw( 3 );
+                context.EndRender();
+            } ) );
         };
 
         for ( core::u32 level{}; level < mBloomDown.size(); ++level ) {
@@ -773,55 +768,53 @@ namespace mikoto::renderer {
             const core::u32 size{ 1024u >> mip };
 
             for ( core::u32 face{}; face < rhi::kMaxCubeFaces; ++face ) {
-                {
-                    auto task{ FGTask::Raster( string::Format( "Preview.EnvironmentMip{}_Face{}_Render", mip, face ) ) };
+                auto task{ FGTask::Raster( string::Format( "Preview.EnvironmentMip{}_Face{}_Render", mip, face ) ) };
+
+                if ( mip == 0 ) {
+                    task.Reads( mSceneBuffer );
+                }
+                else {
+                    task.Reads( source );
+                }
+
+                task.ColorAttachment( scratch );
+
+                graph.AddTask( task.Executes( [this, source, scratch, projection, mipPipeline, mip, face, size]( RasterContext& context, core::Blackboard& ) {
+                    context.BeginRender( RenderBeginDescription{}
+                        .SetRenderArea( renderer::rhi::Rect{ static_cast<core::i32>( size ), static_cast<core::i32>( size ) } )
+                        .AddRenderTarget( scratch, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear ) );
+                    SetViewport( context, size, size );
 
                     if ( mip == 0 ) {
-                        task.Reads( mSceneBuffer );
+                        auto parameters{ ParametersFor( context, 6 ) };
+                        parameters.mDrawIndex = face;
+                        context.SetParameters( parameters );
+                        context.Bind( projection );
                     }
                     else {
-                        task.Reads( source );
+                        struct MipParameters {
+                            core::u32 mCube;
+                            core::u32 mSampler;
+                            core::u32 mLevel;
+                            core::u32 mFace;
+                            core::u32 mSourceSize;
+                            core::u32 mDestinationSize;
+                        };
+                        const MipParameters parameters{
+                            .mCube = context.GetSRV( source ),
+                            .mSampler = context.GetSampler( mSampler ),
+                            .mLevel = mip - 1,
+                            .mFace = face,
+                            .mSourceSize = size * 2,
+                            .mDestinationSize = size,
+                        };
+                        context.SetParameters( parameters );
+                        context.Bind( mipPipeline );
                     }
 
-                    task.ColorAttachment( scratch );
-
-                    graph.AddTask( task.Executes( [this, source, scratch, projection, mipPipeline, mip, face, size]( RasterContext& context, core::Blackboard& ) {
-                        context.BeginRender( RenderBeginDescription{}
-                            .SetRenderArea( renderer::rhi::Rect{ static_cast<core::i32>( size ), static_cast<core::i32>( size ) } )
-                            .AddRenderTarget( scratch, renderer::rhi::kColorBlack, renderer::rhi::LoadOp::eClear ) );
-                        SetViewport( context, size, size );
-
-                        if ( mip == 0 ) {
-                            auto parameters{ ParametersFor( context, 6 ) };
-                            parameters.mDrawIndex = face;
-                            context.SetParameters( parameters );
-                            context.Bind( projection );
-                        }
-                        else {
-                            struct MipParameters {
-                                core::u32 mCube;
-                                core::u32 mSampler;
-                                core::u32 mLevel;
-                                core::u32 mFace;
-                                core::u32 mSourceSize;
-                                core::u32 mDestinationSize;
-                            };
-                            const MipParameters parameters{
-                                .mCube = context.GetSRV( source ),
-                                .mSampler = context.GetSampler( mSampler ),
-                                .mLevel = mip - 1,
-                                .mFace = face,
-                                .mSourceSize = size * 2,
-                                .mDestinationSize = size,
-                            };
-                            context.SetParameters( parameters );
-                            context.Bind( mipPipeline );
-                        }
-
-                        context.Draw( 3 );
-                        context.EndRender();
-                    } ) );
-                }
+                    context.Draw( 3 );
+                    context.EndRender();
+                } ) );
 
                 graph.AddTask( FGTask::Transfer( string::Format( "Preview.EnvironmentMip{}_Face{}_Copy", mip, face ) )
                     .CopySource( scratch )

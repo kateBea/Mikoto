@@ -40,6 +40,7 @@
 #include <Application/OpenPbrProperties.hh>
 #include <Application/ParticleProperties.hh>
 #include <Application/PropertyWidgets.hh>
+#include <Application/TagsAndLayersEditor.hh>
 #include <Application/VideoMaterialProperties.hh>
 #include <Application/WaterInspector.hh>
 #include <Application/TerrainProperties.hh>
@@ -61,6 +62,7 @@
 
 #include <ImGui/IconsFontAwesome6.h>
 #include <ImGui/IconsMaterialDesign.h>
+#include <ImGui/IconsMaterialDesignIcons.h>
 #include <ImGui/ImGuiService.hh>
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
@@ -747,12 +749,6 @@ namespace mikoto::editor {
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_static_help" ).c_str() );
     }
 
-    // A layer as the pickers show it: its number, then its name when it has one.
-    MKT_NODISCARD static auto DescribeLayer( const scene::TagsAndLayers &table, core::u32 layer ) -> eastl::string {
-        const auto &name{ table.mLayers[layer] };
-        return name.empty() ? string::Format( "{}", layer ) : string::Format( "{}: {}", layer, name.c_str() );
-    }
-
     // A combo that takes half the row, its label after it.
     static auto BeginHalfRowCombo( core::cstr label, core::cstr preview, core::f32 width ) -> bool {
         ImGui::SetNextItemWidth( width - ImGui::CalcTextSize( label, nullptr, true ).x - ImGui::GetStyle().ItemInnerSpacing.x );
@@ -771,14 +767,8 @@ namespace mikoto::editor {
         const eastl::string shown{ current.empty() ? eastl::string{ scene::kUntagged } : current };
 
         if ( BeginHalfRowCombo( imgui::widget::LocalizedLabel( "inspector_tag" ).c_str(), shown.c_str(), half ) ) {
-            if ( ImGui::Selectable( scene::kUntagged.data(), current.empty() ) ) {
-                tagComponent.SetActorTag( scene::kUntagged );
-            }
-
-            for ( const auto &tag: table.mTags ) {
-                if ( ImGui::Selectable( tag.c_str(), tag == current ) ) {
-                    tagComponent.SetActorTag( tag );
-                }
+            if ( const auto picked{ DrawTagChoices( current ) } ) {
+                tagComponent.SetActorTag( *picked );
             }
 
             ImGui::EndCombo();
@@ -789,16 +779,9 @@ namespace mikoto::editor {
 
         const auto layer{ tagComponent.GetLayer() };
 
-        if ( BeginHalfRowCombo( imgui::widget::LocalizedLabel( "inspector_layer" ).c_str(), DescribeLayer( table, layer ).c_str(), half ) ) {
-            // Unnamed layers are not offered, as in Unity; the actor's own shows even when unnamed.
-            for ( core::u32 candidate{}; candidate < scene::kLayerCount; ++candidate ) {
-                if ( table.mLayers[candidate].empty() && candidate != layer ) {
-                    continue;
-                }
-
-                if ( ImGui::Selectable( DescribeLayer( table, candidate ).c_str(), candidate == layer ) ) {
-                    tagComponent.SetLayer( candidate );
-                }
+        if ( BeginHalfRowCombo( imgui::widget::LocalizedLabel( "inspector_layer" ).c_str(), GetLayerLabel( table, layer ).c_str(), half ) ) {
+            if ( const auto picked{ DrawLayerChoices( layer ) } ) {
+                tagComponent.SetLayer( *picked );
             }
 
             ImGui::EndCombo();
@@ -2519,70 +2502,8 @@ namespace mikoto::editor {
 
         ImGui::SameLine();
 
-        if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_editor_preview", "Editor Preview" ).c_str(), buttonSize ) ) {
-            mDisplayScriptPreview = !mDisplayScriptPreview;
-        }
-
-        if ( mDisplayScriptPreview ) {
-            if ( imgui::BeginWindow( imgui::widget::LocalizedLabel( "inspector_script_visualizer_scriptvisualizerpreviewwindow", "Script visualizer##ScriptVisualizerPreviewWindow" ).c_str(), MKT_ADDRESSOF( mDisplayScriptPreview ), ImGuiWindowFlags_MenuBar ) ) {
-                if ( ImGui::BeginMenuBar() ) {
-                    if ( ImGui::BeginMenu( imgui::widget::LocalizedLabel( "inspector_edit", "Edit" ).c_str() ) ) {
-                        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "inspector_copy", "Copy" ).c_str(), "Ctrl+C", false, mTextEditor.HasSelection() ) ) {
-                            mTextEditor.Copy();
-                        }
-
-                        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "inspector_select_all", "Select All" ).c_str(), "Ctrl+A" ) ) {
-                            mTextEditor.SelectAll();
-                        }
-
-                        ImGui::EndMenu();
-                    }
-
-                    if ( ImGui::BeginMenu( imgui::widget::LocalizedLabel( "inspector_view", "View" ).c_str() ) ) {
-                        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "inspector_dark_palette", "Dark Palette" ).c_str() ) ) {
-                            mTextEditor.SetPalette( TextEditorPalette::eDark );
-                        }
-
-                        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "inspector_light_palette", "Light Palette" ).c_str() ) ) {
-                            mTextEditor.SetPalette( TextEditorPalette::eLight );
-                        }
-
-                        if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "inspector_retro_blue_palette", "Retro Blue Palette" ).c_str() ) ) {
-                            mTextEditor.SetPalette( TextEditorPalette::eRetroBlue );
-                        }
-
-                        ImGui::EndMenu();
-                    }
-
-                    ImGui::EndMenuBar();
-                }
-
-                const auto cursor{ mTextEditor.GetCursorPosition() };
-                ImGui::Text(
-                    MKT_LOC( "inspector_lines" ).c_str(),
-                    cursor.mLine + 1,
-                    cursor.mColumn + 1,
-                    mTextEditor.GetTotalLines(),
-                    mTextEditor.IsOverwrite() ? MKT_LOC( "inspector_ovr" ).c_str() : MKT_LOC( "inspector_ins" ).c_str(),
-                    mTextEditor.CanUndo() ? "*" : " ",
-                    TextEditor::GetLanguageName( mTextEditor.GetLanguage() ) );
-
-                ImGui::Separator();
-
-                ImVec2 editorSize{};
-
-                if ( editorSize.x <= 0.0f ) {
-                    editorSize.x = ImGui::GetContentRegionAvail().x;
-                }
-
-                if ( editorSize.y <= 0.0f ) {
-                    editorSize.y = ImGui::GetContentRegionAvail().y;
-                }
-
-                mTextEditor.Draw( "##ScriptPreviewComponentWindow", editorSize );
-            }
-
-            ImGui::End();
+        if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_open_script_here" ).c_str(), buttonSize ) ) {
+            mState->mOpen.mScript.Request( file->GetPath() );
         }
 
         if ( mScriptEditorLaunchFailed ) {
@@ -5086,7 +5007,7 @@ namespace mikoto::editor {
                     pathChanged |= DrawFloatVectorProperty( string::Format( "{} {}", MKT_LOC( "cloud_path_point" ), index + 1 ).c_str(), &points[index].x, 3, { 0, 0 }, "%.1f m", false );
                     ImGui::SameLine();
 
-                    if ( ImGui::SmallButton( ICON_MD_DELETE ) ) {
+                    if ( imgui::widget::IconButton( "RemovePoint", ICON_MD_DELETE, { ImGui::GetFrameHeight(), ImGui::GetFrameHeight() } ) ) {
                         removed = index;
                     }
 
@@ -5591,12 +5512,12 @@ namespace mikoto::editor {
         RegisterComponent<scene::CapsuleColliderComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_capsule_collider" ).c_str() ), ICON_MD_BUNGALOW ), &InspectorPanel::DrawCapsuleColliderComponentTab, "Physics" );
 
         // Rendering / audio / misc
-        RegisterComponent<scene::LightComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_light" ).c_str() ), ICON_MD_LIGHT ), &InspectorPanel::DrawLightComponentTab, "Rendering" );
+        RegisterComponent<scene::LightComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_light" ).c_str() ), ICON_MD_LIGHT_MODE ), &InspectorPanel::DrawLightComponentTab, "Rendering" );
 
         RegisterComponent<scene::AudioListenerComponent>( string::Format( fmt::runtime( MKT_LOC( "inspector_audio_listener" ).c_str() ), ICON_MD_SPATIAL_AUDIO ), &InspectorPanel::DrawAudioListenerComponentTab, "Audio" );
         RegisterComponent<scene::SpriteRendererComponent>( string::Format( "{} {}", ICON_MD_IMAGE, MKT_LOC( "inspector_sprite_renderer" ) ), &InspectorPanel::DrawSpriteRendererComponentTab, "Rendering" );
         RegisterComponent<scene::TilemapComponent>( string::Format( "{} {}", ICON_MD_GRID_ON, MKT_LOC( "inspector_tilemap" ) ), &InspectorPanel::DrawTilemapComponentTab, "Rendering" );
-        RegisterComponent<scene::DecalComponent>( string::Format( "{} {}", ICON_MD_STICKY_NOTE_2, MKT_LOC( "inspector_decal" ) ), &InspectorPanel::DrawDecalComponentTab, "Rendering" );
+        RegisterComponent<scene::DecalComponent>( string::Format( "{} {}", ICON_MDI_STICKER, MKT_LOC( "inspector_decal" ) ), &InspectorPanel::DrawDecalComponentTab, "Rendering" );
         RegisterComponent<scene::ReflectionProbeComponent>( string::Format( "{} {}", ICON_MD_PANORAMA_PHOTOSPHERE, MKT_LOC( "inspector_reflection_probe" ) ), &InspectorPanel::DrawReflectionProbeComponentTab, "Rendering" );
         RegisterComponent<scene::SplineComponent>( string::Format( "{} {}", ICON_MD_TIMELINE, MKT_LOC( "inspector_spline" ) ), &InspectorPanel::DrawSplineComponentTab, "Rendering" );
 

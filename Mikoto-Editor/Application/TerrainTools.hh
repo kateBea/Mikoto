@@ -88,6 +88,9 @@ namespace mikoto::editor {
 
     MKT_NODISCARD auto CaptureTerrain( const scene::LandscapeComponent &landscape ) -> TerrainSnapshot;
 
+    /** Adds a flat terrain to the scene and selects it. @return Null when the scene doesn't take one. */
+    auto CreateTerrain( EditorState &state, scene::Actor *parent = nullptr ) -> scene::Actor *;
+
     /** One stroke, or one change of the layers. */
     class TerrainEditCommand final : public IUndoCommand {
     public:

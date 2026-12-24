@@ -255,15 +255,15 @@ namespace mikoto::renderer {
                 graph.GetData<GeomShadingModuleInfo>().mTonemapColor );
 
             preview->mOutput = graph.GetData<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
-            {
-                const auto output{ preview->mOutput };
 
-                graph.AddTask( FGTask::Raster( "PostProcessPreview.SampledOutput" )
-                    // Leave the image ready for ImGui to sample outside the graph.
-                    .Reads( output )
-                    .Executes( []( RasterContext&, core::Blackboard& ) {
-                    } ) );
-            }
+            const auto output{ preview->mOutput };
+
+            graph.AddTask( FGTask::Raster( "PostProcessPreview.SampledOutput" )
+                // Leave the image ready for ImGui to sample outside the graph.
+                .Reads( output )
+                .Executes( []( RasterContext&, core::Blackboard& ) {
+                } ) );
+
             graph.Compile();
 
             mPostProcessPreview = eastl::move( preview );

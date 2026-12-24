@@ -17,8 +17,10 @@
 
 #include <EASTL/optional.h>
 #include <EASTL/string.h>
+#include <EASTL/string_view.h>
 
 #include <Core/Core.hh>
+#include <Core/Types.hh>
 
 #include <Scene/TagsAndLayers.hh>
 
@@ -37,6 +39,14 @@ namespace mikoto::editor {
         eastl::string mNewTag{};
     };
 
+    /** A layer in a list: its number, then its name when it has one. */
+    MKT_NODISCARD auto GetLayerLabel( const scene::TagsAndLayers &table, core::u32 layer ) -> eastl::string;
+
+    /** The project's layers as the choices of an open list; the picked one. Unnamed layers are left out, except @p current. */
+    MKT_NODISCARD auto DrawLayerChoices( core::u32 current ) -> eastl::optional<core::u32>;
+
+    /** The project's tags as the choices of an open list, no tag first; the picked one. */
+    MKT_NODISCARD auto DrawTagChoices( eastl::string_view current ) -> eastl::optional<eastl::string>;
 }// namespace mikoto::editor
 
 #endif// MIKOTO_EDITOR_TAGS_AND_LAYERS_EDITOR_HH

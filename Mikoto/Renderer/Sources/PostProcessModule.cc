@@ -358,76 +358,74 @@ namespace mikoto::renderer {
             .PushShader( "InfiniteGrid_Frag.slang", FGStageType::ePixel ) };
         info.mInfiniteGridPipeline = graph.Create( pipelineBuilder );
 
-        {
-            const auto& cameraData{ graph.GetData<CameraModuleInfo>() };
-            const auto& finalCompData{ graph.GetData<GeomShadingModuleInfo>() };
-            const auto& prePassData{ graph.GetData<PrepassModuleInfo>() };
+        const auto& cameraData{ graph.GetData<CameraModuleInfo>() };
+        const auto& finalCompData{ graph.GetData<GeomShadingModuleInfo>() };
+        const auto& prePassData{ graph.GetData<PrepassModuleInfo>() };
 
-            graph.AddTask( FGTask::Raster( "InfiniteGrid" )
-                .Reads( cameraData.mCameraData )
-                .DepthAttachment( prePassData.mPrepassDepthTarget, FGResourceAccess::eRead )
-                .ColorAttachment( finalCompData.mTonemapColor )
-                .Executes( [this]( RasterContext& ctx, core::Blackboard& b ) {
-                    const auto& cameraData{ b.Get<CameraModuleInfo>() };
-                    const auto& prePassData{ b.Get<PrepassModuleInfo>() };
-                    const auto& finalCompData{ b.Get<GeomShadingModuleInfo>() };
-                    const auto& postProcessData{ b.Get<PostProcessModuleInfo>() };
+        graph.AddTask( FGTask::Raster( "InfiniteGrid" )
+            .Reads( cameraData.mCameraData )
+            .DepthAttachment( prePassData.mPrepassDepthTarget, FGResourceAccess::eRead )
+            .ColorAttachment( finalCompData.mTonemapColor )
+            .Executes( [this]( RasterContext& ctx, core::Blackboard& b ) {
+                const auto& cameraData{ b.Get<CameraModuleInfo>() };
+                const auto& prePassData{ b.Get<PrepassModuleInfo>() };
+                const auto& finalCompData{ b.Get<GeomShadingModuleInfo>() };
+                const auto& postProcessData{ b.Get<PostProcessModuleInfo>() };
 
-                    const auto dimensions{ InferDimensions( mResolution ) };
-                    const auto graphicsState{ RenderBeginDescription{}
-                        .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
-                        .AddDepthTarget( prePassData.mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad )
-                        .AddRenderTarget( finalCompData.mTonemapColor, renderer::rhi::kColorGreen, renderer::rhi::LoadOp::eLoad ) };
-                    ctx.BeginRender( graphicsState );
+                const auto dimensions{ InferDimensions( mResolution ) };
+                const auto graphicsState{ RenderBeginDescription{}
+                    .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
+                    .AddDepthTarget( prePassData.mPrepassDepthTarget, renderer::rhi::LoadOp::eLoad )
+                    .AddRenderTarget( finalCompData.mTonemapColor, renderer::rhi::kColorGreen, renderer::rhi::LoadOp::eLoad ) };
+                ctx.BeginRender( graphicsState );
 
-                    struct DrawParams {
-                        core::u32 mCameraBufferID{};
-                        core::u32 mOriginBits[3]{};// The world origin as float bits ( GridDrawParams::mCamera.yzw ).
-                        core::float4 mMinorColor{ 0.45f, 0.45f, 0.45f, 0.35f };
-                        core::float4 mMajorColor{ 0.55f, 0.55f, 0.55f, 0.55f };
-                        core::float4 mXAxisColor{ 0.9f, 0.12f, 0.10f, 1.0f };
-                        core::float4 mZAxisColor{ 0.12f, 0.35f, 0.95f, 1.0f };
-                        core::float4 mWidths{};
-                        core::float4 mYAxisColor{ 0.12f, 0.8f, 0.22f, 1.0f };
-                        core::float4 mGrid{};// Cell size, opacity, vertical-axis draw, reserved.
-                    } params{
-                        .mCameraBufferID = ctx.GetSRV( cameraData.mCameraData )
-                    };
+                struct DrawParams {
+                    core::u32 mCameraBufferID{};
+                    core::u32 mOriginBits[3]{};// The world origin as float bits ( GridDrawParams::mCamera.yzw ).
+                    core::float4 mMinorColor{ 0.45f, 0.45f, 0.45f, 0.35f };
+                    core::float4 mMajorColor{ 0.55f, 0.55f, 0.55f, 0.55f };
+                    core::float4 mXAxisColor{ 0.9f, 0.12f, 0.10f, 1.0f };
+                    core::float4 mZAxisColor{ 0.12f, 0.35f, 0.95f, 1.0f };
+                    core::float4 mWidths{};
+                    core::float4 mYAxisColor{ 0.12f, 0.8f, 0.22f, 1.0f };
+                    core::float4 mGrid{};// Cell size, opacity, vertical-axis draw, reserved.
+                } params{
+                    .mCameraBufferID = ctx.GetSRV( cameraData.mCameraData )
+                };
 
-                    params.mWidths = { mInfiniteGrid.mLineWidth, mInfiniteGrid.mLineWidth * 1.3f,
-                        mInfiniteGrid.mAxisWidth, mInfiniteGrid.mAxisWidth };
-                    params.mGrid = { mInfiniteGrid.mCellSize, mInfiniteGrid.mOpacity, 0.0f, 0.0f };
-                    params.mXAxisColor.a = mInfiniteGrid.mShowXAxis ? 1.0f : 0.0f;
-                    params.mZAxisColor.a = mInfiniteGrid.mShowZAxis ? 1.0f : 0.0f;
+                params.mWidths = { mInfiniteGrid.mLineWidth, mInfiniteGrid.mLineWidth * 1.3f,
+                    mInfiniteGrid.mAxisWidth, mInfiniteGrid.mAxisWidth };
+                params.mGrid = { mInfiniteGrid.mCellSize, mInfiniteGrid.mOpacity, 0.0f, 0.0f };
+                params.mXAxisColor.a = mInfiniteGrid.mShowXAxis ? 1.0f : 0.0f;
+                params.mZAxisColor.a = mInfiniteGrid.mShowZAxis ? 1.0f : 0.0f;
 
-                    // The grid is drawn in the world's origin-relative space. Its plane,
-                    // axes and lines belong to absolute coordinates, so the shader needs the origin.
-                    // A multiple of World::kOriginGrid, it is exact in float.
-                    const core::float3 origin{ mScene ? core::float3{ mScene->GetOrigin() } : core::float3{ 0.0f } };
+                // The grid is drawn in the world's origin-relative space. Its plane,
+                // axes and lines belong to absolute coordinates, so the shader needs the origin.
+                // A multiple of World::kOriginGrid, it is exact in float.
+                const core::float3 origin{ mScene ? core::float3{ mScene->GetOrigin() } : core::float3{ 0.0f } };
 
-                    for ( core::i32 axis{}; axis < 3; ++axis ) {
-                        params.mOriginBits[axis] = std::bit_cast<core::u32>( origin[axis] );
-                    }
+                for ( core::i32 axis{}; axis < 3; ++axis ) {
+                    params.mOriginBits[axis] = std::bit_cast<core::u32>( origin[axis] );
+                }
 
+                ctx.SetParameters( params );
+
+                ctx.SetViewport( renderer::rhi::ViewportState{}
+                    .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
+
+                ctx.Bind( postProcessData.mInfiniteGridPipeline );
+                ctx.Draw( 3 );
+
+                // The vertical axis has its own depth. A second draw in the same
+                // pass lets scene geometry occlude it independently of the XZ plane.
+                if ( mInfiniteGrid.mShowYAxis ) {
+                    params.mGrid.z = 1.0f;
                     ctx.SetParameters( params );
-
-                    ctx.SetViewport( renderer::rhi::ViewportState{}
-                        .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
-
-                    ctx.Bind( postProcessData.mInfiniteGridPipeline );
                     ctx.Draw( 3 );
+                }
 
-                    // The vertical axis has its own depth. A second draw in the same
-                    // pass lets scene geometry occlude it independently of the XZ plane.
-                    if ( mInfiniteGrid.mShowYAxis ) {
-                        params.mGrid.z = 1.0f;
-                        ctx.SetParameters( params );
-                        ctx.Draw( 3 );
-                    }
-
-                    ctx.EndRender();
-                } ) );
-        }
+                ctx.EndRender();
+            } ) );
     }
 
     auto PostEffectsPass::SetCortaoSettings( const CortaoSettings &settings ) -> void {
@@ -866,68 +864,64 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "GTAO_Comp.slang", FGStageType::eCompute ) ) };
 
-        {
-            const auto &data{ graph.GetData<PostProcessModuleInfo>() };
+        auto task{ FGTask::Compute( "GTAO_Main" ) };
 
-            auto task{ FGTask::Compute( "GTAO_Main" ) };
+        task.Reads( graph.GetData<CameraModuleInfo>().mCameraData )
+            .Reads( graph.GetData<PrepassModuleInfo>().mGBufferNormalTarget );
 
-            task.Reads( graph.GetData<CameraModuleInfo>().mCameraData )
-                .Reads( graph.GetData<PrepassModuleInfo>().mGBufferNormalTarget );
+        for ( const auto depth: info.mGtaoDepthLevels ) {
+            task.Reads( depth );
+        }
 
-            for ( const auto depth: data.mGtaoDepthLevels ) {
-                task.Reads( depth );
+        task.Writes( info.mGtaoRawVisibility )
+            .Writes( info.mGtaoEdges );
+
+        graph.AddTask( task.Executes( [this, mainPipeline, size]( ComputeContext &context, core::Blackboard &blackboard ) {
+            const auto &data{ blackboard.Get<PostProcessModuleInfo>() };
+            eastl::array<core::u32, kGtaoDepthLevelCount> levels{};
+            for ( core::u32 level{}; level < kGtaoDepthLevelCount; ++level ) {
+                levels[level] = context.GetSRV( data.mGtaoDepthLevels[level] );
             }
 
-            task.Writes( data.mGtaoRawVisibility )
-                .Writes( data.mGtaoEdges );
+            struct Parameters {
+                core::u64 mCamera{};
+                core::uint2 mDimensions{};
+                core::u32 mNormals{};
+                core::u32 mTarget{};
+                core::u32 mEdges{};
+                eastl::array<core::u32, kGtaoDepthLevelCount> mDepthLevels{};
+                core::u32 mSlices{};
+                core::u32 mStepsPerSlice{};
+                core::f32 mRadius{};
+                core::f32 mRadiusMultiplier{};
+                core::f32 mFalloffRange{};
+                core::f32 mSampleDistributionPower{};
+                core::f32 mThinOccluderCompensation{};
+                core::f32 mDepthMipOffset{};
+                core::f32 mFinalValuePower{};
+            } parameters{
+                .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
+                .mDimensions = size,
+                .mNormals = context.GetSRV( blackboard.Get<PrepassModuleInfo>().mGBufferNormalTarget ),
+                .mTarget = context.GetUAV( data.mGtaoRawVisibility ),
+                .mEdges = context.GetUAV( data.mGtaoEdges ),
+                .mDepthLevels = levels,
+                .mSlices = mGtaoSettings.mSlices,
+                .mStepsPerSlice = mGtaoSettings.mStepsPerSlice,
+                .mRadius = mGtaoSettings.mRadius,
+                .mRadiusMultiplier = mGtaoSettings.mRadiusMultiplier,
+                .mFalloffRange = mGtaoSettings.mFalloffRange,
+                .mSampleDistributionPower = mGtaoSettings.mSampleDistributionPower,
+                .mThinOccluderCompensation = mGtaoSettings.mThinOccluderCompensation,
+                .mDepthMipOffset = mGtaoSettings.mDepthMipOffset,
+                .mFinalValuePower = mGtaoSettings.mFinalValuePower,
+            };
 
-            graph.AddTask( task.Executes( [this, mainPipeline, size]( ComputeContext &context, core::Blackboard &blackboard ) {
-                const auto &data{ blackboard.Get<PostProcessModuleInfo>() };
-                eastl::array<core::u32, kGtaoDepthLevelCount> levels{};
-                for ( core::u32 level{}; level < kGtaoDepthLevelCount; ++level ) {
-                    levels[level] = context.GetSRV( data.mGtaoDepthLevels[level] );
-                }
-
-                struct Parameters {
-                    core::u64 mCamera{};
-                    core::uint2 mDimensions{};
-                    core::u32 mNormals{};
-                    core::u32 mTarget{};
-                    core::u32 mEdges{};
-                    eastl::array<core::u32, kGtaoDepthLevelCount> mDepthLevels{};
-                    core::u32 mSlices{};
-                    core::u32 mStepsPerSlice{};
-                    core::f32 mRadius{};
-                    core::f32 mRadiusMultiplier{};
-                    core::f32 mFalloffRange{};
-                    core::f32 mSampleDistributionPower{};
-                    core::f32 mThinOccluderCompensation{};
-                    core::f32 mDepthMipOffset{};
-                    core::f32 mFinalValuePower{};
-                } parameters{
-                    .mCamera = context.GetAddress( blackboard.Get<CameraModuleInfo>().mCameraData ),
-                    .mDimensions = size,
-                    .mNormals = context.GetSRV( blackboard.Get<PrepassModuleInfo>().mGBufferNormalTarget ),
-                    .mTarget = context.GetUAV( data.mGtaoRawVisibility ),
-                    .mEdges = context.GetUAV( data.mGtaoEdges ),
-                    .mDepthLevels = levels,
-                    .mSlices = mGtaoSettings.mSlices,
-                    .mStepsPerSlice = mGtaoSettings.mStepsPerSlice,
-                    .mRadius = mGtaoSettings.mRadius,
-                    .mRadiusMultiplier = mGtaoSettings.mRadiusMultiplier,
-                    .mFalloffRange = mGtaoSettings.mFalloffRange,
-                    .mSampleDistributionPower = mGtaoSettings.mSampleDistributionPower,
-                    .mThinOccluderCompensation = mGtaoSettings.mThinOccluderCompensation,
-                    .mDepthMipOffset = mGtaoSettings.mDepthMipOffset,
-                    .mFinalValuePower = mGtaoSettings.mFinalValuePower,
-                };
-
-                context.Bind( mainPipeline );
-                context.SetParameters( parameters );
-                context.Dispatch( ( size.x + kGtaoGroupSize - 1 ) / kGtaoGroupSize,
-                    ( size.y + kGtaoGroupSize - 1 ) / kGtaoGroupSize, 1 );
-            } ) );
-        }
+            context.Bind( mainPipeline );
+            context.SetParameters( parameters );
+            context.Dispatch( ( size.x + kGtaoGroupSize - 1 ) / kGtaoGroupSize,
+                ( size.y + kGtaoGroupSize - 1 ) / kGtaoGroupSize, 1 );
+        } ) );
 
         // Spatial filtering only: a fixed Hilbert/R2 pattern avoids flicker when
         // raster TAA is absent. No un-reprojected temporal AO history is retained.
@@ -1212,92 +1206,89 @@ namespace mikoto::renderer {
 
         // Compose materials in order so each application consumes the previous color.
         // Copy the source even with no materials to keep removal and stage changes immediate.
-        {
-            const auto& info{ GetMaterialStage( graph.GetData<PostProcessModuleInfo>(), stage ) };
+        auto task{ FGTask::Raster( string::Format( "{}_Graphics", prefix ) ) };
 
-            auto task{ FGTask::Raster( string::Format( "{}_Graphics", prefix ) ) };
+        task.Reads( source );
+        // Image-only material previews intentionally have no scene camera/depth.
+        const auto *camera{ graph.TryGetData<CameraModuleInfo>() };
+        const auto *prepass{ graph.TryGetData<PrepassModuleInfo>() };
 
-            task.Reads( source );
-            // Image-only material previews intentionally have no scene camera/depth.
-            const auto *camera{ graph.TryGetData<CameraModuleInfo>() };
-            const auto *prepass{ graph.TryGetData<PrepassModuleInfo>() };
+        if ( camera && prepass && camera->mCameraData.mHandle && prepass->mPrepassDepthTarget.mHandle ) {
+            task.Reads( camera->mCameraData )
+                .Reads( prepass->mPrepassDepthTarget );
+        }
 
-            if ( camera && prepass && camera->mCameraData.mHandle && prepass->mPrepassDepthTarget.mHandle ) {
-                task.Reads( camera->mCameraData )
-                    .Reads( prepass->mPrepassDepthTarget );
-            }
+        task.Reads( info.mMaterials )
+            .ColorAttachment( info.mColorImage );
 
-            task.Reads( info.mMaterials )
-                .ColorAttachment( info.mColorImage );
+        if ( !before && !fixedSource ) {
+            const auto& effects{ graph.GetData<DisplayEffectsModuleInfo>() };
+            // Camera effects can be toggled without rebuilding the graph.
+            task.Reads( effects.mVignetteCompositeTarget );
+        }
+
+        graph.AddTask( task.Executes( [this, stage, source, before, fixedSource]( RasterContext& ctx, core::Blackboard& b ) {
+            const auto& info{ GetMaterialStage( b.Get<PostProcessModuleInfo>(), stage ) };
+            const auto& effects{ b.Get<DisplayEffectsModuleInfo>() };
+            // The visualized blur amounts are shown as they are.
+            const bool visualized{ b.Get<DepthOfFieldModuleInfo>().mVisualized };
+            const auto dimensions{ InferDimensions( mResolution ) };
+
+            auto input{ source };
 
             if ( !before && !fixedSource ) {
-                const auto& effects{ graph.GetData<DisplayEffectsModuleInfo>() };
-                // Camera effects can be toggled without rebuilding the graph.
-                task.Reads( effects.mVignetteCompositeTarget );
+                if ( effects.mVignetteEnabled ) {
+                    input = effects.mVignetteCompositeTarget;
+                }
             }
 
-            graph.AddTask( task.Executes( [this, stage, source, before, fixedSource]( RasterContext& ctx, core::Blackboard& b ) {
-                const auto& info{ GetMaterialStage( b.Get<PostProcessModuleInfo>(), stage ) };
-                const auto& effects{ b.Get<DisplayEffectsModuleInfo>() };
-                // The visualized blur amounts are shown as they are.
-                const bool visualized{ b.Get<DepthOfFieldModuleInfo>().mVisualized };
-                const auto dimensions{ InferDimensions( mResolution ) };
+            const auto *camera{ b.TryGet<CameraModuleInfo>() };
+            const auto *prepass{ b.TryGet<PrepassModuleInfo>() };
+            const bool hasDepth{ camera && prepass && camera->mCameraData.mHandle && prepass->mPrepassDepthTarget.mHandle };
 
-                auto input{ source };
+            struct DrawParams {
+                core::u64 mMaterials{};
+                core::u32 mSceneImage{};
+                core::u32 mSampler{};
+                core::u32 mMaterialCount{};
+                core::u32 mStage{};
+                core::f32 mElapsedSeconds{};
+                core::u32 mPadding{};
+                core::float2 mChromaticAberration{};
+                core::u64 mCamera{};
+                core::u32 mDepth{};
+                core::u32 mHasDepth{};
+                core::u32 mNormal{};
+                core::u32 mHasNormal{};
+            } parameters{
+                .mMaterials = ctx.GetAddress( info.mMaterials ),
+                .mSceneImage = ctx.GetSRV( input ),
+                .mSampler = ctx.GetSampler( info.mSampler ),
+                .mMaterialCount = visualized ? 0u : info.mMaterialCount,
+                .mStage = core::as<core::u32>( stage ),
+                .mElapsedSeconds = core::as<core::f32>( core::TimeService::Get()->GetTime() ),
+                .mChromaticAberration = visualized ? core::float2{} : info.mChromaticAberration,
+                .mCamera = hasDepth ? ctx.GetAddress( camera->mCameraData ) : 0u,
+                .mDepth = hasDepth ? ctx.GetSRV( prepass->mPrepassDepthTarget ) : 0u,
+                .mHasDepth = hasDepth ? 1u : 0u,
+                .mNormal = hasDepth && mNeedsSceneNormals[before ? 0 : 1] ? ctx.GetSRV( prepass->mGBufferNormalTarget ) : 0u,
+                .mHasNormal = hasDepth && mNeedsSceneNormals[before ? 0 : 1] ? 1u : 0u
+            };
 
-                if ( !before && !fixedSource ) {
-                    if ( effects.mVignetteEnabled ) {
-                        input = effects.mVignetteCompositeTarget;
-                    }
-                }
+            ctx.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( rhi::Rect{ core::as<core::i32>( dimensions.first ),
+                        core::as<core::i32>( dimensions.second ) } )
+                .AddRenderTarget( info.mColorImage, rhi::kColorTransparent, rhi::LoadOp::eClear ) );
 
-                const auto *camera{ b.TryGet<CameraModuleInfo>() };
-                const auto *prepass{ b.TryGet<PrepassModuleInfo>() };
-                const bool hasDepth{ camera && prepass && camera->mCameraData.mHandle && prepass->mPrepassDepthTarget.mHandle };
+            ctx.Bind( info.mPipeline );
+            ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
+                rhi::Viewport{ core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) } ) );
+            ctx.SetParameters( parameters );
+            ctx.Draw( 3 );
 
-                struct DrawParams {
-                    core::u64 mMaterials{};
-                    core::u32 mSceneImage{};
-                    core::u32 mSampler{};
-                    core::u32 mMaterialCount{};
-                    core::u32 mStage{};
-                    core::f32 mElapsedSeconds{};
-                    core::u32 mPadding{};
-                    core::float2 mChromaticAberration{};
-                    core::u64 mCamera{};
-                    core::u32 mDepth{};
-                    core::u32 mHasDepth{};
-                    core::u32 mNormal{};
-                    core::u32 mHasNormal{};
-                } parameters{
-                    .mMaterials = ctx.GetAddress( info.mMaterials ),
-                    .mSceneImage = ctx.GetSRV( input ),
-                    .mSampler = ctx.GetSampler( info.mSampler ),
-                    .mMaterialCount = visualized ? 0u : info.mMaterialCount,
-                    .mStage = core::as<core::u32>( stage ),
-                    .mElapsedSeconds = core::as<core::f32>( core::TimeService::Get()->GetTime() ),
-                    .mChromaticAberration = visualized ? core::float2{} : info.mChromaticAberration,
-                    .mCamera = hasDepth ? ctx.GetAddress( camera->mCameraData ) : 0u,
-                    .mDepth = hasDepth ? ctx.GetSRV( prepass->mPrepassDepthTarget ) : 0u,
-                    .mHasDepth = hasDepth ? 1u : 0u,
-                    .mNormal = hasDepth && mNeedsSceneNormals[before ? 0 : 1] ? ctx.GetSRV( prepass->mGBufferNormalTarget ) : 0u,
-                    .mHasNormal = hasDepth && mNeedsSceneNormals[before ? 0 : 1] ? 1u : 0u
-                };
+            ctx.EndRender();
+        } ) );
 
-                ctx.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( dimensions.first ),
-                            core::as<core::i32>( dimensions.second ) } )
-                    .AddRenderTarget( info.mColorImage, rhi::kColorTransparent, rhi::LoadOp::eClear ) );
-
-                ctx.Bind( info.mPipeline );
-                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
-                    rhi::Viewport{ core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) } ) );
-                ctx.SetParameters( parameters );
-                ctx.Draw( 3 );
-
-                ctx.EndRender();
-            } ) );
-        }
         graph.AddFrameResourceSetup( string::Format( "{}_Graphics", prefix ),
             [this, stage]( FGNodeBuilder& builder, core::Blackboard& blackboard ) {
                 UpdateGraphInputs( stage );
@@ -1401,94 +1392,91 @@ namespace mikoto::renderer {
                 .SetName( string::Format( "{}_Pipeline", names[stage] ) )
                 .SetPipelineType( rhi::PipelineType::eCompute )
                 .PushShader( shaders[stage], FGStageType::eCompute ) ) };
-            {
-                const auto &data{ graph.GetData<PostProcessModuleInfo>() };
 
-                auto task{ FGTask::Compute( names[stage] ) };
+            auto task{ FGTask::Compute( names[stage] ) };
 
-                task.Uses( FGPipelineStage::eComputeShader, data.mExposureHistogram, stage == 2 ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
+            task.Uses( FGPipelineStage::eComputeShader, info.mExposureHistogram, stage == 2 ? FGResourceAccess::eRead : FGResourceAccess::eWrite );
 
-                if ( stage == 1 ) {
-                    task.Reads( hdrSource );
-                }
-
-                if ( stage == 2 ) {
-                    task.Writes( data.mExposureHistory );
-                }
-
-                // Disabled metering uses manual exposure in tone mapping.
-                // Physical metering only needs the adaptation/history write.
-                task.RunsWhen( [&graph, stage] {
-                    const auto &settings{ graph.GetData<PostProcessModuleInfo>().mExposureSettings };
-                    return settings.mEnabled && ( stage == 2 || settings.mMetering != scene::ExposureMetering::ePhysicalCamera );
-                } );
-
-                graph.AddTask( task.Executes( [this, stage, pipeline, hdrSource]( ComputeContext &context, core::Blackboard &blackboard ) {
-                    const auto &data{ blackboard.Get<PostProcessModuleInfo>() };
-                    const auto dimensions{ InferDimensions( mResolution ) };
-                    const auto &settings{ data.mExposureSettings };
-                    struct Parameters {
-                        core::u64 mHistogram{};
-                        core::u64 mHistory{};
-                        core::u32 mSource{};
-                        core::u32 mWidth{};
-                        core::u32 mHeight{};
-                        core::u32 mEnabled{};
-                        core::u32 mMetering{};
-                        core::u32 mReset{};
-                        core::f32 mMinimumLog{};
-                        core::f32 mLogRange{};
-                        core::f32 mLowPercentile{};
-                        core::f32 mHighPercentile{};
-                        core::f32 mMinimumEv{};
-                        core::f32 mMaximumEv{};
-                        core::f32 mCompensation{};
-                        core::f32 mMiddleGrey{};
-                        core::f32 mDeltaTime{};
-                        core::f32 mSpeedUp{};
-                        core::f32 mSpeedDown{};
-                        core::f32 mAperture{};
-                        core::f32 mShutterSeconds{};
-                        core::f32 mIso{};
-                        core::f32 mLensTransmission{};
-                        core::f32 mPreExposure{};
-                        core::f32 mPerceivedLightness{};
-                        core::u32 mPadding{};
-                    } parameters{
-                        .mHistogram = context.GetAddress( data.mExposureHistogram ),
-                        .mHistory = context.GetAddress( data.mExposureHistory ),
-                        .mSource = stage == 1 ? context.GetSRV( hdrSource ) : 0u,
-                        .mWidth = core::as<core::u32>( dimensions.first ),
-                        .mHeight = core::as<core::u32>( dimensions.second ),
-                        .mEnabled = settings.mEnabled ? 1u : 0u,
-                        .mMetering = core::as<core::u32>( settings.mMetering ),
-                        .mReset = data.mResetExposure ? 1u : 0u,
-                        .mMinimumLog = settings.mHistogramMinimum,
-                        .mLogRange = settings.mHistogramMaximum - settings.mHistogramMinimum,
-                        .mLowPercentile = settings.mLowPercentile,
-                        .mHighPercentile = settings.mHighPercentile,
-                        .mMinimumEv = settings.mMinimumEv,
-                        .mMaximumEv = settings.mMaximumEv,
-                        // The camera's exposure slider is a compensation on top of the metered exposure.
-                        .mCompensation = settings.mCompensation + scene::ExposureToCompensation( mExposure ),
-                        .mMiddleGrey = settings.mMiddleGrey,
-                        .mDeltaTime = data.mExposureDeltaTime,
-                        .mSpeedUp = settings.mSpeedUp,
-                        .mSpeedDown = settings.mSpeedDown,
-                        .mAperture = mCamera ? mCamera->GetDepthOfFieldSettings().mAperture : 2.8f,
-                        .mShutterSeconds = settings.mShutterSeconds,
-                        .mIso = settings.mIso,
-                        .mLensTransmission = settings.mLensTransmission,
-                        .mPreExposure = kPhotometricScale,
-                        .mPerceivedLightness = settings.mPerceivedLightness,
-                    };
-                    context.Bind( pipeline );
-                    context.SetParameters( parameters );
-                    constexpr core::u32 groupSize{ 16 };
-                    context.Dispatch( stage == 1 ? ( dimensions.first + groupSize - 1 ) / groupSize : 1,
-                        stage == 1 ? ( dimensions.second + groupSize - 1 ) / groupSize : 1, 1 );
-                } ) );
+            if ( stage == 1 ) {
+                task.Reads( hdrSource );
             }
+
+            if ( stage == 2 ) {
+                task.Writes( info.mExposureHistory );
+            }
+
+            // Disabled metering uses manual exposure in tone mapping.
+            // Physical metering only needs the adaptation/history write.
+            task.RunsWhen( [&graph, stage] {
+                const auto &settings{ graph.GetData<PostProcessModuleInfo>().mExposureSettings };
+                return settings.mEnabled && ( stage == 2 || settings.mMetering != scene::ExposureMetering::ePhysicalCamera );
+            } );
+
+            graph.AddTask( task.Executes( [this, stage, pipeline, hdrSource]( ComputeContext &context, core::Blackboard &blackboard ) {
+                const auto &data{ blackboard.Get<PostProcessModuleInfo>() };
+                const auto dimensions{ InferDimensions( mResolution ) };
+                const auto &settings{ data.mExposureSettings };
+                struct Parameters {
+                    core::u64 mHistogram{};
+                    core::u64 mHistory{};
+                    core::u32 mSource{};
+                    core::u32 mWidth{};
+                    core::u32 mHeight{};
+                    core::u32 mEnabled{};
+                    core::u32 mMetering{};
+                    core::u32 mReset{};
+                    core::f32 mMinimumLog{};
+                    core::f32 mLogRange{};
+                    core::f32 mLowPercentile{};
+                    core::f32 mHighPercentile{};
+                    core::f32 mMinimumEv{};
+                    core::f32 mMaximumEv{};
+                    core::f32 mCompensation{};
+                    core::f32 mMiddleGrey{};
+                    core::f32 mDeltaTime{};
+                    core::f32 mSpeedUp{};
+                    core::f32 mSpeedDown{};
+                    core::f32 mAperture{};
+                    core::f32 mShutterSeconds{};
+                    core::f32 mIso{};
+                    core::f32 mLensTransmission{};
+                    core::f32 mPreExposure{};
+                    core::f32 mPerceivedLightness{};
+                    core::u32 mPadding{};
+                } parameters{
+                    .mHistogram = context.GetAddress( data.mExposureHistogram ),
+                    .mHistory = context.GetAddress( data.mExposureHistory ),
+                    .mSource = stage == 1 ? context.GetSRV( hdrSource ) : 0u,
+                    .mWidth = core::as<core::u32>( dimensions.first ),
+                    .mHeight = core::as<core::u32>( dimensions.second ),
+                    .mEnabled = settings.mEnabled ? 1u : 0u,
+                    .mMetering = core::as<core::u32>( settings.mMetering ),
+                    .mReset = data.mResetExposure ? 1u : 0u,
+                    .mMinimumLog = settings.mHistogramMinimum,
+                    .mLogRange = settings.mHistogramMaximum - settings.mHistogramMinimum,
+                    .mLowPercentile = settings.mLowPercentile,
+                    .mHighPercentile = settings.mHighPercentile,
+                    .mMinimumEv = settings.mMinimumEv,
+                    .mMaximumEv = settings.mMaximumEv,
+                    // The camera's exposure slider is a compensation on top of the metered exposure.
+                    .mCompensation = settings.mCompensation + scene::ExposureToCompensation( mExposure ),
+                    .mMiddleGrey = settings.mMiddleGrey,
+                    .mDeltaTime = data.mExposureDeltaTime,
+                    .mSpeedUp = settings.mSpeedUp,
+                    .mSpeedDown = settings.mSpeedDown,
+                    .mAperture = mCamera ? mCamera->GetDepthOfFieldSettings().mAperture : 2.8f,
+                    .mShutterSeconds = settings.mShutterSeconds,
+                    .mIso = settings.mIso,
+                    .mLensTransmission = settings.mLensTransmission,
+                    .mPreExposure = kPhotometricScale,
+                    .mPerceivedLightness = settings.mPerceivedLightness,
+                };
+                context.Bind( pipeline );
+                context.SetParameters( parameters );
+                constexpr core::u32 groupSize{ 16 };
+                context.Dispatch( stage == 1 ? ( dimensions.first + groupSize - 1 ) / groupSize : 1,
+                    stage == 1 ? ( dimensions.second + groupSize - 1 ) / groupSize : 1, 1 );
+            } ) );
         }
 
         // This frame's settings, before the graph asks whether the passes run.

@@ -477,58 +477,54 @@ namespace mikoto::renderer {
                 ctx.EndRender();
             } ) );
 
-        {
-            const auto &data{ graph.GetData<TerrainModuleInfo>() };
+        graph.AddTask( FGTask::Transfer( "Terrain_NoiseReadback" )
+            .CopySource( info.mNoiseTarget )
+            .CopyDestination( info.mNoiseReadback )
+            .RunsWhen( [this] { return HasTerrain(); } )
+            .Executes( [this, &graph]( TransferContext &ctx, core::Blackboard &b ) {
+                const auto request{ mPendingNoise.lock() };
 
-            graph.AddTask( FGTask::Transfer( "Terrain_NoiseReadback" )
-                .CopySource( data.mNoiseTarget )
-                .CopyDestination( data.mNoiseReadback )
-                .RunsWhen( [this] { return HasTerrain(); } )
-                .Executes( [this, &graph]( TransferContext &ctx, core::Blackboard &b ) {
-                    const auto request{ mPendingNoise.lock() };
+                if ( mNoiseSubmitted || !request ) {
+                    return;
+                }
 
-                    if ( mNoiseSubmitted || !request ) {
-                        return;
-                    }
+                const auto &data{ b.Get<TerrainModuleInfo>() };
 
-                    const auto &data{ b.Get<TerrainModuleInfo>() };
+                ctx.CopyTextureToBuffer( data.mNoiseTarget, data.mNoiseReadback );
+                mNoiseReadbackComplete = false;
 
-                    ctx.CopyTextureToBuffer( data.mNoiseTarget, data.mNoiseReadback );
-                    mNoiseReadbackComplete = false;
+                // The renderer destroys the graph before this module. The callback runs
+                // on the render thread and tracks this view's copy of the shared request.
+                graph.RegisterReadback(
+                    [request, &completed = mNoiseReadbackComplete,
+                        buffer = data.mNoiseReadback]( core::Blackboard &, const FGResourceManager &resources ) {
+                        completed = true;
 
-                    // The renderer destroys the graph before this module. The callback runs
-                    // on the render thread and tracks this view's copy of the shared request.
-                    graph.RegisterReadback(
-                        [request, &completed = mNoiseReadbackComplete,
-                            buffer = data.mNoiseReadback]( core::Blackboard &, const FGResourceManager &resources ) {
-                            completed = true;
+                        try {
+                            const void *pixels{ resources.GetBufferMappedAddress( buffer ) };
 
-                            try {
-                                const void *pixels{ resources.GetBufferMappedAddress( buffer ) };
-
-                                if ( !pixels ) {
-                                    request->Fail( "Generated heightmap readback failed." );
-                                    return;
-                                }
-
-                                auto image{ asset::ImageHandle::New() };
-                                image->mWidth = kTerrainNoiseSize;
-                                image->mHeight = kTerrainNoiseSize;
-                                image->mChannels = 4;
-                                image->mFormat = asset::ImageFormat::eRGBA32_FLOAT;
-                                image->mBufferSpan = memory::BufferSpanHandle::New( pixels,
-                                    static_cast<core::usize>( kTerrainNoiseSize ) * kTerrainNoiseSize * sizeof( core::float4 ) );
-                                request->Complete( eastl::move( image ) );
-                            } catch ( const std::exception &error ) {
-                                request->Fail( error.what() );
+                            if ( !pixels ) {
+                                request->Fail( "Generated heightmap readback failed." );
+                                return;
                             }
-                        } );
 
-                    // Do not reuse the scratch readback buffer until its CPU callback
-                    // has copied the pixels. Future edits queue a distinct request.
-                    mNoiseSubmitted = true;
-                } ) );
-        }
+                            auto image{ asset::ImageHandle::New() };
+                            image->mWidth = kTerrainNoiseSize;
+                            image->mHeight = kTerrainNoiseSize;
+                            image->mChannels = 4;
+                            image->mFormat = asset::ImageFormat::eRGBA32_FLOAT;
+                            image->mBufferSpan = memory::BufferSpanHandle::New( pixels,
+                                static_cast<core::usize>( kTerrainNoiseSize ) * kTerrainNoiseSize * sizeof( core::float4 ) );
+                            request->Complete( eastl::move( image ) );
+                        } catch ( const std::exception &error ) {
+                            request->Fail( error.what() );
+                        }
+                    } );
+
+                // Do not reuse the scratch readback buffer until its CPU callback
+                // has copied the pixels. Future edits queue a distinct request.
+                mNoiseSubmitted = true;
+            } ) );
     }
 
     auto TerrainModule::FilterTerrains() -> void {
@@ -665,46 +661,44 @@ namespace mikoto::renderer {
             .SetPipelineType( rhi::PipelineType::eCompute )
             .PushShader( "TerrainBounds_Comp.slang", FGStageType::eCompute ) ) };
         for ( core::u32 phase{}; phase < 2; ++phase ) {
-            {
-                const auto &info{ graph.GetData<TerrainModuleInfo>() };
+            const auto &info{ graph.GetData<TerrainModuleInfo>() };
 
-                auto task{ FGTask::Compute( phase == 0 ? "Pass_TerrainHeightBounds" : "Pass_TerrainHeightBoundsReduce" ) };
+            auto task{ FGTask::Compute( phase == 0 ? "Pass_TerrainHeightBounds" : "Pass_TerrainHeightBoundsReduce" ) };
 
-                task.Reads( info.mHeights )
-                    .Reads( info.mGrids )
-                    .Uses( FGPipelineStage::eComputeShader, info.mBoundsScratch, phase == 0 ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
+            task.Reads( info.mHeights )
+                .Reads( info.mGrids )
+                .Uses( FGPipelineStage::eComputeShader, info.mBoundsScratch, phase == 0 ? FGResourceAccess::eWrite : FGResourceAccess::eRead );
 
-                if ( phase == 1 ) {
-                    task.Writes( info.mHeightBounds );
-                }
-
-                graph.AddTask( task.RunsWhen( [this] { return HasTerrain(); } )
-                    .Executes( [this, phase, pipeline]( ComputeContext &ctx, core::Blackboard &b ) {
-                    if ( !mBoundsDirty || mTerrains.empty() ) {
-                        return;
-                    }
-                    const auto &info{ b.Get<TerrainModuleInfo>() };
-                    struct Parameters {
-                        SPointer mGrids{};
-                        SPointer mScratch{};
-                        SPointer mBounds{};
-                        core::u32 mPhase{};
-                    } parameters{
-                        .mGrids = ctx.GetAddress( info.mGrids ),
-                        .mScratch = ctx.GetAddress( info.mBoundsScratch ),
-                        // Only the reduction writes the terrain-wide bounds.
-                        .mBounds = phase == 1 ? ctx.GetAddress( info.mHeightBounds ) : SPointer{},
-                        .mPhase = phase,
-                    };
-                    ctx.Bind( pipeline );
-                    ctx.SetParameters( parameters );
-                    ctx.Dispatch( phase == 0 ? 256u : static_cast<core::u32>( mTerrains.size() ),
-                        phase == 0 ? static_cast<core::u32>( mTerrains.size() ) : 1u, 1 );
-                    if ( phase == 1 ) {
-                        mBoundsDirty = false;
-                    }
-                } ) );
+            if ( phase == 1 ) {
+                task.Writes( info.mHeightBounds );
             }
+
+            graph.AddTask( task.RunsWhen( [this] { return HasTerrain(); } )
+                .Executes( [this, phase, pipeline]( ComputeContext &ctx, core::Blackboard &b ) {
+                if ( !mBoundsDirty || mTerrains.empty() ) {
+                    return;
+                }
+                const auto &info{ b.Get<TerrainModuleInfo>() };
+                struct Parameters {
+                    SPointer mGrids{};
+                    SPointer mScratch{};
+                    SPointer mBounds{};
+                    core::u32 mPhase{};
+                } parameters{
+                    .mGrids = ctx.GetAddress( info.mGrids ),
+                    .mScratch = ctx.GetAddress( info.mBoundsScratch ),
+                    // Only the reduction writes the terrain-wide bounds.
+                    .mBounds = phase == 1 ? ctx.GetAddress( info.mHeightBounds ) : SPointer{},
+                    .mPhase = phase,
+                };
+                ctx.Bind( pipeline );
+                ctx.SetParameters( parameters );
+                ctx.Dispatch( phase == 0 ? 256u : static_cast<core::u32>( mTerrains.size() ),
+                    phase == 0 ? static_cast<core::u32>( mTerrains.size() ) : 1u, 1 );
+                if ( phase == 1 ) {
+                    mBoundsDirty = false;
+                }
+            } ) );
         }
     }
 
@@ -1231,25 +1225,21 @@ namespace mikoto::renderer {
             mVirtualTexture->RegisterResources( graph );
         }
 
-        {
-            const auto &info{ graph.GetData<TerrainModuleInfo>() };
+        auto task{ FGTask::Transfer( "Terrain_UploadSurfaces" ) };
+        task.CopyDestination( info.mSurfaces )
+            .CopyDestination( info.mPaintWeights );
 
-            auto task{ FGTask::Transfer( "Terrain_UploadSurfaces" ) };
-            task.CopyDestination( info.mSurfaces )
-                .CopyDestination( info.mPaintWeights );
-
-            if ( mVirtualTexture ) {
-                mVirtualTexture->DeclareUpload( task );
-            }
-
-            graph.AddTask( task.Executes( [this, hdr]( TransferContext &ctx, core::Blackboard &b ) {
-                UploadSurfaces( ctx, b, hdr );
-
-                if ( hdr && mVirtualTexture ) {
-                    mVirtualTexture->Upload( ctx, b );
-                }
-            } ) );
+        if ( mVirtualTexture ) {
+            mVirtualTexture->DeclareUpload( task );
         }
+
+        graph.AddTask( task.Executes( [this, hdr]( TransferContext &ctx, core::Blackboard &b ) {
+            UploadSurfaces( ctx, b, hdr );
+
+            if ( hdr && mVirtualTexture ) {
+                mVirtualTexture->Upload( ctx, b );
+            }
+        } ) );
 
         if ( mVirtualTexture ) {
             mVirtualTexture->RegisterBake( graph, info.mSurfaces, info.mGrids, info.mHeights, info.mPaintWeights );
@@ -1282,127 +1272,126 @@ namespace mikoto::renderer {
     auto TerrainModule::RegisterTerrainDrawPass( FrameGraph &graph, FGTextureHandle color, bool hdr,
         const WaterRefractionLayer &layer, core::u32 index ) -> void {
         const bool refraction{ layer.mFrame.mHandle != 0 };
-        {
-            const auto &info{ graph.GetData<TerrainModuleInfo>() };
 
-            auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Terrain_{}", index ).c_str() : "Terrain_RenderGeometry" ) };
+        const auto &info{ graph.GetData<TerrainModuleInfo>() };
 
-            task.Reads( FGPipelineStage::eVertexShader, info.mGrids )
-                .Reads( FGPipelineStage::eVertexShader, info.mHeights )
-                .Reads( info.mGrids )
-                .Reads( info.mHoles )
-                .Reads( FGPipelineStage::eVertexShader, info.mPatches )
-                .IndirectArguments( info.mPatchArguments )
-                .Reads( refraction ? layer.mFrame : info.mElevationColors );
+        auto task{ FGTask::Raster( refraction ? string::Format( "WaterRefraction_Terrain_{}", index ).c_str() : "Terrain_RenderGeometry" ) };
 
-            if ( refraction ) {
-                task.Reads( FGPipelineStage::eVertexShader, layer.mFrame );
-            }
+        task.Reads( FGPipelineStage::eVertexShader, info.mGrids )
+            .Reads( FGPipelineStage::eVertexShader, info.mHeights )
+            .Reads( info.mGrids )
+            .Reads( info.mHoles )
+            .Reads( FGPipelineStage::eVertexShader, info.mPatches )
+            .IndirectArguments( info.mPatchArguments )
+            .Reads( refraction ? layer.mFrame : info.mElevationColors );
 
-            if ( mVirtualTexture && !refraction ) {
-                mVirtualTexture->DeclareSampling( task );
-            }
-
-            // Hair's opacity shadow maps darken the sun on the ground ( HairModule ).
-            if ( const auto *hair{ graph.TryGetData<HairOpacityInfo>() }; hair && hdr && !refraction ) {
-                hair->DeclareReads( task );
-            }
-
-            // Decals and reflection probes on the ground, in the main view only.
-            if ( hdr && !refraction ) {
-                ReadDecals( task, graph );
-                ReadReflectionProbes( task, graph );
-            }
-
-            task.Reads( FGPipelineStage::eVertexShader, info.mSurfaces )
-                .Reads( FGPipelineStage::eVertexShader, info.mPaintWeights )
-                .Reads( info.mSurfaces )
-                .Reads( info.mPaintWeights )
-                .Reads( refraction ? layer.mFrame : graph.GetData<CameraModuleInfo>().mCameraData );
-
-            if ( hdr ) {
-                // Register only resources produced by this rendering path.
-                const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
-                for ( const auto texture: { lighting.mIrradianceCubeRT, lighting.mPrefilterCubeRT, lighting.mAtmospherePrefilter } ) {
-                    task.Reads( texture );
-                }
-
-                task.Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer );
-                const auto &shadows{ graph.GetData<ShadowMapInfo>() };
-                task.Reads( shadows.mRecordsBuffer );
-                for ( const auto receiver: shadows.mGrassReceiverData ) {
-                    if ( receiver.mHandle ) {
-                        task.Reads( receiver );
-                    }
-                }
-                for ( const auto map: shadows.mMaps ) {
-                    task.Reads( map );
-                }
-                for ( const auto receiver: shadows.mGrassReceiverData ) {
-                    if ( receiver.mHandle ) {
-                        task.Reads( receiver );
-                    }
-                }
-
-                if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
-                    DeclareCloudShadowReads( task, *clouds );
-                }
-            }
-
-            task.Reads( FGPipelineStage::eVertexShader, refraction ? layer.mFrame : graph.GetData<CameraModuleInfo>().mCameraData )
-                .DepthAttachment( refraction ? layer.mDepth : graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
-                .ColorAttachment( color );
-
-            graph.AddTask( task.RunsWhen( [this] { return HasTerrain(); } )
-                .Executes( [this, color, refraction, layer]( RasterContext &ctx, core::Blackboard &b ) {
-                if ( !mScene || !mCamera || mTerrains.empty() ) {
-                    return;
-                }
-
-                const auto &info{ b.Get<TerrainModuleInfo>() };
-                const auto dimensions{ rhi::InferDimensions( mResolution ) };
-                const auto width{ refraction ? core::as<core::f32>( layer.mWidth ) : dimensions.first };
-                const auto height{ refraction ? core::as<core::f32>( layer.mHeight ) : dimensions.second };
-                ctx.BeginRender( RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ static_cast<core::i32>( width ), static_cast<core::i32>( height ) } )
-                    .AddRenderTarget( color, rhi::Color{}, rhi::LoadOp::eLoad )
-                    .AddDepthTarget( refraction ? layer.mDepth : b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
-
-                ctx.SetViewport( rhi::ViewportState{}
-                        .AddViewportAndScissorRect( rhi::Viewport( as<float>( width ), as<float>( height ) ) ) );
-
-                ctx.Bind( info.mPipeline );
-
-                TerrainParameters parameters{};
-                parameters.mGrids = ctx.GetAddress( info.mGrids );
-                parameters.mCamera = refraction ? ctx.GetAddress( layer.mFrame ) + sizeof( core::float4 ) :
-                    ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
-
-                core::usize paletteIndex{};
-                const auto colorAddress{ ctx.GetAddress( refraction ? layer.mFrame : info.mElevationColors ) };
-
-                for ( const auto &terrain: mTerrains ) {
-                    const auto &landscape{ mScene->GetRegistry().get<scene::LandscapeComponent>( terrain.mEntity ) };
-                    parameters.mTerrain = static_cast<core::u32>( paletteIndex );
-                    parameters.mPatches = ctx.GetAddress( info.mPatches ) + terrain.mPatchOffset * sizeof( core::uint2 );
-                    const auto lines{ landscape.IsGridVisible() ? TerrainDebugFlag::eGridLines : TerrainDebugFlag::eNone };
-                    const auto vertices{ landscape.AreVerticesVisible() ? TerrainDebugFlag::eVertices : TerrainDebugFlag::eNone };
-                    // The auxiliary pointer carries the clip plane in this pass, not an
-                    // elevation-debug palette. Match kTerrainWaterRefractionPass.
-                    constexpr core::u32 kWaterRefractionPass{ 1u << 31 };
-                    parameters.mDebugFlags = refraction ? kWaterRefractionPass : core::as<core::u32>( lines ) | core::as<core::u32>( vertices );
-                    parameters.mElevationColors = colorAddress + ( refraction ? 0 : paletteIndex * sizeof( TerrainElevationColors ) );
-                    parameters.mSurface = ctx.GetAddress( info.mSurfaces ) + paletteIndex++ * sizeof( TerrainSurfaceData );
-
-                    ctx.SetParameters( parameters );
-                    ctx.DrawIndirect( DrawIndirectState{}
-                        .SetBuffer( info.mPatchArguments )
-                        .SetDrawCount( 1 )
-                        .SetFirstDraw( static_cast<core::u32>( paletteIndex - 1 ) ) );
-                }
-                ctx.EndRender();
-            } ) );
+        if ( refraction ) {
+            task.Reads( FGPipelineStage::eVertexShader, layer.mFrame );
         }
+
+        if ( mVirtualTexture && !refraction ) {
+            mVirtualTexture->DeclareSampling( task );
+        }
+
+        // Hair's opacity shadow maps darken the sun on the ground ( HairModule ).
+        if ( const auto *hair{ graph.TryGetData<HairOpacityInfo>() }; hair && hdr && !refraction ) {
+            hair->DeclareReads( task );
+        }
+
+        // Decals and reflection probes on the ground, in the main view only.
+        if ( hdr && !refraction ) {
+            ReadDecals( task, graph );
+            ReadReflectionProbes( task, graph );
+        }
+
+        task.Reads( FGPipelineStage::eVertexShader, info.mSurfaces )
+            .Reads( FGPipelineStage::eVertexShader, info.mPaintWeights )
+            .Reads( info.mSurfaces )
+            .Reads( info.mPaintWeights )
+            .Reads( refraction ? layer.mFrame : graph.GetData<CameraModuleInfo>().mCameraData );
+
+        if ( hdr ) {
+            // Register only resources produced by this rendering path.
+            const auto &lighting{ graph.GetData<GeomShadingModuleInfo>() };
+            for ( const auto texture: { lighting.mIrradianceCubeRT, lighting.mPrefilterCubeRT, lighting.mAtmospherePrefilter } ) {
+                task.Reads( texture );
+            }
+
+            task.Reads( graph.GetData<PrepassModuleInfo>().mLightsBuffer );
+            const auto &shadows{ graph.GetData<ShadowMapInfo>() };
+            task.Reads( shadows.mRecordsBuffer );
+            for ( const auto receiver: shadows.mGrassReceiverData ) {
+                if ( receiver.mHandle ) {
+                    task.Reads( receiver );
+                }
+            }
+            for ( const auto map: shadows.mMaps ) {
+                task.Reads( map );
+            }
+            for ( const auto receiver: shadows.mGrassReceiverData ) {
+                if ( receiver.mHandle ) {
+                    task.Reads( receiver );
+                }
+            }
+
+            if ( const auto *clouds{ graph.TryGetData<CloudsModuleInfo>() } ) {
+                DeclareCloudShadowReads( task, *clouds );
+            }
+        }
+
+        task.Reads( FGPipelineStage::eVertexShader, refraction ? layer.mFrame : graph.GetData<CameraModuleInfo>().mCameraData )
+            .DepthAttachment( refraction ? layer.mDepth : graph.GetData<PrepassModuleInfo>().mPrepassDepthTarget )
+            .ColorAttachment( color );
+
+        graph.AddTask( task.RunsWhen( [this] { return HasTerrain(); } )
+            .Executes( [this, color, refraction, layer]( RasterContext &ctx, core::Blackboard &b ) {
+            if ( !mScene || !mCamera || mTerrains.empty() ) {
+                return;
+            }
+
+            const auto &info{ b.Get<TerrainModuleInfo>() };
+            const auto dimensions{ rhi::InferDimensions( mResolution ) };
+            const auto width{ refraction ? core::as<core::f32>( layer.mWidth ) : dimensions.first };
+            const auto height{ refraction ? core::as<core::f32>( layer.mHeight ) : dimensions.second };
+            ctx.BeginRender( RenderBeginDescription{}
+                .SetRenderArea( rhi::Rect{ static_cast<core::i32>( width ), static_cast<core::i32>( height ) } )
+                .AddRenderTarget( color, rhi::Color{}, rhi::LoadOp::eLoad )
+                .AddDepthTarget( refraction ? layer.mDepth : b.Get<PrepassModuleInfo>().mPrepassDepthTarget, rhi::LoadOp::eLoad ) );
+
+            ctx.SetViewport( rhi::ViewportState{}
+                    .AddViewportAndScissorRect( rhi::Viewport( as<float>( width ), as<float>( height ) ) ) );
+
+            ctx.Bind( info.mPipeline );
+
+            TerrainParameters parameters{};
+            parameters.mGrids = ctx.GetAddress( info.mGrids );
+            parameters.mCamera = refraction ? ctx.GetAddress( layer.mFrame ) + sizeof( core::float4 ) :
+                ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData );
+
+            core::usize paletteIndex{};
+            const auto colorAddress{ ctx.GetAddress( refraction ? layer.mFrame : info.mElevationColors ) };
+
+            for ( const auto &terrain: mTerrains ) {
+                const auto &landscape{ mScene->GetRegistry().get<scene::LandscapeComponent>( terrain.mEntity ) };
+                parameters.mTerrain = static_cast<core::u32>( paletteIndex );
+                parameters.mPatches = ctx.GetAddress( info.mPatches ) + terrain.mPatchOffset * sizeof( core::uint2 );
+                const auto lines{ landscape.IsGridVisible() ? TerrainDebugFlag::eGridLines : TerrainDebugFlag::eNone };
+                const auto vertices{ landscape.AreVerticesVisible() ? TerrainDebugFlag::eVertices : TerrainDebugFlag::eNone };
+                // The auxiliary pointer carries the clip plane in this pass, not an
+                // elevation-debug palette. Match kTerrainWaterRefractionPass.
+                constexpr core::u32 kWaterRefractionPass{ 1u << 31 };
+                parameters.mDebugFlags = refraction ? kWaterRefractionPass : core::as<core::u32>( lines ) | core::as<core::u32>( vertices );
+                parameters.mElevationColors = colorAddress + ( refraction ? 0 : paletteIndex * sizeof( TerrainElevationColors ) );
+                parameters.mSurface = ctx.GetAddress( info.mSurfaces ) + paletteIndex++ * sizeof( TerrainSurfaceData );
+
+                ctx.SetParameters( parameters );
+                ctx.DrawIndirect( DrawIndirectState{}
+                    .SetBuffer( info.mPatchArguments )
+                    .SetDrawCount( 1 )
+                    .SetFirstDraw( static_cast<core::u32>( paletteIndex - 1 ) ) );
+            }
+            ctx.EndRender();
+        } ) );
     }
 
     auto TerrainModule::RegisterTerrainDepth( FrameGraph &graph ) -> void {
@@ -1411,17 +1400,13 @@ namespace mikoto::renderer {
 
         // Shadows need paint/placement before lighting exists. The later HDR
         // surface upload supplies lights/IBL without changing this buffer's size.
-        {
-            const auto &data{ graph.GetData<TerrainModuleInfo>() };
-
-            graph.AddTask( FGTask::Transfer( "Terrain_UploadShadowSurfaces" )
-                .CopySource( data.mHeights )
-                .CopyDestination( data.mSurfaces )
-                .CopyDestination( data.mPaintWeights )
-                .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
-                    UploadSurfaces( ctx, b, false );
-                } ) );
-        }
+        graph.AddTask( FGTask::Transfer( "Terrain_UploadShadowSurfaces" )
+            .CopySource( info.mHeights )
+            .CopyDestination( info.mSurfaces )
+            .CopyDestination( info.mPaintWeights )
+            .Executes( [this]( TransferContext &ctx, core::Blackboard &b ) {
+                UploadSurfaces( ctx, b, false );
+            } ) );
 
         // Opaque terrain depth must exist before both Hi-Z and contact rays.
         // Reuse the terrain draw layout, but fetch positions only in this stage.
@@ -1446,37 +1431,34 @@ namespace mikoto::renderer {
         terrainDepthPipeline.AddColorFormat( visibilityBuffer ? rhi::Format::eRG32_UINT : rhi::Format::eRGBA8_UNORM );
 
         info.mTerrainDepthPipeline = graph.Create( terrainDepthPipeline );
-        {
-            const auto &data{ graph.GetData<TerrainModuleInfo>() };
 
-            auto task{ FGTask::Raster( "Terrain_Depth" ) };
+        auto task{ FGTask::Raster( "Terrain_Depth" ) };
 
-            DeclareActorReads( graph, task );
-            task.DepthAttachment( prepassInfo.mPrepassDepthTarget )
-                .ColorAttachment( visibilityBuffer ? prepassInfo.mVisibilityTarget : prepassInfo.mDepthPrepassColorTarget );
+        DeclareActorReads( graph, task );
+        task.DepthAttachment( prepassInfo.mPrepassDepthTarget )
+            .ColorAttachment( visibilityBuffer ? prepassInfo.mVisibilityTarget : prepassInfo.mDepthPrepassColorTarget );
 
-            graph.AddTask( task.RunsWhen( [this] { return HasTerrain(); } )
-                .Executes( [this, viewportWidth, viewportHeight, visibilityBuffer]( RasterContext &ctx, core::Blackboard &b ) {
-                if ( !mScene || mTerrains.empty() ) {
-                    return;
-                }
-                const auto &data{ b.Get<TerrainModuleInfo>() };
-                const auto &prepassData{ b.Get<PrepassModuleInfo>() };
-                auto render{ RenderBeginDescription{}
-                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( viewportWidth ), core::as<core::i32>( viewportHeight ) } )
-                    .AddDepthTarget( prepassData.mPrepassDepthTarget, rhi::LoadOp::eLoad ) };
+        graph.AddTask( task.RunsWhen( [this] { return HasTerrain(); } )
+            .Executes( [this, viewportWidth, viewportHeight, visibilityBuffer]( RasterContext &ctx, core::Blackboard &b ) {
+            if ( !mScene || mTerrains.empty() ) {
+                return;
+            }
+            const auto &data{ b.Get<TerrainModuleInfo>() };
+            const auto &prepassData{ b.Get<PrepassModuleInfo>() };
+            auto render{ RenderBeginDescription{}
+                .SetRenderArea( rhi::Rect{ core::as<core::i32>( viewportWidth ), core::as<core::i32>( viewportHeight ) } )
+                .AddDepthTarget( prepassData.mPrepassDepthTarget, rhi::LoadOp::eLoad ) };
 
-                render.AddRenderTarget( visibilityBuffer ? prepassData.mVisibilityTarget : prepassData.mDepthPrepassColorTarget,
-                    rhi::Color{ 0, 0, 0, 0 }, rhi::LoadOp::eLoad );
+            render.AddRenderTarget( visibilityBuffer ? prepassData.mVisibilityTarget : prepassData.mDepthPrepassColorTarget,
+                rhi::Color{ 0, 0, 0, 0 }, rhi::LoadOp::eLoad );
 
-                ctx.BeginRender( render );
-                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
-                    rhi::Viewport( core::as<float>( viewportWidth ), core::as<float>( viewportHeight ) ) ) );
-                ctx.Bind( data.mTerrainDepthPipeline );
-                DrawPatches( ctx, b, nullptr );
-                ctx.EndRender();
-            } ) );
-        }
+            ctx.BeginRender( render );
+            ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect(
+                rhi::Viewport( core::as<float>( viewportWidth ), core::as<float>( viewportHeight ) ) ) );
+            ctx.Bind( data.mTerrainDepthPipeline );
+            DrawPatches( ctx, b, nullptr );
+            ctx.EndRender();
+        } ) );
     }
 
     // The selected patches with positions only, as the depth pass and the actor masks draw them.

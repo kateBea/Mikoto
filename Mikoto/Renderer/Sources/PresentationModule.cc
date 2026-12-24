@@ -79,22 +79,20 @@ namespace mikoto::renderer {
 
         // Export a sampled-ready image for ImGui or another view's material.
         // Presentation copies restore this layout, keeping graph history valid.
-        {
-            const auto& presentData{ graph.GetData<PresentationPassData>() };
+        const auto& presentData{ graph.GetData<PresentationPassData>() };
 
-            // A general task: it records nothing, it only declares every consumer's stage.
-            auto task{ FGTask::General( "ResourceTransition" ) };
+        // A general task: it records nothing, it only declares every consumer's stage.
+        auto task{ FGTask::General( "ResourceTransition" ) };
 
-            task.Reads( FGPipelineStage::ePixelShader, presentData.mColorImage )
-                .Reads( FGPipelineStage::eComputeShader, presentData.mColorImage );
+        task.Reads( FGPipelineStage::ePixelShader, presentData.mColorImage )
+            .Reads( FGPipelineStage::eComputeShader, presentData.mColorImage );
 
-            if ( rayTracingConsumers ) {
-                task.Reads( FGPipelineStage::eRayTracingShader, presentData.mColorImage );
-            }
-
-            graph.AddTask( task.Executes( []( GeneralContext&, core::Blackboard& ) {
-            } ) );
+        if ( rayTracingConsumers ) {
+            task.Reads( FGPipelineStage::eRayTracingShader, presentData.mColorImage );
         }
+
+        graph.AddTask( task.Executes( []( GeneralContext&, core::Blackboard& ) {
+        } ) );
     }
 
     auto PresentationModule::RegisterRadianceExport( FrameGraph& graph ) -> void {
@@ -344,193 +342,191 @@ namespace mikoto::renderer {
                 .PushShader( "DlssDebug_Frag.slang", FGStageType::ePixel ) );
         }
 
-        {
-            const auto &presentData{ graph.GetData<PresentationPassData>() };
-            const auto *rays{ graph.TryGetData<RayTracingInfo>() };
+        const auto &presentData{ graph.GetData<PresentationPassData>() };
+        const auto *rays{ graph.TryGetData<RayTracingInfo>() };
 
-            auto task{ FGTask::Raster( "FinalImage_Resolve" ) };
+        auto task{ FGTask::Raster( "FinalImage_Resolve" ) };
 
-            // NRD alone provides a validation attachment. Declare its read
-            // when allocated; readiness is updated later during filtering.
-            if ( const auto *denoiser{ graph.TryGetData<DenoiserModuleInfo>() };
-                 denoiser && denoiser->mValidation.mHandle != FGResourceManager::kInvalidResourceHandle ) {
-                task.Reads( denoiser->mValidation );
+        // NRD alone provides a validation attachment. Declare its read
+        // when allocated; readiness is updated later during filtering.
+        if ( const auto *denoiser{ graph.TryGetData<DenoiserModuleInfo>() };
+             denoiser && denoiser->mValidation.mHandle != FGResourceManager::kInvalidResourceHandle ) {
+            task.Reads( denoiser->mValidation );
+        }
+
+        if ( rays ) {
+            for ( auto texture: rays->mReconstruction.GetTextures() ) {
+                if ( texture.mHandle ) {
+                    task.Reads( texture );
+                }
             }
+        }
+
+        if ( source.mHandle != FGResourceManager::kInvalidResourceHandle ) {
+            task.Reads( source );
 
             if ( rays ) {
-                for ( auto texture: rays->mReconstruction.GetTextures() ) {
-                    if ( texture.mHandle ) {
-                        task.Reads( texture );
-                    }
+                task.Reads( rays->mAmbientOcclusion );
+            }
+        }
+        else {
+            // Declare all selectable sources up front. Output selection
+            // can then change without rebuilding the graph, while each
+            // source still receives the required read synchronization.
+            const auto &prePassData{ graph.GetData<PrepassModuleInfo>() };
+            const auto &shadingPassData{ graph.GetData<GeomShadingModuleInfo>() };
+            const auto &displayEffectsData{ graph.GetData<DisplayEffectsModuleInfo>() };
+            const auto &postProcessData{ graph.GetData<PostProcessModuleInfo>() };
+
+            const FGTextureHandle sources[]{
+                prePassData.mGBufferPositionTarget,
+                prePassData.mGBufferNormalTarget,
+                prePassData.mGBufferColorTarget,
+                prePassData.mGBufferEmissiveTarget,
+
+                displayEffectsData.mVignetteCompositeTarget,
+                postProcessData.mScreenSpaceAoTarget,
+
+                graph.GetData<WireframeData>().mColorImage,
+                graph.GetData<OverdrawDebugViewData>().mColorImage,
+                graph.GetData<MeshletDebugViewData>().mColorImage,
+
+                shadingPassData.mTonemapColor,
+                shadingPassData.mColorImage,
+
+                postProcessData.mBeforeToneMapping.mColorImage,
+                postProcessData.mAfterToneMapping.mColorImage,
+
+                prePassData.mDepthPrepassColorTarget,
+                rays ? rays->mAmbientOcclusion : FGTextureHandle{},
+                prePassData.mPrepassDepthTarget,
+            };
+
+            for ( const auto handle: sources ) {
+                if ( handle.mHandle != FGResourceManager::kInvalidResourceHandle ) {
+                    task.Reads( handle );
                 }
             }
 
-            if ( source.mHandle != FGResourceManager::kInvalidResourceHandle ) {
-                task.Reads( source );
+            // Debug presentation reads the culling result on the GPU. Declare
+            // its compute-to-fragment dependency even though the heatmap
+            // pipeline is selected only when that output is requested.
+            task.Reads( prePassData.mClusterBuffer )
+                .Reads( prePassData.mLightsBuffer )
+                .Reads( graph.GetData<CameraModuleInfo>().mCameraData );
 
-                if ( rays ) {
-                    task.Reads( rays->mAmbientOcclusion );
-                }
+            // The decal heatmap reads the decals' cluster lists the same way.
+            ReadDecals( task, graph );
+        }
+
+        task.ColorAttachment( presentData.mColorImage );
+
+        graph.AddTask( task.Executes( [this, source, ssaoDebugPipeline, reconstructionDebugPipeline]( RasterContext& ctx, core::Blackboard& b ) {
+            const auto& presentData{ b.Get<PresentationPassData>() };
+            const auto& geometryData{ b.Get<GeometrySceneInfo>() };
+
+            const bool fixedSource{ source.mHandle != FGResourceManager::kInvalidResourceHandle };
+            const bool decalHeatmap{ mPresentTarget == FinalImageType::eDecalClusterHeatmap || mPresentTarget == FinalImageType::eDecalClusterHeatmapOverlay };
+            const bool contribution{ mPresentTarget == FinalImageType::eLightContribution || mPresentTarget == FinalImageType::eLightContributionOverlay };
+            const bool heatmapOverlay{ mPresentTarget == FinalImageType::eClusterHeatmapOverlay || mPresentTarget == FinalImageType::eDecalClusterHeatmapOverlay ||
+                mPresentTarget == FinalImageType::eLightContributionOverlay };
+            const bool heatmap{ !fixedSource && ( mPresentTarget == FinalImageType::eClusterHeatmap || mPresentTarget == FinalImageType::eClusterHeatmapOverlay ||
+                mPresentTarget == FinalImageType::eClusterGrid || decalHeatmap || contribution ) };
+            const bool rayAoDebug{ mPresentTarget == FinalImageType::eRayTracedAmbientOcclusion };
+            const bool denoiserDebug{ mPresentTarget == FinalImageType::eDenoiserValidation };
+            const bool reconstructionTarget{ mPresentTarget >= FinalImageType::eDlssNoisyColor && mPresentTarget <= FinalImageType::eDlssRoughness };
+            const bool reconstructionDebug{ reconstructionTarget && b.Contains<RayTracingInfo>() && b.Get<RayTracingInfo>().mReconstructionReady };
+            const bool ssaoDebug{ rayAoDebug || ( !fixedSource && mPresentTarget == FinalImageType::eSsao &&
+                b.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget.mHandle ) };
+
+            if ( reconstructionDebug ) {
+                struct Parameters {
+                    core::u32 mTexture{};
+                    core::u32 mSampler{};
+                    core::u32 mMode{};
+                } parameters{
+                    .mTexture = ctx.GetSRV( GetTargetImage( b ) ),
+                    .mSampler = ctx.GetSampler( geometryData.mBasicSampler ),
+                    .mMode = static_cast<core::u32>( mPresentTarget ) - static_cast<core::u32>( FinalImageType::eDlssNoisyColor ),
+                };
+                ctx.SetParameters( parameters );
+            }
+            else if ( heatmap ) {
+                const auto& prepass{ b.Get<PrepassModuleInfo>() };
+                const auto* decals{ b.TryGet<DecalModuleInfo>() };
+                struct HeatmapParams {
+                    SPointer mClusters{};
+                    SPointer mCamera{};
+                    core::float4 mGridSize{};
+                    core::u32 mSceneTexture{};
+                    core::u32 mDepthTexture{};
+                    core::u32 mSampler{};
+                    core::u32 mClusterCount{};
+                    core::u32 mMode{};
+                    core::f32 mOpacity{ 0.55f };
+                    core::u32 mSource{};// ClusterHeatmapSource
+                    core::u32 mPadding{};
+                    core::u64 mDecals{};// the DecalFrame: count its cluster lists instead of the lights'
+                    SPointer mLights{};// the light list, tested per pixel by the contribution view
+                    core::u32 mActiveLightCount{};
+                    core::u32 mPadding2{};
+                } params{
+                    .mClusters = ctx.GetAddress( prepass.mClusterBuffer ),
+                    .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
+                    .mGridSize = prepass.mGridSize,
+                    .mSceneTexture = ctx.GetSRV( GetTargetImage( b ) ),
+                    .mDepthTexture = ctx.GetSRV( prepass.mPrepassDepthTarget ),
+                    .mSampler = ctx.GetSampler( geometryData.mBasicSampler ),
+                    .mClusterCount = prepass.mClusterCount,
+                    .mMode = static_cast<core::u32>( mPresentTarget == FinalImageType::eClusterGrid ? ClusterVisualizationMode::eGrid :
+                        heatmapOverlay ? ClusterVisualizationMode::eOverlay : ClusterVisualizationMode::eHeatmap ),
+                    .mSource = static_cast<core::u32>( decalHeatmap ? ClusterHeatmapSource::eDecals :
+                        contribution ? ClusterHeatmapSource::eLightContribution : ClusterHeatmapSource::eLights ),
+                    .mDecals = decalHeatmap && decals ? ctx.GetAddress( decals->mFrame ) : 0,
+                    .mLights = ctx.GetAddress( prepass.mLightsBuffer ),
+                    .mActiveLightCount = prepass.mActiveLightCount,
+                };
+                ctx.SetParameters( params );
             }
             else {
-                // Declare all selectable sources up front. Output selection
-                // can then change without rebuilding the graph, while each
-                // source still receives the required read synchronization.
-                const auto &prePassData{ graph.GetData<PrepassModuleInfo>() };
-                const auto &shadingPassData{ graph.GetData<GeomShadingModuleInfo>() };
-                const auto &displayEffectsData{ graph.GetData<DisplayEffectsModuleInfo>() };
-                const auto &postProcessData{ graph.GetData<PostProcessModuleInfo>() };
-
-                const FGTextureHandle sources[]{
-                    prePassData.mGBufferPositionTarget,
-                    prePassData.mGBufferNormalTarget,
-                    prePassData.mGBufferColorTarget,
-                    prePassData.mGBufferEmissiveTarget,
-
-                    displayEffectsData.mVignetteCompositeTarget,
-                    postProcessData.mScreenSpaceAoTarget,
-
-                    graph.GetData<WireframeData>().mColorImage,
-                    graph.GetData<OverdrawDebugViewData>().mColorImage,
-                    graph.GetData<MeshletDebugViewData>().mColorImage,
-
-                    shadingPassData.mTonemapColor,
-                    shadingPassData.mColorImage,
-
-                    postProcessData.mBeforeToneMapping.mColorImage,
-                    postProcessData.mAfterToneMapping.mColorImage,
-
-                    prePassData.mDepthPrepassColorTarget,
-                    rays ? rays->mAmbientOcclusion : FGTextureHandle{},
-                    prePassData.mPrepassDepthTarget,
+                struct DrawParams {
+                    core::u32 mTextureIndex{};
+                    core::u32 mSamplerIndex{};
+                } params{
+                    .mTextureIndex = ctx.GetSRV( fixedSource && !rayAoDebug && !denoiserDebug && !reconstructionTarget ? source : GetTargetImage( b ) ),
+                    .mSamplerIndex = ctx.GetSampler( geometryData.mBasicSampler )
                 };
-
-                for ( const auto handle: sources ) {
-                    if ( handle.mHandle != FGResourceManager::kInvalidResourceHandle ) {
-                        task.Reads( handle );
-                    }
-                }
-
-                // Debug presentation reads the culling result on the GPU. Declare
-                // its compute-to-fragment dependency even though the heatmap
-                // pipeline is selected only when that output is requested.
-                task.Reads( prePassData.mClusterBuffer )
-                    .Reads( prePassData.mLightsBuffer )
-                    .Reads( graph.GetData<CameraModuleInfo>().mCameraData );
-
-                // The decal heatmap reads the decals' cluster lists the same way.
-                ReadDecals( task, graph );
+                ctx.SetParameters( params );
             }
 
-            task.ColorAttachment( presentData.mColorImage );
+            const auto dimensions{ InferDimensions( mResolution ) };
 
-            graph.AddTask( task.Executes( [this, source, ssaoDebugPipeline, reconstructionDebugPipeline]( RasterContext& ctx, core::Blackboard& b ) {
-                const auto& presentData{ b.Get<PresentationPassData>() };
-                const auto& geometryData{ b.Get<GeometrySceneInfo>() };
+            const auto graphicsState{ RenderBeginDescription{}
+                .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
+                .AddRenderTarget( presentData.mColorImage, renderer::rhi::Color{ .0f }, renderer::rhi::LoadOp::eClear ) };
+            ctx.BeginRender( graphicsState );
 
-                const bool fixedSource{ source.mHandle != FGResourceManager::kInvalidResourceHandle };
-                const bool decalHeatmap{ mPresentTarget == FinalImageType::eDecalClusterHeatmap || mPresentTarget == FinalImageType::eDecalClusterHeatmapOverlay };
-                const bool contribution{ mPresentTarget == FinalImageType::eLightContribution || mPresentTarget == FinalImageType::eLightContributionOverlay };
-                const bool heatmapOverlay{ mPresentTarget == FinalImageType::eClusterHeatmapOverlay || mPresentTarget == FinalImageType::eDecalClusterHeatmapOverlay ||
-                    mPresentTarget == FinalImageType::eLightContributionOverlay };
-                const bool heatmap{ !fixedSource && ( mPresentTarget == FinalImageType::eClusterHeatmap || mPresentTarget == FinalImageType::eClusterHeatmapOverlay ||
-                    mPresentTarget == FinalImageType::eClusterGrid || decalHeatmap || contribution ) };
-                const bool rayAoDebug{ mPresentTarget == FinalImageType::eRayTracedAmbientOcclusion };
-                const bool denoiserDebug{ mPresentTarget == FinalImageType::eDenoiserValidation };
-                const bool reconstructionTarget{ mPresentTarget >= FinalImageType::eDlssNoisyColor && mPresentTarget <= FinalImageType::eDlssRoughness };
-                const bool reconstructionDebug{ reconstructionTarget && b.Contains<RayTracingInfo>() && b.Get<RayTracingInfo>().mReconstructionReady };
-                const bool ssaoDebug{ rayAoDebug || ( !fixedSource && mPresentTarget == FinalImageType::eSsao &&
-                    b.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget.mHandle ) };
+            ctx.SetViewport( renderer::rhi::ViewportState{}
+                .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
 
-                if ( reconstructionDebug ) {
-                    struct Parameters {
-                        core::u32 mTexture{};
-                        core::u32 mSampler{};
-                        core::u32 mMode{};
-                    } parameters{
-                        .mTexture = ctx.GetSRV( GetTargetImage( b ) ),
-                        .mSampler = ctx.GetSampler( geometryData.mBasicSampler ),
-                        .mMode = static_cast<core::u32>( mPresentTarget ) - static_cast<core::u32>( FinalImageType::eDlssNoisyColor ),
-                    };
-                    ctx.SetParameters( parameters );
-                }
-                else if ( heatmap ) {
-                    const auto& prepass{ b.Get<PrepassModuleInfo>() };
-                    const auto* decals{ b.TryGet<DecalModuleInfo>() };
-                    struct HeatmapParams {
-                        SPointer mClusters{};
-                        SPointer mCamera{};
-                        core::float4 mGridSize{};
-                        core::u32 mSceneTexture{};
-                        core::u32 mDepthTexture{};
-                        core::u32 mSampler{};
-                        core::u32 mClusterCount{};
-                        core::u32 mMode{};
-                        core::f32 mOpacity{ 0.55f };
-                        core::u32 mSource{};// ClusterHeatmapSource
-                        core::u32 mPadding{};
-                        core::u64 mDecals{};// the DecalFrame: count its cluster lists instead of the lights'
-                        SPointer mLights{};// the light list, tested per pixel by the contribution view
-                        core::u32 mActiveLightCount{};
-                        core::u32 mPadding2{};
-                    } params{
-                        .mClusters = ctx.GetAddress( prepass.mClusterBuffer ),
-                        .mCamera = ctx.GetAddress( b.Get<CameraModuleInfo>().mCameraData ),
-                        .mGridSize = prepass.mGridSize,
-                        .mSceneTexture = ctx.GetSRV( GetTargetImage( b ) ),
-                        .mDepthTexture = ctx.GetSRV( prepass.mPrepassDepthTarget ),
-                        .mSampler = ctx.GetSampler( geometryData.mBasicSampler ),
-                        .mClusterCount = prepass.mClusterCount,
-                        .mMode = static_cast<core::u32>( mPresentTarget == FinalImageType::eClusterGrid ? ClusterVisualizationMode::eGrid :
-                            heatmapOverlay ? ClusterVisualizationMode::eOverlay : ClusterVisualizationMode::eHeatmap ),
-                        .mSource = static_cast<core::u32>( decalHeatmap ? ClusterHeatmapSource::eDecals :
-                            contribution ? ClusterHeatmapSource::eLightContribution : ClusterHeatmapSource::eLights ),
-                        .mDecals = decalHeatmap && decals ? ctx.GetAddress( decals->mFrame ) : 0,
-                        .mLights = ctx.GetAddress( prepass.mLightsBuffer ),
-                        .mActiveLightCount = prepass.mActiveLightCount,
-                    };
-                    ctx.SetParameters( params );
-                }
-                else {
-                    struct DrawParams {
-                        core::u32 mTextureIndex{};
-                        core::u32 mSamplerIndex{};
-                    } params{
-                        .mTextureIndex = ctx.GetSRV( fixedSource && !rayAoDebug && !denoiserDebug && !reconstructionTarget ? source : GetTargetImage( b ) ),
-                        .mSamplerIndex = ctx.GetSampler( geometryData.mBasicSampler )
-                    };
-                    ctx.SetParameters( params );
-                }
+            // Debug views select their own fragment shaders within the existing presentation draw.
+            auto pipeline{ presentData.mPipeline };
 
-                const auto dimensions{ InferDimensions( mResolution ) };
+            if ( reconstructionDebug ) {
+                pipeline = reconstructionDebugPipeline;
+            }
+            else if ( heatmap ) {
+                pipeline = presentData.mClusterHeatmapPipeline;
+            }
+            else if ( ssaoDebug ) {
+                pipeline = ssaoDebugPipeline;
+            }
 
-                const auto graphicsState{ RenderBeginDescription{}
-                    .SetRenderArea( renderer::rhi::Rect{ core::as<core::i32>( dimensions.first ), core::as<core::i32>( dimensions.second ) } )
-                    .AddRenderTarget( presentData.mColorImage, renderer::rhi::Color{ .0f }, renderer::rhi::LoadOp::eClear ) };
-                ctx.BeginRender( graphicsState );
+            ctx.Bind( pipeline );
+            ctx.Draw( 3 );
 
-                ctx.SetViewport( renderer::rhi::ViewportState{}
-                    .AddViewportAndScissorRect( renderer::rhi::Viewport( core::as<core::f32>( dimensions.first ), core::as<core::f32>( dimensions.second ) ) ) );
-
-                // Debug views select their own fragment shaders within the existing presentation draw.
-                auto pipeline{ presentData.mPipeline };
-
-                if ( reconstructionDebug ) {
-                    pipeline = reconstructionDebugPipeline;
-                }
-                else if ( heatmap ) {
-                    pipeline = presentData.mClusterHeatmapPipeline;
-                }
-                else if ( ssaoDebug ) {
-                    pipeline = ssaoDebugPipeline;
-                }
-
-                ctx.Bind( pipeline );
-                ctx.Draw( 3 );
-
-                ctx.EndRender();
-            } ) );
-        }
+            ctx.EndRender();
+        } ) );
 
 
     }

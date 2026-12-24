@@ -35,6 +35,7 @@
 #include <Text/LocalizationService.hh>
 
 #include <ImGui/IconsMaterialDesign.h>
+#include <ImGui/IconsMaterialDesignIcons.h>
 #include <ImGui/ImGuiWidget.hh>
 #include <ImGui/Utility.hh>
 
@@ -99,7 +100,7 @@ namespace mikoto::editor {
         { .mIcon = ICON_MD_DIAMOND, .mKey = "gemini", .mName = "Gemini CLI", .mCommand = "gemini --experimental-acp" },
         { .mIcon = ICON_MD_DATA_OBJECT, .mKey = "opencode", .mName = "OpenCode", .mCommand = "opencode acp" },
         { .mIcon = ICON_MD_EDIT_NOTE, .mKey = "cursor", .mName = "Cursor", .mCommand = "cursor-agent acp" },
-        { .mIcon = ICON_MD_SMART_TOY, .mKey = "custom", .mLabelKey = "assistant_panel_agent_custom" },
+        { .mIcon = ICON_MDI_ROBOT, .mKey = "custom", .mLabelKey = "assistant_panel_agent_custom" },
     } };
 
     struct AssistantTip {
@@ -851,13 +852,13 @@ namespace mikoto::editor {
                 ImGui::TextUnformatted( name.data(), name.data() + name.size() );
                 ImGui::TableNextColumn();
 
-                if ( ImGui::SmallButton( WithIcon( ICON_MD_SAVE, MKT_LOC( "assistant_panel_write_config" ) ).c_str() ) ) {
+                if ( imgui::widget::IconLabelButton( "WriteConfig", ICON_MD_SAVE, MKT_LOC( "assistant_panel_write_config" ), false, { 0.0f, ImGui::GetFrameHeight() } ) ) {
                     ( void )mMcp->WriteClientConfig( client, mConnectStatus );
                 }
 
                 ImGui::TableNextColumn();
 
-                if ( ImGui::SmallButton( WithIcon( ICON_MD_CONTENT_COPY, MKT_LOC( "assistant_panel_copy_config" ) ).c_str() ) ) {
+                if ( imgui::widget::IconLabelButton( "CopyConfig", ICON_MD_CONTENT_COPY, MKT_LOC( "assistant_panel_copy_config" ), false, { 0.0f, ImGui::GetFrameHeight() } ) ) {
                     ImGui::SetClipboardText( mMcp->GetClientConfigText( client ).c_str() );
                     mConnectStatus = MKT_LOC( "assistant_panel_copied" ).c_str();
                 }

@@ -562,10 +562,9 @@ namespace mikoto::imgui::widget {
         return true;
     }
 
-    // Draws one icon glyph with its visible bounds centered in [min, max]. Glyph bounds include
-    // the merged icon font's baseline offset, so centering them looks right where the text
-    // line box would not.
-    static auto DrawCenteredIcon( core::cstr icon, const ImVec2 min, const ImVec2 max ) -> void {
+    // Glyph bounds include the merged icon font's baseline offset, so centering them looks right
+    // where the text line box would not.
+    auto DrawCenteredIcon( core::cstr icon, const ImVec2 min, const ImVec2 max ) -> void {
         unsigned int codepoint{};
         ImTextCharFromUtf8( &codepoint, icon, nullptr );
         auto* baked{ ImGui::GetFontBaked() };

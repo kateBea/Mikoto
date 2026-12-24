@@ -19,6 +19,7 @@
 #include <glm/glm.hpp>
 
 #include <Application/EditorState.hh>
+#include <Application/SceneUndo.hh>
 #include <Application/TerrainPaths.hh>
 #include <Application/TerrainTiles.hh>
 #include <Application/TerrainTools.hh>
@@ -86,6 +87,24 @@ namespace mikoto::editor {
             .mLayers = landscape.GetEditLayers(),
             .mSurface = landscape.GetSurfaceSettings(),
         };
+    }
+
+    auto CreateTerrain( EditorState &state, scene::Actor *parent ) -> scene::Actor * {
+        if ( !state.mActiveScene ) {
+            return nullptr;
+        }
+
+        auto *terrain{ state.mActiveScene->CreateActor( scene::ActorCreateInfo{
+            .mRoot = parent,
+            .mName = MKT_LOC( "hierarchy_terrain" ).c_str(),
+            .mEntityType = scene::ActorType::eTerrain } ) };
+
+        if ( terrain ) {
+            RecordCreatedActor( state, *terrain );
+            state.SelectEntity( terrain );
+        }
+
+        return terrain;
     }
 
     TerrainEditCommand::TerrainEditCommand( const u64 actor, TerrainSnapshot before, TerrainSnapshot after )

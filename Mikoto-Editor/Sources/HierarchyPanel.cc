@@ -53,6 +53,7 @@
 #include <Application/EditorPaths.hh>
 #include <Application/EditorState.hh>
 #include <Application/SceneUndo.hh>
+#include <Application/TagsAndLayersEditor.hh>
 
 #include <Memory/Allocator.hh>
 
@@ -77,12 +78,208 @@ namespace mikoto::editor {
 
     static constexpr core::cstr kEntityDragPayload{ "MIKOTO_ENTITY" };
 
-    // The columns after the name and the components: one switch each, this many text lines wide.
-    static constexpr int kPickableColumn{ 2 };
-    static constexpr int kVisibilityColumn{ 3 };
-    static constexpr int kColumnCount{ 4 };
-    static constexpr core::f32 kToggleColumnLines{ 2.0f };
-    static constexpr core::f32 kUnpickableAlpha{ 0.3f };
+    // The columns, from left to right. The components stay hidden until the headings' menu shows them.
+    static constexpr int kVisibilityColumn{ 0 };
+    static constexpr int kNameColumn{ 1 };
+    static constexpr int kStaticColumn{ 2 };
+    static constexpr int kLockedColumn{ 3 };
+    static constexpr int kLayerColumn{ 4 };
+    static constexpr int kTagColumn{ 5 };
+    static constexpr int kComponentsColumn{ 6 };
+    static constexpr int kColumnCount{ 7 };
+
+    // Their widths, in heights of the text. The name takes what the others leave, and never less than its own.
+    static constexpr core::f32 kIconWidth{ 1.6f };
+    static constexpr core::f32 kNameMinimumWidth{ 11.0f };
+    static constexpr core::f32 kLayerWidth{ 5.4f };
+    static constexpr core::f32 kTagWidth{ 4.6f };
+
+    // How much further in an actor is than the one above it, in heights of the text.
+    static constexpr core::f32 kIndentWidth{ 0.9f };
+
+    // The tick box of a static or locked actor: its size and corners, in heights of the text.
+    static constexpr core::f32 kTickBoxSize{ 0.82f };
+    static constexpr core::f32 kTickBoxRounding{ 0.15f };
+
+    // How strong a switch at rest shows, in the row under the mouse only. The accent color of a selected row takes more.
+    static constexpr core::f32 kIdleSwitchAlpha{ 0.35f };
+    static constexpr core::f32 kSelectedSwitchAlpha{ 0.6f };
+
+    // The dark text color behind a list in a selected row, at rest and under the mouse.
+    static constexpr core::f32 kSelectedListAlpha{ 0.12f };
+    static constexpr core::f32 kSelectedListHoveredAlpha{ 0.24f };
+
+    // The bar around the add button and the search field, at the default font size.
+    static constexpr core::f32 kSearchBarInset{ 3.0f };
+    static constexpr core::f32 kSearchBarRounding{ 4.0f };
+
+    // The rounded bar behind a heading: brighter under the mouse.
+    static auto GetBarColor( const ImGuiCol color, const bool hovered ) -> ImU32 {
+        return ImGui::GetColorU32( hovered ? ImGuiCol_HeaderHovered : color );
+    }
+
+    // A heading that opens and closes, as wide as the rows below it: ImGui's own framed ones reach past them.
+    static auto DrawSectionHeading( const core::cstr label ) -> bool {
+        const auto minimum{ ImGui::GetCursorScreenPos() };
+        const ImVec2 maximum{ minimum.x + ImGui::GetContentRegionAvail().x, minimum.y + ImGui::GetFrameHeight() };
+        const bool hovered{ ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect( minimum, maximum ) };
+        ImGui::GetWindowDrawList()->AddRectFilled( minimum, maximum, GetBarColor( ImGuiCol_Header, hovered ), ImGui::GetStyle().FrameRounding );
+
+        const imgui::ImGuiScopedColor hoveredColor{ ImGuiCol_HeaderHovered, ImVec4{} };
+        const imgui::ImGuiScopedColor activeColor{ ImGuiCol_HeaderActive, ImVec4{} };
+        return ImGui::TreeNodeEx( label, ImGuiTreeNodeFlags_FramePadding | ImGuiTreeNodeFlags_SpanAvailWidth );
+    }
+
+    // Which columns a panel has room for, and how wide they are without their padding.
+    struct HierarchyColumns {
+        eastl::array<float, kColumnCount> mWidths{};
+        eastl::array<bool, kColumnCount> mFits{};
+        bool mShowsWords{}; // Icons stand for Static and Locked otherwise.
+    };
+
+    // The name goes first: the columns it leaves no room for hide until the panel is wider.
+    MKT_NODISCARD static auto FitColumns( const float available ) -> HierarchyColumns {
+        // The first to go comes first.
+        constexpr eastl::array<int, 3> kOptionalColumns{ kComponentsColumn, kTagColumn, kLayerColumn };
+
+        const auto &style{ ImGui::GetStyle() };
+        const float lineHeight{ ImGui::GetTextLineHeight() };
+        const float icon{ lineHeight * kIconWidth };
+        const auto getWordWidth{ [&style]( const core::cstr key ) {
+            return ImGui::CalcTextSize( MKT_LOC( key ).c_str() ).x + style.CellPadding.x;
+        } };
+
+        HierarchyColumns columns{};
+        columns.mFits.fill( true );
+        columns.mWidths = { icon, lineHeight * kNameMinimumWidth, icon, icon, lineHeight * kLayerWidth, lineHeight * kTagWidth, getWordWidth( "hierarchy_components" ) };
+
+        // Those the user hid in the headings' menu need no room.
+        const auto *table{ ImGui::GetCurrentTable() };
+        const auto getSpare{ [&columns, &style, table, available] {
+            float spare{ available };
+
+            for ( int column{}; column < kColumnCount; ++column ) {
+                if ( columns.mFits[column] && table->Columns[column].IsUserEnabled ) {
+                    spare -= columns.mWidths[column] + 2.0f * style.CellPadding.x;
+                }
+            }
+
+            return spare;
+        } };
+
+        for ( const int column: kOptionalColumns ) {
+            columns.mFits[column] = getSpare() >= 0.0f;
+        }
+
+        auto words{ columns };
+        words.mShowsWords = true;
+        words.mWidths[kStaticColumn] = getWordWidth( "inspector_static" );
+        words.mWidths[kLockedColumn] = getWordWidth( "hierarchy_locked" );
+        eastl::swap( columns, words );
+
+        return getSpare() >= 0.0f ? columns : words;
+    }
+
+    // Declares the columns of the current table, @p available wide.
+    static auto SetupColumns( const float available ) -> HierarchyColumns {
+        constexpr eastl::array<core::cstr, kColumnCount> kNames{
+            "hierarchy_visibility", "hierarchy_name", "inspector_static", "hierarchy_locked", "inspector_layer", "inspector_tag", "hierarchy_components"
+        };
+        constexpr eastl::array<ImGuiTableColumnFlags, kColumnCount> kFlags{
+            ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoResize,
+            ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_NoHide,
+            ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoResize,
+            ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoResize,
+            ImGuiTableColumnFlags_WidthFixed,
+            ImGuiTableColumnFlags_WidthFixed,
+            ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_DefaultHide
+        };
+
+        const auto columns{ FitColumns( available ) };
+        auto *table{ ImGui::GetCurrentTable() };
+        float spare{ available };
+
+        for ( int column{}; column < kColumnCount; ++column ) {
+            // Not the user's choice, so the headings' menu keeps its own.
+            const ImGuiTableColumnFlags hidden{ columns.mFits[column] ? ImGuiTableColumnFlags_None : ImGuiTableColumnFlags_Disabled };
+            const float width{ column == kNameColumn ? 0.0f : columns.mWidths[column] };
+            ImGui::TableSetupColumn( MKT_LOC( kNames[column] ).c_str(), kFlags[column] | hidden, width );
+
+            if ( columns.mFits[column] && table->Columns[column].IsUserEnabled ) {
+                spare -= columns.mWidths[column] + 2.0f * ImGui::GetStyle().CellPadding.x;
+            }
+        }
+
+        // A column can be dragged wider, but not into the room of the name.
+        for ( const int column: { kLayerColumn, kTagColumn, kComponentsColumn } ) {
+            auto &request{ table->Columns[column].WidthRequest };
+
+            if ( columns.mFits[column] && table->Columns[column].IsUserEnabled ) {
+                request = eastl::min( request, columns.mWidths[column] + eastl::max( spare, 0.0f ) );
+                spare -= eastl::max( request - columns.mWidths[column], 0.0f );
+            }
+        }
+
+        return columns;
+    }
+
+    // A list in a table cell: flat, with a small arrow. Without a frame, only the mouse shows that it is one.
+    static auto BeginCellCombo( const core::cstr id, const core::cstr preview, const bool showFrame, const bool isSelected ) -> bool {
+        const auto minimum{ ImGui::GetCursorScreenPos() };
+        const float width{ ImMax( ImGui::GetContentRegionAvail().x, 1.0f ) };
+        const float height{ ImGui::GetFrameHeight() };
+        ImGui::SetNextItemWidth( width );
+
+        const imgui::ImGuiScopedStyleVar border{ ImGuiStyleVar_FrameBorderSize, 0.0f };
+        const auto &accentText{ imgui::GetColor( imgui::ThemeColor::eAccentText ) };
+        const auto shade{ [&accentText]( const float opacity ) {
+            return ImVec4{ accentText.x, accentText.y, accentText.z, accentText.w * opacity };
+        } };
+
+        // Only for the cell: the open list looks like any other.
+        const imgui::ImGuiScopedColor text{ ImGuiCol_Text, isSelected ? accentText : ImGui::GetStyleColorVec4( ImGuiCol_Text ) };
+        const imgui::ImGuiScopedColor hovered{ ImGuiCol_FrameBgHovered, isSelected ? shade( kSelectedListHoveredAlpha ) : ImGui::GetStyleColorVec4( ImGuiCol_FrameBgHovered ) };
+        const imgui::ImGuiScopedColor frame{ ImGuiCol_FrameBg, !showFrame ? ImVec4{} : isSelected ? shade( kSelectedListAlpha ) : ImGui::GetStyleColorVec4( ImGuiCol_FrameBg ) };
+        const bool open{ ImGui::BeginCombo( id, preview, ImGuiComboFlags_NoArrowButton ) };
+
+        // The open list is a window of its own, so the arrow goes to the one below it.
+        if ( showFrame && !open && ImGui::IsItemVisible() ) {
+            imgui::widget::DrawCenteredIcon( ICON_MD_ARROW_DROP_DOWN, { minimum.x + width - height, minimum.y }, { minimum.x + width, minimum.y + height } );
+        }
+
+        return open;
+    }
+
+    // A ticked box in the middle of the cell for @p ticked, an empty one while the row is under the mouse.
+    static auto DrawTickBox( const core::cstr id, const bool ticked, const bool rowHovered, const bool isSelected ) -> bool {
+        const auto minimum{ ImGui::GetCursorScreenPos() };
+        const ImVec2 cell{ ImMax( ImGui::GetContentRegionAvail().x, 1.0f ), ImGui::GetFrameHeight() };
+        const bool clicked{ ImGui::InvisibleButton( id, cell ) };
+
+        if ( !ticked && !rowHovered ) {
+            return clicked;
+        }
+
+        const float side{ ImFloor( ImGui::GetFontSize() * kTickBoxSize ) };
+        const float rounding{ side * kTickBoxRounding };
+        const ImVec2 corner{ ImFloor( minimum.x + ( cell.x - side ) * 0.5f ), ImFloor( minimum.y + ( cell.y - side ) * 0.5f ) };
+        const ImVec2 end{ corner.x + side, corner.y + side };
+        auto *draw{ ImGui::GetWindowDrawList() };
+
+        if ( ticked ) {
+            const float inset{ ImFloor( side * 0.2f ) };
+            draw->AddRectFilled( corner, end, ImGui::GetColorU32( ImGuiCol_Text ), rounding );
+
+            // The color of the row shows through the box.
+            const auto check{ isSelected ? imgui::GetColorU32( imgui::ThemeColor::eAccent ) : ImGui::GetColorU32( ImGuiCol_WindowBg ) };
+            ImGui::RenderCheckMark( draw, { corner.x + inset, corner.y + inset }, check, side - 2.0f * inset );
+        }
+        else {
+            draw->AddRect( corner, end, ImGui::GetColorU32( ImGuiCol_Text, isSelected ? kSelectedSwitchAlpha : kIdleSwitchAlpha ), rounding );
+        }
+
+        return clicked;
+    }
 
     static auto GetHierarchyTypeLabel( scene::ActorType type ) -> const eastl::string & {
         constexpr eastl::array<core::cstr, core::as<core::usize>( scene::ActorType::eCount )> labels{
@@ -124,7 +321,7 @@ namespace mikoto::editor {
             { ICON_MD_VIEW_IN_AR, "fx_volume", entity.HasComponent<scene::PostProcessVolumeComponent>() },
             { ICON_MD_IMAGE, "component_menu_texture_render", entity.HasComponent<scene::TextureRenderComponent>() },
             { ICON_MD_LANDSCAPE, "hierarchy_terrain", entity.HasComponent<scene::LandscapeComponent>() },
-            { ICON_MD_WATER, "hierarchy_type_water", entity.HasComponent<scene::WaterRenderComponent>() },
+            { ICON_MDI_WATER, "hierarchy_type_water", entity.HasComponent<scene::WaterRenderComponent>(), true },
             { ICON_MD_WAVES, "water_simulation", entity.HasComponent<scene::WaterSimulationComponent>() },
             { ICON_MD_TIMELINE, "inspector_river", entity.HasComponent<scene::RiverComponent>() },
             { ICON_MD_CROP_FREE, "inspector_dry_area", entity.HasComponent<scene::DryAreaComponent>() },
@@ -554,7 +751,12 @@ namespace mikoto::editor {
         ImGui::PushID( static_cast<core::i32>( entityID >> 32 ) );
         ImGui::PushID( static_cast<core::i32>( entityID ) );
         ImGui::TableNextRow( ImGuiTableRowFlags_None, rowHeight );
-        const bool rowSubmitted{ ImGui::TableNextColumn() };
+        const bool rowSubmitted{ ImGui::TableSetColumnIndex( kNameColumn ) };
+
+        // By its bounds: a hovered switch or list would hide the row from ImGui's own test.
+        const auto *rowTable{ ImGui::GetCurrentTable() };
+        const ImRect rowBounds{ rowTable->WorkRect.Min.x, rowTable->RowPosY1, rowTable->WorkRect.Max.x, rowTable->RowPosY1 + rowHeight };
+        const bool rowHovered{ ImGui::IsWindowHovered() && rowBounds.Contains( ImGui::GetMousePos() ) };
 
         scene::Actor *currentSelection{ mEditorState->mSelectedEntity };
         const bool isGroup{ entity->HasComponent<scene::GroupComponent>() };
@@ -564,13 +766,15 @@ namespace mikoto::editor {
                                              mEditorState->mSelectedEntityIDs.end(), entityID ) != mEditorState->mSelectedEntityIDs.end() };
         const bool renaming{ mRenameEntityID == entityID };
         const ImVec4 normalText{ ImGui::GetStyleColorVec4( ImGuiCol_Text ) };
+        const bool fades{ !tagComponent.IsActive() && !thisEntityIsSelected };
 
         if ( thisEntityIsSelected ) {
+            ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eAccentText ) );
+
             // SpanAllColumns paints one gold selection across the complete entity row.
             ImGui::PushStyleColor( ImGuiCol_Header, imgui::GetColor( imgui::ThemeColor::eAccent ) );
             ImGui::PushStyleColor( ImGuiCol_HeaderHovered, imgui::GetColor( imgui::ThemeColor::eAccent ) );
             ImGui::PushStyleColor( ImGuiCol_HeaderActive, imgui::GetColor( imgui::ThemeColor::eAccent ) );
-            ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eAccentText ) );
         }
 
         const bool filteringByType{ mTypeFilter != scene::ActorType::eCount };
@@ -640,17 +844,26 @@ namespace mikoto::editor {
             }
         }
 
+        // A hidden actor's name is faint.
+        ImGui::PushStyleVar( ImGuiStyleVar_Alpha, fades ? ImGui::GetStyle().Alpha * ImGui::GetStyle().DisabledAlpha : ImGui::GetStyle().Alpha );
+
         const auto rowPosition{ ImGui::GetCursorScreenPos() };
         const auto &style{ ImGui::GetStyle() };
-        const float frameHeight{ ImGui::GetFrameHeight() };
-        const core::f32 indentation{ core::as<core::f32>( row.mDepth + 1 ) * style.IndentSpacing };
-        ImGui::Indent( indentation );
+        // The scene is a heading, so its actors line up with it.
+        const core::f32 indentWidth{ ImGui::GetTextLineHeight() * kIndentWidth };
+        const core::f32 indentation{ core::as<core::f32>( row.mDepth ) * indentWidth };
+        ImGui::SetCursorPosX( ImGui::GetCursorPosX() + indentation );
         ImGui::SetNextItemOpen( HasActiveFilter() || mExpandedEntities.contains( entityID ), ImGuiCond_Always );
         const ImVec2 labelStart{ ImGui::GetCursorScreenPos().x + ImGui::GetTreeNodeToLabelSpacing(),
             ImGui::GetCursorScreenPos().y + ImGui::GetStyle().FramePadding.y };
         const bool open{ isGroup && !isPrefab ? ImGui::TreeNodeEx( "##Entity", styleFlags, " " )
                                  : ImGui::TreeNodeEx( "##Entity", styleFlags, "%s %s", icon, renaming ? "" : tagComponent.GetTag().c_str() ) };
         const bool expanded{ open && !filteringByType };
+
+        // The lists opened from the row use these colors too, for their own items.
+        if ( thisEntityIsSelected ) {
+            ImGui::PopStyleColor( 3 );
+        }
 
         if ( isGroup && !isPrefab ) {
             const auto folder{ expanded ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER };
@@ -727,57 +940,30 @@ namespace mikoto::editor {
             DrawRenameInput( tagComponent, { labelStart.x + ImGui::CalcTextSize( nameIcon ).x + gap, rowPosition.y } );
         }
 
-        ImGui::Unindent( indentation );
+        ImGui::PopStyleVar();
 
         if ( isPrefab && !thisEntityIsSelected ) {
             ImGui::PopStyleColor();
         }
 
-        if ( ImGui::TableNextColumn() ) {
-            DrawHierarchyComponentIcons( *entity, normalText );
-        }
+        DrawSwitches( *entity, rowHovered, thisEntityIsSelected );
 
-        const auto getToggleSize{ [] { return ImVec2{ eastl::max( ImGui::GetContentRegionAvail().x, 1.0f ), ImGui::GetFrameHeight() }; } };
-        ImGui::PushStyleVar( ImGuiStyleVar_FrameBorderSize, 0.0f );
-        ImGui::PushStyleColor( ImGuiCol_Button, ImVec4{ 0, 0, 0, 0 } );
-        ImGui::PushStyleColor( ImGuiCol_ButtonHovered, ImVec4{ 0, 0, 0, 0 } );
-        ImGui::PushStyleColor( ImGuiCol_ButtonActive, ImVec4{ 0, 0, 0, 0 } );
+        {
+            // The lists and icons have colors of their own, also in a selected row.
+            const imgui::ImGuiScopedColor textColor{ ImGuiCol_Text, normalText };
+            DrawTagAndLayer( *entity, rowHovered, thisEntityIsSelected );
 
-        // A faded arrow: clicks in the Scene view go through the actor and those below it.
-        ImGui::TableNextColumn();
-        const bool pickable{ tagComponent.IsPickable() };
-        ImGui::PushStyleVar( ImGuiStyleVar_Alpha, pickable ? ImGui::GetStyle().Alpha : ImGui::GetStyle().Alpha * kUnpickableAlpha );
-
-        if ( imgui::widget::IconButton( "Pickable", ICON_FA_ARROW_POINTER, getToggleSize() ) ) {
-            const auto ids{ CollectActorTree( *mEditorState->mActiveScene, entityID ) };
-            const ScopedActorEdit edit{ *mEditorState, MKT_LOC( pickable ? "undo_make_unpickable" : "undo_make_pickable" ), ids };
-
-            for ( const auto id: ids ) {
-                mEditorState->mActiveScene->FindByID( id )->GetComponent<scene::TagComponent>().SetPickable( !pickable );
+            if ( ImGui::TableSetColumnIndex( kComponentsColumn ) ) {
+                DrawHierarchyComponentIcons( *entity, normalText );
             }
         }
 
-        ImGui::PopStyleVar();
-        imgui::widget::ItemTooltip( "%s", MKT_LOC( pickable ? "hierarchy_pickable" : "hierarchy_unpickable" ).c_str() );
-        imgui::SetCursorHandOnLastItemHovered();
-        ImGui::TableNextColumn();
-
-        if ( imgui::widget::IconButton( "Visibility", tagComponent.IsActive() ? ICON_MD_VISIBILITY : ICON_MD_VISIBILITY_OFF, getToggleSize() ) ) {
-            const core::u64 id{ tagComponent.GetGuid() };
-            const ScopedActorEdit edit{ *mEditorState, MKT_LOC( tagComponent.IsActive() ? "undo_hide" : "undo_show" ), eastl::span<const core::u64>{ &id, 1 } };
-            tagComponent.SetActive( !tagComponent.IsActive() );
-        }
-
-        ImGui::PopStyleColor( 3 );
-        ImGui::PopStyleVar();
-        imgui::SetCursorHandOnLastItemHovered();
-
         if ( thisEntityIsSelected ) {
-            ImGui::PopStyleColor( 4 );
+            ImGui::PopStyleColor();
         }
 
         // Finish every cell before measuring the row, so adjacent guides share their endpoints.
-        ImGui::TableSetColumnIndex( 0 );
+        ImGui::TableSetColumnIndex( kNameColumn );
         const auto *table{ ImGui::GetCurrentTable() };
         auto *draw{ ImGui::GetWindowDrawList() };
         const float guideX{ rowPosition.x + style.FramePadding.x + ImGui::GetFontSize() * 0.5f };
@@ -785,19 +971,131 @@ namespace mikoto::editor {
         constexpr float guideWidth{ 1.0f };
 
         // Pixel-aligned filled strips avoid the wider fringe of anti-aliased strokes.
-        for ( core::u32 depth{}; depth <= row.mDepth; ++depth ) {
-            const float x{ ImFloor( guideX + core::as<float>( depth ) * style.IndentSpacing ) };
+        // One from the arrow of each actor above.
+        for ( core::u32 depth{}; depth < row.mDepth; ++depth ) {
+            const float x{ ImFloor( guideX + core::as<float>( depth ) * indentWidth ) };
             draw->AddRectFilled( { x, ImFloor( table->RowPosY1 ) },
                 { x + guideWidth, ImFloor( table->RowPosY2 ) }, guideColor );
         }
 
-        const float branchY{ ImFloor( rowPosition.y + frameHeight * 0.5f ) };
-        draw->AddRectFilled(
-            { ImFloor( guideX + core::as<float>( row.mDepth ) * style.IndentSpacing ), branchY },
-            { ImFloor( rowPosition.x + indentation + style.FramePadding.x ), branchY + guideWidth }, guideColor );
+        ImGui::PopID();
+        ImGui::PopID();
+    }
 
-        ImGui::PopID();
-        ImGui::PopID();
+    auto HierarchyPanel::GetEditedActors( const core::u64 id ) const -> eastl::vector<core::u64> {
+        const auto &selected{ mEditorState->mSelectedEntityIDs };
+        eastl::vector<core::u64> ids{};
+
+        if ( eastl::find( selected.begin(), selected.end(), id ) == selected.end() ) {
+            ids.push_back( id );
+            return ids;
+        }
+
+        for ( const auto candidate: selected ) {
+            if ( mEditorState->mActiveScene->FindByID( candidate ) ) {
+                ids.push_back( candidate );
+            }
+        }
+
+        return ids;
+    }
+
+    auto HierarchyPanel::DrawSwitches( scene::Actor &entity, const bool rowHovered, const bool isSelected ) -> void {
+        auto &tag{ entity.GetComponent<scene::TagComponent>() };
+        const core::u64 id{ tag.GetGuid() };
+
+        if ( ImGui::TableSetColumnIndex( kVisibilityColumn ) ) {
+            const bool visible{ tag.IsActive() };
+            const ImVec2 size{ ImMax( ImGui::GetContentRegionAvail().x, 1.0f ), ImGui::GetFrameHeight() };
+
+            if ( ImGui::InvisibleButton( "Visibility", size ) ) {
+                const ScopedActorEdit edit{ *mEditorState, MKT_LOC( visible ? "undo_hide" : "undo_show" ), eastl::span<const core::u64>{ &id, 1 } };
+                tag.SetActive( !visible );
+            }
+
+            imgui::SetCursorHandOnLastItemHovered();
+
+            // Every hidden actor shows its eye, a visible one only under the mouse.
+            if ( !visible || rowHovered ) {
+                const float idle{ isSelected ? kSelectedSwitchAlpha : kIdleSwitchAlpha };
+                const imgui::ImGuiScopedStyleVar alpha{ ImGuiStyleVar_Alpha, visible ? ImGui::GetStyle().Alpha * idle : ImGui::GetStyle().Alpha };
+                imgui::widget::DrawCenteredIcon( visible ? ICON_MD_VISIBILITY : ICON_MD_VISIBILITY_OFF, ImGui::GetItemRectMin(), ImGui::GetItemRectMax() );
+            }
+        }
+
+        if ( ImGui::TableSetColumnIndex( kStaticColumn ) ) {
+            const bool isStatic{ tag.IsStatic() };
+
+            if ( DrawTickBox( "Static", isStatic, rowHovered, isSelected ) ) {
+                const auto ids{ GetEditedActors( id ) };
+                const ScopedActorEdit edit{ *mEditorState, MKT_LOC( "undo_set_static" ), ids };
+
+                for ( const auto actor: ids ) {
+                    mEditorState->mActiveScene->FindByID( actor )->GetComponent<scene::TagComponent>().SetStatic( !isStatic );
+                }
+            }
+
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_static_help" ).c_str() );
+            imgui::SetCursorHandOnLastItemHovered();
+        }
+
+        if ( ImGui::TableSetColumnIndex( kLockedColumn ) ) {
+            const bool pickable{ tag.IsPickable() };
+
+            if ( DrawTickBox( "Locked", !pickable, rowHovered, isSelected ) ) {
+                const auto ids{ CollectActorTree( *mEditorState->mActiveScene, id ) };
+                const ScopedActorEdit edit{ *mEditorState, MKT_LOC( pickable ? "undo_make_unpickable" : "undo_make_pickable" ), ids };
+
+                for ( const auto actor: ids ) {
+                    mEditorState->mActiveScene->FindByID( actor )->GetComponent<scene::TagComponent>().SetPickable( !pickable );
+                }
+            }
+
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( pickable ? "hierarchy_pickable" : "hierarchy_unpickable" ).c_str() );
+            imgui::SetCursorHandOnLastItemHovered();
+        }
+    }
+
+    auto HierarchyPanel::DrawTagAndLayer( scene::Actor &entity, const bool rowHovered, const bool isSelected ) -> void {
+        const auto &tag{ entity.GetComponent<scene::TagComponent>() };
+        const core::u64 id{ tag.GetGuid() };
+        auto &scene{ *mEditorState->mActiveScene };
+
+        if ( ImGui::TableSetColumnIndex( kLayerColumn ) ) {
+            const auto layer{ tag.GetLayer() };
+            const auto &name{ scene::ProjectTagsAndLayers::Get().mLayers[layer] };
+            const auto preview{ name.empty() ? string::Format( "{}", layer ) : name };
+
+            if ( BeginCellCombo( "##Layer", preview.c_str(), true, isSelected ) ) {
+                if ( const auto picked{ DrawLayerChoices( layer ) } ) {
+                    const auto ids{ GetEditedActors( id ) };
+                    const ScopedActorEdit edit{ *mEditorState, MKT_LOC( "undo_set_layer" ), ids };
+
+                    for ( const auto actor: ids ) {
+                        scene.FindByID( actor )->GetComponent<scene::TagComponent>().SetLayer( *picked );
+                    }
+                }
+
+                ImGui::EndCombo();
+            }
+        }
+
+        if ( ImGui::TableSetColumnIndex( kTagColumn ) ) {
+            const eastl::string current{ tag.GetActorTag() };
+
+            if ( BeginCellCombo( "##Tag", current.c_str(), rowHovered, isSelected ) ) {
+                if ( const auto picked{ DrawTagChoices( current ) } ) {
+                    const auto ids{ GetEditedActors( id ) };
+                    const ScopedActorEdit edit{ *mEditorState, MKT_LOC( "undo_set_tag" ), ids };
+
+                    for ( const auto actor: ids ) {
+                        scene.FindByID( actor )->GetComponent<scene::TagComponent>().SetActorTag( *picked );
+                    }
+                }
+
+                ImGui::EndCombo();
+            }
+        }
     }
 
     auto HierarchyPanel::OnEntityRightClickMenu( scene::Actor *entity ) -> void {
@@ -946,6 +1244,28 @@ namespace mikoto::editor {
     auto HierarchyPanel::DrawSearchBar() -> void {
         MKT_BEGIN_PROFILER();
 
+        const float scale{ ImGui::GetFontSize() / 17.0f };
+        const float inset{ kSearchBarInset * scale };
+        const auto buttonHeight{ ImGui::GetFrameHeight() };
+        const ImVec2 minimum{ ImGui::GetCursorScreenPos() };
+        const ImVec2 size{ ImGui::GetContentRegionAvail().x, buttonHeight + 2.0f * inset };
+
+        // One bar for all of it; what is on it has no frame of its own.
+        ImGui::GetWindowDrawList()->AddRectFilled( minimum, { minimum.x + size.x, minimum.y + size.y }, ImGui::GetColorU32( ImGuiCol_FrameBg ), kSearchBarRounding * scale );
+        ImGui::SetCursorScreenPos( { minimum.x + inset, minimum.y + inset } );
+
+        DrawSearchBarItems( size.x - 2.0f * inset );
+
+        ImGui::SetCursorScreenPos( minimum );
+        ImGui::Dummy( size );
+    }
+
+    auto HierarchyPanel::DrawSearchBarItems( const core::f32 width ) -> void {
+        const imgui::ImGuiScopedColor button{ ImGuiCol_Button, ImVec4{} };
+        const imgui::ImGuiScopedColor field{ ImGuiCol_FrameBg, ImVec4{} };
+        const imgui::ImGuiScopedStyleVar border{ ImGuiStyleVar_FrameBorderSize, 0.0f };
+        const core::f32 left{ ImGui::GetCursorPosX() };
+
         ImGui::BeginDisabled( !mEditorState->mActiveScene );
 
         if ( ImGui::Button( ICON_MD_ADD " " ICON_MD_EXPAND_MORE "##HierarchyAdd" ) ) {
@@ -966,6 +1286,17 @@ namespace mikoto::editor {
 
         const auto buttonHeight{ ImGui::GetFrameHeight() };
         const ImVec2 buttonSize{ buttonHeight, buttonHeight };
+        const core::f32 spacing{ ImGui::GetStyle().ItemSpacing.x };
+        const core::f32 searchWidth{ left + width - ImGui::GetCursorPosX() - 2.0f * ( buttonHeight + spacing ) };
+        const auto divider{ ImGui::GetCursorScreenPos() };
+        ImGui::GetWindowDrawList()->AddLine( { divider.x - spacing * 0.5f, divider.y + 2.0f },
+            { divider.x - spacing * 0.5f, divider.y + buttonHeight - 2.0f }, ImGui::GetColorU32( ImGuiCol_TableBorderLight ) );
+
+        if ( imgui::widget::SearchFilter( "##HierarchyPanelFilter", mSearchFilter, MKT_LOC( "hierarchy_search_filter" ), eastl::max( searchWidth, 1.0f ) ) ) {
+            mSearchDirty = mRowsDirty = true;
+        }
+
+        ImGui::SameLine();
 
         if ( imgui::widget::ToggleIconButton( "HierarchyFilter", ICON_MD_FILTER_ALT, mTypeFilter != scene::ActorType::eCount, buttonSize ) ) {
             ImGui::OpenPopup( "##HierarchyFilterMenu" );
@@ -1020,13 +1351,6 @@ namespace mikoto::editor {
             sortOption( SortOrder::eNameAscending, "hierarchy_sort_name_ascending" );
             sortOption( SortOrder::eNameDescending, "hierarchy_sort_name_descending" );
             ImGui::EndPopup();
-        }
-
-        ImGui::SameLine();
-
-        if ( imgui::widget::SearchFilter( "##HierarchyPanelFilter", mSearchFilter,
-                 MKT_LOC( "hierarchy_search_filter" ) ) ) {
-            mSearchDirty = mRowsDirty = true;
         }
     }
 
@@ -1220,14 +1544,7 @@ namespace mikoto::editor {
 
     auto HierarchyPanel::DrawTerrainMenu( scene::Actor *parent ) -> void {
         if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_terrain", "Terrain" ).c_str() ) ) {
-            if ( auto *terrain{ mEditorState->mActiveScene->CreateActor( scene::ActorCreateInfo{
-                     .mRoot = parent,
-                     .mName = MKT_LOC( "hierarchy_terrain" ).c_str(),
-                     .mEntityType = scene::ActorType::eTerrain } ) } ) {
-                RecordCreatedActor( *mEditorState, *terrain );
-                mEditorState->SelectEntity( terrain );
-                mRowsDirty = true;
-            }
+            mRowsDirty |= CreateTerrain( *mEditorState, parent ) != nullptr;
         }
     }
 
@@ -1326,9 +1643,14 @@ namespace mikoto::editor {
 
     HierarchyPanel::HierarchyPanel( const HierarchyPanelCreateInfo &createInfo )
         : Panel{ "Hierarchy", "Panel", createInfo.mGroup, createInfo.mIsToggleable },
-          mEditorState{ createInfo.mState } {
+          mEditorState{ createInfo.mState },
+          mScriptEditor{ *createInfo.mState } {
         MKT_BEGIN_PROFILER();
         mPanelHeaderName = imgui::widget::MakeIconTitle( ICON_MD_MERGE, mPanelName );
+    }
+
+    auto HierarchyPanel::GetScriptEditor() -> ScriptEditor & {
+        return mScriptEditor;
     }
 
     auto HierarchyPanel::RefreshProjectScripts() -> void {
@@ -1339,9 +1661,7 @@ namespace mikoto::editor {
             mScriptDirectory = directory;
             mScriptRequests.clear();
             mProjectScripts.clear();
-            mScriptEditorOpen = false;
-            mScriptFile.Reset();
-            mPendingScriptOpen = {};
+            mScriptEditor.CloseAll();
             mNextScriptRefresh = 0;
         }
 
@@ -1429,7 +1749,7 @@ namespace mikoto::editor {
                         if ( !path.IsEmpty() ) {
                             mNextScriptRefresh = 0;
                             RefreshProjectScripts();
-                            OpenScriptEditor( path );
+                            mScriptEditor.Open( path );
                         }
                     } catch ( const std::exception &error ) {
                         engine::RuntimeConsole::Get()->Error( error.what() );
@@ -1479,11 +1799,11 @@ namespace mikoto::editor {
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex( 0 );
             ImGui::PushID( value.c_str() );
-            const bool selected{ mScriptFile && mScriptFile->GetPath().GetAbsolute() == path.GetAbsolute() };
+            const bool selected{ mScriptEditor.IsShowing( path ) };
 
             if ( ImGui::Selectable( name.c_str(), selected, ImGuiSelectableFlags_AllowDoubleClick ) &&
                  ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) ) {
-                OpenScriptEditor( path );
+                mScriptEditor.Open( path );
             }
 
             if ( ImGui::BeginPopupContextItem( "ScriptRowMenu" ) ) {
@@ -1505,8 +1825,7 @@ namespace mikoto::editor {
             }
 
             ImGui::TableSetColumnIndex( 1 );
-            ImGui::TextUnformatted( scripting::ProjectScripts::IsLuaExtension( path.GetNormalizedExtension() ) ? "Lua" : path.GetNormalizedExtension() == "cpp" ? "C++"
-                                                                                                                            : "C#" );
+            ImGui::TextUnformatted( imgui::TextEditor::GetLanguageName( ScriptEditor::GetLanguage( path ) ) );
             ImGui::TableSetColumnIndex( 2 );
 
             if ( sourceFile && state == asset::AssetState::eFailed ) {
@@ -1523,7 +1842,8 @@ namespace mikoto::editor {
                 ImGui::TextDisabled( "%s", state == asset::AssetState::eQueued ? MKT_LOC( "hierarchy_queued" ).c_str() : MKT_LOC( "hierarchy_loading" ).c_str() );
             }
             else {
-                ImGui::TextDisabled( "%s", sourceFile ? MKT_LOC( "hierarchy_ready" ).c_str() : MKT_LOC( "hierarchy_assembly" ).c_str() );
+                // A header has nothing to load.
+                ImGui::TextDisabled( "%s", MKT_LOC( "hierarchy_ready" ).c_str() );
             }
 
             ImGui::PopID();
@@ -1536,220 +1856,74 @@ namespace mikoto::editor {
         }
     }
 
-    auto HierarchyPanel::OpenScriptEditor( const filesystem::Path &path ) -> void {
-        mPendingScriptOpen = {};
-        mScriptEditorOpen = true;
-        mFocusScriptEditor = true;
-
-        if ( mScriptFile && mScriptFile->GetPath().GetAbsolute() == path.GetAbsolute() ) {
-            return;
-        }
-
-        mScriptFile.Reset();
-        mScriptDiskText.clear();
-        mScriptEditor.SetText( {} );
-        mScriptEditor.SetReadOnly( true );
-        const auto extension{ path.GetNormalizedExtension() };
-
-        if ( !scripting::ProjectScripts::IsLuaExtension( extension ) && extension != "cs" && extension != "cpp" ) {
-            mScriptEditorError = MKT_LOC( "hierarchy_this_script_is_a_compiled_assembly_open_its_cs_source" ).c_str();
-            return;
-        }
-
-        try {
-            const auto key{ path.GetAbsolute() };
-            auto &request{ mScriptRequests[key] };
-
-            if ( request.GetState() == asset::AssetState::eUnloaded ) {
-                request = asset::AssetRegistryService::Get()->Load<asset::ScriptSource>( asset::ScriptLoadDescription{ .mPath = path } );
-            }
-
-            const auto source{ request.GetIfReady() };
-
-            if ( !source ) {
-                if ( request.GetState() == asset::AssetState::eFailed ) {
-                    mPendingScriptOpen = {};
-                    mScriptEditorError = request.GetError();
-                }
-                else {
-                    mPendingScriptOpen = path;
-                    mScriptEditorError = MKT_LOC( "hierarchy_loading_script_source" ).c_str();
-                }
-
-                return;
-            }
-
-            const auto file{ filesystem::FileService::Get()->LoadFile( path ) };
-
-            if ( !file ) {
-                mScriptEditorError = MKT_LOC( "hierarchy_cannot_read_the_selected_script" ).c_str();
-                return;
-            }
-
-            mScriptFile = file;
-            mPendingScriptOpen = {};
-            mScriptDiskText = file->GetContentsString();
-            mScriptEditor.SetLanguage( scripting::ProjectScripts::IsLuaExtension( extension ) ? TextLanguage::eLua : extension == "cpp" ? TextLanguage::eCpp
-                                                                                                    : TextLanguage::eCSharp );
-            mScriptEditor.SetText( mScriptDiskText );
-            mScriptEditor.SetReadOnly( true );
-            mScriptEditor.SetShowWhitespaces( false );
-            mScriptEditorError.clear();
-        } catch ( const std::exception &error ) {
-            mScriptEditorError = error.what();
-        }
-    }
-
-    auto HierarchyPanel::DrawScriptEditor() -> void {
-        if ( !mScriptEditorOpen ) {
-            return;
-        }
-
-        ImGui::SetNextWindowSize( ImVec2{ 850, 600 }, ImGuiCond_FirstUseEver );
-
-        if ( mFocusScriptEditor ) {
-            ImGui::SetNextWindowFocus();
-            mFocusScriptEditor = false;
-        }
-
-        if ( mScriptFile && mPendingScriptOpen.IsEmpty() ) {
-            // FileService refreshes its snapshot when the watcher sees an external save.
-            const auto file{ filesystem::FileService::Get()->LoadFile( mScriptFile->GetPath() ) };
-
-            if ( file ) {
-                const auto contents{ file->GetContentsString() };
-
-                if ( contents != mScriptDiskText ) {
-                    const auto cursor{ mScriptEditor.GetCursorPosition() };
-                    mScriptEditor.SetText( contents );
-                    mScriptEditor.SetSelection( cursor, cursor );
-                    mScriptDiskText = contents;
-                }
-
-                mScriptEditorError.clear();
-            }
-            else {
-                mScriptEditorError = MKT_LOC( "hierarchy_cannot_read_the_selected_script" ).c_str();
-            }
-        }
-
-        if ( imgui::BeginWindow( imgui::widget::LocalizedLabel( "hierarchy_script_editor_hierarchyscripteditor", "Script editor###HierarchyScriptEditor" ).c_str(), &mScriptEditorOpen,
-                 ImGuiWindowFlags_MenuBar ) ) {
-            if ( ImGui::BeginMenuBar() ) {
-                if ( ImGui::BeginMenu( imgui::widget::LocalizedLabel( "hierarchy_edit", "Edit" ).c_str(), !!mScriptFile ) ) {
-                    if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_copy", "Copy" ).c_str(), "Ctrl+C", false, mScriptEditor.HasSelection() ) ) {
-                        mScriptEditor.Copy();
-                    }
-
-                    if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_select_all", "Select all" ).c_str(), "Ctrl+A" ) ) {
-                        mScriptEditor.SelectAll();
-                    }
-
-                    ImGui::EndMenu();
-                }
-
-                if ( ImGui::BeginMenu( imgui::widget::LocalizedLabel( "hierarchy_view", "View" ).c_str() ) ) {
-                    if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_dark_palette", "Dark Palette" ).c_str() ) ) {
-                        mScriptEditor.SetPalette( TextEditorPalette::eDark );
-                    }
-
-                    if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_light_palette", "Light Palette" ).c_str() ) ) {
-                        mScriptEditor.SetPalette( TextEditorPalette::eLight );
-                    }
-
-                    if ( ImGui::MenuItem( imgui::widget::LocalizedLabel( "hierarchy_retro_blue_palette", "Retro Blue Palette" ).c_str() ) ) {
-                        mScriptEditor.SetPalette( TextEditorPalette::eRetroBlue );
-                    }
-
-                    ImGui::EndMenu();
-                }
-
-                ImGui::EndMenuBar();
-            }
-
-            if ( !mScriptEditorError.empty() ) {
-                ImGui::TextWrapped( "%s", mScriptEditorError.c_str() );
-            }
-
-            if ( mScriptFile ) {
-                ImGui::TextWrapped( MKT_LOC( "hierarchy_source" ).c_str(), mScriptFile->GetPath().GetC_Str(), "" );
-                const auto cursor{ mScriptEditor.GetCursorPosition() };
-
-                ImGui::Spacing();
-                ImGui::Separator();
-                ImGui::Spacing();
-
-                ImGui::Text( MKT_LOC( "hierarchy_lines" ).c_str(), cursor.mLine + 1, cursor.mColumn + 1,
-                    mScriptEditor.GetTotalLines(), mScriptEditor.IsOverwrite() ? MKT_LOC( "hierarchy_ovr" ).c_str() : MKT_LOC( "hierarchy_ins" ).c_str(), " ",
-                    TextEditor::GetLanguageName( mScriptEditor.GetLanguage() ) );
-                mScriptEditor.Draw( "##HierarchyScriptSource", ImGui::GetContentRegionAvail() );
-            }
-        }
-
-        ImGui::End();
-    }
-
     auto HierarchyPanel::DrawSceneHierarchy() -> void {
-        constexpr ImGuiTableFlags tableFlags{ ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_PadOuterX };
+        constexpr ImGuiTableFlags tableFlags{ ImGuiTableFlags_Resizable | ImGuiTableFlags_Hideable | ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX };
 
-        if ( !ImGui::BeginTable( "HierarchyTable", kColumnCount, tableFlags ) ) {
+        const float available{ ImGui::GetContentRegionAvail().x };
+
+        if ( !ImGui::BeginTable( "HierarchyActors", kColumnCount, tableFlags ) ) {
             return;
         }
 
         const float scale{ ImGui::GetFontSize() / 17.0f };
         const float rounding{ 2.0f * scale };
         const float lineHeight{ ImGui::GetTextLineHeight() };
-        const float frameExtension{ ImTrunc( ImGui::GetCurrentWindow()->WindowPadding.x * 0.5f ) };
 
-        // Match ImGui's framed tree bounds so the column heading, scene and Scripts share their edges.
-        const auto drawFrame{ [frameExtension]( ImU32 color, float radius ) {
+        // Behind the whole row, in place of the color of every other row.
+        const auto drawFrame{ []( ImU32 color, float radius ) {
             ImGui::TableSetColumnIndex( 0 );
+            ImGui::TableSetBgColor( ImGuiTableBgTarget_RowBg0, 0 );
             const auto *table{ ImGui::GetCurrentTable() };
             ImGui::TablePushBackgroundChannel();
-            ImGui::GetWindowDrawList()->AddRectFilled(
-                { table->WorkRect.Min.x - frameExtension, table->RowPosY1 },
-                { table->WorkRect.Max.x + frameExtension, table->RowPosY2 }, color, radius );
+            ImGui::GetWindowDrawList()->AddRectFilled( { table->WorkRect.Min.x, table->RowPosY1 }, { table->WorkRect.Max.x, table->RowPosY2 }, color, radius );
             ImGui::TablePopBackgroundChannel();
         } };
 
-        ImGui::TableSetupColumn( MKT_LOC( "hierarchy_name" ).c_str(), ImGuiTableColumnFlags_WidthStretch | ImGuiTableColumnFlags_NoHide );
-        const auto &componentsLabel{ MKT_LOC( "hierarchy_components" ) };
-        const core::f32 componentsWidth{ ImGui::CalcTextSize( componentsLabel.c_str() ).x + ImGui::GetStyle().CellPadding.x };
-        ImGui::TableSetupColumn( componentsLabel.c_str(), ImGuiTableColumnFlags_WidthFixed, componentsWidth );
-        ImGui::TableSetupColumn( ICON_FA_ARROW_POINTER, ImGuiTableColumnFlags_WidthFixed, lineHeight * kToggleColumnLines );
-        ImGui::TableSetupColumn( ICON_MD_VISIBILITY, ImGuiTableColumnFlags_WidthFixed, lineHeight * kToggleColumnLines );
+        const auto columns{ SetupColumns( available ) };
+
         {
             const imgui::ImGuiScopedStyleVar headerPadding{ ImGuiStyleVar_CellPadding, ImVec2{ 6.0f * scale, 7.0f * scale } };
             ImGui::TableNextRow( ImGuiTableRowFlags_Headers, lineHeight + 14.0f * scale );
-            ImGui::TableSetBgColor( ImGuiTableBgTarget_RowBg0, 0 );
             drawFrame( ImGui::GetColorU32( ImGuiCol_TableHeaderBg ), rounding );
 
             for ( int column{}; column < kColumnCount; ++column ) {
-                ImGui::TableSetColumnIndex( column );
+                if ( !ImGui::TableSetColumnIndex( column ) ) {
+                    continue;
+                }
 
-                if ( column >= kPickableColumn ) {
-                    const float offset{ ( ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize( ImGui::TableGetColumnName( column ) ).x ) * 0.5f };
+                // An icon stands for a narrow column, whose name is in the headings' menu.
+                const bool isSwitch{ column == kStaticColumn || column == kLockedColumn };
+                const core::cstr name{ ImGui::TableGetColumnName( column ) };
+                const core::cstr label{ column == kVisibilityColumn        ? ICON_MD_VISIBILITY
+                                        : !isSwitch || columns.mShowsWords ? name
+                                        : column == kStaticColumn          ? ICON_MDI_PIN
+                                                                           : ICON_MD_LOCK };
+
+                if ( column == kVisibilityColumn || isSwitch ) {
+                    const float offset{ ( ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize( label ).x ) * 0.5f };
                     ImGui::SetCursorPosX( ImGui::GetCursorPosX() + eastl::max( offset, 0.0f ) );
                 }
 
-                ImGui::TableHeader( ImGui::TableGetColumnName( column ) );
+                ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
+                ImGui::TableHeader( label );
+                ImGui::PopStyleColor();
+
+                if ( isSwitch ) {
+                    imgui::widget::ItemTooltip( "%s\n%s", name, MKT_LOC( column == kStaticColumn ? "inspector_static_help" : "hierarchy_locked_help" ).c_str() );
+                }
 
                 // Keep hover inside the outer corners instead of letting a square cell fill leak out.
                 ImGui::TableSetBgColor( ImGuiTableBgTarget_CellBg, 0 );
 
                 if ( ImGui::IsItemHovered() || ImGui::IsItemActive() ) {
                     const auto *table{ ImGui::GetCurrentTable() };
-                    auto bounds{ ImGui::TableGetCellBgRect( table, column ) };
+                    const auto bounds{ ImGui::TableGetCellBgRect( table, column ) };
 
-                    if ( column == 0 ) {
-                        bounds.Min.x -= frameExtension;
-                    }
-                    else if ( column == kVisibilityColumn ) {
-                        bounds.Max.x += frameExtension;
-                    }
+                    const bool first{ column == table->LeftMostEnabledColumn };
+                    const bool last{ column == table->RightMostEnabledColumn };
 
-                    const auto corners{ column == 0 ? ImDrawFlags_RoundCornersLeft : column == kVisibilityColumn ? ImDrawFlags_RoundCornersRight
-                                                                                                                 : ImDrawFlags_RoundCornersNone };
+                    const auto corners{ first ? ImDrawFlags_RoundCornersLeft : last ? ImDrawFlags_RoundCornersRight
+                                                                                    : ImDrawFlags_RoundCornersNone };
                     ImGui::TablePushBackgroundChannel();
                     ImGui::GetWindowDrawList()->AddRectFilled( bounds.Min, bounds.Max,
                         ImGui::GetColorU32( ImGui::IsItemActive() ? ImGuiCol_HeaderActive : ImGuiCol_HeaderHovered ), rounding, corners );
@@ -1761,6 +1935,10 @@ namespace mikoto::editor {
             const auto *table{ ImGui::GetCurrentTable() };
 
             for ( int column{ 1 }; column < kColumnCount; ++column ) {
+                if ( !table->Columns[column].IsEnabled ) {
+                    continue;
+                }
+
                 ImGui::GetWindowDrawList()->AddLine( { table->Columns[column].MinX, table->RowPosY1 },
                     { table->Columns[column].MinX, table->RowPosY2 }, ImGui::GetColorU32( ImGuiCol_TableBorderLight ) );
             }
@@ -1774,8 +1952,12 @@ namespace mikoto::editor {
             drawFrame( ImGui::GetColorU32( ImGuiCol_WindowBg ), 0.0f );
         }
 
-        ImGui::TableNextRow();
-        const bool rootSubmitted{ ImGui::TableSetColumnIndex( 0 ) };
+        ImGui::TableNextRow( ImGuiTableRowFlags_None, ImGui::GetFrameHeight() + 2.0f * ImGui::GetStyle().CellPadding.y );
+        const auto *table{ ImGui::GetCurrentTable() };
+        const ImRect rootBounds{ table->WorkRect.Min.x, table->RowPosY1, table->WorkRect.Max.x, table->RowPosY2 };
+        const bool rootHovered{ ImGui::IsWindowHovered() && rootBounds.Contains( ImGui::GetMousePos() ) };
+        drawFrame( GetBarColor( ImGuiCol_MenuBarBg, rootHovered ), rounding );
+        const bool rootSubmitted{ ImGui::TableSetColumnIndex( kNameColumn ) };
 
         if ( HasActiveFilter() || mRenameEntityID ) {
             ImGui::SetNextItemOpen( true, ImGuiCond_Always );
@@ -1785,18 +1967,18 @@ namespace mikoto::editor {
         const auto name{ mEditorState->mActiveScenePath.IsEmpty() ? mEditorState->mActiveScene->GetName() : mEditorState->mActiveScenePath.GetStem() };
         constexpr ImGuiTreeNodeFlags sceneFlags{
             ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick |
-            ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAllColumns |
+            ImGuiTreeNodeFlags_FramePadding | ImGuiTreeNodeFlags_SpanAllColumns |
             ImGuiTreeNodeFlags_LabelSpanAllColumns | ImGuiTreeNodeFlags_NoTreePushOnOpen
         };
 
-        ImGui::PushStyleVar( ImGuiStyleVar_FrameRounding, rounding );
-        ImGui::PushStyleColor( ImGuiCol_Header, ImGui::GetStyleColorVec4( ImGuiCol_MenuBarBg ) );
+        ImGui::PushStyleColor( ImGuiCol_HeaderHovered, ImVec4{} );
+        ImGui::PushStyleColor( ImGuiCol_HeaderActive, ImVec4{} );
 
         static const eastl::string icon{ imgui::GetStringFromUnicode( 59248 ) };
         const bool expanded{ ImGui::TreeNodeEx( "##ActiveScene", sceneFlags,
             "%s %.*s", icon.c_str(), core::as<int>( name.size() ), name.data() ) };
-        ImGui::PopStyleColor();
-        ImGui::PopStyleVar();
+        ImGui::PopStyleColor( 2 );
+
         if ( rootSubmitted ) {
             imgui::SetCursorHandOnLastItemHovered();
 
@@ -1811,8 +1993,8 @@ namespace mikoto::editor {
                 ImGuiStyleVar_CellPadding, ImVec2{ ImGui::GetStyle().CellPadding.x, 1.0f * scale }
             };
             BuildVisibleRows();
-            // Reserve the same pixel-aligned height in the table and clipper. The eye button
-            // inherits the tree's text baseline, which adds to its otherwise unpadded height.
+            // Reserve the same pixel-aligned height in the table and clipper. The switches
+            // inherit the tree's text baseline, which adds to their otherwise unpadded height.
             const auto &style{ ImGui::GetStyle() };
             const float rowHeight{ ImCeil( ImGui::GetFrameHeight() + style.FramePadding.y + style.CellPadding.y * 2.0f ) };
             ImGuiListClipper clipper{};
@@ -1846,13 +2028,12 @@ namespace mikoto::editor {
 
         ObserveScene();
 
-        // The source window remains usable when Hierarchy is hidden or collapsed.
-        if ( mScriptEditorOpen && !mPendingScriptOpen.IsEmpty() ) {
-            const auto pending{ mPendingScriptOpen };
-            OpenScriptEditor( pending );
+        // The script editor remains usable when Hierarchy is hidden or collapsed.
+        if ( const auto requested{ mEditorState->mOpen.mScript.Take() } ) {
+            mScriptEditor.Open( *requested );
         }
 
-        DrawScriptEditor();
+        mScriptEditor.Draw();
 
         if ( !mPanelIsVisible ) {
             mRenameEntityID = 0;
@@ -1892,7 +2073,7 @@ namespace mikoto::editor {
             }
         }
 
-        if ( ImGui::TreeNodeEx( imgui::widget::LocalizedLabel( "hierarchy_scripts", "Scripts" ).c_str(), ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_FramePadding ) ) {
+        if ( DrawSectionHeading( imgui::widget::LocalizedLabel( "hierarchy_scripts", "Scripts" ).c_str() ) ) {
             imgui::SetCursorHandOnLastItemHovered();
             DrawScripts();
             ImGui::TreePop();

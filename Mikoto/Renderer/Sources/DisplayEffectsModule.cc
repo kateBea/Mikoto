@@ -186,54 +186,52 @@ namespace mikoto::renderer {
             .SetFilter( rhi::SamplerFilter::eLinear )
             .SetWrap( rhi::SamplerWrapMode::eClampToEdge ) ) };
 
-        {
-            const auto& effects{ graph.GetData<DisplayEffectsModuleInfo>() };
+        const auto& effects{ graph.GetData<DisplayEffectsModuleInfo>() };
 
-            graph.AddTask( FGTask::Raster( "Vignette_Composite" )
-                .Reads( effects.mVignetteShapeTarget )
-                .Reads( graph.GetData<GeomShadingModuleInfo>().mTonemapColor )
-                .ColorAttachment( effects.mVignetteCompositeTarget )
-                .Executes( [this, sampler]( RasterContext& ctx, core::Blackboard& blackboard ) {
-                    auto& effects{ blackboard.Get<DisplayEffectsModuleInfo>() };
-                    const auto* camera{ dynamic_cast<const scene::SceneCamera*>( mCamera ) };
+        graph.AddTask( FGTask::Raster( "Vignette_Composite" )
+            .Reads( effects.mVignetteShapeTarget )
+            .Reads( graph.GetData<GeomShadingModuleInfo>().mTonemapColor )
+            .ColorAttachment( effects.mVignetteCompositeTarget )
+            .Executes( [this, sampler]( RasterContext& ctx, core::Blackboard& blackboard ) {
+                auto& effects{ blackboard.Get<DisplayEffectsModuleInfo>() };
+                const auto* camera{ dynamic_cast<const scene::SceneCamera*>( mCamera ) };
 
-                    // This pass depends on tone mapping, so this frame's depth of field has run.
-                    effects.mVignetteEnabled = effects.mVignetteEnabled && !blackboard.Get<DepthOfFieldModuleInfo>().mVisualized;
+                // This pass depends on tone mapping, so this frame's depth of field has run.
+                effects.mVignetteEnabled = effects.mVignetteEnabled && !blackboard.Get<DepthOfFieldModuleInfo>().mVisualized;
 
-                    if ( !effects.mVignetteEnabled || !camera ) {
-                        return;
-                    }
+                if ( !effects.mVignetteEnabled || !camera ) {
+                    return;
+                }
 
-                    const auto& settings{ camera->GetVignetteSettings() };
+                const auto& settings{ camera->GetVignetteSettings() };
 
-                    // Keep offsets identical to VignetteComposite_Frag.slang.
-                    struct DrawParams {
-                        core::u32 mSceneImage{};
-                        core::u32 mMaskImage{};
-                        core::u32 mSampler{};
-                        core::f32 mStrength{};
-                        core::float3 mColor{};
-                        core::f32 mPadding{};
-                    } params{
-                        .mSceneImage = ctx.GetSRV( blackboard.Get<GeomShadingModuleInfo>().mTonemapColor ),
-                        .mMaskImage = ctx.GetSRV( effects.mVignetteShapeTarget ),
-                        .mSampler = ctx.GetSampler( sampler ),
-                        .mStrength = settings.mStrength,
-                        .mColor = settings.mColor
-                    };
+                // Keep offsets identical to VignetteComposite_Frag.slang.
+                struct DrawParams {
+                    core::u32 mSceneImage{};
+                    core::u32 mMaskImage{};
+                    core::u32 mSampler{};
+                    core::f32 mStrength{};
+                    core::float3 mColor{};
+                    core::f32 mPadding{};
+                } params{
+                    .mSceneImage = ctx.GetSRV( blackboard.Get<GeomShadingModuleInfo>().mTonemapColor ),
+                    .mMaskImage = ctx.GetSRV( effects.mVignetteShapeTarget ),
+                    .mSampler = ctx.GetSampler( sampler ),
+                    .mStrength = settings.mStrength,
+                    .mColor = settings.mColor
+                };
 
-                    ctx.SetParameters( params );
+                ctx.SetParameters( params );
 
-                    const auto [width, height]{ InferDimensions( mResolution ) };
-                    ctx.BeginRender( RenderBeginDescription{}
-                        .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
-                        .AddRenderTarget( effects.mVignetteCompositeTarget, rhi::Color{ 0.0f }, rhi::LoadOp::eClear ) );
-                    ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
-                    ctx.Bind( effects.mVignetteCompositePipeline );
-                    ctx.Draw( 3 );
-                    ctx.EndRender();
-                } ) );
-        }
+                const auto [width, height]{ InferDimensions( mResolution ) };
+                ctx.BeginRender( RenderBeginDescription{}
+                    .SetRenderArea( rhi::Rect{ core::as<core::i32>( width ), core::as<core::i32>( height ) } )
+                    .AddRenderTarget( effects.mVignetteCompositeTarget, rhi::Color{ 0.0f }, rhi::LoadOp::eClear ) );
+                ctx.SetViewport( rhi::ViewportState{}.AddViewportAndScissorRect( rhi::Viewport( width, height ) ) );
+                ctx.Bind( effects.mVignetteCompositePipeline );
+                ctx.Draw( 3 );
+                ctx.EndRender();
+            } ) );
     }
 
 }// namespace mikoto::renderer

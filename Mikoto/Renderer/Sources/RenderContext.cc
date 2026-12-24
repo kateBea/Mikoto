@@ -152,18 +152,22 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
     }
 
     RenderContext::RenderContext( const RenderContextCreateInfo& createInfo )
-        : mPresentMethod{ createInfo.mPresentMethod } {
+        : mCreateInfo{ createInfo },
+          mPresentMethod{ createInfo.mPresentMethod } {
+    }
+
+    auto RenderContext::Initialize() -> void {
         MKT_BEGIN_PROFILER();
 
         mDevice = IGpuDevice::Create( {
-            .mApi = createInfo.mApi,
-            .mDeviceType = createInfo.mDeviceType,
-            .mFeatureSupportFlags = createInfo.mFeatures,
-            .mValidation = createInfo.mValidation,
-            .mCrashDiagnostics = createInfo.mCrashDiagnostics,
-            .mGeneralTextureLayout = createInfo.mGeneralTextureLayout,
+            .mApi = mCreateInfo.mApi,
+            .mDeviceType = mCreateInfo.mDeviceType,
+            .mFeatureSupportFlags = mCreateInfo.mFeatures,
+            .mValidation = mCreateInfo.mValidation,
+            .mCrashDiagnostics = mCreateInfo.mCrashDiagnostics,
+            .mGeneralTextureLayout = mCreateInfo.mGeneralTextureLayout,
             .mFramesInFlight = kFramesInFlight,
-            .mWindow = createInfo.mWindow
+            .mWindow = mCreateInfo.mWindow
         } );
 
         if ( !mDevice ) {
@@ -171,18 +175,20 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
         }
 
         mDevice->Initialize();
-        CreateFrames();
+        CreateFrameResources();
 
-        if ( createInfo.mWindow ) {
-            OpenWindow( mMainWindow, *createInfo.mWindow, createInfo.mPresentMode );
-            CreateQuadPipeline();
+        if ( mCreateInfo.mWindow ) {
+            OpenWindow( mMainWindow, *mCreateInfo.mWindow, mCreateInfo.mPresentMode );
+            CreateRenderResources();
         }
+
+        mIsInitialized = true;
     }
 
-    RenderContext::~RenderContext() {
+    auto RenderContext::Shutdown() -> void {
         MKT_BEGIN_PROFILER();
 
-        if ( !mDevice ) {
+        if ( !mIsInitialized ) {
             return;
         }
 
@@ -204,10 +210,14 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
         mFrameFence.Reset();
 
         mDevice->Shutdown();
+        mDevice.reset();
+
+        mIsInitialized = false;
     }
 
-    auto RenderContext::CreateFrames() -> void {
+    auto RenderContext::CreateFrameResources() -> void {
         MKT_BEGIN_PROFILER();
+
         mFrameFence = mDevice->CreateFence( mSubmitted );
         const bool timed{ mDevice->GetQueryCapabilities( QueryType::eTimestamp, QueueType::eGraphics ).mSupported };
 
@@ -222,6 +232,7 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
 
     auto RenderContext::OpenWindow( WindowTarget& target, platform::IWindowSurface& window, PresentMode mode ) -> void {
         MKT_BEGIN_PROFILER();
+
         target.mWindow = &window;
         target.mSwapChain = mDevice->CreateSwapChain( {
             .mWindow = &window,
@@ -274,8 +285,9 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
             .SetSourceName( vertex ? "PresentQuadVertex" : "PresentQuadPixel" ) );
     }
 
-    auto RenderContext::CreateQuadPipeline() -> void {
+    auto RenderContext::CreateRenderResources() -> void {
         MKT_BEGIN_PROFILER();
+
         mVertexShader = CreateShader( ShaderType::eVertex );
         mPixelShader = CreateShader( ShaderType::ePixel );
 

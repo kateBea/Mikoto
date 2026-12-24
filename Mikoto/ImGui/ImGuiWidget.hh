@@ -391,7 +391,7 @@ namespace mikoto::imgui::widget {
     MKT_NODISCARD auto IconLabelButtonWidth( core::cstr icon, eastl::string_view label ) -> float;
 
     /**
-     * Draws a button with an icon followed by a label, both vertically centered.
+     * Draws a button with an icon followed by a label, both centered.
      * @param id Stable widget identifier within the current ID scope.
      * @param icon A single UTF-8 icon glyph from the current font.
      * @param label Text drawn after the icon.

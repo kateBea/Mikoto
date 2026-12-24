@@ -751,6 +751,13 @@ namespace mikoto::editor {
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_static_help" ).c_str() );
     }
 
+    // Two of these fill a row; a little taller than other buttons.
+    static auto GetHalfRowButtonSize() -> ImVec2 {
+        constexpr core::f32 kHeight{ 1.3f };// in frame heights
+
+        return { ( ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x ) * 0.5f, ImGui::GetFrameHeight() * kHeight };
+    }
+
     // A combo that takes half the row, its name before it.
     static auto BeginHalfRowCombo( core::cstr label, core::cstr preview, core::f32 width ) -> bool {
         const auto comboWidth{ width - ImGui::CalcTextSize( label, nullptr, true ).x - ImGui::GetStyle().ItemInnerSpacing.x };
@@ -2496,9 +2503,8 @@ namespace mikoto::editor {
 
         ImGui::Spacing();
 
-        // Together as wide as the text above, and a little taller than other buttons.
-        constexpr core::f32 kButtonHeight{ 1.3f };
-        const ImVec2 buttonSize{ ( ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x ) * 0.5f, ImGui::GetFrameHeight() * kButtonHeight };
+        // Together as wide as the text above.
+        const auto buttonSize{ GetHalfRowButtonSize() };
 
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "inspector_edit_script", "Edit script" ).c_str(), buttonSize ) ) {
             mScriptEditorLaunchFailed = !OpenInTextEditor( file->GetPath(), mState->mExternalEditor );
@@ -4019,9 +4025,6 @@ namespace mikoto::editor {
         }
     }
 
-    // Height of the labelled transport buttons (play/pause, stop, loop) under the timeline.
-    static constexpr float kTransportButtonHeight{ 28.0f };
-
     auto InspectorPanel::DrawVideoComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
         using mediaplayer::PlaybackState;
@@ -4085,7 +4088,7 @@ namespace mikoto::editor {
                 info.mAudioTracks.empty() ? "  ·  " : "", info.mAudioTracks.empty() ? MKT_LOC( "video_viewer_no_audio" ).c_str() : "" );
         }
 
-        // Transport: play or pause, stop, loop, then the timeline across the rest of the row.
+        // Transport: the timeline, then play or pause and stop.
         bool changed{};
         auto settings{ component.GetPlaybackSettings() };
         const bool playing{ state == PlaybackState::ePlaying };
@@ -4108,30 +4111,19 @@ namespace mikoto::editor {
         const auto pauseLabel{ MKT_LOC( "inspector_pause" ) };
         const auto resumeLabel{ MKT_LOC( "inspector_resume" ) };
         const auto &toggleLabel{ playing ? pauseLabel : state == PlaybackState::ePaused ? resumeLabel : playLabel };
+        const auto buttonSize{ GetHalfRowButtonSize() };
 
-        // The play/pause button takes its widest label so the buttons after it don't shift.
-        const float toggleWidth{ eastl::max( {
-            imgui::widget::IconLabelButtonWidth( ICON_MD_PLAY_ARROW, playLabel ),
-            imgui::widget::IconLabelButtonWidth( ICON_MD_PAUSE, pauseLabel ),
-            imgui::widget::IconLabelButtonWidth( ICON_MD_PLAY_ARROW, resumeLabel ) } ) };
-
-        if ( imgui::widget::IconLabelButton( "##VideoPlay", playing ? ICON_MD_PAUSE : ICON_MD_PLAY_ARROW, toggleLabel, false, ImVec2{ toggleWidth, kTransportButtonHeight } ) ) {
+        if ( imgui::widget::IconLabelButton( "##VideoPlay", playing ? ICON_MD_PAUSE : ICON_MD_PLAY_ARROW, toggleLabel, false, buttonSize ) ) {
             playing ? playback->Pause() : playback->Play();
         }
 
         ImGui::SameLine();
 
-        if ( imgui::widget::IconLabelButton( "##VideoStop", ICON_MD_STOP, MKT_LOC( "inspector_stop" ), false, ImVec2{ 0.0f, kTransportButtonHeight } ) ) {
+        if ( imgui::widget::IconLabelButton( "##VideoStop", ICON_MD_STOP, MKT_LOC( "inspector_stop" ), false, buttonSize ) ) {
             playback->Stop();
         }
 
         ImGui::EndDisabled();
-        ImGui::SameLine();
-
-        if ( imgui::widget::IconLabelButton( "##VideoLoop", ICON_FA_ARROWS_ROTATE, MKT_LOC( "inspector_loop" ), settings.mLooping, ImVec2{ 0.0f, kTransportButtonHeight } ) ) {
-            settings.mLooping = !settings.mLooping;
-            changed = true;
-        }
 
         if ( failed ) {
             ImGui::PushTextWrapPos( 0.0f );
@@ -4143,6 +4135,7 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::CollapsingHeader( string::Format( "{}###VideoPlayback", MKT_LOC( "inspector_playback" ) ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
+            changed |= DrawSwitchProperty( MKT_LOC( "inspector_loop" ), settings.mLooping );
             changed |= DrawSwitchProperty( MKT_LOC( "inspector_play_on_start" ), settings.mPlayOnStart );
             changed |= DrawFloatProperty( MKT_LOC( "inspector_speed" ), &settings.mSpeed, { kMinVideoSpeed, kMaxVideoSpeed }, "%.2fx", true );
         }

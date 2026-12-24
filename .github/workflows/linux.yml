@@ -1,0 +1,32 @@
+name: Linux
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      build-type:
+        description: CMake build type
+        type: choice
+        options: [Release, RelWithDebInfo, Debug]
+        default: Release
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    uses: ./.github/workflows/build.yml
+    with:
+      os: ubuntu-26.04
+      preset: linux-release
+      compiler: gcc-15
+      cc: gcc-15
+      cxx: g++-15
+      build-type: ${{ inputs.build-type || 'Release' }}

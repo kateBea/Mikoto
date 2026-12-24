@@ -626,7 +626,7 @@ namespace mikoto::imgui::widget {
         return clicked;
     }
 
-    // Layout: frame padding | icon | inner spacing | label | frame padding.
+    // Layout: frame padding | icon | inner spacing | label | frame padding, in the middle of a wider button.
     auto IconLabelButtonWidth( core::cstr icon, eastl::string_view label ) -> float {
         const auto &style{ ImGui::GetStyle() };
         const float iconWidth{ ImGui::CalcTextSize( icon ).x };
@@ -648,7 +648,8 @@ namespace mikoto::imgui::widget {
         if ( ImGui::IsItemVisible() ) {
             const auto min{ ImGui::GetItemRectMin() };
             const auto max{ ImGui::GetItemRectMax() };
-            const float iconLeft{ min.x + style.FramePadding.x };
+            const float room{ glm::max( frame.x - IconLabelButtonWidth( icon, label ), 0.0f ) };
+            const float iconLeft{ min.x + room * 0.5f + style.FramePadding.x };
             const float iconRight{ iconLeft + ImGui::CalcTextSize( icon ).x };
             DrawCenteredIcon( icon, ImVec2{ iconLeft, min.y }, ImVec2{ iconRight, max.y } );
 

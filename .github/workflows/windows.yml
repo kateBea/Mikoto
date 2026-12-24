@@ -1,0 +1,32 @@
+name: Windows
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      build-type:
+        description: CMake build type
+        type: choice
+        options: [Release, RelWithDebInfo, Debug]
+        default: Release
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    uses: ./.github/workflows/build.yml
+    with:
+      os: windows-2025-vs2026
+      preset: windows-release
+      compiler: msvc-2026
+      cc: cl
+      cxx: cl
+      build-type: ${{ inputs.build-type || 'Release' }}

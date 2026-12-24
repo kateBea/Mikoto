@@ -1,49 +1,47 @@
-name: CI
+# The build both systems share. Windows and Linux are workflows of their own ( windows.yml, linux.yml )
+# because GitHub gives a badge to each workflow, not to each job.
+name: Build
 
 on:
-  push:
-    branches: [main, master, develop]
-  pull_request:
-  workflow_dispatch:
+  workflow_call:
     inputs:
+      os:
+        description: Runner image
+        type: string
+        required: true
+      preset:
+        description: CMake preset
+        type: string
+        required: true
+      compiler:
+        description: Compiler name in the cache keys
+        type: string
+        required: true
+      cc:
+        description: C compiler
+        type: string
+        required: true
+      cxx:
+        description: C++ compiler
+        type: string
+        required: true
       build-type:
         description: CMake build type
-        type: choice
-        options: [Release, RelWithDebInfo, Debug]
+        type: string
         default: Release
 
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
-    name: Build (${{ matrix.platform }})
-    runs-on: ${{ matrix.os }}
+    name: Editor and runtime
+    runs-on: ${{ inputs.os }}
     timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: Windows
-            os: windows-2025-vs2026
-            preset: windows-release
-            compiler: msvc-2026
-            cc: cl
-            cxx: cl
-          - platform: Linux
-            os: ubuntu-26.04
-            preset: linux-release
-            compiler: gcc-15
-            cc: gcc-15
-            cxx: g++-15
     env:
-      CC: ${{ matrix.cc }}
-      CXX: ${{ matrix.cxx }}
-      BUILD_TYPE: ${{ inputs.build-type || 'Release' }}
+      CC: ${{ inputs.cc }}
+      CXX: ${{ inputs.cxx }}
+      BUILD_TYPE: ${{ inputs.build-type }}
       MIKOTO_CI_VULKAN_VERSION: 1.4.363.0
       MIKOTO_CI_SLANG_VERSION: 2026.17.1
       VCPKG_ROOT: ${{ github.workspace }}/build/ci-vcpkg
@@ -58,7 +56,7 @@ jobs:
         with:
           persist-credentials: false
           # CI obtains Slang from the pinned SDK instead of checking out every
-          # bundled platform SDK (including architectures this matrix cannot use).
+          # bundled platform SDK (including architectures these runners cannot use).
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /*
@@ -81,10 +79,10 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ matrix.os }}-${{ matrix.compiler }}-${{ env.BUILD_TYPE }}-${{ steps.pins.outputs.image-version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'CMake/Ports/**', 'CMake/Triplets/**') }}
+          key: vcpkg-${{ inputs.os }}-${{ inputs.compiler }}-${{ env.BUILD_TYPE }}-${{ steps.pins.outputs.image-version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'CMake/Ports/**', 'CMake/Triplets/**') }}
           restore-keys: |
-            vcpkg-${{ matrix.os }}-${{ matrix.compiler }}-${{ env.BUILD_TYPE }}-${{ steps.pins.outputs.image-version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'CMake/Ports/**', 'CMake/Triplets/**') }}-
-            vcpkg-${{ matrix.os }}-${{ matrix.compiler }}-${{ env.BUILD_TYPE }}-
+            vcpkg-${{ inputs.os }}-${{ inputs.compiler }}-${{ env.BUILD_TYPE }}-${{ steps.pins.outputs.image-version }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'CMake/Ports/**', 'CMake/Triplets/**') }}-
+            vcpkg-${{ inputs.os }}-${{ inputs.compiler }}-${{ env.BUILD_TYPE }}-
 
       - name: Restore SDK download
         id: sdks
@@ -141,7 +139,7 @@ jobs:
 
       - name: Configure C++26 editor and runtime
         env:
-          PRESET: ${{ matrix.preset }}
+          PRESET: ${{ inputs.preset }}
         run: python .github/scripts/ci.py configure --preset "$PRESET" --build-type "$BUILD_TYPE"
         shell: bash
 
@@ -168,7 +166,7 @@ jobs:
 
       - name: Build editor and runtime
         env:
-          PRESET: ${{ matrix.preset }}
+          PRESET: ${{ inputs.preset }}
         run: python .github/scripts/ci.py build --preset "$PRESET"
         shell: bash
 
@@ -176,7 +174,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: build-logs-${{ matrix.platform }}-${{ env.BUILD_TYPE }}
+          name: build-logs-${{ runner.os }}-${{ env.BUILD_TYPE }}
           path: |
             build/ci-logs/
             build/**/CMakeCache.txt

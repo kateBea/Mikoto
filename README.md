@@ -1,6 +1,7 @@
 # Mikoto Engine
 
-[![CI](https://github.com/kateBea/Mikoto/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/kateBea/Mikoto/actions/workflows/ci.yml)
+[![Windows](https://github.com/kateBea/Mikoto/actions/workflows/windows.yml/badge.svg?branch=develop)](https://github.com/kateBea/Mikoto/actions/workflows/windows.yml)
+[![Linux](https://github.com/kateBea/Mikoto/actions/workflows/linux.yml/badge.svg?branch=develop)](https://github.com/kateBea/Mikoto/actions/workflows/linux.yml)
 [![C++26](https://img.shields.io/badge/C%2B%2B-26-00599C?logo=cplusplus&logoColor=white)](CMakeLists.txt)
 [![Vulkan](https://img.shields.io/badge/API-Vulkan-AC162C?logo=vulkan&logoColor=white)](https://www.vulkan.org/)
 [![Direct3D 12](https://img.shields.io/badge/API-Direct3D%2012-0078D4)](https://learn.microsoft.com/en-us/windows/win32/direct3d12/direct3d-12-graphics)
@@ -187,7 +188,7 @@ Use a fresh build directory when changing dependency provider, compiler, or trip
 
 ### Continuous integration
 
-[GitHub Actions](.github/workflows/ci.yml) builds the editor and runtime with C++26 on
+GitHub Actions ([Windows](.github/workflows/windows.yml), [Linux](.github/workflows/linux.yml)) builds the editor and runtime with C++26 on
 Windows Server 2025 / MSVC 2026 and Ubuntu 26.04 / GCC 15. Pushes to `develop`,
 `main` and `master`, and pull requests run Release builds. The Actions tab also
 supports manual Debug and RelWithDebInfo builds. CI uses pinned Vulkan and precompiled

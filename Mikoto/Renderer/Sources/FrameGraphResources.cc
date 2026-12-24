@@ -83,6 +83,17 @@ namespace mikoto::renderer {
                 ++entry;
             }
         }
+
+        if ( !mDescriptorAllocator ) {
+            return;
+        }
+
+        for ( const auto *texture: mDescriptorAllocator->TakeUnusedTextures( completed ) ) {
+            // One the graph uses as well leaves with its import.
+            if ( !mResourceManager->IsResourceReferenced( texture ) ) {
+                mDescriptorAllocator->ReleaseResource( texture );
+            }
+        }
     }
 
     auto FrameGraph::CreateShaderTable( FGPipelineHandle pipeline ) -> FGShaderTableHandle {

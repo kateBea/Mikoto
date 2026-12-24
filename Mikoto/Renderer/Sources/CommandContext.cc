@@ -440,7 +440,7 @@ namespace mikoto::renderer {
             MKT_THROW_INVALID_ARGUMENT( "An external texture index requires a texture." );
         }
 
-        return mRecording.GetDescriptors().AllocateTextureIndex_SRV( texture.GetPtr() );
+        return mRecording.GetDescriptors().AllocateExternalTextureIndex( texture.GetPtr() );
     }
 
     auto PassContext::BeginDebugLabel( const eastl::string_view name ) -> void {

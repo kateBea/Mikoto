@@ -165,12 +165,6 @@ namespace mikoto::imgui {
             core::u32 mFirstIndex{};
         };
 
-        // A texture some frame in flight may still read.
-        struct TextureUse {
-            renderer::rhi::TextureHandle mTexture{};
-            core::u64 mLastFrame{};
-        };
-
     private:
         // [Internal usage]
         auto BuildGraph() -> void;
@@ -184,10 +178,6 @@ namespace mikoto::imgui {
         auto Upload( renderer::TransferContext &context ) -> void;
         auto DrawView( renderer::RasterContext &context, const View &view ) -> void;
         auto DrawCommand( renderer::RasterContext &context, const View &view, const Image &image, const renderer::rhi::Rect &clip, core::u32 count, core::u32 firstIndex ) -> void;
-
-        // Keeps a texture until no frame in flight reads it.
-        auto Use( const renderer::rhi::TextureHandle &texture ) -> void;
-        auto ReleaseUnusedTextures() -> void;
 
         // Gives ImGui's new windows theirs and drops the closed ones.
         auto UpdateWindows() -> void;
@@ -216,8 +206,6 @@ namespace mikoto::imgui {
 
         // ImGui's own textures, by their number.
         ankerl::unordered_dense::map<core::i32, renderer::rhi::TextureHandle> mAtlas{};
-        ankerl::unordered_dense::map<const renderer::rhi::ITexture *, TextureUse> mTextureUses{};
-        core::u64 mFrame{};
         core::u64 mUploadedFonts{};// the loader's revision in mGlyphBuffer
 
         renderer::FGBufferHandle mVertexBuffer{};

@@ -137,6 +137,10 @@ namespace mikoto::renderer {
 
         CollectRetiredResources();
 
+        if ( mDescriptorAllocator ) {
+            mDescriptorAllocator->BeginFrame( mFenceValue );
+        }
+
         core::Timer timer{ false };
         auto lap{ [&timer, elapsed = core::f64{}]() mutable {
             const auto now{ timer.GetCurrentProgress( core::TimeUnit::eMilliseconds ) };

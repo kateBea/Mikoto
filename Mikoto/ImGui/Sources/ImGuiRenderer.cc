@@ -50,9 +50,6 @@ namespace mikoto::imgui {
     static constexpr usize kInitialPages{ 64 };
     static constexpr usize kTexturesPerPage{ 2 };
 
-    // Frames a texture is kept after the last one that drew it: more than are ever in flight.
-    static constexpr u64 kTextureLifetime{ 4 };
-
     // ImTextureIDs count the frame's images from one; ImGui takes zero for none.
     static constexpr ImTextureID kFirstImage{ 1 };
 
@@ -459,7 +456,6 @@ namespace mikoto::imgui {
 
     auto ImGuiRenderer::AddView( const ImDrawData *data, rhi::TextureHandle target ) -> void {
         if ( data && target ) {
-            Use( target );
             mViews.push_back( { .mData = data, .mTarget = eastl::move( target ) } );
         }
     }
@@ -487,30 +483,6 @@ namespace mikoto::imgui {
                     }
                 }
             }
-        }
-    }
-
-    auto ImGuiRenderer::Use( const rhi::TextureHandle &texture ) -> void {
-        if ( texture ) {
-            auto &use{ mTextureUses[texture.GetPtr()] };
-            use.mTexture = texture;
-            use.mLastFrame = mFrame;
-        }
-    }
-
-    auto ImGuiRenderer::ReleaseUnusedTextures() -> void {
-        for ( auto entry{ mTextureUses.begin() }; entry != mTextureUses.end(); ) {
-            if ( entry->second.mLastFrame + kTextureLifetime > mFrame ) {
-                ++entry;
-                continue;
-            }
-
-            // Another texture may get the same address: its descriptor must not be this one's.
-            if ( mGraph->IsBindless() ) {
-                mGraph->GetDescriptorAllocator().ReleaseResource( entry->first );
-            }
-
-            entry = mTextureUses.erase( entry );
         }
     }
 
@@ -567,7 +539,6 @@ namespace mikoto::imgui {
 
     auto ImGuiRenderer::Render() -> void {
         MKT_BEGIN_PROFILER_NAMED();
-        ++mFrame;
         mViews.clear();
 
         const auto &data{ *ImGui::GetDrawData() };
@@ -594,22 +565,8 @@ namespace mikoto::imgui {
 
         if ( mFonts ) {
             mFonts->MakeGlyphs();
-
-            for ( const auto &page: mFonts->GetPages() ) {
-                Use( page.mCurves );
-                Use( page.mBands );
-            }
         }
 
-        for ( const auto &[number, texture]: mAtlas ) {
-            Use( texture );
-        }
-
-        for ( const auto &image: mImages ) {
-            Use( image.mTexture );
-        }
-
-        ReleaseUnusedTextures();
         CollectGeometry();
 
         if ( !mViews.empty() ) {

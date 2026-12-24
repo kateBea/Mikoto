@@ -17,6 +17,7 @@
 
 #include <mutex>
 
+#include <EASTL/vector.h>
 #include <EASTL/utility.h>
 #include <EASTL/hash_map.h>
 
@@ -48,6 +49,9 @@ namespace mikoto::renderer {
     public:
         explicit FrameGraphDescriptorAllocator( rhi::IGpuDevice* device, rhi::BindingLayoutHandle layout );
 
+        /** Starts a frame, named by the fence value its last submission signals. */
+        auto BeginFrame( core::u64 fenceValue ) -> void;
+
         /** Releases all entries for a physical resource under the same completion contract. */
         auto ReleaseResource( const core::Resource* resource ) -> void;
 
@@ -58,6 +62,16 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto AllocateBufferIndex_SRV( rhi::IBuffer* buffer ) -> core::u32;
         MKT_NODISCARD auto AllocateBufferIndex_UAV( rhi::IBuffer* buffer ) -> core::u32;
         MKT_NODISCARD auto AllocateAccelerationStructureIndex( rhi::IAccelerationStructure* structure ) -> core::u32;
+
+        /** For a texture the graph doesn't track. The index holds for this frame: ask again in every
+         * frame that needs it. The table keeps the texture alive until nobody has asked for a while.
+         */
+        MKT_NODISCARD auto AllocateExternalTextureIndex( rhi::ITexture* texture ) -> core::u32;
+
+        /** Forgets the external textures nobody asks for any more and the GPU has finished with, and
+         * returns them for the caller to release.
+         */
+        MKT_NODISCARD auto TakeUnusedTextures( core::u64 completedFenceValue ) -> eastl::vector<const core::Resource*>;
 
         /** Reports table allocation, independently of the command list's current bindings. */
         MKT_NODISCARD auto IsAllocated( FGDescriptorBinding binding, const core::Resource* resource ) const -> bool;
@@ -78,6 +92,10 @@ namespace mikoto::renderer {
         // [Internal types]
         using DescriptorIndices = eastl::hash_map<const core::Resource*, core::u32>;
 
+        // Frames an external texture stays after the last one that asked for it, so one that is only
+        // left out for a moment keeps its index.
+        static constexpr core::u64 kExternalTextureLifetime{ 8 };
+
     private:
         // [Internal usage]
         auto AllocateDescriptorIndex( const rhi::BindingTableItem& item ) -> core::u32;
@@ -91,6 +109,10 @@ namespace mikoto::renderer {
 
         // Whole-resource views only; the table retains the physical identities used as keys.
         eastl::hash_map<core::u32, DescriptorIndices> mDescriptorIndices{};
+
+        // External textures and the last frame that asked for each.
+        eastl::hash_map<const core::Resource*, core::u64> mExternalTextures{};
+        core::u64 mFrame{};
     };
 }// namespace mikoto::renderer
 

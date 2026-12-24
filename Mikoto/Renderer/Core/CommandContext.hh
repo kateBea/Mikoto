@@ -202,7 +202,8 @@ namespace mikoto::renderer {
         MKT_NODISCARD auto GetSampler( FGSamplerHandle sampler ) -> core::u32;
 
         /** Descriptor index of a texture sampled straight from its owner (asset, font or GUI
-         * images), outside graph tracking. The owner keeps it shader-readable.
+         * images), outside graph tracking. The owner keeps it shader-readable. Ask in every frame
+         * that needs it: a texture nobody asks for gives its index back.
          */
         MKT_NODISCARD auto GetExternalSRV( rhi::TextureHandle texture ) -> core::u32;
 

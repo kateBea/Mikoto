@@ -34,6 +34,11 @@ namespace mikoto::renderer {
         mDescriptorTable->SetDebugName( "FrameGraph Resource Table" );
     }
 
+    auto FrameGraphDescriptorAllocator::BeginFrame( core::u64 fenceValue ) -> void {
+        const std::lock_guard lock{ mMutex };
+        mFrame = fenceValue;
+    }
+
     auto FrameGraphDescriptorAllocator::AllocateDescriptorIndex( const rhi::BindingTableItem& item ) -> core::u32 {
         MKT_BEGIN_PROFILER();
         const std::lock_guard lock{ mMutex };
@@ -100,6 +105,38 @@ namespace mikoto::renderer {
         return AllocateDescriptorIndex( rhi::BindingTableItem::AccelerationStructure( MKT_ACCELERATION_STRUCTURE_BINDING, structure ) );
     }
 
+    auto FrameGraphDescriptorAllocator::AllocateExternalTextureIndex( rhi::ITexture* texture ) -> core::u32 {
+        MKT_BEGIN_PROFILER();
+        MKT_ASSERT( texture, "Texture cannot be null" );
+
+        {
+            const std::lock_guard lock{ mMutex };
+            mExternalTextures[texture] = mFrame;
+        }
+
+        return AllocateTextureIndex_SRV( texture );
+    }
+
+    auto FrameGraphDescriptorAllocator::TakeUnusedTextures( core::u64 completedFenceValue ) -> eastl::vector<const core::Resource*> {
+        MKT_BEGIN_PROFILER();
+        const std::lock_guard lock{ mMutex };
+        eastl::vector<const core::Resource*> unused{};
+
+        for ( auto entry{ mExternalTextures.begin() }; entry != mExternalTextures.end(); ) {
+            const auto& [texture, lastFrame]{ *entry };
+
+            if ( lastFrame + kExternalTextureLifetime > completedFenceValue ) {
+                ++entry;
+                continue;
+            }
+
+            unused.push_back( texture );
+            entry = mExternalTextures.erase( entry );
+        }
+
+        return unused;
+    }
+
     auto FrameGraphDescriptorAllocator::IsAllocated( FGDescriptorBinding binding, const core::Resource* resource ) const -> bool {
         MKT_BEGIN_PROFILER();
         const std::lock_guard lock{ mMutex };
@@ -138,6 +175,9 @@ namespace mikoto::renderer {
     auto FrameGraphDescriptorAllocator::ReleaseResource( const core::Resource* resource ) -> void {
         MKT_BEGIN_PROFILER();
         const std::lock_guard lock{ mMutex };
+
+        // Another resource may get the same address later.
+        mExternalTextures.erase( resource );
 
         for ( auto group{ mDescriptorIndices.begin() }; group != mDescriptorIndices.end(); ) {
             auto& indices{ group->second };

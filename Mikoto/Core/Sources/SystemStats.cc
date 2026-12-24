@@ -15,8 +15,11 @@
 #include <array>
 #include <cmath>
 #include <mutex>
+#include <string>
+#include <fstream>
 #include <sstream>
 #include <algorithm>
+#include <unordered_map>
 
 #include <EASTL/string.h>
 #include <EASTL/algorithm.h>
@@ -37,6 +40,10 @@
 #include <Memory/MemoryProfiler.hh>
 
 #include <Platform/Windows/Windows.hh>
+
+#if defined( __linux__ )
+#include <unistd.h>
+#endif
 
 namespace mikoto::core {
 

@@ -278,10 +278,6 @@ namespace mikoto::filesystem {
     auto File::IsExtension( std::initializer_list<const eastl::string_view> extensions ) const -> bool {
         MKT_BEGIN_PROFILER();
 
-        if ( extensions.empty() ) {
-            return false;
-        }
-
         for ( const auto& ext: extensions ) {
             if ( IsExtension( ext ) ) {
                 return true;

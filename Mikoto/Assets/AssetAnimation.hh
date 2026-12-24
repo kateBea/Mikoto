@@ -81,9 +81,10 @@ namespace mikoto::asset {
         core::u64 mSkeletonSignature{};
 
         AnimationImportDescription mImport{};
-        const animation::SkinnedAnimation *mResource{};
 
+        // The owner comes first: the pointer is taken from it on construction.
         eastl::unique_ptr<animation::SkinnedAnimation> mOwnedResource{};
+        const animation::SkinnedAnimation *mResource{};
     };
 }// namespace mikoto::asset
 

@@ -21,7 +21,7 @@
 
 #include <Filesystem/Path.hh>
 
-#include <Renderer/RHI/Texture.hh>
+#include <Renderer/Rhi/Texture.hh>
 
 namespace mikoto::editor {
     /** Loads preview lighting off the UI thread; jobs never capture a panel. */

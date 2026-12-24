@@ -32,7 +32,7 @@
 #include <Core/Core.hh>
 #include <Core/Types.hh>
 
-#include <FileSystem/Path.hh>
+#include <Filesystem/Path.hh>
 
 namespace mikoto::filesystem {
 

@@ -22,10 +22,10 @@
 
 #include <volk.h>
 
-#include <nvsdk_ngx.h>
-#include <nvsdk_ngx_defs.h>
-
 #include <Core/Core.hh>
+
+// NVIDIA's SDK is only there in builds with DLSS.
+struct NVSDK_NGX_Parameter;
 
 namespace mikoto::renderer::vulkan {
 

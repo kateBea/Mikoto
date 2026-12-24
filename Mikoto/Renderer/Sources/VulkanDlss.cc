@@ -32,6 +32,8 @@
 #if MIKOTO_ENABLE_DLSS
 #include <Platform/Windows/Windows.hh>
 
+#include <nvsdk_ngx.h>
+#include <nvsdk_ngx_defs.h>
 #include <nvsdk_ngx_defs_dlssd.h>
 #include <nvsdk_ngx_vk.h>
 #include <nvsdk_ngx_helpers_vk.h>

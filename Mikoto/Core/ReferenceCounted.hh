@@ -123,7 +123,10 @@ namespace mikoto::core {
     template<typename RefCountedType>
     class Ref {
     public:
-        Ref( RefCountedType* ptr = nullptr ) noexcept
+        // Apart from the pointer constructor, so an empty Ref can be a member while its type is only declared.
+        Ref() noexcept = default;
+
+        Ref( RefCountedType* ptr ) noexcept
             : mPtr{ ptr } {
             // RefCountedType must be a ReferenceCounted or inheriting from it
             // ReferenceCounted by default has the count set to one as the first usage counts
@@ -294,7 +297,9 @@ namespace mikoto::core {
     template<typename RefCountedType>
     class RefConst {
     public:
-        RefConst( const RefCountedType* ptr = nullptr ) noexcept
+        RefConst() noexcept = default;
+
+        RefConst( const RefCountedType* ptr ) noexcept
             : mPtr{ ptr } {
             // RefCountedType must be a ReferenceCounted or inheriting from it
             // ReferenceCounted by default has the count set to one as the first usage counts

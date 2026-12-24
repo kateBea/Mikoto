@@ -143,11 +143,11 @@ namespace mikoto::asset {
 
     Animation::Animation( ozz::unique_ptr<ozz::animation::Animation> data,
         const AnimationImportDescription &description, core::u64 skeletonSignature, core::u32 channels )
-        : mOwnedResource{ eastl::make_unique<animation::SkinnedAnimation>( eastl::move( data ) ) },
-          mResource{ mOwnedResource.get() },
-          mImport{ description },
+        : mChannelCount{ channels },
           mSkeletonSignature{ skeletonSignature },
-          mChannelCount{ channels } {
+          mImport{ description },
+          mOwnedResource{ eastl::make_unique<animation::SkinnedAnimation>( eastl::move( data ) ) },
+          mResource{ mOwnedResource.get() } {
     }
 
     Animation::~Animation() = default;

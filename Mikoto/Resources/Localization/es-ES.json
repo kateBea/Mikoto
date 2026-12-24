@@ -39,6 +39,8 @@
   "renderer_output_meshlets": "Meshlets (sombreador de malla)",
   "renderer_output_meshlets_indexed": "Meshlets (referencia indexada)",
   "renderer_output_meshlets_help": "Colorea cada meshlet. Conserva deformación, cobertura alfa, profundidad y descarte de instancias. No incluye terreno procedural, hierba, partículas ni volúmenes. Requiere una GPU compatible y la función del dispositivo activada.",
+  "renderer_output_visibility_buffer": "Búfer de visibilidad",
+  "renderer_output_visibility_buffer_help": "Un color por objeto y un tono de ese color por triángulo, tal como los guarda el búfer de visibilidad. El terreno aparece gris porque allí no tiene números de triángulo. Requiere el búfer de visibilidad y el trazado de caminos desactivado.",
   "renderer_ssao": "SSAO (Oclusión ambiental en espacio de pantalla)",
   "renderer_cortao": "CORTAO (Oclusión ambiental por oclusores circulares)",
   "renderer_gtao": "GTAO (Oclusión ambiental)",

@@ -39,6 +39,8 @@
   "renderer_output_meshlets": "メッシュレット（メッシュシェーダー）",
   "renderer_output_meshlets_indexed": "メッシュレット（インデックス参照）",
   "renderer_output_meshlets_help": "メッシュレットごとに色分けします。既存の変形、アルファ、深度、インスタンスカリングを使用します。地形、草、パーティクル、ボリュームは対象外です。メッシュシェーダーには対応GPUとデバイス機能の有効化が必要です。",
+  "renderer_output_visibility_buffer": "ビジビリティバッファ",
+  "renderer_output_visibility_buffer_help": "ビジビリティバッファの内容を、オブジェクトごとの色と三角形ごとの濃淡で表示します。地形には三角形番号がないため灰色です。ビジビリティバッファを有効にし、パストレーシングを無効にする必要があります。",
   "renderer_ssao": "SSAO（スクリーンスペース環境遮蔽）",
   "renderer_cortao": "CORTAO（円形オクルーダー環境遮蔽）",
   "renderer_gtao": "GTAO（環境遮蔽）",

@@ -61,6 +61,7 @@ namespace mikoto::renderer {
         eLightnessDifference,     /**< stops between the two */
         eReflectionProbes,        /**< every surface a mirror that sees only the reflection probes */
         eReflectionProbeCoverage, /**< which probes cover each pixel, a colour each */
+        eVisibilityBuffer,        /**< a color per object, a shade per triangle */
         eCount,
     };
 

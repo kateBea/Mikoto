@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "base/DebugColor_Helpers.slang"
 #include "base/MeshletDebug_Helpers.slang"
 
 MKT_DECLARE_SAMPLERS samplers;
@@ -30,17 +31,13 @@ float4 main( MeshletDebugVertex input, uint primitiveId : SV_PrimitiveID,
     MaterialParameters material = LoadMaterial( parameters.mMaterials, input.mMaterialIndex );
 
     float2 graphUV = input.mUv0 * material.mUvTransform.xy + material.mUvTransform.zw;
-    MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition,
-        normalize( input.mGraphNormal ), input.mGraphColor,
-        ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
+    MaterialGraphInputs graphInput = GetSurfaceGraphInputs( graphUV, input.mGraphPosition, normalize( input.mGraphNormal ), input.mGraphColor, ddx( graphUV ), ddy( graphUV ), ddx( input.mGraphPosition ), ddy( input.mGraphPosition ) );
     MaterialGraphBinding graphBinding = LoadMaterialGraph( material );
-    ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput,
-        samplers[parameters.mSampler], GraphOpacity ) );
+    
+    ApplySurfaceGraphFactors( material, EvaluateMaterialGraph( graphBinding, graphInput, samplers[parameters.mSampler], GraphOpacity ) );
     if ( material.mAlphaMode != AlphaModeOpaque ) {
         int textureIndex = MaterialAlphaTexture( material );
-        float alpha = textureIndex == INVALID_TEXTURE_INDEX ? 1.0f :
-            textures[NonUniformResourceIndex( textureIndex )].Sample( samplers[parameters.mSampler],
-                MaterialAlphaUV( material, input.mUv0, input.mUv1 ) ).a;
+        float alpha = textureIndex == INVALID_TEXTURE_INDEX ? 1.0f : textures[NonUniformResourceIndex( textureIndex )].Sample( samplers[parameters.mSampler], MaterialAlphaUV( material, input.mUv0, input.mUv1 ) ).a;
 
         if ( MaterialAlphaDiscard( material, MaterialAlpha( material, alpha, input.mVertexAlpha ) ) ) {
             discard;
@@ -52,15 +49,6 @@ float4 main( MeshletDebugVertex input, uint primitiveId : SV_PrimitiveID,
     uint64_t meshlets = LoadGeometryScene( parameters.mScene ).mMeshlets;
     uint meshletId = LoadBufferValue<uint>( meshlets, input.mMeshletTriangleIds + primitiveId * sizeof( uint ) );
 
-    // Stable per-meshlet pseudo-random colors; neither camera motion nor frame
-    // number changes the palette. The mesh's id-stream offset separates meshes.
-    // Keep it away from black for readable boundaries.
-    uint hash = meshletId + ( parameters.mColorSeed ^ input.mMeshletTriangleIds ) * 0x9e3779b9u;
-    hash ^= hash >> 16;
-    hash *= 0x7feb352du;
-    hash ^= hash >> 15;
-    hash *= 0x846ca68bu;
-    hash ^= hash >> 16;
-    float3 color = float3( hash & 255u, ( hash >> 8 ) & 255u, ( hash >> 16 ) & 255u ) / 255.0f;
-    return float4( 0.2f + 0.8f * color, 1.0f );
+    // The mesh's id-stream offset separates meshes.
+    return float4( GetDebugColor( meshletId + ( parameters.mColorSeed ^ input.mMeshletTriangleIds ) * 0x9e3779b9u ), 1.0f );
 }

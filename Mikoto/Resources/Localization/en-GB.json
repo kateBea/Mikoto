@@ -40,6 +40,8 @@
   "renderer_output_meshlets": "Meshlets (mesh shader)",
   "renderer_output_meshlets_indexed": "Meshlets (indexed reference)",
   "renderer_output_meshlets_help": "Colour each meshlet. Uses existing mesh deformation, alpha coverage, depth and instance culling. Excludes procedural terrain, grass, particles and volumes. Mesh shaders require a supported GPU and the device feature request.",
+  "renderer_output_visibility_buffer": "Visibility buffer",
+  "renderer_output_visibility_buffer_help": "A colour for each object and a shade of it for each triangle, straight from the visibility buffer. Terrain is grey, because it has no triangle numbers there. Needs the visibility buffer, and path tracing off.",
   "renderer_ssao": "SSAO (Screen-space ambient occlusion)",
   "renderer_cortao": "CORTAO (Circular occluder ambient occlusion)",
   "renderer_gtao": "GTAO (Ground-truth ambient occlusion)",

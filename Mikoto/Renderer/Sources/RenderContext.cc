@@ -317,7 +317,7 @@ float4 main( float2 uv : TEXCOORD0 ) : SV_Target0 {
             .SetPipelineLayout( mPipelineLayout ) );
         mPipeline->SetDebugName( "Present, full quad" );
     }
-
+    
     auto RenderContext::GetFrame() -> Frame& {
         return mFrames[mSubmitted % kFramesInFlight];
     }

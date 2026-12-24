@@ -249,6 +249,7 @@ namespace mikoto::renderer {
             case FinalImageType::eShadowPath:
             case FinalImageType::eReflectionProbes:
             case FinalImageType::eReflectionProbeCoverage:
+            case FinalImageType::eVisibilityBuffer:
             case FinalImageType::eTonemap_Output:
                 return b.Get<PostProcessModuleInfo>().mAfterToneMapping.mColorImage;
 
@@ -326,6 +327,18 @@ namespace mikoto::renderer {
             .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
             .PushShader( "SSAODebug_Frag.slang", FGStageType::ePixel ) ) };
 
+        const auto visibilityDebugPipeline{ graph.Create( FGPipelineDescription{}
+            .SetName( "VisibilityBufferDebug_Pipeline" )
+            .SetPipelineType( rhi::PipelineType::eGraphics )
+            .SetTopology( rhi::PrimitiveTopology::eTriangleList )
+            .SetCullMode( rhi::CullMode::eNone )
+            .SetDepthTest( false )
+            .SetDepthWrite( false )
+            .SetBlendEnable( false )
+            .AddColorFormat( rhi::Format::eBGRA8_UNORM )
+            .PushShader( "FullQuad_Vert.slang", FGStageType::eVertex )
+            .PushShader( "VisibilityBufferDebug_Frag.slang", FGStageType::ePixel ) ) };
+
         FGPipelineHandle reconstructionDebugPipeline{};
         if ( const auto *rays{ graph.GetBlackboard().TryGet<RayTracingInfo>() };
              rays && rays->mReconstruction.mNoisyColor.mHandle ) {
@@ -400,6 +413,7 @@ namespace mikoto::renderer {
                 prePassData.mDepthPrepassColorTarget,
                 rays ? rays->mAmbientOcclusion : FGTextureHandle{},
                 prePassData.mPrepassDepthTarget,
+                prePassData.mVisibilityTarget,
             };
 
             for ( const auto handle: sources ) {
@@ -421,7 +435,7 @@ namespace mikoto::renderer {
 
         task.ColorAttachment( presentData.mColorImage );
 
-        graph.AddTask( task.Executes( [this, source, ssaoDebugPipeline, reconstructionDebugPipeline]( RasterContext& ctx, core::Blackboard& b ) {
+        graph.AddTask( task.Executes( [this, source, ssaoDebugPipeline, visibilityDebugPipeline, reconstructionDebugPipeline]( RasterContext& ctx, core::Blackboard& b ) {
             const auto& presentData{ b.Get<PresentationPassData>() };
             const auto& geometryData{ b.Get<GeometrySceneInfo>() };
 
@@ -438,6 +452,9 @@ namespace mikoto::renderer {
             const bool reconstructionDebug{ reconstructionTarget && b.Contains<RayTracingInfo>() && b.Get<RayTracingInfo>().mReconstructionReady };
             const bool ssaoDebug{ rayAoDebug || ( !fixedSource && mPresentTarget == FinalImageType::eSsao &&
                 b.Get<PostProcessModuleInfo>().mScreenSpaceAoTarget.mHandle ) };
+            // Without a visibility buffer the finished image shows instead.
+            const bool visibilityDebug{ !fixedSource && mPresentTarget == FinalImageType::eVisibilityBuffer &&
+                b.Get<PrepassModuleInfo>().mVisibilityBufferEnabled };
 
             if ( reconstructionDebug ) {
                 struct Parameters {
@@ -488,6 +505,17 @@ namespace mikoto::renderer {
                 };
                 ctx.SetParameters( params );
             }
+            else if ( visibilityDebug ) {
+                const auto& prepass{ b.Get<PrepassModuleInfo>() };
+                struct Parameters {
+                    core::u32 mVisibility{};
+                    core::u32 mDepth{};
+                } parameters{
+                    .mVisibility = ctx.GetSRV( prepass.mVisibilityTarget ),
+                    .mDepth = ctx.GetSRV( prepass.mPrepassDepthTarget ),
+                };
+                ctx.SetParameters( parameters );
+            }
             else {
                 struct DrawParams {
                     core::u32 mTextureIndex{};
@@ -520,6 +548,9 @@ namespace mikoto::renderer {
             }
             else if ( ssaoDebug ) {
                 pipeline = ssaoDebugPipeline;
+            }
+            else if ( visibilityDebug ) {
+                pipeline = visibilityDebugPipeline;
             }
 
             ctx.Bind( pipeline );

@@ -52,6 +52,7 @@ namespace mikoto::editor {
         { renderer::FinalImageType::eWireframe, "editor_layer_wireframe", "Wireframe", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eMeshlets, "renderer_output_meshlets", "Meshlets (mesh shader)", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eMeshletsIndexed, "renderer_output_meshlets_indexed", "Meshlets (indexed reference)", RenderOutputGroup::eGeneral },
+        { renderer::FinalImageType::eVisibilityBuffer, "renderer_output_visibility_buffer", "Visibility buffer", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::ePostProcessVolumes, "fx_volume_debug", "Post-process volumes", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eOverdraw, "editor_layer_overdraw", "Mesh overdraw", RenderOutputGroup::eGeneral },
         { renderer::FinalImageType::eDepthPrepass, "editor_layer_depth", "Depth", RenderOutputGroup::eGeneral },
@@ -180,6 +181,7 @@ namespace mikoto::editor {
             device->IsFeatureSupported( renderer::rhi::GpuFeatureSupportFlagsBits::MeshShaders ) };
         const bool dlssInputs{ MIKOTO_ENABLE_DLSS && settings.mRayTracing.mPathTracingEnabled };
         const bool nrdPreview{ MIKOTO_ENABLE_NRD && denoiser.mBackend == renderer::DenoiserBackend::eNrd && GetDiagnostics( renderer ).IsDenoiserActive() };
+        const bool visibilityBuffer{ settings.mVisibilityBufferEnabled && !settings.mRayTracing.mPathTracingEnabled };
         RenderOutputGroup group{};
         for ( const auto &choice: kRenderOutputChoices ) {
             if ( group != choice.mGroup ) {
@@ -198,6 +200,7 @@ namespace mikoto::editor {
             const bool available{ ( choice.mGroup != RenderOutputGroup::eDlssInputs || dlssInputs ) &&
                                   ( choice.mGroup != RenderOutputGroup::eNrdPreview || nrdPreview ) &&
                                   ( choice.mType != renderer::FinalImageType::eMeshlets || meshShaders ) &&
+                                  ( choice.mType != renderer::FinalImageType::eVisibilityBuffer || visibilityBuffer ) &&
                                   ( choice.mType != renderer::FinalImageType::eRayTracedAmbientOcclusion || rayTracing ) };
             // Normals/Depth occur both in the GBuffer and RR guide sections. Use
             // the output enum as the ID in every popup, independently of its label.
@@ -214,6 +217,9 @@ namespace mikoto::editor {
             }
             if ( choice.mType == renderer::FinalImageType::eMeshlets || choice.mType == renderer::FinalImageType::eMeshletsIndexed ) {
                 imgui::widget::ItemTooltip( MKT_LOC( "renderer_output_meshlets_help" ).c_str() );
+            }
+            else if ( choice.mType == renderer::FinalImageType::eVisibilityBuffer ) {
+                imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_visibility_buffer_help" ).c_str() );
             }
             else if ( choice.mType == renderer::FinalImageType::eLuminance ) {
                 imgui::widget::ItemTooltip( "%s", MKT_LOC( "renderer_output_luminance_help" ).c_str() );

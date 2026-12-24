@@ -39,6 +39,8 @@
   "renderer_output_meshlets": "网格簇（网格着色器）",
   "renderer_output_meshlets_indexed": "网格簇（索引参考）",
   "renderer_output_meshlets_help": "按网格簇着色，保留现有变形、透明度覆盖、深度和实例剔除。不包含程序地形、草、粒子和体积。网格着色器需要兼容 GPU 并启用设备功能。",
+  "renderer_output_visibility_buffer": "可见性缓冲区",
+  "renderer_output_visibility_buffer_help": "直接显示可见性缓冲区的内容：每个物体一种颜色，每个三角形一种深浅。地形在其中没有三角形编号，因此显示为灰色。需要启用可见性缓冲区并关闭路径追踪。",
   "renderer_ssao": "SSAO（屏幕空间环境光遮蔽）",
   "renderer_cortao": "CORTAO（圆形遮挡体环境光遮蔽）",
   "renderer_gtao": "GTAO（环境光遮蔽）",

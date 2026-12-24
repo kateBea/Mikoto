@@ -48,7 +48,9 @@
 #include <Assets/AssetModel.hh>
 #include <Assets/AssetRegistryService.hh>
 
+#include <Audio/AudioListener.hh>
 #include <Audio/AudioService.hh>
+#include <Audio/Utility.hh>
 
 #include <Core/Core.hh>
 #include <Text/LocalizationService.hh>
@@ -438,7 +440,7 @@ namespace mikoto::editor {
 
             bool use{ material.IsTextureUsed( type ) };
 
-            if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_use_texture", "UseTexture" ).c_str(), use ) ) {
+            if ( DrawInlineSwitch( imgui::widget::LocalizedLabel( "inspector_use_texture", "UseTexture" ), use ) ) {
                 material.UseTexture( type, use );
             }
 
@@ -742,17 +744,17 @@ namespace mikoto::editor {
         auto &tagComponent{ entity->GetComponent<scene::TagComponent>() };
         bool isStatic{ tagComponent.IsStatic() };
 
-        if ( imgui::widget::ToggleSwitch( MKT_LOC( "inspector_static" ).c_str(), isStatic ) ) {
+        if ( DrawInlineSwitch( MKT_LOC( "inspector_static" ), isStatic ) ) {
             tagComponent.SetStatic( isStatic );
         }
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_static_help" ).c_str() );
     }
 
-    // A combo that takes half the row, its label after it.
+    // A combo that takes half the row, its name before it.
     static auto BeginHalfRowCombo( core::cstr label, core::cstr preview, core::f32 width ) -> bool {
-        ImGui::SetNextItemWidth( width - ImGui::CalcTextSize( label, nullptr, true ).x - ImGui::GetStyle().ItemInnerSpacing.x );
-        return ImGui::BeginCombo( label, preview );
+        const auto comboWidth{ width - ImGui::CalcTextSize( label, nullptr, true ).x - ImGui::GetStyle().ItemInnerSpacing.x };
+        return ImGui::BeginCombo( InlineLabel( label, comboWidth ).c_str(), preview );
     }
 
     // The actor's tag and layer on one row under the name, where Unity's Inspector has them. The
@@ -1192,7 +1194,7 @@ namespace mikoto::editor {
         auto *selected{ scene ? scene->FindByID( id ) : nullptr };
         bool changed{};
 
-        if ( ImGui::BeginCombo( label.c_str(), selected ? selected->GetComponent<scene::TagComponent>().GetTag().c_str() : id ? "Missing entity"
+        if ( ImGui::BeginCombo( PropertyLabel( label ).c_str(), selected ? selected->GetComponent<scene::TagComponent>().GetTag().c_str() : id ? "Missing entity"
                                                                                                                               : "World / none" ) ) {
             if ( ImGui::Selectable( "World / none", id == 0 ) ) {
                 id = 0;
@@ -1227,7 +1229,7 @@ namespace mikoto::editor {
         const auto widgetLabel{ string::Format( "{}###{}", label, name ) };
 
         if constexpr ( std::is_same_v<T, bool> ) {
-            return imgui::widget::ToggleSwitch( widgetLabel.c_str(), value );
+            return DrawSwitchProperty( widgetLabel, value );
         }
         else if constexpr ( std::is_enum_v<T> ) {
             const char *choices{};
@@ -1258,7 +1260,7 @@ namespace mikoto::editor {
 
             int index{ static_cast<int>( value ) };
 
-            if ( choices && ImGui::Combo( widgetLabel.c_str(), &index, choices ) ) {
+            if ( choices && ImGui::Combo( PropertyLabel( widgetLabel ).c_str(), &index, choices ) ) {
                 value = static_cast<T>( index );
                 return true;
             }
@@ -1269,7 +1271,7 @@ namespace mikoto::editor {
             return EditPhysicsEntity( name, value, scene );
         }
         else if constexpr ( std::is_integral_v<T> ) {
-            return ImGui::InputScalar( widgetLabel.c_str(), ImGuiDataType_U32, &value );
+            return ImGui::InputScalar( PropertyLabel( widgetLabel ).c_str(), ImGuiDataType_U32, &value );
         }
         else if constexpr ( std::is_floating_point_v<T> ) {
             float minimum{ -100.0f };
@@ -1331,9 +1333,11 @@ namespace mikoto::editor {
 
             char buffer[1024]{};
             std::snprintf( buffer, sizeof( buffer ), "%s", text.c_str() );
-            bool changed{ ImGui::InputText( widgetLabel.c_str(), buffer, sizeof( buffer ), ImGuiInputTextFlags_EnterReturnsTrue ) };
+            constexpr bool hasPath{ requires { value.GetPath(); } };
+            const auto browseWidth{ ImGui::CalcTextSize( "..." ).x + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetStyle().ItemSpacing.x };
+            bool changed{ ImGui::InputText( PropertyLabel( widgetLabel, hasPath ? browseWidth : 0.0f ).c_str(), buffer, sizeof( buffer ), ImGuiInputTextFlags_EnterReturnsTrue ) };
 
-            if constexpr ( requires { value.GetPath(); } ) {
+            if constexpr ( hasPath ) {
                 ImGui::SameLine();
                 ImGui::PushID( name );
 
@@ -1430,7 +1434,7 @@ namespace mikoto::editor {
         const bool perspective{ camera.GetProjectionType() == scene::ProjectionType::ePerspective };
 
         ImGui::BeginDisabled( !perspective );
-        bool changed{ imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_enable_depth_of_field", "Enable depth of field" ).c_str(), settings.mEnabled ) };
+        bool changed{ DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_enable_depth_of_field", "Enable depth of field" ), settings.mEnabled ) };
         ImGui::SameLine();
 
         if ( ImGui::SmallButton( imgui::widget::LocalizedLabel( "inspector_reset", "Reset" ).c_str() ) ) {
@@ -1443,7 +1447,7 @@ namespace mikoto::editor {
         }
 
         ImGui::Spacing();
-        changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_link_lens_to_field_of_view", "Link lens to field of view" ).c_str(), settings.mUsePhysicalLens );
+        changed |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_link_lens_to_field_of_view", "Link lens to field of view" ), settings.mUsePhysicalLens );
         mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_derive_field_of_view_from_focal_length_and_filmback_width" ).c_str() );
 
         ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, kCameraOptionCellPadding );
@@ -1546,7 +1550,7 @@ namespace mikoto::editor {
 
         ImGui::PushID( "CameraVignette" );
         auto settings{ camera.GetVignetteSettings() };
-        bool changed{ imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_enable_vignette", "Enabled" ).c_str(), settings.mEnabled ) };
+        bool changed{ DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_enable_vignette", "Enabled" ), settings.mEnabled ) };
         ImGui::SameLine();
 
         if ( ImGui::SmallButton( imgui::widget::LocalizedLabel( "inspector_reset", "Reset" ).c_str() ) ) {
@@ -2086,7 +2090,7 @@ namespace mikoto::editor {
             // plain head instead ( the sphere through its roots becomes the cap radius sphere ).
             bool fitted{ groom.IsFittedToHead() };
 
-            if ( imgui::widget::ToggleSwitch( MKT_LOC( "groom_fit_to_head" ).c_str(), fitted ) ) {
+            if ( DrawSwitchProperty( MKT_LOC( "groom_fit_to_head" ), fitted ) ) {
                 groom.SetFittedToHead( fitted );
             }
 
@@ -2120,9 +2124,9 @@ namespace mikoto::editor {
             int clumps{ core::as<int>( shape.mClumpCount ) };
             int seed{ core::as<int>( shape.mSeed ) };
 
-            changed |= ImGui::SliderInt( MKT_LOC( "groom_strands" ).c_str(), &strands, 1, core::as<int>( kMaximumStrands ), "%d", ImGuiSliderFlags_Logarithmic );
-            changed |= ImGui::SliderInt( MKT_LOC( "groom_points" ).c_str(), &points, core::as<int>( asset::kGroomMinimumPoints ), core::as<int>( asset::kGroomMaximumPoints ) );
-            changed |= ImGui::SliderInt( MKT_LOC( "groom_clumps" ).c_str(), &clumps, 1, core::as<int>( kMaximumClumps ), "%d", ImGuiSliderFlags_Logarithmic );
+            changed |= ImGui::SliderInt( PropertyLabel( MKT_LOC( "groom_strands" ) ).c_str(), &strands, 1, core::as<int>( kMaximumStrands ), "%d", ImGuiSliderFlags_Logarithmic );
+            changed |= ImGui::SliderInt( PropertyLabel( MKT_LOC( "groom_points" ) ).c_str(), &points, core::as<int>( asset::kGroomMinimumPoints ), core::as<int>( asset::kGroomMaximumPoints ) );
+            changed |= ImGui::SliderInt( PropertyLabel( MKT_LOC( "groom_clumps" ) ).c_str(), &clumps, 1, core::as<int>( kMaximumClumps ), "%d", ImGuiSliderFlags_Logarithmic );
             changed |= DrawFloatProperty( MKT_LOC( "groom_length" ).c_str(), &shape.mLength, { 0.001f, 2.0f } );
             changed |= DrawFloatProperty( MKT_LOC( "groom_length_variation" ).c_str(), &shape.mLengthVariation, { 0.0f, 1.0f } );
             changed |= DrawFloatProperty( MKT_LOC( "groom_root_radius" ).c_str(), &shape.mRootRadius, { 0.00001f, 0.01f }, "%.5f" );
@@ -2132,7 +2136,7 @@ namespace mikoto::editor {
             changed |= DrawFloatProperty( MKT_LOC( "groom_curl_turns" ).c_str(), &shape.mCurlTurns, { 0.0f, 20.0f } );
             changed |= DrawFloatProperty( MKT_LOC( "groom_droop" ).c_str(), &shape.mDroop, { 0.0f, 1.0f } );
             changed |= DrawFloatProperty( MKT_LOC( "groom_frizz" ).c_str(), &shape.mFrizz, { 0.0f, 0.5f } );
-            changed |= ImGui::InputInt( MKT_LOC( "groom_seed" ).c_str(), &seed );
+            changed |= ImGui::InputInt( PropertyLabel( MKT_LOC( "groom_seed" ) ).c_str(), &seed );
 
             if ( changed ) {
                 shape.mStrandCount = core::as<core::u32>( glm::clamp( strands, 1, core::as<int>( kMaximumStrands ) ) );
@@ -2148,10 +2152,10 @@ namespace mikoto::editor {
             auto appearance{ groom.GetAppearance() };
             bool changed{};
 
-            changed |= imgui::widget::ToggleSwitch( MKT_LOC( "groom_use_color" ).c_str(), appearance.mUseColor );
+            changed |= DrawSwitchProperty( MKT_LOC( "groom_use_color" ), appearance.mUseColor );
 
             if ( appearance.mUseColor ) {
-                changed |= ImGui::ColorEdit3( MKT_LOC( "groom_color" ).c_str(), &appearance.mColor.x );
+                changed |= ImGui::ColorEdit3( PropertyLabel( MKT_LOC( "groom_color" ) ).c_str(), &appearance.mColor.x );
             }
             else {
                 changed |= DrawFloatProperty( MKT_LOC( "groom_eumelanin" ).c_str(), &appearance.mEumelanin, { 0.0f, kMaximumMelanin } );
@@ -2174,13 +2178,13 @@ namespace mikoto::editor {
             bool changed{};
             int iterations{ core::as<int>( simulation.mIterations ) };
 
-            changed |= imgui::widget::ToggleSwitch( MKT_LOC( "groom_simulate" ).c_str(), simulation.mEnabled );
+            changed |= DrawSwitchProperty( MKT_LOC( "groom_simulate" ), simulation.mEnabled );
             changed |= DrawFloatProperty( MKT_LOC( "groom_damping" ).c_str(), &simulation.mDamping, { 0.0f, 1.0f } );
             changed |= DrawFloatProperty( MKT_LOC( "groom_local_stiffness" ).c_str(), &simulation.mLocalStiffness, { 0.0f, 1.0f } );
             changed |= DrawFloatProperty( MKT_LOC( "groom_global_stiffness" ).c_str(), &simulation.mGlobalStiffness, { 0.0f, 1.0f } );
             changed |= DrawFloatProperty( MKT_LOC( "groom_gravity" ).c_str(), &simulation.mGravity, { 0.0f, 2.0f } );
             changed |= DrawFloatProperty( MKT_LOC( "groom_wind" ).c_str(), &simulation.mWind, { 0.0f, 4.0f } );
-            changed |= ImGui::SliderInt( MKT_LOC( "groom_iterations" ).c_str(), &iterations, 1, core::as<int>( kMaximumIterations ) );
+            changed |= ImGui::SliderInt( PropertyLabel( MKT_LOC( "groom_iterations" ) ).c_str(), &iterations, 1, core::as<int>( kMaximumIterations ) );
             changed |= DrawFloatProperty( MKT_LOC( "groom_collision_radius" ).c_str(), &simulation.mCollisionRadius, { 0.0f, 1.0f } );
 
             if ( changed ) {
@@ -2194,7 +2198,7 @@ namespace mikoto::editor {
             auto lod{ groom.GetLod() };
             bool changed{};
 
-            changed |= imgui::widget::ToggleSwitch( MKT_LOC( "groom_lod_enabled" ).c_str(), lod.mEnabled );
+            changed |= DrawSwitchProperty( MKT_LOC( "groom_lod_enabled" ), lod.mEnabled );
             changed |= DrawFloatProperty( MKT_LOC( "groom_strand_pixels" ).c_str(), &lod.mStrandPixels, { 0.1f, 8.0f } );
             changed |= DrawFloatProperty( MKT_LOC( "groom_minimum_fraction" ).c_str(), &lod.mMinimumFraction, { 0.0f, 1.0f } );
 
@@ -2230,16 +2234,16 @@ namespace mikoto::editor {
 
         ImGui::Spacing();
 
-        if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_enable_uniform_scaling", "SetupTransformComponentTab:UniformScale" ).c_str(), uniformScale ) ) {
+        if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_enable_uniform_scaling", "SetupTransformComponentTab:UniformScale" ), uniformScale ) ) {
             transformComponent.SetUniformSale( uniformScale );
         }
 
-        if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_transform_children", "Transform children" ).c_str(), mState->mTransformChildren ) ) {
+        if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_transform_children", "Transform children" ), mState->mTransformChildren ) ) {
             mState->mTransformEditRejected = false;
         }
 
         imgui::widget::ItemTooltip( MKT_LOC( "inspector_transform_children_hint" ).c_str() );
-        imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_rotate_around_selection_center", "Rotate around selection center" ).c_str(), mState->mCenterPivot );
+        DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_rotate_around_selection_center", "Rotate around selection center" ), mState->mCenterPivot );
 
         if ( mState->mTransformEditRejected ) {
             ImGui::TextWrapped( "%s", MKT_LOC( "inspector_transform_children_singular" ).c_str() );
@@ -2582,7 +2586,7 @@ namespace mikoto::editor {
 
         const char *label{ selectedOwner ? selectedOwner->GetComponent<scene::TagComponent>().GetTag().c_str() : "Unassigned" };
 
-        if ( ImGui::BeginCombo( "Animator entity", label ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( "Animator entity" ).c_str(), label ) ) {
             if ( ImGui::Selectable( "None", !selectedOwner ) ) {
                 skinnedMeshRendererComp.SetAnimatorID( 0 );
             }
@@ -2724,7 +2728,7 @@ namespace mikoto::editor {
     auto InspectorPanel::DrawCloudInteractionComponentTab( scene::Actor &entity ) -> void {
         auto &interaction{ entity.GetComponent<scene::CloudInteractionComponent>() };
         auto shape{ core::as<core::i32>( interaction.GetShape() ) };
-        if ( ImGui::Combo( "Shape", &shape, "Sphere / ellipsoid\0Box\0Capsule\0Convex hull of the mesh\0" ) ) {
+        if ( ImGui::Combo( PropertyLabel( "Shape" ).c_str(), &shape, "Sphere / ellipsoid\0Box\0Capsule\0Convex hull of the mesh\0" ) ) {
             interaction.SetShape( core::as<renderer::CloudInteractionShape>( shape ) );
         }
         auto dimensions{ interaction.GetDimensions() };
@@ -2739,7 +2743,7 @@ namespace mikoto::editor {
             interaction.SetFeather( feather );
         }
         auto enabled{ interaction.IsEnabled() };
-        if ( imgui::widget::ToggleSwitch( "Enabled", enabled ) ) {
+        if ( DrawSwitchProperty( "Enabled", enabled ) ) {
             interaction.SetEnabled( enabled );
         }
         ImGui::TextWrapped( "Moves with this entity's world transform. Displaces raster-cloud density and its light paths; moving away restores the formation." );
@@ -2841,8 +2845,8 @@ namespace mikoto::editor {
         DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_suspension_damping", "Suspension damping" ).c_str(), &vehicle.mSuspensionDamping, { 0.0f, 2.0f }, "%.3f", false );
         DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_maximum_pitch_roll_degrees", "Maximum pitch / roll (degrees)" ).c_str(), &vehicle.mMaxPitchRollDegrees, { 1.0f, 180.0f }, "%.3f", false );
         DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_longitudinal_grip_multiplier", "Longitudinal grip multiplier" ).c_str(), &vehicle.mLongitudinalImpulseScale, { 0.1f, 20.0f }, "%.3f", false );
-        imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_four_wheel_drive", "Four-wheel drive" ).c_str(), vehicle.mFourWheelDrive );
-        imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_cylinder_wheel_casts", "Cylinder wheel casts" ).c_str(), vehicle.mCylinderWheelCast );
+        DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_four_wheel_drive", "Four-wheel drive" ), vehicle.mFourWheelDrive );
+        DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_cylinder_wheel_casts", "Cylinder wheel casts" ), vehicle.mCylinderWheelCast );
 
         if ( !vehicle.IsValid() ) {
             ImGui::TextWrapped( "%s", MKT_LOC( "inspector_vehicle_disabled_settings_must_be_finite_and_positive_maximum_suspension" ).c_str() );
@@ -2877,7 +2881,7 @@ namespace mikoto::editor {
         auto &wheel{ entity.GetComponent<scene::VehicleWheelComponent>() };
         core::i32 index{ static_cast<core::i32>( wheel.mIndex ) };
         // Tracks and custom vehicles can have more than four visual wheel bindings.
-        if ( ImGui::InputInt( imgui::widget::LocalizedLabel( "inspector_wheel_index", "Wheel index" ).c_str(), &index ) ) {
+        if ( ImGui::InputInt( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_wheel_index", "Wheel index" ) ).c_str(), &index ) ) {
             wheel.mIndex = static_cast<core::u32>( eastl::max( 0, index ) );
         }
 
@@ -2914,13 +2918,13 @@ namespace mikoto::editor {
             // --- Use Gravity ---
             bool useGravity{ rb.UseGravity() };
 
-            if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_use_gravity", "Use Gravity" ).c_str(), useGravity ) ) {
+            if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_use_gravity", "Use Gravity" ), useGravity ) ) {
                 rb.SetUseGravity( useGravity );
             }
 
             bool frozen{ rb.IsRotationFrozen() };
 
-            if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_freeze_rotation", "Freeze rotation" ).c_str(), frozen ) ) {
+            if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_freeze_rotation", "Freeze rotation" ), frozen ) ) {
                 rb.SetFreezeRotation( frozen );
             }
 
@@ -3365,7 +3369,7 @@ namespace mikoto::editor {
 
         i32 space{ text.IsWorldText() ? 1 : 0 };
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "inspector_space", "Space" ).c_str(), &space, MKT_LOC( "inspector_screen_world" ).c_str() ) ) {
+        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_space", "Space" ) ).c_str(), &space, MKT_LOC( "inspector_screen_world" ).c_str() ) ) {
             text.SetIsWorldText( space == 1 );
         }
 
@@ -3402,7 +3406,7 @@ namespace mikoto::editor {
 
         i32 alignment{ static_cast<int>( text.GetAlignment() ) };
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "inspector_alignment", "Alignment" ).c_str(), &alignment, MKT_LOC( "inspector_left_center_right" ).c_str() ) ) {
+        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_alignment", "Alignment" ) ).c_str(), &alignment, MKT_LOC( "inspector_left_center_right" ).c_str() ) ) {
             text.SetAlignment( static_cast<scene::TextAlignment>( alignment ) );
         }
 
@@ -3432,7 +3436,7 @@ namespace mikoto::editor {
         if ( !text.IsWorldText() ) {
             auto background{ text.GetBackground() };
 
-            if ( ImGui::ColorEdit4( imgui::widget::LocalizedLabel( "inspector_text_background", "Background" ).c_str(), glm::value_ptr( background ), ImGuiColorEditFlags_AlphaBar ) ) {
+            if ( ImGui::ColorEdit4( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_text_background", "Background" ) ).c_str(), glm::value_ptr( background ), ImGuiColorEditFlags_AlphaBar ) ) {
                 text.SetBackground( background );
             }
 
@@ -3508,7 +3512,7 @@ namespace mikoto::editor {
         bool isClosed{ spline.IsClosed() };
         bool changed{};
 
-        if ( imgui::widget::ToggleSwitch( MKT_LOC( "spline_closed" ).c_str(), isClosed ) ) {
+        if ( DrawSwitchProperty( MKT_LOC( "spline_closed" ), isClosed ) ) {
             spline.SetClosed( isClosed );
             mState->mHasUnsavedChanges = true;
         }
@@ -3582,14 +3586,14 @@ namespace mikoto::editor {
 
     auto InspectorPanel::DrawOutlineComponentTab( scene::Actor &entity ) -> void {
         auto &outline{ entity.GetComponent<scene::OutlineComponent>() };
-        bool changed{ imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_enabled", "Enabled" ).c_str(), outline.mEnabled ) };
+        bool changed{ DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_enabled", "Enabled" ), outline.mEnabled ) };
 
         ImGui::BeginDisabled( !outline.mEnabled );
-        changed |= ImGui::ColorEdit4( MKT_LOC( "outline_color" ).c_str(), glm::value_ptr( outline.mColor ), ImGuiColorEditFlags_AlphaBar );
-        changed |= ImGui::SliderFloat( MKT_LOC( "outline_width" ).c_str(), &outline.mWidth, scene::OutlineComponent::kMinWidth, scene::OutlineComponent::kMaxWidth, "%.1f px" );
-        changed |= ImGui::SliderFloat( MKT_LOC( "outline_behind_objects" ).c_str(), &outline.mBehindObjects, 0.0f, 1.0f, "%.2f" );
+        changed |= ImGui::ColorEdit4( PropertyLabel( MKT_LOC( "outline_color" ) ).c_str(), glm::value_ptr( outline.mColor ), ImGuiColorEditFlags_AlphaBar );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "outline_width" ) ).c_str(), &outline.mWidth, scene::OutlineComponent::kMinWidth, scene::OutlineComponent::kMaxWidth, "%.1f px" );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "outline_behind_objects" ) ).c_str(), &outline.mBehindObjects, 0.0f, 1.0f, "%.2f" );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "outline_behind_objects_help" ).c_str() );
-        changed |= ImGui::InputScalar( MKT_LOC( "outline_group" ).c_str(), ImGuiDataType_U32, &outline.mGroup, &kOutlineGroupStep );
+        changed |= ImGui::InputScalar( PropertyLabel( MKT_LOC( "outline_group" ) ).c_str(), ImGuiDataType_U32, &outline.mGroup, &kOutlineGroupStep );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "outline_group_help" ).c_str() );
         ImGui::EndDisabled();
 
@@ -3608,19 +3612,81 @@ namespace mikoto::editor {
         }
     }
 
+    // Where the listener is and faces: read from the transform, or edited here when it doesn't follow it.
+    static auto DrawListenerPose( scene::AudioListenerComponent &component, const audio::AudioListener *listener,
+        const core::float4x4 &transform, const core::double3 &origin ) -> void {
+        // As the fields show it: in the world, not relative to its origin, and in the listener's own axes.
+        const auto getFollowedPose = [&] {
+            auto pose{ component.GetListeningPose( transform, origin ) };
+            pose.mPosition = core::float3{ core::double3{ pose.mPosition } + origin };
+            pose.mForward = audio::AudioDirection( pose.mForward, scene::AudioListenerPose{}.mForward );
+            pose.mUp = audio::AudioDirection( pose.mUp, scene::AudioListenerPose{}.mUp );
+            pose.mVelocity = listener ? listener->GetVelocity() : core::float3{};
+            return scene::ConvertListenerPose( pose, math::kEngineCoordinateSystem, component.GetCoordinateSystem() );
+        };
+
+        bool usesRenderer{ component.UsesRendererCoordinates() };
+
+        if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_listener_renderer_coordinates", "RendererCoordinates" ), usesRenderer ) ) {
+            component.SetCoordinateSystem( usesRenderer ? eastl::optional<math::CoordinateSystem>{} : component.GetCoordinateSystem() );
+        }
+
+        // Combo items follow CoordinateSystem.
+        int system{ core::as<int>( component.GetCoordinateSystem() ) };
+        ImGui::BeginDisabled( usesRenderer );
+
+        if ( ImGui::Combo( PropertyLabel( MKT_LOC( "coordinate_system" ) ).c_str(), &system, MKT_LOC( "coordinate_system_options" ).c_str() ) ) {
+            component.SetCoordinateSystem( static_cast<math::CoordinateSystem>( system ) );
+        }
+
+        ImGui::EndDisabled();
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_listener_coordinate_system_help" ).c_str() );
+
+        bool follows{ component.FollowsTransform() };
+
+        if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_listener_follow_transform", "FollowTransform" ), follows ) ) {
+            // Its own pose starts where it was, so nothing jumps.
+            if ( !follows ) {
+                auto pose{ getFollowedPose() };
+                pose.mVelocity = {};
+                component.SetPose( pose );
+            }
+
+            component.SetFollowsTransform( follows );
+        }
+
+        imgui::widget::ItemTooltip( "%s", MKT_LOC( "inspector_listener_follow_transform_help" ).c_str() );
+        ImGui::Spacing();
+
+        auto pose{ follows ? getFollowedPose() : component.GetPose() };
+        ImGui::BeginDisabled( follows );
+        bool changed{ DrawVec3Transform( MKT_LOC( "inspector_position" ).c_str(), pose.mPosition ) };
+        changed |= DrawVec3Transform( MKT_LOC( "inspector_listener_forward" ).c_str(), pose.mForward );
+        changed |= DrawVec3Transform( MKT_LOC( "inspector_listener_up" ).c_str(), pose.mUp );
+        changed |= DrawVec3Transform( MKT_LOC( "audio_panel_velocity" ).c_str(), pose.mVelocity );
+        ImGui::EndDisabled();
+
+        if ( changed && !follows ) {
+            component.SetPose( pose );
+        }
+
+        ImGui::Spacing();
+    }
+
     auto InspectorPanel::DrawAudioListenerComponentTab( scene::Actor &entity ) -> void {
         MKT_BEGIN_PROFILER();
 
         auto &component{ entity.GetComponent<scene::AudioListenerComponent>() };
         bool enabled{ component.IsEnabled() };
 
-        if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_enabled", "Enabled" ).c_str(), enabled ) ) {
+        if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_enabled", "Enabled" ), enabled ) ) {
             component.SetEnabled( enabled );
         }
 
         mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_enabled_listeners_can_hear_3d_sources_sources_use_the_closest" ).c_str() );
 
         const auto *slot{ entity.HasComponent<scene::AudioListenerSlot>() ? entity.GetComponent<scene::AudioListenerSlot>().GetListener() : nullptr };
+        DrawListenerPose( component, slot, entity.GetComponent<scene::TransformComponent>().GetWorldTransform(), mState->mActiveScene->GetOrigin() );
 
         if ( !slot ) {
             ImGui::TextDisabled( "%s", MKT_LOC( "inspector_no_listener_slot_allocated" ).c_str() );
@@ -3633,12 +3699,8 @@ namespace mikoto::editor {
             return;
         }
 
-        const auto &listener{ *slot };
-        const auto &position{ listener.GetPosition() };
-        ImGui::Text( MKT_LOC( "inspector_listener" ).c_str(), listener.GetIndex() + 1 );
-        ImGui::Text( MKT_LOC( "inspector_position" ).c_str(), position.x, position.y, position.z );
-        ImGui::Text( MKT_LOC( "inspector_speed_units_s" ).c_str(), glm::length( listener.GetVelocity() ) );
-        ImGui::TextWrapped( "%s", MKT_LOC( "inspector_position_and_orientation_follow_the_world_transform_including_parents_turn" ).c_str() );
+        ImGui::Text( MKT_LOC( "inspector_listener" ).c_str(), slot->GetIndex() + 1 );
+        ImGui::Text( MKT_LOC( "inspector_speed_units_s" ).c_str(), glm::length( slot->GetVelocity() ) );
     }
 
     auto InspectorPanel::DrawAudioRoutingField( const char *label, core::u64 &output, core::u64 mixer, core::u64 self, bool mixerOnly ) -> bool {
@@ -3756,7 +3818,7 @@ namespace mikoto::editor {
         }
 
         auto isMuted{ component.IsMuted() };
-        if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ).c_str(), isMuted ) ) {
+        if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ), isMuted ) ) {
             component.SetMute( isMuted );
         }
 
@@ -3811,7 +3873,7 @@ namespace mikoto::editor {
         ImGui::EndDisabled();
 
         DrawFloatProperty( MKT_LOC( "audio_volume" ).c_str(), &component.mVolume, { 0, 20 }, "%.2fx", false );
-        imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ).c_str(), component.mMuted );
+        DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ), component.mMuted );
         ImGui::TextWrapped( "%s", MKT_LOC( "audio_group_help" ).c_str() );
     }
 
@@ -4083,12 +4145,12 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::CollapsingHeader( string::Format( "{}###VideoPlayback", MKT_LOC( "inspector_playback" ) ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-            changed |= imgui::widget::ToggleSwitch( MKT_LOC( "inspector_play_on_start" ).c_str(), settings.mPlayOnStart );
+            changed |= DrawSwitchProperty( MKT_LOC( "inspector_play_on_start" ), settings.mPlayOnStart );
             changed |= DrawFloatProperty( MKT_LOC( "inspector_speed" ), &settings.mSpeed, { kMinVideoSpeed, kMaxVideoSpeed }, "%.2fx", true );
         }
 
         if ( ImGui::CollapsingHeader( string::Format( "{}###VideoSound", MKT_LOC( "inspector_video_sound" ) ).c_str() ) ) {
-            changed |= imgui::widget::ToggleSwitch( string::Format( "{}##VideoSoundEnabled", MKT_LOC( "video_viewer_sound" ) ).c_str(), settings.mAudioEnabled );
+            changed |= DrawSwitchProperty( string::Format( "{}##VideoSoundEnabled", MKT_LOC( "video_viewer_sound" ) ), settings.mAudioEnabled );
             ImGui::BeginDisabled( !settings.mAudioEnabled );
 
             // Several sound tracks ( languages ) show once the clip has loaded.
@@ -4112,10 +4174,10 @@ namespace mikoto::editor {
             }
 
             changed |= DrawFloatProperty( MKT_LOC( "inspector_volume" ), &settings.mAudio.mVolume, { 0, 4 }, "%.2f", false );
-            changed |= imgui::widget::ToggleSwitch( MKT_LOC( "inspector_spatial_audio" ).c_str(), settings.mAudio.mSpatialized );
+            changed |= DrawSwitchProperty( MKT_LOC( "inspector_spatial_audio" ), settings.mAudio.mSpatialized );
 
             if ( settings.mAudio.mSpatialized ) {
-                changed |= imgui::widget::ToggleSwitch( MKT_LOC( "inspector_sound_from_whole_screen" ).c_str(), settings.mScreenSizedSound );
+                changed |= DrawSwitchProperty( MKT_LOC( "inspector_sound_from_whole_screen" ), settings.mScreenSizedSound );
                 changed |= DrawFloatProperty( MKT_LOC( "inspector_min_distance" ), &settings.mAudio.mMinDistance, { 0.1f, 100 }, "%.2f m", false );
                 changed |= DrawFloatProperty( MKT_LOC( "inspector_max_distance" ), &settings.mAudio.mMaxDistance, { settings.mAudio.mMinDistance, 1000 }, "%.1f m", false );
             }
@@ -4224,7 +4286,7 @@ namespace mikoto::editor {
                     float cursor{ source->GetCurrentProgress() };
                     ImGui::BeginDisabled( duration <= 0 );
 
-                    if ( ImGui::SliderFloat( imgui::widget::LocalizedLabel( "inspector_position_s", "Position (s)" ).c_str(), &cursor, 0, glm::max( duration, 0.001f ), "%.2f" ) ) {
+                    if ( ImGui::SliderFloat( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_position_s", "Position (s)" ) ).c_str(), &cursor, 0, glm::max( duration, 0.001f ), "%.2f" ) ) {
                         source->Seek( cursor );
                     }
 
@@ -4232,9 +4294,8 @@ namespace mikoto::editor {
                     ImGui::TextDisabled( MKT_LOC( "inspector_seconds" ).c_str(), cursor, duration );
                 }
 
-                changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_loop", "Loop" ).c_str(), settings.mLooping );
-                ImGui::SameLine();
-                changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_mute", imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ).c_str() ).c_str(), settings.mMuted );
+                changed |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_loop", "Loop" ), settings.mLooping );
+                changed |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_mute", "Mute" ), settings.mMuted );
                 changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_gain", "Gain" ).c_str(), &settings.mVolume, { 0, audio::AudioSource::GetMaxVolume() }, "%.2fx", false );
                 mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_1_0_is_the_original_level_high_gains_can_clip" ).c_str() );
                 changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_pitch", "Pitch" ).c_str(), &settings.mPitch, { 0.01f, 4.0f }, "%.2fx", false );
@@ -4244,12 +4305,12 @@ namespace mikoto::editor {
 
             if ( ImGui::CollapsingHeader( MKT_LOC( "audio_settings_3d" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
                 ImGui::Spacing();
-                changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_3d_headphone_spatialization", "3D headphone spatialization" ).c_str(), settings.mSpatialized );
+                changed |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_3d_headphone_spatialization", "3D headphone spatialization" ), settings.mSpatialized );
                 mikoto::imgui::widget::ItemTooltip( MKT_LOC( "inspector_steam_audio_hrtf_places_this_sound_around_the_listener_off" ).c_str() );
                 ImGui::BeginDisabled( !settings.mSpatialized );
                 int attenuation{ static_cast<int>( settings.mAttenuation ) };
 
-                if ( ImGui::Combo( imgui::widget::LocalizedLabel( "inspector_distance_model", "Distance model" ).c_str(), &attenuation, MKT_LOC( "inspector_none_inverse_linear_exponential" ).c_str() ) ) {
+                if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_distance_model", "Distance model" ) ).c_str(), &attenuation, MKT_LOC( "inspector_none_inverse_linear_exponential" ).c_str() ) ) {
                     settings.mAttenuation = static_cast<audio::Attenuation>( attenuation );
                     changed = true;
                 }
@@ -4300,7 +4361,7 @@ namespace mikoto::editor {
             cameraName = camera->GetComponent<scene::TagComponent>().GetTag();
         }
 
-        if ( ImGui::BeginCombo( MKT_LOC( "texture_render_camera" ).c_str(), cameraName.c_str() ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( MKT_LOC( "texture_render_camera" ) ).c_str(), cameraName.c_str() ) ) {
             if ( ImGui::Selectable( MKT_LOC( "texture_render_no_camera" ).c_str(), component.GetCameraEntityID() == 0 ) ) {
                 component.SetCameraEntityID( 0 );
             }
@@ -4346,20 +4407,20 @@ namespace mikoto::editor {
         i32 resolution{ as<i32>( component.GetResolution() ) };
         constexpr cstr resolutions[]{ "1280 x 720", "1920 x 1080", "2560 x 1440", "3840 x 2160" };
 
-        if ( ImGui::Combo( MKT_LOC( "renderer_resolution" ).c_str(), &resolution, resolutions, as<i32>( eastl::size( resolutions ) ) ) ) {
+        if ( ImGui::Combo( PropertyLabel( MKT_LOC( "renderer_resolution" ) ).c_str(), &resolution, resolutions, as<i32>( eastl::size( resolutions ) ) ) ) {
             component.SetResolution( as<RenderResolution>( resolution ) );
         }
 
         i32 rate{ as<i32>( component.GetFrameRate() ) };
 
-        if ( ImGui::SliderInt( MKT_LOC( "texture_render_rate" ).c_str(), &rate, 1, as<i32>( scene::TextureRenderComponent::kMaxFrameRate ), "%d FPS", ImGuiSliderFlags_AlwaysClamp ) ) {
+        if ( ImGui::SliderInt( PropertyLabel( MKT_LOC( "texture_render_rate" ) ).c_str(), &rate, 1, as<i32>( scene::TextureRenderComponent::kMaxFrameRate ), "%d FPS", ImGuiSliderFlags_AlwaysClamp ) ) {
             component.SetFrameRate( as<u32>( rate ) );
         }
 
         i32 path{ as<i32>( component.GetRenderPath() ) };
         const cstr paths[]{ MKT_LOC( "texture_render_rasterization" ).c_str(), MKT_LOC( "texture_render_path_tracing" ).c_str() };
 
-        if ( ImGui::Combo( MKT_LOC( "texture_render_path" ).c_str(), &path, paths, as<i32>( eastl::size( paths ) ) ) ) {
+        if ( ImGui::Combo( PropertyLabel( MKT_LOC( "texture_render_path" ) ).c_str(), &path, paths, as<i32>( eastl::size( paths ) ) ) ) {
             component.SetRenderPath( as<TextureRenderPath>( path ) );
         }
 
@@ -4392,19 +4453,19 @@ namespace mikoto::editor {
                 i32 samples{ as<i32>( settings.mMultisampling ) };
                 const cstr sampleNames[]{ MKT_LOC( "renderer_off_1x" ).c_str(), "2x", "4x", "8x", "16x" };
 
-                if ( ImGui::Combo( MKT_LOC( "renderer_geometry_msaa" ).c_str(), &samples, sampleNames, as<i32>( eastl::size( sampleNames ) ) ) ) {
+                if ( ImGui::Combo( PropertyLabel( MKT_LOC( "renderer_geometry_msaa" ) ).c_str(), &samples, sampleNames, as<i32>( eastl::size( sampleNames ) ) ) ) {
                     settings.mMultisampling = as<Multisampling>( samples );
                 }
 
                 i32 quality{ as<i32>( settings.mShadowQuality ) };
 
-                if ( ImGui::Combo( MKT_LOC( "renderer_shadow_quality" ).c_str(), &quality, MKT_LOC( "renderer_low_medium_high" ).c_str() ) ) {
+                if ( ImGui::Combo( PropertyLabel( MKT_LOC( "renderer_shadow_quality" ) ).c_str(), &quality, MKT_LOC( "renderer_low_medium_high" ).c_str() ) ) {
                     settings.mShadowQuality = as<ShadowMapQuality>( quality );
                 }
 
                 DrawFloatProperty( MKT_LOC( "texture_render_shadow_distance" ).c_str(), &settings.mShadowDistance, { 0.1f, 100000.0f }, "%.1f", true );
-                imgui::widget::ToggleSwitch( MKT_LOC( "renderer_cascaded_shadows" ).c_str(), settings.mCascadedShadowsEnabled );
-                imgui::widget::ToggleSwitch( MKT_LOC( "renderer_frustum_culling" ).c_str(), settings.mFrustumCullingEnabled );
+                DrawSwitchProperty( MKT_LOC( "renderer_cascaded_shadows" ), settings.mCascadedShadowsEnabled );
+                DrawSwitchProperty( MKT_LOC( "renderer_frustum_culling" ), settings.mFrustumCullingEnabled );
             }
             else {
                 i32 samples{ as<i32>( settings.mRayTracing.mPathSamplesPerFrame ) };
@@ -4412,20 +4473,20 @@ namespace mikoto::editor {
 
                 i32 budget{ as<i32>( settings.mRayTracing.mPathSampleBudget ) };
 
-                if ( ImGui::Combo( MKT_LOC( "renderer_sample_budget" ).c_str(), &budget, MKT_LOC( "renderer_sample_budgets" ).c_str() ) ) {
+                if ( ImGui::Combo( PropertyLabel( MKT_LOC( "renderer_sample_budget" ) ).c_str(), &budget, MKT_LOC( "renderer_sample_budgets" ).c_str() ) ) {
                     settings.mRayTracing.mPathSampleBudget = as<PathSampleBudget>( budget );
                 }
 
                 ImGui::BeginDisabled( settings.mRayTracing.mPathSampleBudget != PathSampleBudget::eFixed );
 
-                if ( ImGui::SliderInt( MKT_LOC( "renderer_samples_per_pixel" ).c_str(), &samples,
+                if ( ImGui::SliderInt( PropertyLabel( MKT_LOC( "renderer_samples_per_pixel" ) ).c_str(), &samples,
                          1, as<i32>( RayTracingConfiguration::kMaxPathSamplesPerFrame ) ) ) {
                     settings.mRayTracing.mPathSamplesPerFrame = as<u32>( samples );
                 }
 
                 ImGui::EndDisabled();
 
-                if ( ImGui::SliderInt( MKT_LOC( "renderer_maximum_bounces" ).c_str(), &bounces, 1, 32 ) ) {
+                if ( ImGui::SliderInt( PropertyLabel( MKT_LOC( "renderer_maximum_bounces" ) ).c_str(), &bounces, 1, 32 ) ) {
                     settings.mRayTracing.mPathMaxBounces = as<u32>( bounces );
                 }
             }
@@ -4583,7 +4644,7 @@ namespace mikoto::editor {
 
         bool mainCamera{ cameraComponent.IsMainCamera() };
 
-        if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_main_camera", "Main camera" ).c_str(), mainCamera ) ) {
+        if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_main_camera", "Main camera" ), mainCamera ) ) {
             cameraComponent.SetMainCamera( mainCamera );
         }
 
@@ -4662,7 +4723,7 @@ namespace mikoto::editor {
     auto InspectorPanel::DrawSkyLightComponentTab( scene::Actor &entity ) -> void {
         auto &sky{ entity.GetComponent<scene::SkyLightComponent>() };
         bool enabled{ sky.IsEnabled() };
-        if ( imgui::widget::ToggleSwitch( "Enabled", enabled ) ) {
+        if ( DrawSwitchProperty( "Enabled", enabled ) ) {
             sky.SetEnabled( enabled );
         }
 
@@ -4709,7 +4770,7 @@ namespace mikoto::editor {
         }
 
         bool occlusion{ sky.IsOcclusionEnabled() };
-        if ( imgui::widget::ToggleSwitch( "Sky occlusion", occlusion ) ) {
+        if ( DrawSwitchProperty( "Sky occlusion", occlusion ) ) {
             sky.SetOcclusionEnabled( occlusion );
         }
         auto distance{ sky.GetOcclusionDistance() };
@@ -4926,7 +4987,7 @@ namespace mikoto::editor {
         constexpr bool cloud{ std::is_same_v<Component, scene::CloudComponent> };
         i32 shape{ core::as<i32>( volume.GetShape() ) };
 
-        if ( ImGui::Combo( MKT_LOC( "volume_shape" ).c_str(), &shape,
+        if ( ImGui::Combo( PropertyLabel( MKT_LOC( "volume_shape" ) ).c_str(), &shape,
                  MKT_LOC( cloud ? "volume_cloud_shapes" : "volume_fog_shapes" ).c_str() ) ) {
             volume.SetShape( core::as<decltype( volume.GetShape() )>( shape ) );
         }
@@ -4986,11 +5047,11 @@ namespace mikoto::editor {
         bool castShadows{ volume.IsShadowCaster() };
         bool receiveShadows{ volume.IsShadowReceiver() };
 
-        if ( imgui::widget::ToggleSwitch( MKT_LOC( "volume_cast_shadows" ).c_str(), castShadows ) ) {
+        if ( DrawSwitchProperty( MKT_LOC( "volume_cast_shadows" ), castShadows ) ) {
             volume.SetCastShadows( castShadows );
         }
 
-        if ( imgui::widget::ToggleSwitch( MKT_LOC( "volume_receive_shadows" ).c_str(), receiveShadows ) ) {
+        if ( DrawSwitchProperty( MKT_LOC( "volume_receive_shadows" ), receiveShadows ) ) {
             volume.SetReceiveShadows( receiveShadows );
         }
 
@@ -5038,23 +5099,23 @@ namespace mikoto::editor {
 
             if ( ImGui::CollapsingHeader( "Internal lightning" ) ) {
                 auto settings{ volume.GetLightning() };
-                bool changed{ imgui::widget::ToggleSwitch( "Lightning enabled", settings.mEnabled ) };
-                changed |= imgui::widget::ToggleSwitch( "Automatic flashes", settings.mAutomatic );
-                changed |= imgui::widget::ToggleSwitch( "Branching bolts", settings.mBoltsEnabled );
+                bool changed{ DrawSwitchProperty( "Lightning enabled", settings.mEnabled ) };
+                changed |= DrawSwitchProperty( "Automatic flashes", settings.mAutomatic );
+                changed |= DrawSwitchProperty( "Branching bolts", settings.mBoltsEnabled );
                 changed |= DrawFloatProperty( "Bolt length", &settings.mBoltLength, { 1, 10000 }, "%.1f m", true );
                 changed |= DrawFloatProperty( "Bolt width", &settings.mBoltWidth, { .01f, 20 }, "%.2f m", true );
                 int branches{ static_cast<int>( settings.mBoltBranches ) };
-                if ( ImGui::SliderInt( "Bolt branches", &branches, 0, 8 ) ) {
+                if ( ImGui::SliderInt( PropertyLabel( "Bolt branches" ).c_str(), &branches, 0, 8 ) ) {
                     settings.mBoltBranches = static_cast<core::u32>( branches );
                     changed = true;
                 }
                 changed |= DrawFloatVectorProperty( "Flash position", &settings.mPosition.x, 3, { -.5f, .5f }, "%.3f", true );
-                changed |= ImGui::ColorEdit3( "Flash color", &settings.mColor.x );
+                changed |= ImGui::ColorEdit3( PropertyLabel( "Flash color" ).c_str(), &settings.mColor.x );
                 changed |= DrawFloatProperty( "Flash brightness", &settings.mIntensity, { 0, 10000 }, "%.1f", true );
                 changed |= DrawFloatProperty( "Flash radius", &settings.mRadius, { 1, 100000 }, "%.1f m", true );
                 changed |= DrawFloatProperty( "Flash interval", &settings.mInterval, { .1f, 300 }, "%.2f s", true );
                 changed |= DrawFloatProperty( "Flash duration", &settings.mDuration, { .05f, 2 }, "%.2f s", true );
-                changed |= ImGui::InputScalar( "Lightning seed", ImGuiDataType_U32, &settings.mSeed );
+                changed |= ImGui::InputScalar( PropertyLabel( "Lightning seed" ).c_str(), ImGuiDataType_U32, &settings.mSeed );
                 if ( changed ) {
                     volume.SetLightning( settings );
                 }
@@ -5180,7 +5241,7 @@ namespace mikoto::editor {
         if ( auto *material{ dynamic_cast<material::PostProcessMaterial *>( handle.GetPtr() ) } ) {
             int stage{ core::as<int>( material->GetStage() ) };
             const core::cstr stages[]{ MKT_LOC( "post_process_before_tone_mapping" ).c_str(), MKT_LOC( "post_process_after_tone_mapping" ).c_str() };
-            if ( ImGui::Combo( imgui::widget::LocalizedLabel( "post_process_stage", "VolumeStage" ).c_str(), &stage, stages, 2 ) ) {
+            if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "post_process_stage", "VolumeStage" ) ).c_str(), &stage, stages, 2 ) ) {
                 material->SetStage( core::as<material::PostProcessStage>( stage ) );
             }
             DrawPostProcessAdjustments( *material );
@@ -5204,14 +5265,14 @@ namespace mikoto::editor {
         core::i32 category{ core::as<core::i32>( material->GetCategory() ) };
         const core::cstr categories[]{ MKT_LOC( "post_process_category_built_in" ).c_str(), MKT_LOC( "post_process_category_custom" ).c_str() };
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "post_process_category", "Category" ).c_str(), &category, categories, 2 ) ) {
+        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "post_process_category", "Category" ) ).c_str(), &category, categories, 2 ) ) {
             material->SetCategory( core::as<material::PostProcessMaterialCategory>( category ) );
         }
 
         core::i32 stage{ core::as<core::i32>( material->GetStage() ) };
         const core::cstr stages[]{ MKT_LOC( "post_process_before_tone_mapping" ).c_str(), MKT_LOC( "post_process_after_tone_mapping" ).c_str() };
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "post_process_stage", "Stage" ).c_str(), &stage, stages, 2 ) ) {
+        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "post_process_stage", "Stage" ) ).c_str(), &stage, stages, 2 ) ) {
             material->SetStage( core::as<material::PostProcessStage>( stage ) );
         }
 
@@ -5229,7 +5290,7 @@ namespace mikoto::editor {
                                                                  : MKT_LOC( "post_process_film_grain_no_camera" ) };
 
             // Keep entity references on the component, so reusable material assets remain scene-independent.
-            if ( ImGui::BeginCombo( imgui::widget::LocalizedLabel( "post_process_film_grain_camera", "Camera" ).c_str(), preview.c_str() ) ) {
+            if ( ImGui::BeginCombo( PropertyLabel( imgui::widget::LocalizedLabel( "post_process_film_grain_camera", "Camera" ) ).c_str(), preview.c_str() ) ) {
                 if ( ImGui::Selectable( MKT_LOC( "post_process_film_grain_no_camera" ).c_str(), !accepts( cameraEntity ) ) ) {
                     postProcessComponent.SetCameraEntityID( 0 );
                 }
@@ -5314,11 +5375,11 @@ namespace mikoto::editor {
         }
 
         bool convex = collider.IsConvex();
-        changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_convex", "Convex" ).c_str(), convex );
+        changed |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_convex", "Convex" ), convex );
         collider.SetConvex( convex );
         ImGui::TextWrapped( MKT_LOC( "inspector_convex_uses_the_mesh_hull_triangle_meshes_require_a_static" ).c_str() );
         changed |= DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "inspector_offset", "Offset" ).c_str(), &offset.x, 3, { 0, 0 }, "%.3f", false );
-        changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ).c_str(), isTrigger );
+        changed |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ), isTrigger );
 
         if ( changed ) {
             collider.SetOffset( offset );
@@ -5357,7 +5418,7 @@ namespace mikoto::editor {
 
         changed |= DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "inspector_half_extents", "Half Extents" ).c_str(), &halfExtents.x, 3, { 0.001f, FLT_MAX }, "%.3f", false );
         changed |= DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "inspector_offset", "Offset" ).c_str(), &offset.x, 3, { 0, 0 }, "%.3f", false );
-        changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ).c_str(), isTrigger );
+        changed |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ), isTrigger );
 
         if ( changed ) {
             collider.SetHalfExtents( halfExtents );
@@ -5397,7 +5458,7 @@ namespace mikoto::editor {
 
         changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_radius", "Radius" ).c_str(), &radius, { 0.001f, FLT_MAX }, "%.3f", false );
         changed |= DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "inspector_offset", "Offset" ).c_str(), &offset.x, 3, { 0, 0 }, "%.3f", false );
-        changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ).c_str(), isTrigger );
+        changed |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ), isTrigger );
 
         if ( changed ) {
             collider.SetRadius( radius );
@@ -5439,7 +5500,7 @@ namespace mikoto::editor {
         changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_radius", "Radius" ).c_str(), &radius, { 0.001f, FLT_MAX }, "%.3f", false );
         changed |= DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_half_height", "Half Height" ).c_str(), &halfHeight, { 0.0f, FLT_MAX }, "%.3f", false );
         changed |= DrawFloatVectorProperty( imgui::widget::LocalizedLabel( "inspector_offset", "Offset" ).c_str(), &offset.x, 3, { 0, 0 }, "%.3f", false );
-        changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ).c_str(), isTrigger );
+        changed |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_trigger", "Trigger" ), isTrigger );
 
         if ( changed ) {
             collider.SetRadius( radius );
@@ -5973,7 +6034,7 @@ namespace mikoto::editor {
         auto &canvas = entity.GetComponent<scene::CanvasComponent>().GetCanvas();
         bool overlay = canvas.IsOverlay();
 
-        if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_screen_overlay", "Screen overlay" ).c_str(), overlay ) ) {
+        if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_screen_overlay", "Screen overlay" ), overlay ) ) {
             canvas.SetOverlay( overlay );
         }
 
@@ -5993,7 +6054,7 @@ namespace mikoto::editor {
 
         int order = canvas.GetSortOrder();
 
-        if ( ImGui::InputInt( imgui::widget::LocalizedLabel( "inspector_sort_order", "Sort order" ).c_str(), &order ) ) {
+        if ( ImGui::InputInt( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_sort_order", "Sort order" ) ).c_str(), &order ) ) {
             canvas.SetSortOrder( order );
         }
 
@@ -6108,14 +6169,14 @@ namespace mikoto::editor {
         auto &c{ *selected };
         prepareBuffer( mCanvasNameBuffer, c.mName, 256 );
 
-        if ( ImGui::InputText( imgui::widget::LocalizedLabel( "inspector_name", "Name" ).c_str(), mCanvasNameBuffer.data(), mCanvasNameBuffer.size() ) ) {
+        if ( ImGui::InputText( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_name", "Name" ) ).c_str(), mCanvasNameBuffer.data(), mCanvasNameBuffer.size() ) ) {
             c.mName = mCanvasNameBuffer.data();
         }
 
         ImGui::TextDisabled( MKT_LOC( "inspector_widget_id" ).c_str(), static_cast<unsigned long long>( c.mId ) );
         const auto *parent{ canvas.FindElement( c.mParentId ) };
 
-        if ( ImGui::BeginCombo( imgui::widget::LocalizedLabel( "inspector_parent", "Parent" ).c_str(), parent ? parent->mName.c_str() : MKT_LOC( "inspector_canvas_root" ).c_str() ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_parent", "Parent" ) ).c_str(), parent ? parent->mName.c_str() : MKT_LOC( "inspector_canvas_root" ).c_str() ) ) {
             if ( ImGui::Selectable( imgui::widget::LocalizedLabel( "inspector_canvas_root", "Canvas root" ).c_str(), !c.mParentId ) ) {
                 canvas.SetParent( c.mId, 0 );
             }
@@ -6148,22 +6209,21 @@ namespace mikoto::editor {
             ImGui::EndCombo();
         }
 
-        imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_visible", "Visible" ).c_str(), c.mVisible );
-        ImGui::SameLine();
-        imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_enabled", "Enabled" ).c_str(), c.mEnabled );
-        imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_interactable", "Interactable" ).c_str(), c.mInteractable );
+        DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_visible", "Visible" ), c.mVisible );
+        DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_enabled", "Enabled" ), c.mEnabled );
+        DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_interactable", "Interactable" ), c.mInteractable );
         ImGui::TextDisabled( MKT_LOC( "inspector_tab_to_focus_enter_space_to_activate_arrows_adjust_sliders" ).c_str() );
         auto &t = c.mTransform;
         int mode = static_cast<int>( t.mLayoutMode );
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "inspector_layout", "Layout" ).c_str(), &mode, MKT_LOC( "inspector_absolute_anchored_stretched" ).c_str() ) ) {
+        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_layout", "Layout" ) ).c_str(), &mode, MKT_LOC( "inspector_absolute_anchored_stretched" ).c_str() ) ) {
             t.mLayoutMode = static_cast<renderer::CanvasLayoutMode>( mode );
         }
 
         const bool image{ c.mType == renderer::CanvasCommandType::eSprite };
 
         if ( image ) {
-            imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_enable_uniform_resize", "Enable uniform resize" ).c_str(), t.mUniformResize );
+            DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_enable_uniform_resize", "Enable uniform resize" ), t.mUniformResize );
         }
 
         auto parentSize{ canvas.GetReferenceSize() };
@@ -6242,7 +6302,7 @@ namespace mikoto::editor {
         DrawFloatProperty( imgui::widget::LocalizedLabel( "inspector_rotation", "Rotation" ).c_str(), &t.mRotation, { 0, 0 }, MKT_LOC( "inspector_deg" ).c_str(), false );
         float color[]{ c.mColor.mR, c.mColor.mG, c.mColor.mB, c.mColor.mA };
 
-        if ( ImGui::ColorEdit4( imgui::widget::LocalizedLabel( "inspector_color", "Color" ).c_str(), color ) ) {
+        if ( ImGui::ColorEdit4( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_color", "Color" ) ).c_str(), color ) ) {
             c.mColor = { color[0], color[1], color[2], color[3] };
         }
 
@@ -6298,7 +6358,7 @@ namespace mikoto::editor {
         if ( c.mType == renderer::CanvasCommandType::eText || c.mType >= renderer::CanvasCommandType::eButton ) {
             prepareBuffer( mCanvasTextBuffer, c.mText, 4096 );
 
-            if ( ImGui::InputTextMultiline( imgui::widget::LocalizedLabel( "inspector_text", "Text" ).c_str(), mCanvasTextBuffer.data(), mCanvasTextBuffer.size(), { 0, 90 } ) ) {
+            if ( ImGui::InputTextMultiline( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_text", "Text" ) ).c_str(), mCanvasTextBuffer.data(), mCanvasTextBuffer.size(), { 0, 90 } ) ) {
                 c.mText = mCanvasTextBuffer.data();
             }
 
@@ -6338,7 +6398,7 @@ namespace mikoto::editor {
             const auto current{ c.GetOption( c.mSelected ) };
             const std::string currentLabel{ current.data(), current.size() };
 
-            if ( ImGui::BeginCombo( imgui::widget::LocalizedLabel( "inspector_selected", "Selected" ).c_str(), currentLabel.c_str() ) ) {
+            if ( ImGui::BeginCombo( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_selected", "Selected" ) ).c_str(), currentLabel.c_str() ) ) {
                 for ( core::i32 option{}; option < c.GetOptionCount(); ++option ) {
                     const auto text{ c.GetOption( option ) };
                     const auto label{ string::Format( "{}##{}", std::string{ text.data(), text.size() }, option ) };
@@ -6355,7 +6415,7 @@ namespace mikoto::editor {
         if ( c.mType == renderer::CanvasCommandType::eToggle ) {
             bool checked = c.mValue > 0.5f;
 
-            if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_checked", "Checked" ).c_str(), checked ) ) {
+            if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_checked", "Checked" ), checked ) ) {
                 canvas.SetValue( c.mId, checked ? 1.0f : 0.0f );
             }
         }

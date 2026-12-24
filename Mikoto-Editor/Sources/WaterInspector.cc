@@ -176,7 +176,7 @@ namespace mikoto::editor {
     }
 
     static auto DrawSwitch( const core::cstr key, bool &value ) -> bool {
-        return imgui::widget::ToggleSwitch( MKT_LOC( key ), value );
+        return DrawSwitchProperty( MKT_LOC( key ), value );
     }
 
     static auto BeginSection( const core::cstr key, const bool isOpen = false ) -> bool {
@@ -590,7 +590,7 @@ namespace mikoto::editor {
 
             changed |= DrawFloatProperty( MKT_LOC( "water_fft_patch_length" ), &settings.mPatchLength,
                 { FftSettings::kMinPatchLength, FftSettings::kMaxPatchLength }, "%.1f", true );
-            changed |= ImGui::InputScalar( MKT_LOC( "inspector_random_seed" ).c_str(), ImGuiDataType_U32, &settings.mSeed );
+            changed |= ImGui::InputScalar( PropertyLabel( MKT_LOC( "inspector_random_seed" ) ).c_str(), ImGuiDataType_U32, &settings.mSeed );
         }
 
         return changed;

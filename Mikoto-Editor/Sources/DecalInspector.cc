@@ -29,6 +29,7 @@
 
 #include <Application/DecalInspector.hh>
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 
 namespace mikoto::editor {
 
@@ -130,7 +131,7 @@ namespace mikoto::editor {
         std::string text{ path.GetC_Str() };
         bool changed{};
 
-        if ( ImGui::InputText( label, &text, ImGuiInputTextFlags_EnterReturnsTrue ) ) {
+        if ( ImGui::InputText( PropertyLabel( label ).c_str(), &text, ImGuiInputTextFlags_EnterReturnsTrue ) ) {
             path = filesystem::Path{ text.c_str() };
             changed = true;
         }
@@ -189,7 +190,7 @@ namespace mikoto::editor {
         auto source{ static_cast<core::i32>( frames.mSource ) };
         const auto preview{ MKT_LOC( kFrameSourceKeys[static_cast<core::usize>( source )] ) };
 
-        if ( ImGui::BeginCombo( MKT_LOC( "decal_frame_source" ).c_str(), preview.c_str() ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( MKT_LOC( "decal_frame_source" ) ).c_str(), preview.c_str() ) ) {
             for ( core::usize index{}; index < kFrameSourceKeys.size(); ++index ) {
                 if ( ImGui::Selectable( MKT_LOC( kFrameSourceKeys[index] ).c_str(), static_cast<core::usize>( source ) == index ) ) {
                     frames.mSource = static_cast<scene::DecalFrameSource>( index );
@@ -203,7 +204,7 @@ namespace mikoto::editor {
         if ( frames.mSource == scene::DecalFrameSource::eGrid ) {
             core::i32 cells[2]{ static_cast<core::i32>( frames.mColumns ), static_cast<core::i32>( frames.mRows ) };
 
-            if ( ImGui::SliderInt2( MKT_LOC( "decal_frame_grid" ).c_str(), cells, 1, kMaxGridCells ) ) {
+            if ( ImGui::SliderInt2( PropertyLabel( MKT_LOC( "decal_frame_grid" ) ).c_str(), cells, 1, kMaxGridCells ) ) {
                 frames.mColumns = static_cast<core::u32>( std::max( cells[0], 1 ) );
                 frames.mRows = static_cast<core::u32>( std::max( cells[1], 1 ) );
                 changed = true;
@@ -213,7 +214,7 @@ namespace mikoto::editor {
             changed |= DrawPathField( MKT_LOC( "decal_frame_sheet" ).c_str(), frames.mSheet, "CONTENT_BROWSER_TEXT_PROJECT", "decal_frame_sheet_help" );
 
             std::string name{ frames.mFrameName.c_str() };
-            if ( ImGui::InputText( MKT_LOC( "decal_frame_name" ).c_str(), &name, ImGuiInputTextFlags_EnterReturnsTrue ) ) {
+            if ( ImGui::InputText( PropertyLabel( MKT_LOC( "decal_frame_name" ) ).c_str(), &name, ImGuiInputTextFlags_EnterReturnsTrue ) ) {
                 frames.mFrameName = name.c_str();
                 changed = true;
             }
@@ -223,12 +224,12 @@ namespace mikoto::editor {
             auto first{ static_cast<core::i32>( frames.mFirstFrame ) };
             auto count{ static_cast<core::i32>( frames.mFrameCount ) };
 
-            if ( ImGui::DragInt( MKT_LOC( "decal_first_frame" ).c_str(), &first, 1.0f, 0, kMaxFrame ) ) {
+            if ( ImGui::DragInt( PropertyLabel( MKT_LOC( "decal_first_frame" ) ).c_str(), &first, 1.0f, 0, kMaxFrame ) ) {
                 frames.mFirstFrame = static_cast<core::u32>( std::max( first, 0 ) );
                 changed = true;
             }
 
-            if ( ImGui::DragInt( MKT_LOC( "decal_frame_count" ).c_str(), &count, 1.0f, 1, kMaxFrame ) ) {
+            if ( ImGui::DragInt( PropertyLabel( MKT_LOC( "decal_frame_count" ) ).c_str(), &count, 1.0f, 1, kMaxFrame ) ) {
                 frames.mFrameCount = static_cast<core::u32>( std::max( count, 1 ) );
                 changed = true;
             }
@@ -236,8 +237,8 @@ namespace mikoto::editor {
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_frame_count_help" ).c_str() );
 
             if ( frames.mFrameCount > 1 ) {
-                changed |= ImGui::SliderFloat( MKT_LOC( "decal_frames_per_second" ).c_str(), &frames.mFramesPerSecond, 0.0f, kMaxFramesPerSecond );
-                changed |= imgui::widget::ToggleSwitch( MKT_LOC( "decal_frame_loop" ), frames.mLoop );
+                changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "decal_frames_per_second" ) ).c_str(), &frames.mFramesPerSecond, 0.0f, kMaxFramesPerSecond );
+                changed |= DrawSwitchProperty( MKT_LOC( "decal_frame_loop" ), frames.mLoop );
             }
         }
 
@@ -259,26 +260,26 @@ namespace mikoto::editor {
             }
         }
 
-        changed |= ImGui::SliderFloat( MKT_LOC( "decal_albedo_mix" ).c_str(), &settings.mAlbedoMix, 0.0f, 1.0f );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "decal_albedo_mix" ) ).c_str(), &settings.mAlbedoMix, 0.0f, 1.0f );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_albedo_mix_help" ).c_str() );
-        changed |= ImGui::SliderFloat( MKT_LOC( "decal_normal_strength" ).c_str(), &settings.mNormalStrength, 0.0f, 2.0f );
-        changed |= ImGui::SliderFloat( MKT_LOC( "decal_emission_strength" ).c_str(), &settings.mEmissionStrength, 0.0f, kMaxEmissionStrength );
-        changed |= ImGui::SliderFloat( MKT_LOC( "decal_roughness" ).c_str(), &settings.mRoughness, 0.0f, 1.0f );
-        changed |= ImGui::SliderFloat( MKT_LOC( "decal_metallic" ).c_str(), &settings.mMetallic, 0.0f, 1.0f );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "decal_normal_strength" ) ).c_str(), &settings.mNormalStrength, 0.0f, 2.0f );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "decal_emission_strength" ) ).c_str(), &settings.mEmissionStrength, 0.0f, kMaxEmissionStrength );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "decal_roughness" ) ).c_str(), &settings.mRoughness, 0.0f, 1.0f );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "decal_metallic" ) ).c_str(), &settings.mMetallic, 0.0f, 1.0f );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_orm_values_help" ).c_str() );
 
         ImGui::TextUnformatted( MKT_LOC( "decal_channels" ).c_str() );
 
         changed |= DrawChannelSwitches( settings.mChannels );
 
-        changed |= ImGui::SliderFloat( MKT_LOC( "decal_angle_fade_start" ).c_str(), &settings.mAngleFadeStart, 0.0f, kMaxAngle, "%.0f°" );
-        changed |= ImGui::SliderFloat( MKT_LOC( "decal_angle_fade_end" ).c_str(), &settings.mAngleFadeEnd, 0.0f, kMaxAngle, "%.0f°" );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "decal_angle_fade_start" ) ).c_str(), &settings.mAngleFadeStart, 0.0f, kMaxAngle, "%.0f°" );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "decal_angle_fade_end" ) ).c_str(), &settings.mAngleFadeEnd, 0.0f, kMaxAngle, "%.0f°" );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_angle_fade_help" ).c_str() );
-        changed |= ImGui::SliderFloat( MKT_LOC( "decal_depth_fade" ).c_str(), &settings.mDepthFade, 0.0f, 1.0f );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "decal_depth_fade" ) ).c_str(), &settings.mDepthFade, 0.0f, 1.0f );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_depth_fade_help" ).c_str() );
-        changed |= ImGui::DragFloat2( MKT_LOC( "decal_tiling" ).c_str(), &settings.mTiling.x, kUvSpeed );
-        changed |= ImGui::DragFloat2( MKT_LOC( "decal_offset" ).c_str(), &settings.mOffset.x, kUvSpeed );
-        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "decal_affects_transparent" ), settings.mAffectsTransparent );
+        changed |= ImGui::DragFloat2( PropertyLabel( MKT_LOC( "decal_tiling" ) ).c_str(), &settings.mTiling.x, kUvSpeed );
+        changed |= ImGui::DragFloat2( PropertyLabel( MKT_LOC( "decal_offset" ) ).c_str(), &settings.mOffset.x, kUvSpeed );
+        changed |= DrawSwitchProperty( MKT_LOC( "decal_affects_transparent" ), settings.mAffectsTransparent );
         changed |= DrawFrames( settings.mFrames );
 
         return changed;
@@ -318,22 +319,22 @@ namespace mikoto::editor {
         const auto asset{ decal.mAsset.IsEmpty() ? nullptr : scene::DecalAsset::Load( decal.mAsset ) };
 
         // The box and how this decal stacks.
-        if ( ImGui::DragFloat3( MKT_LOC( "decal_size" ).c_str(), &decal.mSize.x, kSizeSpeed, kMinDecalSize, kMaxDistance ) ) {
+        if ( ImGui::DragFloat3( PropertyLabel( MKT_LOC( "decal_size" ) ).c_str(), &decal.mSize.x, kSizeSpeed, kMinDecalSize, kMaxDistance ) ) {
             decal.mSize = glm::max( decal.mSize, core::float3{ kMinDecalSize } );
             changed = true;
         }
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_size_help" ).c_str() );
-        changed |= imgui::widget::ColorEdit4( MKT_LOC( "decal_tint" ), decal.mTint );
-        changed |= ImGui::DragInt( MKT_LOC( "decal_sort_order" ).c_str(), &decal.mSortOrder, kSortOrderSpeed );
+        changed |= imgui::widget::ColorEdit4( PropertyLabel( MKT_LOC( "decal_tint" ) ).c_str(), decal.mTint );
+        changed |= ImGui::DragInt( PropertyLabel( MKT_LOC( "decal_sort_order" ) ).c_str(), &decal.mSortOrder, kSortOrderSpeed );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_sort_order_help" ).c_str() );
-        changed |= ImGui::DragFloat( MKT_LOC( "decal_fade_distance" ).c_str(), &decal.mFadeDistance, kFadeSpeed, 0.0f, kMaxDistance );
+        changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "decal_fade_distance" ) ).c_str(), &decal.mFadeDistance, kFadeSpeed, 0.0f, kMaxDistance );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_fade_distance_help" ).c_str() );
-        changed |= ImGui::DragFloat( MKT_LOC( "decal_fade_length" ).c_str(), &decal.mFadeLength, kFadeSpeed, 0.0f, kMaxDistance );
+        changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "decal_fade_length" ) ).c_str(), &decal.mFadeLength, kFadeSpeed, 0.0f, kMaxDistance );
 
         // The decal's own frame of an atlas ( -1 keeps the look's ).
         if ( ( asset ? asset->GetSettings() : decal.mSettings ).mFrames.mSource != scene::DecalFrameSource::eNone ) {
-            changed |= ImGui::DragInt( MKT_LOC( "decal_frame" ).c_str(), &decal.mFrame, 1.0f, -1, kMaxFrame );
+            changed |= ImGui::DragInt( PropertyLabel( MKT_LOC( "decal_frame" ) ).c_str(), &decal.mFrame, 1.0f, -1, kMaxFrame );
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "decal_frame_help" ).c_str() );
         }
 
@@ -384,7 +385,7 @@ namespace mikoto::editor {
             ImGui::SetNextItemWidth( -1.0f );
         }
 
-        if ( ImGui::BeginCombo( header ? imgui::widget::LocalizedLabel( "decal_response_preset", "Preset" ).c_str() : "##Preset", preview.c_str() ) ) {
+        if ( ImGui::BeginCombo( header ? PropertyLabel( imgui::widget::LocalizedLabel( "decal_response_preset", "Preset" ) ).c_str() : "##Preset", preview.c_str() ) ) {
             for ( const auto &preset: kResponsePresets ) {
                 if ( ImGui::Selectable( MKT_LOC( preset.mKey ).c_str(), preset.mChannels == channels ) ) {
                     changed = preset.mChannels != channels;
@@ -412,7 +413,7 @@ namespace mikoto::editor {
 
         const auto mode{ static_cast<core::usize>( mesh.GetDecalMeshMode() ) };
 
-        if ( ImGui::BeginCombo( MKT_LOC( "mesh_decal_mesh" ).c_str(), MKT_LOC( kMeshDecalModeKeys[mode] ).c_str() ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( MKT_LOC( "mesh_decal_mesh" ) ).c_str(), MKT_LOC( kMeshDecalModeKeys[mode] ).c_str() ) ) {
             for ( core::usize index{}; index < kMeshDecalModeKeys.size(); ++index ) {
                 if ( ImGui::Selectable( MKT_LOC( kMeshDecalModeKeys[index] ).c_str(), mode == index ) ) {
                     mesh.SetDecalMeshMode( static_cast<scene::MeshComponent::DecalMeshMode>( index ) );
@@ -444,7 +445,7 @@ namespace mikoto::editor {
         const bool automatic{ mesh.GetDecalLayers() == scene::MeshComponent::kDecalLayersAutomatic };
         bool chooseLayers{ !automatic };
 
-        if ( imgui::widget::ToggleSwitch( MKT_LOC( "mesh_decal_layers" ), chooseLayers ) ) {
+        if ( DrawSwitchProperty( MKT_LOC( "mesh_decal_layers" ), chooseLayers ) ) {
             mesh.SetDecalLayers( chooseLayers ? ( mesh.IsSkinned() ? 0u : scene::kDecalLayerDefault ) : scene::MeshComponent::kDecalLayersAutomatic );
             changed = true;
         }

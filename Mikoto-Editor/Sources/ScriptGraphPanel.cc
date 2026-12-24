@@ -31,6 +31,7 @@
 #include <ImGui/ImGuiService.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Scene/Component.hh>
 #include <Scripting/Behaviour/ProjectScripts.hh>
 
@@ -62,7 +63,7 @@ namespace mikoto::editor {
         return { 1, 1, 1, 1 };
     }
 
-    static auto EditText( const char* label, eastl::string& value ) -> bool {
+    static auto EditGraphText( const char* label, eastl::string& value ) -> bool {
         eastl::array<char, 2048> buffer{};
         std::memcpy( buffer.data(), value.data(), eastl::min( value.size(), buffer.size() - 1 ) );
 
@@ -283,7 +284,7 @@ namespace mikoto::editor {
                 mFit = true;
             }
             ImGui::SameLine();
-            imgui::widget::ToggleSwitch( "Generated code", mShowCodePreview );
+            DrawInlineSwitch( "Generated code", mShowCodePreview );
             ImGui::TextDisabled( "%s%s", mPath.IsEmpty() ? "Untitled actor graph" : mPath.GetC_Str(), mDirty ? " *" : "" );
             ImGui::TextDisabled( "Drag a pin into empty space to add a compatible node. Right-click for all nodes." );
             if ( !mMessage.empty() ) {
@@ -465,7 +466,7 @@ namespace mikoto::editor {
 
             if ( node.mType == scripting::ScriptNodeType::eComment ) {
                 ImGui::SetNextItemWidth( 260 );
-                edited |= EditText( "##Comment", node.mName );
+                edited |= EditGraphText( "##Comment", node.mName );
                 ed::Group( { 300, 160 } );
             }
             else {
@@ -549,7 +550,7 @@ namespace mikoto::editor {
                         }
 
                         if ( pin.mType == scripting::ScriptGraphValueType::eString ) {
-                            edited |= EditText( "##Value", pin.mText );
+                            edited |= EditGraphText( "##Value", pin.mText );
                         }
 
                         ImGui::PopItemWidth();

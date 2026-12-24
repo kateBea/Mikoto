@@ -178,7 +178,19 @@ namespace mikoto::scene {
 
     static auto SerializeComponent( const AudioListenerComponent &listener, YAML::Emitter &emitter ) -> void {
         MKT_BEGIN_PROFILER();
-        emitter << YAML::BeginMap << YAML::Key << "Enabled" << YAML::Value << listener.IsEnabled() << YAML::EndMap;
+        const auto &pose{ listener.GetPose() };
+        emitter << YAML::BeginMap << YAML::Key << "Enabled" << YAML::Value << listener.IsEnabled()
+                << YAML::Key << "FollowTransform" << YAML::Value << listener.FollowsTransform();
+
+        // Left out for the renderer's, so the listener keeps following that setting.
+        if ( !listener.UsesRendererCoordinates() ) {
+            emitter << YAML::Key << "CoordinateSystem" << YAML::Value << core::as<core::u32>( listener.GetCoordinateSystem() );
+        }
+
+        emitter << YAML::Key << "Position" << YAML::Value << pose.mPosition
+                << YAML::Key << "Forward" << YAML::Value << pose.mForward
+                << YAML::Key << "Up" << YAML::Value << pose.mUp
+                << YAML::Key << "Velocity" << YAML::Value << pose.mVelocity << YAML::EndMap;
     }
 
     static auto SerializeComponent( const AudioMixerComponent &mixer, YAML::Emitter &emitter ) -> void {
@@ -292,11 +304,24 @@ namespace mikoto::scene {
     }
 
     static auto ReadAudioListener( const ComponentReader &reader ) -> ComponentInstaller {
-        AudioListenerComponent listener{};
+        const auto &node{ reader.mNode };
+        const AudioListenerPose defaults{};
 
-        if ( const auto enabled{ reader.mNode["Enabled"] } ) {
-            listener.SetEnabled( enabled.as<bool>() );
+        AudioListenerComponent listener{};
+        listener.SetEnabled( node["Enabled"].as<bool>( true ) );
+        listener.SetFollowsTransform( node["FollowTransform"].as<bool>( true ) );
+
+        // Before the pose, which is written in it.
+        if ( const auto system{ node["CoordinateSystem"] }; system && system.as<core::u32>() < core::as<core::u32>( math::CoordinateSystem::eCount ) ) {
+            listener.SetCoordinateSystem( static_cast<math::CoordinateSystem>( system.as<core::u32>() ) );
         }
+
+        listener.SetPose( {
+            .mPosition = node["Position"].as<core::float3>( defaults.mPosition ),
+            .mForward = node["Forward"].as<core::float3>( defaults.mForward ),
+            .mUp = node["Up"].as<core::float3>( defaults.mUp ),
+            .mVelocity = node["Velocity"].as<core::float3>( defaults.mVelocity ),
+        } );
 
         return InstallComponent( listener );
     }

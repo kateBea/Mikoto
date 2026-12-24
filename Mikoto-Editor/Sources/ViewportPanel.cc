@@ -78,6 +78,7 @@
 #include <Physics/PhysicsSceneBridge.hh>
 #include <Physics/RayCast.hh>
 
+#include <Renderer/Core/AudioListenerView.hh>
 #include <Renderer/Core/RenderSystem.hh>
 
 #include <Scene/Component.hh>
@@ -151,6 +152,19 @@ namespace mikoto::editor {
     static constexpr core::f32 kBoxHandlePickRadius{ 9.0f };
     // Cloud path handles: a point's radius and that of the smaller ones that add points, in pixels.
     static constexpr core::f32 kPathPointRadius{ 6.0f };
+
+    // Names beside the end of a line, on a background so they read on any scene.
+    static constexpr core::f32 kLineNameGap{ 4.0f };
+    static constexpr core::f32 kLineNameRounding{ 3.0f };
+    static constexpr ImVec2 kLineNamePadding{ 5.0f, 2.0f };
+
+    // In the order of renderer::AudioListenerArrowType.
+    static constexpr eastl::array<core::cstr, static_cast<core::usize>( renderer::AudioListenerArrowType::eCount )> kListenerArrowKeys{
+        "audio_listener_arrow_forward",
+        "audio_listener_arrow_up",
+        "audio_listener_arrow_right",
+        "audio_listener_arrow_velocity",
+    };
 
     // The arrows of a water, as shares of the distance to the camera, and how far away they still show.
     static constexpr core::f32 kWaterArrowLength{ 0.18f };
@@ -585,6 +599,7 @@ namespace mikoto::editor {
         UpdateAnimationDrop();
         ApplyPickingResult();
         DrawSceneAnnotations();
+        DrawAudioListenerNames();
 
         if ( mEditorState->mViewSettings.mShowGizmos &&
              ( !mEditorState->mRuntimeActive || mEditorState->mViewSettings.mShowGizmosInPlayMode ) ) {
@@ -2885,7 +2900,7 @@ namespace mikoto::editor {
             }
 
             if ( mTextureUsage == 0 ) {
-                imgui::widget::ToggleSwitch( "Make material unique for this mesh", mTextureUnique );
+                DrawInlineSwitch( "Make material unique for this mesh", mTextureUnique );
                 if ( !mTextureTargetID ) {
                     ImGui::TextDisabled( "Drop onto a mesh to assign a material texture." );
                 }
@@ -3101,7 +3116,7 @@ namespace mikoto::editor {
             }
 
             if ( surface ) {
-                imgui::widget::ToggleSwitch( "Create a unique copy for this mesh", mMaterialUnique );
+                DrawInlineSwitch( "Create a unique copy for this mesh", mMaterialUnique );
                 ImGui::TextWrapped( "Replace this mesh's entire surface material. A unique copy can be edited independently of the source asset." );
             }
             else if ( skybox ) {
@@ -4481,6 +4496,10 @@ namespace mikoto::editor {
             ( void )ViewSettingsSwitch( "viewport_show_grid", view.mShowGrid );
             ( void )ViewSettingsSwitch( "viewport_show_selected_wireframe", view.mShowSelectedWireframe );
             ( void )ViewSettingsSwitch( "viewport_show_bounding_boxes", view.mShowBounds );
+            ( void )ViewSettingsSwitch( "viewport_show_audio_listeners", view.mShowAudioListeners );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_show_audio_listeners_help" ).c_str() );
+            ( void )ViewSettingsSwitch( "viewport_show_audio_listener_names", view.mShowAudioListenerNames );
+            imgui::widget::ItemTooltip( "%s", MKT_LOC( "viewport_show_audio_listener_names_help" ).c_str() );
             ( void )ViewSettingsSwitch( "viewport_renderer_info", mEditorState->mShowRendererInfo );
             ViewSettingsProperty( MKT_LOC( "viewport_line_width" ).c_str() );
             DrawFloatProperty( "##LineWidth", &view.mLineWidth, { 1.0f, 6.0f }, "%.1f px", true );
@@ -4578,6 +4597,61 @@ namespace mikoto::editor {
         if ( const auto texture{ mIcons.GetTexture( name ) } ) {
             ImGui::GetWindowDrawList()->AddImage( imgui::ImGuiService::Get()->GetTextureID( texture ), minimum, maximum );
         }
+    }
+
+    // Past the end of the line, on the side it points to, so that the name never covers the line.
+    static auto DrawLineName( ImDrawList &draw, const ImVec2 from, const ImVec2 to, const eastl::string &name, const ImU32 color ) -> void {
+        const auto textSize{ ImGui::CalcTextSize( name.c_str() ) };
+        const core::float2 halfSize{ textSize.x * 0.5f + kLineNamePadding.x, textSize.y * 0.5f + kLineNamePadding.y };
+        const core::float2 along{ to.x - from.x, to.y - from.y };
+        const auto length{ glm::length( along ) };
+
+        // A line that points at the camera has no side: its name goes above.
+        const auto direction{ length > 1.0f ? along / length : core::float2{ 0.0f, -1.0f } };
+        const auto center{ core::float2{ to.x, to.y } + direction * ( halfSize + kLineNameGap ) };
+        const ImVec2 minimum{ glm::floor( center.x - halfSize.x ), glm::floor( center.y - halfSize.y ) };
+        const ImVec2 maximum{ minimum.x + halfSize.x * 2.0f, minimum.y + halfSize.y * 2.0f };
+
+        draw.AddRectFilled( minimum, maximum, imgui::GetColorU32( imgui::ThemeColor::eOverlayBackground ), kLineNameRounding );
+        draw.AddText( { minimum.x + kLineNamePadding.x, minimum.y + kLineNamePadding.y }, color, name.c_str() );
+    }
+
+    auto ViewportPanel::DrawAudioListenerNames() -> void {
+        const auto &settings{ mEditorState->mViewSettings };
+        const auto *scene{ mEditorState->mActiveScene };
+
+        if ( !scene || !mEditorState->mActiveCamera || !settings.mShowAudioListenerNames ) {
+            return;
+        }
+
+        auto *draw{ ImGui::GetWindowDrawList() };
+        draw->PushClipRect( { mViewport.mX, mViewport.mY }, { mViewport.mX + mViewport.mWidth, mViewport.mY + mViewport.mHeight }, true );
+
+        for ( const auto &listener: renderer::GetAudioListenerViews( *scene, settings.mShowAudioListeners, mEditorState->mSelectedEntityID ) ) {
+            const auto origin{ GetScreenPosition( listener.mPosition ) };
+
+            const auto drawName = [&]( const core::float3 &end, const eastl::string &name, const ImU32 color ) {
+                if ( const auto tip{ GetScreenPosition( end ) } ) {
+                    DrawLineName( *draw, origin.value_or( *tip ), *tip, name, color );
+                }
+            };
+
+            for ( const auto &arrow: listener.mArrows ) {
+                const auto name{ MKT_LOC( kListenerArrowKeys[static_cast<core::usize>( arrow.mType )] ) };
+                const auto color{ ImGui::ColorConvertFloat4ToU32( { arrow.mColor.r, arrow.mColor.g, arrow.mColor.b, arrow.mColor.a } ) };
+                const bool isVelocity{ arrow.mType == renderer::AudioListenerArrowType::eVelocity };
+                drawName( listener.mPosition + arrow.mVector, isVelocity ? string::Format( "{} {:.1f} m/s", name, listener.mSpeed ) : string::Format( "{}", name ), color );
+            }
+
+            for ( const auto &sound: listener.mSounds ) {
+                if ( const auto *actor{ scene->FindByID( sound.mActorID ) } ) {
+                    const auto &name{ actor->GetComponent<scene::TagComponent>().GetTag() };
+                    drawName( sound.mPosition, string::Format( "{} {:.0f} dB", name, sound.mDecibels ), imgui::GetColorU32( imgui::ThemeColor::eOverlayText ) );
+                }
+            }
+        }
+
+        draw->PopClipRect();
     }
 
     auto ViewportPanel::DrawSceneAnnotations() -> void {

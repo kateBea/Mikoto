@@ -31,6 +31,7 @@
 #include <Scene/WorldPartition.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/SceneUndo.hh>
 
 #include <Panels/WorldPartitionPanel.hh>
@@ -86,13 +87,13 @@ namespace mikoto::editor {
         auto settings{ world.GetPartitionSettings() };
         bool changed{};
 
-        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "world_partition_enabled" ).c_str(), settings.mEnabled );
+        changed |= DrawSwitchProperty( MKT_LOC( "world_partition_enabled" ), settings.mEnabled );
 
         ImGui::BeginDisabled( !settings.mEnabled );
-        changed |= ImGui::InputDouble( MKT_LOC( "world_partition_cell_size" ).c_str(), &settings.mCellSize, 0.0, 0.0, "%.0f m" );
-        changed |= ImGui::InputDouble( MKT_LOC( "world_partition_load_radius" ).c_str(), &settings.mLoadRadius, 0.0, 0.0, "%.0f m" );
-        changed |= ImGui::InputDouble( MKT_LOC( "world_partition_unload_radius" ).c_str(), &settings.mUnloadRadius, 0.0, 0.0, "%.0f m" );
-        changed |= ImGui::InputScalar( MKT_LOC( "world_partition_cells_per_frame" ).c_str(), ImGuiDataType_U32, &settings.mCellsPerFrame );
+        changed |= ImGui::InputDouble( PropertyLabel( MKT_LOC( "world_partition_cell_size" ) ).c_str(), &settings.mCellSize, 0.0, 0.0, "%.0f m" );
+        changed |= ImGui::InputDouble( PropertyLabel( MKT_LOC( "world_partition_load_radius" ) ).c_str(), &settings.mLoadRadius, 0.0, 0.0, "%.0f m" );
+        changed |= ImGui::InputDouble( PropertyLabel( MKT_LOC( "world_partition_unload_radius" ) ).c_str(), &settings.mUnloadRadius, 0.0, 0.0, "%.0f m" );
+        changed |= ImGui::InputScalar( PropertyLabel( MKT_LOC( "world_partition_cells_per_frame" ) ).c_str(), ImGuiDataType_U32, &settings.mCellsPerFrame );
         ImGui::EndDisabled();
 
         if ( changed ) {
@@ -157,7 +158,7 @@ namespace mikoto::editor {
     // camera are the ones a source there loads; numbers count the streamed hierarchies.
     auto WorldPartitionPanel::DrawPreview() -> void {
         ImGui::SeparatorText( MKT_LOC( "world_partition_preview" ).c_str() );
-        imgui::widget::ToggleSwitch( MKT_LOC( "world_partition_preview_toggle" ).c_str(), mPreview );
+        DrawSwitchProperty( MKT_LOC( "world_partition_preview_toggle" ), mPreview );
 
         const auto *camera{ mEditorState->mActiveCamera };
 

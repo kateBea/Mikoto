@@ -25,6 +25,7 @@
 
 #include <Text/LocalizationService.hh>
 
+#include <Application/PropertyWidgets.hh>
 #include <Application/SpriteInspector.hh>
 
 namespace mikoto::editor {
@@ -38,7 +39,7 @@ namespace mikoto::editor {
     static auto DrawSource( const char *label, filesystem::Path &source ) -> bool {
         std::string text{ source.GetC_Str() };
 
-        if ( ImGui::InputText( label, &text, ImGuiInputTextFlags_EnterReturnsTrue ) ) {
+        if ( ImGui::InputText( PropertyLabel( label ).c_str(), &text, ImGuiInputTextFlags_EnterReturnsTrue ) ) {
             source = filesystem::Path{ text.c_str() };
             return true;
         }
@@ -50,7 +51,7 @@ namespace mikoto::editor {
     static auto DrawFrameCombo( const char *label, eastl::string &frame, const scene::SpriteSheet *sheet ) -> bool {
         bool changed{};
 
-        if ( ImGui::BeginCombo( label, frame.empty() ? MKT_LOC( "sprite_first_frame" ).c_str() : frame.c_str() ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( label ).c_str(), frame.empty() ? MKT_LOC( "sprite_first_frame" ).c_str() : frame.c_str() ) ) {
             if ( sheet != nullptr ) {
                 for ( const auto &entry: sheet->GetFrames() ) {
                     if ( ImGui::Selectable( entry.mName.c_str(), entry.mName == frame ) ) {
@@ -152,17 +153,16 @@ namespace mikoto::editor {
         }
 
         changed |= DrawFrameCombo( MKT_LOC( "sprite_frame" ).c_str(), sprite.mFrame, sheet.get() );
-        changed |= ImGui::ColorEdit4( MKT_LOC( "sprite_color" ).c_str(), &sprite.mColor.x );
-        changed |= ImGui::DragFloat( MKT_LOC( "sprite_pixels_per_unit" ).c_str(), &sprite.mPixelsPerUnit, kPixelsPerUnitSpeed, 1.0f, 4096.0f );
-        changed |= ImGui::DragFloat2( MKT_LOC( "sprite_pivot" ).c_str(), &sprite.mPivot.x, kPivotSpeed, 0.0f, 1.0f );
-        changed |= ImGui::DragInt( MKT_LOC( "sprite_sorting_order" ).c_str(), &sprite.mSortingOrder );
-        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "sprite_flip_x" ).c_str(), sprite.mFlipX );
-        ImGui::SameLine();
-        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "sprite_flip_y" ).c_str(), sprite.mFlipY );
+        changed |= ImGui::ColorEdit4( PropertyLabel( MKT_LOC( "sprite_color" ) ).c_str(), &sprite.mColor.x );
+        changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "sprite_pixels_per_unit" ) ).c_str(), &sprite.mPixelsPerUnit, kPixelsPerUnitSpeed, 1.0f, 4096.0f );
+        changed |= ImGui::DragFloat2( PropertyLabel( MKT_LOC( "sprite_pivot" ) ).c_str(), &sprite.mPivot.x, kPivotSpeed, 0.0f, 1.0f );
+        changed |= ImGui::DragInt( PropertyLabel( MKT_LOC( "sprite_sorting_order" ) ).c_str(), &sprite.mSortingOrder );
+        changed |= DrawSwitchProperty( MKT_LOC( "sprite_flip_x" ), sprite.mFlipX );
+        changed |= DrawSwitchProperty( MKT_LOC( "sprite_flip_y" ), sprite.mFlipY );
 
         std::string defaultAnimation{ sprite.mDefaultAnimation.c_str() };
 
-        if ( ImGui::InputText( MKT_LOC( "sprite_default_animation" ).c_str(), &defaultAnimation ) ) {
+        if ( ImGui::InputText( PropertyLabel( MKT_LOC( "sprite_default_animation" ) ).c_str(), &defaultAnimation ) ) {
             sprite.mDefaultAnimation = defaultAnimation.c_str();
             changed = true;
         }
@@ -186,9 +186,9 @@ namespace mikoto::editor {
             ImGui::TextDisabled( "%s", MKT_LOC( "sprite_sheet_unreadable" ).c_str() );
         }
 
-        changed |= ImGui::DragFloat( MKT_LOC( "tilemap_cell_size" ).c_str(), &tilemap.mCellSize, kCellSizeSpeed, 0.01f, 100.0f );
-        changed |= ImGui::ColorEdit4( MKT_LOC( "sprite_color" ).c_str(), &tilemap.mColor.x );
-        changed |= ImGui::DragInt( MKT_LOC( "sprite_sorting_order" ).c_str(), &tilemap.mSortingOrder );
+        changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "tilemap_cell_size" ) ).c_str(), &tilemap.mCellSize, kCellSizeSpeed, 0.01f, 100.0f );
+        changed |= ImGui::ColorEdit4( PropertyLabel( MKT_LOC( "sprite_color" ) ).c_str(), &tilemap.mColor.x );
+        changed |= ImGui::DragInt( PropertyLabel( MKT_LOC( "sprite_sorting_order" ) ).c_str(), &tilemap.mSortingOrder );
 
         ImGui::TextUnformatted( MKT_LOC( "tilemap_legend" ).c_str() );
         imgui::widget::ItemTooltip( MKT_LOC( "tilemap_legend_help" ).c_str() );

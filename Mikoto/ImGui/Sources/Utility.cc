@@ -51,30 +51,6 @@ namespace mikoto::imgui {
         return ImGui::Begin( name, open, flags );
     }
 
-
-    auto ComputeWidth() -> float {
-        MKT_BEGIN_PROFILER();
-        const ImGuiContext &globalContext{ *GImGui };
-        const ImGuiWindow *currentWindow{ globalContext.CurrentWindow };
-        float width{};
-
-        if ( globalContext.NextItemData.HasFlags & ImGuiNextItemDataFlags_HasWidth ) {
-            width = globalContext.NextItemData.Width;
-        }
-        else {
-            width = currentWindow->DC.ItemWidth;
-        }
-
-        if ( width < 0.0f ) {
-            float regionAvailableX{ ImGui::GetContentRegionAvail().x };
-            width = ImMax( 1.0f, regionAvailableX + width );
-        }
-
-        width = IM_TRUNC( width );
-
-        return width;
-    }
-
     auto ToolTip( const eastl::string_view description ) -> void {
         MKT_BEGIN_PROFILER();
         ImGui::PushStyleVar( ImGuiStyleVar_PopupBorderSize, 1.0f );

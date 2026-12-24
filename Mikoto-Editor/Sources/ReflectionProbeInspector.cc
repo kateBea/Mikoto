@@ -29,6 +29,7 @@
 #include <Scene/Components/ReflectionProbeComponent.hh>
 #include <Scene/World.hh>
 
+#include <Application/PropertyWidgets.hh>
 #include <Application/ReflectionProbeInspector.hh>
 
 namespace mikoto::editor {
@@ -58,7 +59,7 @@ namespace mikoto::editor {
         bool changed{};
         const auto current{ static_cast<core::usize>( value ) };
 
-        if ( ImGui::BeginCombo( MKT_LOC( key ).c_str(), label( current ).c_str() ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( MKT_LOC( key ) ).c_str(), label( current ).c_str() ) ) {
             for ( core::usize index{}; index < Count; ++index ) {
                 if ( ImGui::Selectable( label( index ).c_str(), index == current ) ) {
                     changed = index != current;
@@ -128,21 +129,21 @@ namespace mikoto::editor {
 
         // The proxy is what reflections project onto; the influence, which pixels use the probe.
         if ( sphere ) {
-            changed |= ImGui::DragFloat( MKT_LOC( "reflection_probe_proxy_radius" ).c_str(), &probe.mProxyRadius, kSizeSpeed, scene::kReflectionProbeMinSize, kMaxDistance );
-            changed |= ImGui::DragFloat( MKT_LOC( "reflection_probe_influence_radius" ).c_str(), &probe.mInfluenceRadius, kSizeSpeed, scene::kReflectionProbeMinSize, kMaxDistance );
+            changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "reflection_probe_proxy_radius" ) ).c_str(), &probe.mProxyRadius, kSizeSpeed, scene::kReflectionProbeMinSize, kMaxDistance );
+            changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "reflection_probe_influence_radius" ) ).c_str(), &probe.mInfluenceRadius, kSizeSpeed, scene::kReflectionProbeMinSize, kMaxDistance );
         }
         else {
-            changed |= ImGui::DragFloat3( MKT_LOC( "reflection_probe_proxy_size" ).c_str(), &probe.mProxySize.x, kSizeSpeed, scene::kReflectionProbeMinSize, kMaxDistance );
-            changed |= ImGui::DragFloat3( MKT_LOC( "reflection_probe_influence_size" ).c_str(), &probe.mInfluenceSize.x, kSizeSpeed, scene::kReflectionProbeMinSize, kMaxDistance );
+            changed |= ImGui::DragFloat3( PropertyLabel( MKT_LOC( "reflection_probe_proxy_size" ) ).c_str(), &probe.mProxySize.x, kSizeSpeed, scene::kReflectionProbeMinSize, kMaxDistance );
+            changed |= ImGui::DragFloat3( PropertyLabel( MKT_LOC( "reflection_probe_influence_size" ) ).c_str(), &probe.mInfluenceSize.x, kSizeSpeed, scene::kReflectionProbeMinSize, kMaxDistance );
         }
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "reflection_probe_volumes_help" ).c_str() );
-        changed |= ImGui::DragFloat( MKT_LOC( "reflection_probe_blend_distance" ).c_str(), &probe.mBlendDistance, kSizeSpeed, 0.0f, kMaxDistance );
-        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "reflection_probe_box_projection" ), probe.mBoxProjection );
+        changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "reflection_probe_blend_distance" ) ).c_str(), &probe.mBlendDistance, kSizeSpeed, 0.0f, kMaxDistance );
+        changed |= DrawSwitchProperty( MKT_LOC( "reflection_probe_box_projection" ), probe.mBoxProjection );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "reflection_probe_box_projection_help" ).c_str() );
 
-        changed |= ImGui::SliderFloat( MKT_LOC( "reflection_probe_intensity" ).c_str(), &probe.mIntensity, 0.0f, kMaxIntensity );
-        changed |= ImGui::DragInt( MKT_LOC( "reflection_probe_priority" ).c_str(), &probe.mPriority, kPrioritySpeed );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "reflection_probe_intensity" ) ).c_str(), &probe.mIntensity, 0.0f, kMaxIntensity );
+        changed |= ImGui::DragInt( PropertyLabel( MKT_LOC( "reflection_probe_priority" ) ).c_str(), &probe.mPriority, kPrioritySpeed );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "reflection_probe_priority_help" ).c_str() );
 
         ImGui::SeparatorText( MKT_LOC( "reflection_probe_capture" ).c_str() );
@@ -156,9 +157,9 @@ namespace mikoto::editor {
         }
 
         changed |= DrawEnumCombo( "reflection_probe_resolution", probe.mResolution, kResolutionLabels, false );
-        changed |= ImGui::DragFloat3( MKT_LOC( "reflection_probe_capture_offset" ).c_str(), &probe.mCaptureOffset.x, kSizeSpeed );
-        changed |= ImGui::DragFloat( MKT_LOC( "reflection_probe_near_plane" ).c_str(), &probe.mNearPlane, kPlaneSpeed, scene::kReflectionProbeMinSize, kMaxDistance );
-        changed |= ImGui::DragFloat( MKT_LOC( "reflection_probe_far_plane" ).c_str(), &probe.mFarPlane, kSizeSpeed, scene::kReflectionProbeMinSize, kMaxDistance );
+        changed |= ImGui::DragFloat3( PropertyLabel( MKT_LOC( "reflection_probe_capture_offset" ) ).c_str(), &probe.mCaptureOffset.x, kSizeSpeed );
+        changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "reflection_probe_near_plane" ) ).c_str(), &probe.mNearPlane, kPlaneSpeed, scene::kReflectionProbeMinSize, kMaxDistance );
+        changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "reflection_probe_far_plane" ) ).c_str(), &probe.mFarPlane, kSizeSpeed, scene::kReflectionProbeMinSize, kMaxDistance );
 
         if ( probe.mMode == scene::ReflectionProbeMode::eBaked ) {
             DrawBake( world, probe, static_cast<core::u64>( actor.GetComponent<scene::TagComponent>().GetGuid() ) );

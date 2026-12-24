@@ -1306,6 +1306,7 @@ namespace mikoto::editor {
                 volumes.mShowCameraFrustums = view.mShowCameraFrustums;
                 volumes.mShowPointLightRanges = view.mShowPointLightRanges;
                 volumes.mShowSpotLightRanges = view.mShowSpotLightRanges;
+                volumes.mShowAudioListeners = view.mShowAudioListeners;
                 volumes.mSelectedOnly = view.mCameraLightVolumesSelectedOnly;
                 volumes.mSelectedEntity = mContext.mEditorState->mSelectedEntityID;
                 volumes.mGameViewport = mContext.mEditorState->mGamePreviewSize;

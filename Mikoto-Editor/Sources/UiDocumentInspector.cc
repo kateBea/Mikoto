@@ -26,6 +26,7 @@
 #include <Ui/RmlUiService.hh>
 
 #include <Application/EditorPaths.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/UiDocumentInspector.hh>
 
 namespace mikoto::editor {
@@ -117,8 +118,7 @@ namespace mikoto::editor {
         bool changed{};
         eastl::string text{ path.empty() ? MKT_LOC( "ui_document_none" ) : path };
 
-        ImGui::SetNextItemWidth( ImGui::CalcItemWidth() - kClearButtonWidth );
-        ImGui::InputText( "##UiDocumentFile", text.data(), text.size() + 1, ImGuiInputTextFlags_ReadOnly );
+        ImGui::InputText( PropertyLabel( MKT_LOC( "ui_document_file" ), kClearButtonWidth ).c_str(), text.data(), text.size() + 1, ImGuiInputTextFlags_ReadOnly );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "ui_document_file_help" ).c_str() );
 
         if ( ImGui::BeginDragDropTarget() ) {
@@ -138,8 +138,6 @@ namespace mikoto::editor {
             path.clear();
         }
 
-        ImGui::SameLine();
-        ImGui::TextUnformatted( MKT_LOC( "ui_document_file" ).c_str() );
         return changed;
     }
 
@@ -149,7 +147,7 @@ namespace mikoto::editor {
         const eastl::string names[]{ MKT_LOC( "ui_document_space_screen" ), MKT_LOC( "ui_document_space_world" ) };
         auto space{ static_cast<core::i32>( document.mSpace ) };
 
-        if ( ImGui::BeginCombo( MKT_LOC( "ui_document_space" ).c_str(), names[space].c_str() ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( MKT_LOC( "ui_document_space" ) ).c_str(), names[space].c_str() ) ) {
             for ( core::i32 index{}; index < static_cast<core::i32>( eastl::size( names ) ); ++index ) {
                 if ( ImGui::Selectable( names[index].c_str(), index == space ) ) {
                     document.mSpace = static_cast<scene::UiDocumentSpace>( index );
@@ -164,18 +162,18 @@ namespace mikoto::editor {
             return changed;
         }
 
-        changed |= ImGui::DragFloat2( MKT_LOC( "ui_document_world_size" ).c_str(), &document.mWorldSize.x, kSizeSpeed, kSizeSpeed, kMaxPanelSize );
+        changed |= ImGui::DragFloat2( PropertyLabel( MKT_LOC( "ui_document_world_size" ) ).c_str(), &document.mWorldSize.x, kSizeSpeed, kSizeSpeed, kMaxPanelSize );
 
         core::i32 resolution[2]{ static_cast<core::i32>( document.mResolution.x ), static_cast<core::i32>( document.mResolution.y ) };
 
-        if ( ImGui::DragInt2( MKT_LOC( "ui_document_resolution" ).c_str(), resolution, kResolutionSpeed, 1, static_cast<core::i32>( scene::kUiPanelMaxResolution ) ) ) {
+        if ( ImGui::DragInt2( PropertyLabel( MKT_LOC( "ui_document_resolution" ) ).c_str(), resolution, kResolutionSpeed, 1, static_cast<core::i32>( scene::kUiPanelMaxResolution ) ) ) {
             document.mResolution = core::uint2{ static_cast<core::u32>( resolution[0] ), static_cast<core::u32>( resolution[1] ) };
             changed = true;
         }
 
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "ui_document_resolution_help" ).c_str() );
 
-        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "ui_document_interactive" ).c_str(), document.mInteractive );
+        changed |= DrawSwitchProperty( MKT_LOC( "ui_document_interactive" ), document.mInteractive );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "ui_document_interactive_help" ).c_str() );
         return changed;
     }
@@ -210,7 +208,7 @@ namespace mikoto::editor {
 
         auto inspecting{ service->IsDebuggerVisible() };
 
-        if ( imgui::widget::ToggleSwitch( MKT_LOC( "ui_document_inspect" ).c_str(), inspecting ) ) {
+        if ( DrawSwitchProperty( MKT_LOC( "ui_document_inspect" ), inspecting ) ) {
             service->SetDebuggerVisible( inspecting );
         }
 
@@ -223,8 +221,8 @@ namespace mikoto::editor {
         ImGui::PushID( "UiDocument" );
 
         changed |= DrawFile( document.mPath );
-        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "ui_document_visible" ).c_str(), document.mVisible );
-        changed |= ImGui::DragInt( MKT_LOC( "ui_document_order" ).c_str(), &document.mOrder, 1.0f, -kMaxOrder, kMaxOrder );
+        changed |= DrawSwitchProperty( MKT_LOC( "ui_document_visible" ), document.mVisible );
+        changed |= ImGui::DragInt( PropertyLabel( MKT_LOC( "ui_document_order" ) ).c_str(), &document.mOrder, 1.0f, -kMaxOrder, kMaxOrder );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "ui_document_order_help" ).c_str() );
 
         changed |= DrawSpace( document );

@@ -35,6 +35,7 @@
 #include <Material/Graph/MaterialParameterCollection.hh>
 
 #include <Application/MaterialGraphEditor.hh>
+#include <Application/PropertyWidgets.hh>
 
 namespace mikoto::editor {
     using namespace core;
@@ -119,7 +120,7 @@ namespace mikoto::editor {
         eastl::array<char, 2048> buffer{};
         std::memcpy( buffer.data(), value.data(), eastl::min( value.size(), buffer.size() - 1 ) );
 
-        if ( ImGui::InputText( label, buffer.data(), buffer.size() ) ) {
+        if ( ImGui::InputText( InlineLabel( label, ImGui::CalcItemWidth() ).c_str(), buffer.data(), buffer.size() ) ) {
             value = buffer.data();
             return true;
         }
@@ -144,21 +145,25 @@ namespace mikoto::editor {
     // Numbers, vectors and colors; a color reports a swatch click so the picker can open
     // outside the canvas ( pickers inherit the canvas transform otherwise ).
     static auto EditValue( core::cstr label, Value &value, bool &openColor ) -> bool {
+        if ( value.mType == ValueType::eBool ) {
+            return DrawInlineSwitch( label, value.mBoolean );
+        }
+
+        const auto id{ InlineLabel( label, ImGui::CalcItemWidth() ) };
+
         switch ( value.mType ) {
-            case ValueType::eBool:
-                return imgui::widget::ToggleSwitch( label, value.mBoolean );
             case ValueType::eInt:
-                return ImGui::DragInt( label, &value.mInteger );
+                return ImGui::DragInt( id.c_str(), &value.mInteger );
             case ValueType::eFloat:
-                return ImGui::DragFloat( label, &value.mNumber.x, .01f );
+                return ImGui::DragFloat( id.c_str(), &value.mNumber.x, .01f );
             case ValueType::eFloat2:
-                return ImGui::DragFloat2( label, &value.mNumber.x, .01f );
+                return ImGui::DragFloat2( id.c_str(), &value.mNumber.x, .01f );
             case ValueType::eFloat3:
-                return ImGui::DragFloat3( label, &value.mNumber.x, .01f );
+                return ImGui::DragFloat3( id.c_str(), &value.mNumber.x, .01f );
             case ValueType::eFloat4:
-                return ImGui::DragFloat4( label, &value.mNumber.x, .01f );
+                return ImGui::DragFloat4( id.c_str(), &value.mNumber.x, .01f );
             case ValueType::eColor: {
-                ImGui::PushID( label );
+                ImGui::PushID( id.c_str() );
                 const float swatch{ ImGui::GetFrameHeight() };
                 ImGui::SetNextItemWidth( eastl::max( 1.0f, ImGui::CalcItemWidth() - swatch - ImGui::GetStyle().ItemSpacing.x ) );
                 const auto flags{ ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoSmallPreview | ImGuiColorEditFlags_NoOptions };
@@ -411,11 +416,11 @@ namespace mikoto::editor {
                     changed |= EditTexturePath( "##Default", pin.mDefault, editing );
                 }
                 else if ( pin.mType == ValueType::eColor ) {
-                    changed |= ImGui::ColorEdit4( "Default", &pin.mDefault.mNumber.x, ImGuiColorEditFlags_Float );
+                    changed |= ImGui::ColorEdit4( PropertyLabel( "Default" ).c_str(), &pin.mDefault.mNumber.x, ImGuiColorEditFlags_Float );
                 }
                 else {
                     bool openColor{};
-                    changed |= EditValue( "Default", pin.mDefault, openColor );
+                    changed |= EditValue( PropertyLabel( "Default" ).c_str(), pin.mDefault, openColor );
                 }
 
                 ImGui::Unindent();
@@ -487,7 +492,7 @@ namespace mikoto::editor {
         bool changed{};
         const auto domain{ document.GetDomain() };
 
-        if ( ImGui::BeginCombo( "Check as", GetDomainName( domain ).data() ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( "Check as" ).c_str(), GetDomainName( domain ).data() ) ) {
             for ( core::u32 i{}; i < static_cast<core::u32>( MaterialDomain::eCount ); ++i ) {
                 const auto option{ static_cast<MaterialDomain>( i ) };
 
@@ -540,7 +545,7 @@ namespace mikoto::editor {
             const auto stored{ graph.GetStaticSwitch( name ) };
             bool enabled{ stored.value_or( fallback ) };
 
-            if ( imgui::widget::ToggleSwitch( name.c_str(), enabled ) ) {
+            if ( DrawSwitchProperty( name, enabled ) ) {
                 graph.SetStaticSwitch( name, enabled );
                 changed = true;
             }
@@ -613,11 +618,11 @@ namespace mikoto::editor {
                     valueEdited = EditTexturePath( "##Texture", value, editing );
                 }
                 else if ( value.mType == ValueType::eColor ) {
-                    valueEdited = ImGui::ColorEdit4( parameter.mName.c_str(), &value.mNumber.x, ImGuiColorEditFlags_Float );
+                    valueEdited = ImGui::ColorEdit4( PropertyLabel( parameter.mName ).c_str(), &value.mNumber.x, ImGuiColorEditFlags_Float );
                 }
                 else {
                     bool openColor{};
-                    valueEdited = EditValue( parameter.mName.c_str(), value, openColor );
+                    valueEdited = EditValue( PropertyLabel( parameter.mName ).c_str(), value, openColor );
                 }
 
                 if ( valueEdited ) {
@@ -690,7 +695,7 @@ namespace mikoto::editor {
         ImGui::SameLine();
 
         // Compiled materials also run as generated shader code once the renderer rebuilds.
-        if ( bool compiled{ graph.GetDocument().IsCompiled() }; imgui::widget::ToggleSwitch( "Compiled", compiled ) ) {
+        if ( bool compiled{ graph.GetDocument().IsCompiled() }; DrawInlineSwitch( "Compiled", compiled ) ) {
             graph.EditDocument().SetCompiled( compiled );
             ( void )graph.Apply();
             changed = true;
@@ -718,7 +723,7 @@ namespace mikoto::editor {
         ImGui::SameLine();
 
         // What a compiled material would run ( its generated code ), beside the canvas.
-        imgui::widget::ToggleSwitch( "Code", mShowCode );
+        DrawInlineSwitch( "Code", mShowCode );
         ImGui::SetItemTooltip( "Show the code a compiled version of this material runs" );
 
         if ( mShadingLanguage != ShadingLanguage::eSlang ) {
@@ -1017,7 +1022,7 @@ namespace mikoto::editor {
             // Data textures ( roughness, masks, linear colour ) skip the sRGB decode.
             bool linear{ ( settings.mOption & kSampleLinearBit ) != 0 };
 
-            if ( imgui::widget::ToggleSwitch( "Linear data", linear ) ) {
+            if ( DrawInlineSwitch( "Linear data", linear ) ) {
                 settings.mOption = linear ? settings.mOption | kSampleLinearBit : settings.mOption & ~kSampleLinearBit;
                 changed = true;
             }
@@ -1027,9 +1032,8 @@ namespace mikoto::editor {
 
             for ( const auto &[label, shift]: { std::pair{ "U address", kSampleAddressUShift }, std::pair{ "V address", kSampleAddressVShift } } ) {
                 auto mode{ static_cast<core::i32>( GetSampleAddress( settings.mOption, shift ) ) };
-                ImGui::SetNextItemWidth( kSettingsComboWidth );
 
-                if ( ImGui::Combo( label, &mode, kAddressModes ) ) {
+                if ( ImGui::Combo( InlineLabel( label, kSettingsComboWidth ).c_str(), &mode, kAddressModes ) ) {
                     settings.mOption = ( settings.mOption & ~( kSampleAddressMask << shift ) ) | static_cast<core::u32>( mode ) << shift;
                     changed = true;
                 }
@@ -1037,7 +1041,7 @@ namespace mikoto::editor {
 
             bool closest{ ( settings.mOption & kSampleClosest ) != 0 };
 
-            if ( imgui::widget::ToggleSwitch( "Closest texel", closest ) ) {
+            if ( DrawInlineSwitch( "Closest texel", closest ) ) {
                 settings.mOption = closest ? settings.mOption | kSampleClosest : settings.mOption & ~kSampleClosest;
                 changed = true;
             }
@@ -1046,7 +1050,7 @@ namespace mikoto::editor {
             // MaterialX's 2D nodes read texture coordinates: Position.xy here.
             bool planar{ ( settings.mOption & kNoisePlanarBit ) != 0 };
 
-            if ( imgui::widget::ToggleSwitch( "2D ( Position.xy )", planar ) ) {
+            if ( DrawInlineSwitch( "2D ( Position.xy )", planar ) ) {
                 settings.mOption = planar ? settings.mOption | kNoisePlanarBit : settings.mOption & ~kNoisePlanarBit;
                 changed = true;
             }
@@ -1054,7 +1058,7 @@ namespace mikoto::editor {
             if ( type == "Procedural.FractalNoise" ) {
                 int octaves{ core::as<int>( GetNoiseOctaves( settings.mOption ) ) };
 
-                if ( ImGui::SliderInt( "Octaves", &octaves, 1, core::as<int>( kNoiseMaxOctaves ) ) ) {
+                if ( ImGui::SliderInt( InlineLabel( "Octaves", kSettingsComboWidth ).c_str(), &octaves, 1, core::as<int>( kNoiseMaxOctaves ) ) ) {
                     settings.mOption = ( settings.mOption & ~( kNoiseOctavesMask << kNoiseOctavesShift ) ) | ( core::as<core::u32>( octaves ) << kNoiseOctavesShift );
                     changed = true;
                 }
@@ -1063,7 +1067,7 @@ namespace mikoto::editor {
             if ( type == "Procedural.WorleyNoise" ) {
                 bool solid{ ( settings.mOption & kNoiseSolidCellsBit ) != 0 };
 
-                if ( imgui::widget::ToggleSwitch( "Solid cells", solid ) ) {
+                if ( DrawInlineSwitch( "Solid cells", solid ) ) {
                     settings.mOption = solid ? settings.mOption | kNoiseSolidCellsBit : settings.mOption & ~kNoiseSolidCellsBit;
                     changed = true;
                 }
@@ -1072,7 +1076,7 @@ namespace mikoto::editor {
         else if ( type == kStaticSwitchNode ) {
             changed |= EditString( "Name", settings.mName );
             settings.mValue.mType = ValueType::eBool;
-            changed |= imgui::widget::ToggleSwitch( "Enabled", settings.mValue.mBoolean );
+            changed |= DrawInlineSwitch( "Enabled", settings.mValue.mBoolean );
         }
         else if ( type == kCollectionScalarNode || type == kCollectionVectorNode ) {
             changed |= EditCollectionEntry( node, type == kCollectionScalarNode ? ValueType::eFloat : ValueType::eFloat4 );

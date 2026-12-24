@@ -32,11 +32,11 @@ namespace mikoto::mediaplayer {
 
     static constexpr eastl::string_view kVideoSystemName{ "Video.Players" };
 
-    // Where the active listener stands, when a scene has one.
-    static auto FindListener( entt::registry &registry ) -> eastl::optional<core::float3> {
+    // Where the active listener listens from, when a scene has one.
+    static auto FindListener( entt::registry &registry, const core::double3 &origin ) -> eastl::optional<core::float3> {
         for ( auto [entity, listener, transform]: registry.view<scene::AudioListenerComponent, scene::TransformComponent>().each() ) {
             if ( listener.IsEnabled() ) {
-                return core::float3{ transform.GetWorldTransform()[3] };
+                return listener.GetListeningPose( transform.GetWorldTransform(), origin ).mPosition;
             }
         }
 
@@ -78,7 +78,7 @@ namespace mikoto::mediaplayer {
 
         auto &registry{ frame.mWorld.GetRegistry() };
         const bool paused{ frame.mState != scene::WorldState::ePlaying };
-        const auto listener{ FindListener( registry ) };
+        const auto listener{ FindListener( registry, frame.mWorld.GetOrigin() ) };
 
         for ( auto [entity, video, tag]: registry.view<scene::VideoComponent, scene::TagComponent>().each() ) {
             const auto *transform{ registry.try_get<scene::TransformComponent>( entity ) };

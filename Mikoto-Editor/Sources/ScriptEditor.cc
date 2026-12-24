@@ -26,6 +26,7 @@
 #include <imgui.h>
 
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/ScriptEditor.hh>
 #include <Application/Toolbar.hh>
 
@@ -592,10 +593,14 @@ namespace mikoto::editor {
     auto ScriptEditor::DrawOptions() -> void {
         auto &settings{ mState->mScriptEditorSettings };
 
-        ( void )imgui::widget::ToggleSwitch( LocalizedLabel( "script_editor_word_wrap" ).c_str(), settings.mWordWrap );
-        ( void )imgui::widget::ToggleSwitch( LocalizedLabel( "script_editor_minimap" ).c_str(), settings.mMinimap );
-        ( void )imgui::widget::ToggleSwitch( LocalizedLabel( "script_editor_folding" ).c_str(), settings.mLineFolding );
-        ( void )imgui::widget::ToggleSwitch( LocalizedLabel( "script_editor_whitespace" ).c_str(), settings.mWhitespace );
+        if ( ImGui::BeginTable( "##Switches", 2, ImGuiTableFlags_SizingFixedFit ) ) {
+            ( void )DrawSwitchRow( "script_editor_word_wrap", settings.mWordWrap );
+            ( void )DrawSwitchRow( "script_editor_minimap", settings.mMinimap );
+            ( void )DrawSwitchRow( "script_editor_folding", settings.mLineFolding );
+            ( void )DrawSwitchRow( "script_editor_whitespace", settings.mWhitespace );
+            ImGui::EndTable();
+        }
+
         ImGui::Separator();
 
         ImGui::AlignTextToFramePadding();

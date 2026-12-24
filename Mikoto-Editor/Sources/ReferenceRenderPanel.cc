@@ -41,6 +41,7 @@
 
 #include <Application/EditorState.hh>
 #include <Application/PbrtExport.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/RendererTools.hh>
 
 #include <Panels/ReferenceRenderPanel.hh>
@@ -463,26 +464,21 @@ namespace mikoto::editor {
             LoadGolden();
         }
 
-        ImGui::TextUnformatted( MKT_LOC( "reference_render_name" ).c_str() );
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth( ImGui::GetFontSize() * 14 );
+        ( void )PropertyLabel( MKT_LOC( "reference_render_name" ) );
 
         if ( imgui::widget::InputText( mName, ImGuiInputTextFlags_EnterReturnsTrue ) || ImGui::IsItemDeactivatedAfterEdit() ) {
             LoadGolden();
         }
 
-        ImGui::SetNextItemWidth( ImGui::GetFontSize() * 9 );
-        ImGui::Combo( MKT_LOC( "reference_render_resolution" ).c_str(), &mResolutionIndex, kResolutionNames, static_cast<i32>( std::size( kResolutionNames ) ) );
+        ImGui::Combo( PropertyLabel( MKT_LOC( "reference_render_resolution" ) ).c_str(), &mResolutionIndex, kResolutionNames, static_cast<i32>( std::size( kResolutionNames ) ) );
 
-        ImGui::SetNextItemWidth( ImGui::GetFontSize() * 9 );
-        ImGui::DragInt( MKT_LOC( "reference_render_samples" ).c_str(), &mTargetSamples, 16.0f, 1, kMaxTargetSamples, "%d", ImGuiSliderFlags_AlwaysClamp );
+        ImGui::DragInt( PropertyLabel( MKT_LOC( "reference_render_samples" ) ).c_str(), &mTargetSamples, 16.0f, 1, kMaxTargetSamples, "%d", ImGuiSliderFlags_AlwaysClamp );
 
-        ImGui::SetNextItemWidth( ImGui::GetFontSize() * 9 );
-        ImGui::SliderInt( MKT_LOC( "reference_render_samples_per_frame" ).c_str(), &mSamplesPerFrame, 1,
+        ImGui::SliderInt( PropertyLabel( MKT_LOC( "reference_render_samples_per_frame" ) ).c_str(), &mSamplesPerFrame, 1,
             static_cast<i32>( renderer::RayTracingConfiguration::kMaxPathSamplesPerFrame ), "%d", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic );
 
         ImGui::BeginDisabled( !mGolden );
-        imgui::widget::ToggleSwitch( MKT_LOC( "reference_render_golden_camera" ).c_str(), mUseGoldenCamera );
+        DrawSwitchProperty( MKT_LOC( "reference_render_golden_camera" ), mUseGoldenCamera );
         ImGui::EndDisabled();
         imgui::widget::TooltipText( MKT_LOC( "reference_render_golden_camera_tooltip" ) );
 

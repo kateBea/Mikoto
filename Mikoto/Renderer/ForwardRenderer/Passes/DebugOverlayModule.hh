@@ -35,7 +35,8 @@ namespace mikoto::renderer {
 
     /** An end of a line. */
     struct DebugVertex {
-        core::float4 mPosition{};
+        /** In the world; w is the line's width, in line widths of the view. */
+        core::float4 mPosition{ 0.0f, 0.0f, 0.0f, 1.0f };
         core::float4 mColor{};
     };
 
@@ -61,6 +62,9 @@ namespace mikoto::renderer {
         bool mShowCameraFrustums{};
         bool mShowPointLightRanges{};
         bool mShowSpotLightRanges{};
+
+        /** Every audio listener; the selected actor's shows without it. */
+        bool mShowAudioListeners{};
 
         bool mSelectedOnly{ true };
         core::u64 mSelectedEntity{};
@@ -95,7 +99,17 @@ namespace mikoto::renderer {
 
     private:
         // [Internal usage]
+        /** The width is in line widths of the view. */
+        auto AddLine( const core::float3 &from, const core::float3 &to, const core::float4 &color, core::f32 width = 1.0f ) -> void;
+        /** A line with a head at its end; nothing for a vector without length. */
+        auto AddArrow( const core::float3 &from, const core::float3 &vector, const core::float4 &color, core::f32 width = 1.0f ) -> void;
+
         auto GatherWindAreas() -> void;
+        /** Where listeners face, how they move, and the sounds each one hears. */
+        auto GatherAudioListeners() -> void;
+
+        /** The setting, or a listener on the selected actor. */
+        MKT_NODISCARD auto ShowsAudioListeners() const -> bool;
         /** The overlay's own shapes, as its settings ask. */
         MKT_NODISCARD auto ShowsSceneVolumes() const -> bool;
         /** The overlay's shapes or the lines scripts draw. */

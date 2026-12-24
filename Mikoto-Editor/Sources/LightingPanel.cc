@@ -46,6 +46,7 @@
 #include <Panels/LightingPanel.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/SceneUndo.hh>
 
 namespace mikoto::editor {
@@ -90,7 +91,7 @@ namespace mikoto::editor {
 
         bool changed{};
 
-        if ( ImGui::BeginCombo( widget::LocalizedLabel( "lighting_sun_light", "Sun light" ).c_str(), preview.c_str() ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( widget::LocalizedLabel( "lighting_sun_light", "Sun light" ) ).c_str(), preview.c_str() ) ) {
             if ( ImGui::Selectable( automatic.c_str(), settings.mSunActor == 0 ) ) {
                 settings.mSunActor = 0;
                 changed = true;
@@ -191,7 +192,7 @@ namespace mikoto::editor {
         };
         core::i32 source{ static_cast<core::i32>( scene.GetEnvironmentLightingSource() ) };
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "lighting_lighting_source", "Lighting source" ).c_str(), &source, choices, 3 ) ) {
+        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_lighting_source", "Lighting source" ) ).c_str(), &source, choices, 3 ) ) {
             EditSceneSettings( *mEditorState, MKT_LOC( "undo_lighting_source" ), [source]( scene::World &world ) {
                 world.SetEnvironmentLightingSource( static_cast<scene::EnvironmentLightingSource>( source ) );
             } );
@@ -253,7 +254,7 @@ namespace mikoto::editor {
             ImGui::BeginDisabled( source != static_cast<core::i32>( scene::EnvironmentLightingSource::eEnvironmentMap ) );
             core::f32 strength{ environment->GetAmbientScale() };
 
-            if ( ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_ibl_strength", "IBL strength" ).c_str(), &strength, 0.0f, 10.0f, "%.2f" ) ) {
+            if ( ImGui::SliderFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_ibl_strength", "IBL strength" ) ).c_str(), &strength, 0.0f, 10.0f, "%.2f" ) ) {
                 environment->SetAmbientScale( strength );
             }
 
@@ -280,43 +281,43 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "lighting_sun", "Sun" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-            changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "lighting_use_scene_directional_light", "Use scene directional light" ).c_str(), settings.mUseDirectionalLight );
+            changed |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "lighting_use_scene_directional_light", "Use scene directional light" ), settings.mUseDirectionalLight );
 
             if ( settings.mUseDirectionalLight ) {
                 changed |= DrawSunPicker( scene, settings );
             }
 
-            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_fallback_elevation", "Fallback elevation" ).c_str(), &settings.mSunElevation, -90.0f, 90.0f, MKT_LOC( "lighting_degrees" ).c_str() );
-            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_fallback_azimuth", "Fallback azimuth" ).c_str(), &settings.mSunAzimuth, -180.0f, 180.0f, MKT_LOC( "lighting_degrees" ).c_str() );
+            changed |= ImGui::SliderFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_fallback_elevation", "Fallback elevation" ) ).c_str(), &settings.mSunElevation, -90.0f, 90.0f, MKT_LOC( "lighting_degrees" ).c_str() );
+            changed |= ImGui::SliderFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_fallback_azimuth", "Fallback azimuth" ) ).c_str(), &settings.mSunAzimuth, -180.0f, 180.0f, MKT_LOC( "lighting_degrees" ).c_str() );
             // In lux ( LightUnits.hh ); a directional light used as the sun brings its own.
-            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_fallback_illuminance", "Fallback illuminance" ).c_str(), &settings.mSunIlluminance, 0.0f,
+            changed |= ImGui::SliderFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_fallback_illuminance", "Fallback illuminance" ) ).c_str(), &settings.mSunIlluminance, 0.0f,
                 renderer::kMaxIlluminance, "%.0f lx", ImGuiSliderFlags_Logarithmic );
             imgui::widget::TooltipText( MKT_LOC( "lighting_fallback_illuminance_help" ) );
-            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_sun_angular_radius", "Sun angular radius" ).c_str(), &settings.mSunAngularRadius, 0.01f, 2.0f, MKT_LOC( "lighting_degrees" ).c_str() );
+            changed |= ImGui::SliderFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_sun_angular_radius", "Sun angular radius" ) ).c_str(), &settings.mSunAngularRadius, 0.01f, 2.0f, MKT_LOC( "lighting_degrees" ).c_str() );
         }
 
         if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "lighting_scattering", "Scattering" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_rayleigh_density", "Rayleigh density" ).c_str(), &settings.mRayleighScale, 0.0f, 5.0f, "%.2f" );
-            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_mie_density", "Mie density" ).c_str(), &settings.mMieScale, 0.0f, 5.0f, "%.2f" );
-            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_mie_anisotropy", "Mie anisotropy" ).c_str(), &settings.mMieAnisotropy, -0.95f, 0.95f, "%.2f" );
-            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_ozone_absorption", "Ozone absorption" ).c_str(), &settings.mOzoneScale, 0.0f, 5.0f, "%.2f" );
-            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_ground_albedo", "Ground albedo" ).c_str(), &settings.mGroundAlbedo, 0.0f, 0.95f, "%.2f" );
+            changed |= ImGui::SliderFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_rayleigh_density", "Rayleigh density" ) ).c_str(), &settings.mRayleighScale, 0.0f, 5.0f, "%.2f" );
+            changed |= ImGui::SliderFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_mie_density", "Mie density" ) ).c_str(), &settings.mMieScale, 0.0f, 5.0f, "%.2f" );
+            changed |= ImGui::SliderFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_mie_anisotropy", "Mie anisotropy" ) ).c_str(), &settings.mMieAnisotropy, -0.95f, 0.95f, "%.2f" );
+            changed |= ImGui::SliderFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_ozone_absorption", "Ozone absorption" ) ).c_str(), &settings.mOzoneScale, 0.0f, 5.0f, "%.2f" );
+            changed |= ImGui::SliderFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_ground_albedo", "Ground albedo" ) ).c_str(), &settings.mGroundAlbedo, 0.0f, 0.95f, "%.2f" );
             ImGui::TextWrapped( MKT_LOC( "lighting_rayleigh_controls_molecular_scattering_mie_adds_aerosol_haze_and_the" ).c_str() );
         }
 
         if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "lighting_aerial_perspective", "Aerial perspective" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-            changed |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "lighting_distance_haze", "Distance haze" ).c_str(), settings.mAerialPerspective );
+            changed |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "lighting_distance_haze", "Distance haze" ), settings.mAerialPerspective );
             ImGui::BeginDisabled( !settings.mAerialPerspective );
-            changed |= ImGui::SliderFloat( imgui::widget::LocalizedLabel( "lighting_haze_range", "Haze range" ).c_str(), &settings.mAerialDistance, 1.0f, 256.0f, "%.1f km" );
+            changed |= ImGui::SliderFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_haze_range", "Haze range" ) ).c_str(), &settings.mAerialDistance, 1.0f, 256.0f, "%.1f km" );
             ImGui::EndDisabled();
             ImGui::TextWrapped( MKT_LOC( "lighting_for_small_scenes_reduce_the_range_for_more_depth_precision" ).c_str() );
         }
 
         if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "lighting_planet_and_scene_scale", "Planet and scene scale" ).c_str() ) ) {
-            changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "lighting_planet_radius", "Planet radius" ).c_str(), &settings.mPlanetRadius, 10.0f, 100.0f, 10000.0f, "%.1f km" );
-            changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "lighting_atmosphere_height", "Atmosphere height" ).c_str(), &settings.mAtmosphereHeight, 1.0f, 10.0f, 200.0f, "%.1f km" );
-            changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "lighting_world_units_per_kilometer", "World units per kilometer" ).c_str(), &settings.mWorldUnitsPerKilometer, 10.0f, 1.0f, 1000000.0f, "%.1f" );
-            changed |= ImGui::DragFloat( imgui::widget::LocalizedLabel( "lighting_ground_y", "Ground Y" ).c_str(), &settings.mGroundHeight, 1.0f, -1000000.0f, 1000000.0f, "%.1f" );
+            changed |= ImGui::DragFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_planet_radius", "Planet radius" ) ).c_str(), &settings.mPlanetRadius, 10.0f, 100.0f, 10000.0f, "%.1f km" );
+            changed |= ImGui::DragFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_atmosphere_height", "Atmosphere height" ) ).c_str(), &settings.mAtmosphereHeight, 1.0f, 10.0f, 200.0f, "%.1f km" );
+            changed |= ImGui::DragFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_world_units_per_kilometer", "World units per kilometer" ) ).c_str(), &settings.mWorldUnitsPerKilometer, 10.0f, 1.0f, 1000000.0f, "%.1f" );
+            changed |= ImGui::DragFloat( PropertyLabel( imgui::widget::LocalizedLabel( "lighting_ground_y", "Ground Y" ) ).c_str(), &settings.mGroundHeight, 1.0f, -1000000.0f, 1000000.0f, "%.1f" );
             ImGui::TextWrapped( MKT_LOC( "lighting_1000_units_per_kilometer_means_one_world_unit_is_one" ).c_str() );
         }
 

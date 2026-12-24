@@ -36,6 +36,7 @@
 #include <Threading/TaskService.hh>
 
 #include <Application/CacheSettings.hh>
+#include <Application/PropertyWidgets.hh>
 
 namespace mikoto::editor {
 
@@ -221,7 +222,7 @@ namespace mikoto::editor {
         }
 
         auto limit{ static_cast<core::i32>( limitGigabytes ) };
-        const bool changed{ ImGui::SliderInt( imgui::widget::LocalizedLabel( "cache_limit" ).c_str(), &limit, 0, kMaxLimitGigabytes,
+        const bool changed{ ImGui::SliderInt( PropertyLabel( imgui::widget::LocalizedLabel( "cache_limit" ) ).c_str(), &limit, 0, kMaxLimitGigabytes,
             limit == 0 ? MKT_LOC( "cache_no_limit" ).c_str() : "%d GB", ImGuiSliderFlags_AlwaysClamp ) };
         limitGigabytes = static_cast<core::u32>( limit );
         ImGui::TextWrapped( "%s", MKT_LOC( "cache_limit_help" ).c_str() );

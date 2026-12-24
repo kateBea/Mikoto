@@ -30,6 +30,11 @@ namespace mikoto::editor {
 
     static constexpr core::usize kLongestText{ 256 };
 
+    // Property rows: how the name and the value share the width. Narrower windows put the name above.
+    static constexpr core::f32 kNameShare{ 2.0f };
+    static constexpr core::f32 kValueShare{ 3.0f };
+    static constexpr core::f32 kMinRowWidth{ 280.0f };
+
     namespace {
 
         // Keep hidden IDs usable inside existing property tables. Visible labels
@@ -43,12 +48,12 @@ namespace mikoto::editor {
                 const auto visible{ label.substr( 0, label.find( "##" ) ) };
 
                 if ( !visible.empty() ) {
-                    mTable = ImGui::GetContentRegionAvail().x >= 280.0f &&
+                    mTable = ImGui::GetContentRegionAvail().x >= kMinRowWidth &&
                              ImGui::BeginTable( "##Property", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoSavedSettings );
 
                     if ( mTable ) {
-                        ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch, 2.0f );
-                        ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch, 3.0f );
+                        ImGui::TableSetupColumn( "Label", ImGuiTableColumnFlags_WidthStretch, kNameShare );
+                        ImGui::TableSetupColumn( "Value", ImGuiTableColumnFlags_WidthStretch, kValueShare );
                         ImGui::TableNextRow();
                         ImGui::TableNextColumn();
                     }
@@ -149,8 +154,6 @@ namespace mikoto::editor {
 
 
     auto BeginPropertyTable( const core::cstr id ) -> bool {
-        static constexpr core::f32 kNameShare{ 2.0f };
-        static constexpr core::f32 kValueShare{ 3.0f };
         constexpr ImGuiTableFlags kFlags{ ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_NoSavedSettings };
 
         if ( !ImGui::BeginTable( id, 2, kFlags ) ) {
@@ -202,6 +205,76 @@ namespace mikoto::editor {
         ImGui::PushID( nameKey );
         const auto changed{ EditText( "##Row", text ) };
         ImGui::PopID();
+        return changed;
+    }
+
+    // The part of a label that ImGui shows, and the hidden rest as a label of its own.
+    static auto GetVisibleName( const eastl::string_view label ) -> eastl::string_view {
+        return label.substr( 0, label.find( "##" ) );
+    }
+
+    static auto GetHiddenLabel( const eastl::string_view label ) -> eastl::string {
+        const auto id{ label.substr( GetVisibleName( label ).size() ) };
+        return id.empty() ? eastl::string{ "##" }.append( label.data(), label.size() ) : eastl::string{ id };
+    }
+
+    auto PropertyLabel( const eastl::string_view label, const core::f32 reserved ) -> eastl::string {
+        const auto name{ GetVisibleName( label ) };
+
+        if ( name.empty() ) {
+            return eastl::string{ label };
+        }
+
+        // The column PropertyRow's table gives the value.
+        const core::f32 start{ ImGui::GetCursorPosX() };
+        const core::f32 available{ ImGui::GetContentRegionAvail().x };
+        const core::f32 gap{ ImGui::GetStyle().CellPadding.x * 2.0f };
+        const core::f32 nameWidth{ ( available - gap ) * kNameShare / ( kNameShare + kValueShare ) };
+        const bool isBeside{ available >= kMinRowWidth };
+
+        ImGui::PushTextWrapPos( isBeside ? start + nameWidth : 0.0f );
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted( name.data(), name.data() + name.size() );
+        ImGui::PopTextWrapPos();
+
+        if ( isBeside ) {
+            ImGui::SameLine();
+            ImGui::SetCursorPosX( start + nameWidth + gap );
+        }
+
+        ImGui::SetNextItemWidth( reserved > 0.0f ? -reserved : -FLT_MIN );
+        return GetHiddenLabel( label );
+    }
+
+    auto InlineLabel( const eastl::string_view label, const core::f32 width ) -> eastl::string {
+        const auto name{ GetVisibleName( label ) };
+
+        if ( name.empty() ) {
+            return eastl::string{ label };
+        }
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted( name.data(), name.data() + name.size() );
+        ImGui::SameLine( 0.0f, ImGui::GetStyle().ItemInnerSpacing.x );
+
+        if ( width != 0.0f ) {
+            ImGui::SetNextItemWidth( width );
+        }
+
+        return GetHiddenLabel( label );
+    }
+
+    auto DrawSwitchProperty( const eastl::string_view label, bool &value ) -> bool {
+        ImGui::BeginGroup();
+        const bool changed{ imgui::widget::ToggleSwitch( PropertyLabel( label ), value ) };
+        ImGui::EndGroup();
+        return changed;
+    }
+
+    auto DrawInlineSwitch( const eastl::string_view label, bool &value ) -> bool {
+        ImGui::BeginGroup();
+        const bool changed{ imgui::widget::ToggleSwitch( InlineLabel( label ), value ) };
+        ImGui::EndGroup();
         return changed;
     }
 

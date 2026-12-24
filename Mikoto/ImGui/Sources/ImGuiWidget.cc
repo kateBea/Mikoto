@@ -354,7 +354,7 @@ namespace mikoto::imgui::widget {
         constexpr ImGuiInputTextFlags flags{ ImGuiInputTextFlags_AllowTabInput |
                                              ImGuiInputTextFlags_CallbackResize };
 
-        const ImVec2 size{ ComputeWidth(), ImGui::GetWindowSize().y * 0.3f };
+        const ImVec2 size{ -FLT_MIN, ImGui::GetWindowSize().y * 0.3f };
 
         const bool active{ ImGui::InputTextMultiline(
             "##TextArea:Input",

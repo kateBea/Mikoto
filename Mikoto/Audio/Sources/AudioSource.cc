@@ -206,6 +206,11 @@ namespace mikoto::audio {
         UpdateListenerSelection();
     }
 
+    auto AudioSource::GetListenerIndex() const -> core::i32 {
+        MKT_BEGIN_PROFILER();
+        return mIsAllocated ? static_cast<core::i32>( ma_sound_get_pinned_listener_index( &mImpl->mSound ) ) : kInvalidListenerIndex;
+    }
+
     auto AudioSource::UpdateListenerSelection() -> void {
         MKT_BEGIN_PROFILER();
 

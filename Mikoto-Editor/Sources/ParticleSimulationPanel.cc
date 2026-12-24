@@ -37,6 +37,7 @@
 #include <ImGui/Utility.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/RendererTools.hh>
 
 #include <Material/SkyboxMaterial.hh>
@@ -51,6 +52,8 @@
 #include <Renderer/Passes/ThumbnailPasses.hh>
 
 namespace mikoto::editor {
+
+    static constexpr core::f32 kPlaybackSpeedWidth{ 120.0f };
     using namespace core;
     using namespace scene;
     using namespace renderer;
@@ -415,8 +418,7 @@ namespace mikoto::editor {
             mElapsed = 0;
         }
 
-        ImGui::SetNextItemWidth( 120 );
-        ImGui::SliderFloat( imgui::widget::LocalizedLabel( "particle_simulation_playback_speed", "Playback speed" ).c_str(), &mSpeed, 0.1f, 2.0f, "%.2fx" );
+        ImGui::SliderFloat( InlineLabel( imgui::widget::LocalizedLabel( "particle_simulation_playback_speed", "Playback speed" ), kPlaybackSpeedWidth ).c_str(), &mSpeed, 0.1f, 2.0f, "%.2fx" );
         const auto available{ ImGui::GetContentRegionAvail() };
         const core::f32 width{ available.x };
         const core::f32 height{ available.y };

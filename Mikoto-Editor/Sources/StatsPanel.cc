@@ -48,6 +48,7 @@
 #include <Panels/StatsPanel.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/RendererTools.hh>
 
 #include <Scene/Components/AudioRuntime.hh>
@@ -344,9 +345,9 @@ namespace mikoto::editor {
                 ImGui::SetClipboardText( summary.c_str() );
             }
 
-            ImGui::SetNextItemWidth( 160 );
+            constexpr core::f32 refreshWidth{ 160.0f };
 
-            if ( ImGui::SliderFloat( imgui::widget::LocalizedLabel( "stats_system_refresh", "System refresh" ).c_str(), &mIntervalUpdate, 0.1f, 2.0f, "%.1f s" ) ) {
+            if ( ImGui::SliderFloat( InlineLabel( imgui::widget::LocalizedLabel( "stats_system_refresh", "System refresh" ), refreshWidth ).c_str(), &mIntervalUpdate, 0.1f, 2.0f, "%.1f s" ) ) {
                 core::SystemStats::Get()->SetUpdateFrequency( mIntervalUpdate );
             }
 
@@ -416,8 +417,7 @@ namespace mikoto::editor {
         constexpr core::f32 budgetPickerWidth{ 140.0f };
         const auto currentBudget{ string::Format( "{} FPS", rates[mTargetIndex] ) };
 
-        ImGui::SetNextItemWidth( budgetPickerWidth );
-        if ( ImGui::BeginCombo( imgui::widget::LocalizedLabel( "stats_frame_budget", "Frame budget" ).c_str(), currentBudget.c_str() ) ) {
+        if ( ImGui::BeginCombo( InlineLabel( imgui::widget::LocalizedLabel( "stats_frame_budget", "Frame budget" ), budgetPickerWidth ).c_str(), currentBudget.c_str() ) ) {
             for ( core::i32 index{}; index < core::as<core::i32>( rates.size() ); ++index ) {
                 const auto label{ string::Format( "{} FPS", rates[index] ) };
                 const bool selected{ mTargetIndex == index };

@@ -142,6 +142,12 @@ namespace mikoto::audio {
          * Distance attenuation model.
          */
         Attenuation mAttenuation{ Attenuation::eInverse };
+
+        /**
+         * The volume a listener hears at a distance in meters, before mixers: the source's own,
+         * faded by its distance model or by the curve drawn in its place.
+         */
+        MKT_NODISCARD auto GetGain( core::f32 distance ) const -> core::f32;
     };
 
 }// namespace mikoto::audio

@@ -472,6 +472,28 @@ namespace mikoto::editor {
         mGraphEditor.Build( builder );
     }
 
+    // Shown, not editable: the renderer supports no other system yet.
+    static auto DrawCoordinateSystem( const SceneRenderSettings &settings ) -> void {
+        if ( !ImGui::CollapsingHeader( MKT_LOC( "coordinate_system" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
+            return;
+        }
+
+        if ( BeginRendererRows( "CoordinateSystem" ) ) {
+            // Combo items follow CoordinateSystem.
+            int system{ core::as<int>( settings.mCoordinateSystem ) };
+            RendererControlRow( MKT_LOC( "coordinate_system" ).c_str() );
+            ImGui::BeginDisabled();
+            ( void )ImGui::Combo( "##CoordinateSystem", &system, MKT_LOC( "coordinate_system_options" ).c_str() );
+            ImGui::EndDisabled();
+
+            ImGui::EndTable();
+        }
+
+        ImGui::PushStyleColor( ImGuiCol_Text, imgui::GetColor( imgui::ThemeColor::eWarning ) );
+        ImGui::TextWrapped( "%s", MKT_LOC( "renderer_coordinate_system_fixed" ).c_str() );
+        ImGui::PopStyleColor();
+    }
+
     auto RendererPanel::OnRender( float timeStep ) -> void {
         MKT_BEGIN_PROFILER();
 
@@ -539,6 +561,8 @@ namespace mikoto::editor {
 
             DrawStatisticsRows( GetDiagnostics( *measured ).GetStatisticsRows() );
         }
+
+        DrawCoordinateSystem( sceneRenderer.GetSettings() );
 
         if ( sceneRenderer.GetType() == renderer::SceneRendererType::eCompatibility ) {
             auto changed{ false };

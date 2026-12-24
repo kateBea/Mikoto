@@ -24,6 +24,7 @@
 #include <Panels/SimulationSettingsPanel.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/SceneUndo.hh>
 
 namespace mikoto::editor {
@@ -57,7 +58,7 @@ namespace mikoto::editor {
         if ( physicsWorld ) {
             auto gravity{ physicsWorld->GetGravity() };
 
-            if ( ImGui::DragFloat3( imgui::widget::LocalizedLabel( "simulation_settings_gravity_m_s", "Gravity (m/s²)" ).c_str(), &gravity.x, 0.05f, -1000, 1000, "%.3f", ImGuiSliderFlags_AlwaysClamp ) ) {
+            if ( ImGui::DragFloat3( PropertyLabel( imgui::widget::LocalizedLabel( "simulation_settings_gravity_m_s", "Gravity (m/s²)" ) ).c_str(), &gravity.x, 0.05f, -1000, 1000, "%.3f", ImGuiSliderFlags_AlwaysClamp ) ) {
                 physicsWorld->SetGravity( gravity );
             }
 
@@ -96,7 +97,7 @@ namespace mikoto::editor {
         constexpr eastl::array kDimensionLabels{ "3D", "2D" };
         auto dimension{ static_cast<int>( settings.mDimension ) };
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "simulation_settings_dimension", "Dimension" ).c_str(), &dimension, kDimensionLabels.data(), static_cast<int>( kDimensionLabels.size() ) ) ) {
+        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "simulation_settings_dimension", "Dimension" ) ).c_str(), &dimension, kDimensionLabels.data(), static_cast<int>( kDimensionLabels.size() ) ) ) {
             auto changed{ settings };
             changed.mDimension = static_cast<PhysicsDimension>( dimension );
             edit( changed );
@@ -113,7 +114,7 @@ namespace mikoto::editor {
 
         auto backend{ settings.mBackend ? static_cast<int>( *settings.mBackend ) + 1 : 0 };
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "simulation_settings_backend", "Engine" ).c_str(), &backend, backends.data(), static_cast<int>( backends.size() ) ) ) {
+        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "simulation_settings_backend", "Engine" ) ).c_str(), &backend, backends.data(), static_cast<int>( backends.size() ) ) ) {
             auto changed{ settings };
             changed.mBackend = backend == 0 ? eastl::optional<PhysicsBackend>{} : eastl::optional<PhysicsBackend>{ static_cast<PhysicsBackend>( backend - 1 ) };
             edit( changed );
@@ -130,7 +131,7 @@ namespace mikoto::editor {
 
         auto gravityBody{ static_cast<int>( settings.mGravityBody ) };
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "simulation_settings_gravity_body", "Gravity of" ).c_str(), &gravityBody, gravityNames.data(), static_cast<int>( gravityNames.size() ) ) ) {
+        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "simulation_settings_gravity_body", "Gravity of" ) ).c_str(), &gravityBody, gravityNames.data(), static_cast<int>( gravityNames.size() ) ) ) {
             auto changed{ settings };
             changed.mGravityBody = static_cast<GravityBody>( gravityBody );
             edit( changed );

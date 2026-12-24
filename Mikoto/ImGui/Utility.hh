@@ -173,12 +173,6 @@ namespace mikoto::imgui {
     };
 
     /**
-     * Measures the current window's available content width.
-     * @returns Usable width in pixels.
-     */
-    auto ComputeWidth() -> float;
-
-    /**
      * Displays tooltip text or invokes enabled tooltip content.
      * @param description Explanatory text shown by the tooltip.
      */

@@ -101,4 +101,35 @@ namespace mikoto::audio {
         return mPoints[mCount - 1].y;
     }
 
+    auto SourceSettings::GetGain( core::f32 distance ) const -> core::f32 {
+        if ( mMuted ) {
+            return 0.0f;
+        }
+
+        if ( const auto& curve{ mCurves[static_cast<size_t>( DistanceParameter::eVolume )] }; curve.mEnabled ) {
+            return mVolume * curve.Evaluate( distance / mMaxDistance );
+        }
+
+        // No model fades a source without a range, as in miniaudio's own formulas.
+        if ( mAttenuation == Attenuation::eNone || mMinDistance >= mMaxDistance ) {
+            return mVolume;
+        }
+
+        const core::f32 clamped{ glm::clamp( distance, mMinDistance, mMaxDistance ) };
+
+        switch ( mAttenuation ) {
+            case Attenuation::eInverse:
+                return mVolume * mMinDistance / ( mMinDistance + mRolloff * ( clamped - mMinDistance ) );
+
+            case Attenuation::eLinear:
+                return mVolume * glm::max( 1.0f - mRolloff * ( clamped - mMinDistance ) / ( mMaxDistance - mMinDistance ), 0.0f );
+
+            case Attenuation::eExponential:
+                return mVolume * glm::pow( clamped / mMinDistance, -mRolloff );
+
+            default:
+                return mVolume;
+        }
+    }
+
 }// namespace mikoto::audio

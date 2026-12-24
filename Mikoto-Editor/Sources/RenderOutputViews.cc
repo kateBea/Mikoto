@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <Application/PropertyWidgets.hh>
 #include <Application/RenderOutputViews.hh>
 #include <Application/RendererTools.hh>
 
@@ -269,7 +270,7 @@ namespace mikoto::editor {
             changed = true;
         }
         if ( denoiser.mSplitScreen > 0 ) {
-            changed |= ImGui::SliderFloat( MKT_LOC( "renderer_output_split_position" ).c_str(), &denoiser.mSplitScreen, 0.0f, 1.0f, "%.2f" );
+            changed |= ImGui::SliderFloat( InlineLabel( MKT_LOC( "renderer_output_split_position" ), ImGui::CalcItemWidth() ).c_str(), &denoiser.mSplitScreen, 0.0f, 1.0f, "%.2f" );
         }
         ImGui::EndDisabled();
         if ( changed ) {

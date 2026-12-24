@@ -66,6 +66,7 @@
 #include <Application/ParameterCollectionFile.hh>
 #include <Application/EditorState.hh>
 #include <Application/BehaviourFieldsEditor.hh>
+#include <Application/PropertyWidgets.hh>
 
 namespace mikoto::editor {
 
@@ -75,6 +76,7 @@ namespace mikoto::editor {
     using namespace mikoto::renderer;
     using namespace mikoto::renderer::rhi;
 
+    static constexpr core::f32 kFileNameWidth{ 320.0f };
     static constexpr core::f32 kCardRounding{ 5.0f };
     static constexpr core::f32 kCardFooterOpacity{ 0.75f };
     static constexpr core::f32 kCardDividerHeight{ 2.0f };
@@ -463,12 +465,14 @@ namespace mikoto::editor {
             constexpr core::f32 maxThumbnailSize{ 256.0f };
             DrawSettingsSlider( "##ThumbnailSize", MKT_LOC( "content_browser_thumbnail_size" ),
                 mThumbnailSize, minThumbnailSize, maxThumbnailSize, "%.0f px" );
-            imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "content_browser_show_file_types", "Show file types" ).c_str(), mShowFileTypeHint );
-            imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "content_browser_folders_only_in_sidebar", "Folders only in sidebar" ).c_str(), mShowDirectoryOnlyInSideView );
 
-            ImGui::Separator();
+            if ( ImGui::BeginTable( "##Switches", 2, ImGuiTableFlags_SizingFixedFit ) ) {
+                ( void )DrawSwitchRow( "content_browser_show_file_types", mShowFileTypeHint );
+                ( void )DrawSwitchRow( "content_browser_folders_only_in_sidebar", mShowDirectoryOnlyInSideView );
+                ( void )DrawSwitchRow( "content_browser_item_shadows", mShowItemShadows );
+                ImGui::EndTable();
+            }
 
-            imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "content_browser_item_shadows", "Item shadows" ).c_str(), mShowItemShadows );
             ImGui::BeginDisabled( !mShowItemShadows );
             DrawSettingsSlider( "##ShadowSize", MKT_LOC( "content_browser_shadow_size" ),
                 mItemShadowSize, 0.0f, kThumbnailPadding, "%.1f px" );
@@ -1779,8 +1783,7 @@ namespace mikoto::editor {
                     ImGui::SetKeyboardFocusHere();
                 }
 
-                ImGui::SetNextItemWidth( 320.0f );
-                submit = ImGui::InputText( imgui::widget::LocalizedLabel( "content_browser_name", "Name" ).c_str(), mNameBuffer.data(), mNameBuffer.size(),
+                submit = ImGui::InputText( InlineLabel( imgui::widget::LocalizedLabel( "content_browser_name", "Name" ), kFileNameWidth ).c_str(), mNameBuffer.data(), mNameBuffer.size(),
                     ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue );
             }
 

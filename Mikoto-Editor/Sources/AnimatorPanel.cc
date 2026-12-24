@@ -41,8 +41,12 @@
 
 #include <Application/AnimationAssignment.hh>
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 
 namespace mikoto::editor {
+
+    static constexpr core::f32 kClipNameWidth{ 220.0f };
+    static constexpr core::f32 kFrameWidth{ 120.0f };
 
     using namespace mikoto::imgui;
     using namespace mikoto::core;
@@ -166,27 +170,24 @@ namespace mikoto::editor {
         eastl::array<char, 256> name{};
         const core::usize length{ glm::min( clip.mName.size(), name.size() - 1 ) };
         eastl::copy_n( clip.mName.data(), length, name.data() );
-        ImGui::SetNextItemWidth( 220.0f );
 
-        if ( ImGui::InputText( imgui::widget::LocalizedLabel( "animator_clip", "Clip" ).c_str(), name.data(), name.size() ) ) {
+        if ( ImGui::InputText( InlineLabel( imgui::widget::LocalizedLabel( "animator_clip", "Clip" ), kClipNameWidth ).c_str(), name.data(), name.size() ) ) {
             clip.mName = name.data();
         }
 
-        ImGui::SetNextItemWidth( 100.0f );
-        ImGui::DragInt( "FPS", &clip.mFrameRate, 1.0f, 1, 240, "%d", ImGuiSliderFlags_AlwaysClamp );
+        ImGui::DragInt( InlineLabel( "FPS", kFrameWidth ).c_str(), &clip.mFrameRate, 1.0f, 1, 240, "%d", ImGuiSliderFlags_AlwaysClamp );
         ImGui::SameLine();
-        ImGui::SetNextItemWidth( 120.0f );
 
-        if ( ImGui::DragInt( imgui::widget::LocalizedLabel( "animator_last_frame", "Last frame" ).c_str(), &clip.mLastFrame, 1.0f, 1, animation::KeyframeClip::mMaxFrame, "%d", ImGuiSliderFlags_AlwaysClamp ) ) {
+        if ( ImGui::DragInt( InlineLabel( imgui::widget::LocalizedLabel( "animator_last_frame", "Last frame" ), kFrameWidth ).c_str(), &clip.mLastFrame, 1.0f, 1, animation::KeyframeClip::mMaxFrame, "%d", ImGuiSliderFlags_AlwaysClamp ) ) {
             if ( animation.IsPreviewing() ) {
                 animation.Seek( entity, animation.GetFrame() );
             }
         }
 
         clip.Sanitize();
-        imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "animator_loop", "Loop" ).c_str(), clip.mLoop );
+        DrawInlineSwitch( imgui::widget::LocalizedLabel( "animator_loop", "Loop" ), clip.mLoop );
         ImGui::SameLine();
-        imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "animator_play_with_scene", "Play with scene" ).c_str(), clip.mPlayOnStart );
+        DrawInlineSwitch( imgui::widget::LocalizedLabel( "animator_play_with_scene", "Play with scene" ), clip.mPlayOnStart );
 
         if ( ImGui::Button( animation.IsPlaying() ? MKT_LOC( "animator_pause" ).c_str() : MKT_LOC( "animator_preview" ).c_str() ) ) {
             if ( animation.IsPlaying() ) {
@@ -205,9 +206,8 @@ namespace mikoto::editor {
 
         ImGui::SameLine();
         core::i32 current{ static_cast<core::i32>( glm::round( animation.GetFrame() ) ) };
-        ImGui::SetNextItemWidth( 100.0f );
 
-        if ( ImGui::InputInt( imgui::widget::LocalizedLabel( "animator_frame", "Frame" ).c_str(), &current ) ) {
+        if ( ImGui::InputInt( InlineLabel( imgui::widget::LocalizedLabel( "animator_frame", "Frame" ), kFrameWidth ).c_str(), &current ) ) {
             animation.Pause();
             animation.Seek( entity, current );
             mSequencer.SelectKey( mSequencer.GetSelectedTrack(), -1 );
@@ -270,18 +270,18 @@ namespace mikoto::editor {
         bool changed{};
 
         if ( channel == animation::KeyframeChannel::eLightColor ) {
-            changed = ImGui::ColorEdit3( imgui::widget::LocalizedLabel( "animator_value", "Value" ).c_str(), glm::value_ptr( edited.mValue ), ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR );
+            changed = ImGui::ColorEdit3( PropertyLabel( imgui::widget::LocalizedLabel( "animator_value", "Value" ) ).c_str(), glm::value_ptr( edited.mValue ), ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR );
         }
         else if ( channel == animation::KeyframeChannel::eLightIntensity ) {
-            changed = ImGui::DragFloat( imgui::widget::LocalizedLabel( "animator_value", "Value" ).c_str(), &edited.mValue.x, 0.1f, 0.0f, 100000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp );
+            changed = ImGui::DragFloat( PropertyLabel( imgui::widget::LocalizedLabel( "animator_value", "Value" ) ).c_str(), &edited.mValue.x, 0.1f, 0.0f, 100000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp );
         }
         else {
-            changed = ImGui::DragFloat3( imgui::widget::LocalizedLabel( "animator_value", "Value" ).c_str(), glm::value_ptr( edited.mValue ), 0.1f );
+            changed = ImGui::DragFloat3( PropertyLabel( imgui::widget::LocalizedLabel( "animator_value", "Value" ) ).c_str(), glm::value_ptr( edited.mValue ), 0.1f );
         }
 
         core::i32 interpolation{ static_cast<core::i32>( edited.mInterpolation ) };
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "animator_to_next_key", "To next key" ).c_str(), &interpolation, MKT_LOC( "animator_step_linear_smooth" ).c_str() ) ) {
+        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "animator_to_next_key", "To next key" ) ).c_str(), &interpolation, MKT_LOC( "animator_step_linear_smooth" ).c_str() ) ) {
             edited.mInterpolation = static_cast<animation::KeyframeInterpolation>( interpolation );
             changed = true;
         }

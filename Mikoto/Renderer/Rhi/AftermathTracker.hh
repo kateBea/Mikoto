@@ -40,7 +40,7 @@ namespace mikoto::renderer::rhi {
      * The SDK is optional. Without it ( MIKOTO_AFTERMATH is 0 ) Start returns false and every
      * other method does nothing.
      */
-    class AftermathTracker final {
+    class AftermathTracker final : public core::INonCopyable, core::INonMoveable {
     public:
         /** What Aftermath left behind after a crash. */
         struct Dump {
@@ -53,23 +53,20 @@ namespace mikoto::renderer::rhi {
     public:
         explicit AftermathTracker( CrashLog& log );
 
-        DISABLE_COPY_AND_MOVE_FOR( AftermathTracker );
-
-        /** Before the device is created. False when the SDK or an NVIDIA driver is missing. */
-        MKT_NODISCARD auto Start( GraphicsAPI api ) -> bool;
-
         /** D3D12 only: after the device is created. */
         auto AttachDevice( ID3D12Device* device ) -> void;
 
         /** D3D12 only: a marker on the command list. Vulkan uses its checkpoints. */
         auto SetMarker( ID3D12GraphicsCommandList* commands, core::u64 marker ) -> void;
-
         auto RegisterShader( eastl::span<const core::ubyte> binary, eastl::string_view name ) -> void;
+
+        MKT_NODISCARD auto IsActive() const -> bool;
+        
+        /** Before the device is created. False when the SDK or an NVIDIA driver is missing. */
+        MKT_NODISCARD auto Start( GraphicsAPI api ) -> bool;
 
         /** After the device was lost: waits, for a few seconds at most, until the dump is written. */
         MKT_NODISCARD auto WaitForDump() -> eastl::optional<Dump>;
-
-        MKT_NODISCARD auto IsActive() const -> bool;
 
         ~AftermathTracker();
 

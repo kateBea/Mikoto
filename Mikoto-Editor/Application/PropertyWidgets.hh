@@ -18,6 +18,7 @@
 #include <EASTL/string.h>
 #include <EASTL/string_view.h>
 
+#include <Core/Core.hh>
 #include <Core/Types.hh>
 
 namespace mikoto::editor {
@@ -52,6 +53,27 @@ namespace mikoto::editor {
         bool clampInput = false, core::cstr helpKey = nullptr ) -> bool;
     auto DrawSwitchRow( core::cstr nameKey, bool &value, core::cstr helpKey = nullptr ) -> bool;
     auto DrawTextRow( core::cstr nameKey, eastl::string &text, core::cstr helpKey = nullptr ) -> bool;
+
+    /**
+     * Draws a control's name in the left column and makes the control fill the right one, aligned with
+     * the properties above. Pass the result as the control's label:
+     * ImGui::ColorEdit4( PropertyLabel( name ).c_str(), color ). A hidden label ( "##..." ) comes back
+     * as it is and draws nothing.
+     *
+     * @param label Name, with an optional ImGui ID after "##" or "###".
+     * @param reserved Room left free to the right of the control, for a button after it.
+     */
+    MKT_NODISCARD auto PropertyLabel( eastl::string_view label, core::f32 reserved = 0.0f ) -> eastl::string;
+
+    /** The same for a control right after its name, in toolbars and graph nodes; zero keeps its own width. */
+    MKT_NODISCARD auto InlineLabel( eastl::string_view label, core::f32 width = 0.0f ) -> eastl::string;
+
+    /** A switch in a property list: its name on the left, the switch where the values start. Both show
+     * the tooltip that follows. */
+    auto DrawSwitchProperty( eastl::string_view label, bool &value ) -> bool;
+
+    /** A switch right after its name, for toolbars and graph nodes. */
+    auto DrawInlineSwitch( eastl::string_view label, bool &value ) -> bool;
 
     /** A line of text, as long as an ImGui input holds. */
     auto EditText( core::cstr label, eastl::string &text ) -> bool;

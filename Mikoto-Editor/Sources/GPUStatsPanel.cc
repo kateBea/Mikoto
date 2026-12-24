@@ -31,6 +31,7 @@
 #include <Panels/GPUStatsPanel.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/RendererTools.hh>
 
 namespace mikoto::editor {
@@ -71,7 +72,7 @@ namespace mikoto::editor {
         eastl::array<const char*, 2> views{ MKT_LOC( "gpu_stats_scene" ).c_str(), MKT_LOC( "gpu_stats_game" ).c_str() };
         core::i32 selectedView{ mInspectGameRenderer ? 1 : 0 };
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "gpu_stats_view", "View" ).c_str(), &selectedView, views.data(), ( int )views.size() ) ) {
+        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "gpu_stats_view", "View" ) ).c_str(), &selectedView, views.data(), ( int )views.size() ) ) {
             mInspectGameRenderer = selectedView == 1;
         }
 
@@ -98,7 +99,7 @@ namespace mikoto::editor {
         if ( profiler ) {
             bool enabled{ profiler->IsEnabled() };
 
-            if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "gpu_stats_capture_gpu_queries", "Capture GPU queries" ).c_str(), enabled ) ) {
+            if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "gpu_stats_capture_gpu_queries", "Capture GPU queries" ), enabled ) ) {
                 profiler->SetEnabled( enabled );
             }
 

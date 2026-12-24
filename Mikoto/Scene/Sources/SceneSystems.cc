@@ -280,8 +280,8 @@ namespace mikoto::scene {
         }
 
         for ( auto [entity, transform, listenerComponent, tag]: registry.view<TransformComponent, AudioListenerComponent, TagComponent>().each() ) {
-            const auto &pose{ transform.GetWorldTransform() };
-            auto *listener{ registry.get_or_emplace<AudioListenerSlot>( entity, core::float3{ pose[3] } ).GetListener() };
+            const auto pose{ listenerComponent.GetListeningPose( transform.GetWorldTransform(), world.GetOrigin() ) };
+            auto *listener{ registry.get_or_emplace<AudioListenerSlot>( entity, pose.mPosition ).GetListener() };
 
             if ( !listener ) {
                 continue;
@@ -289,12 +289,16 @@ namespace mikoto::scene {
 
             const bool active{ listenerComponent.IsEnabled() && tag.IsActive() };
 
-            // Listeners face -Z with +Y up.
-            const core::float3 forward{ -core::float3{ pose[2] } };
-            const core::float3 up{ core::float3{ pose[1] } };
+            // Movement gives a listener its velocity; one with a pose of its own brings it along.
+            if ( listenerComponent.FollowsTransform() ) {
+                listener->UpdatePosition( pose.mPosition, active ? delta : 0.0f );
+            }
+            else {
+                listener->SetPosition( pose.mPosition );
+                listener->SetVelocity( pose.mVelocity );
+            }
 
-            listener->UpdatePosition( core::float3{ pose[3] }, active ? delta : 0.0f );
-            listener->SetOrientation( forward.x, forward.y, forward.z, up.x, up.y, up.z );
+            listener->SetOrientation( pose.mForward.x, pose.mForward.y, pose.mForward.z, pose.mUp.x, pose.mUp.y, pose.mUp.z );
             listener->SetEnabled( active );
         }
 

@@ -43,7 +43,7 @@ namespace mikoto::renderer {
     }
 
     MKT_NODISCARD static auto ToDebugVertex( const core::double3 &position, const core::float4 &color, const core::double3 &origin ) -> DebugVertex {
-        return { .mPosition = ToRelative( position, origin ), .mColor = color };
+        return { .mPosition = core::float4{ core::float3{ position - origin }, 1.0f }, .mColor = color };
     }
 
     auto PhysicsDebugRendererSimpleCreateInfo::SetName( eastl::string_view name ) -> PhysicsDebugRendererSimpleCreateInfo& {

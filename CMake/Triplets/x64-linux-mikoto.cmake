@@ -17,4 +17,14 @@ set(VCPKG_CRT_LINKAGE dynamic)
 set(VCPKG_LIBRARY_LINKAGE static)
 set(VCPKG_CMAKE_SYSTEM_NAME Linux)
 include("${CMAKE_CURRENT_LIST_DIR}/mikoto-options.cmake")
+
+# KTX carries Basis Universal, whose SSE 4.1 kernels refuse to compile with AVX on. Some compilers
+# turn AVX on by default ( g++-15 on the Ubuntu 26.04 runner ), so start KTX from the plain x86-64 set;
+# its ASTC encoder asks for AVX2 itself. Here rather than in mikoto-options.cmake, which every triplet
+# hashes.
+if(PORT STREQUAL "ktx")
+    set(VCPKG_C_FLAGS "${VCPKG_C_FLAGS} -march=x86-64")
+    set(VCPKG_CXX_FLAGS "${VCPKG_CXX_FLAGS} -march=x86-64")
+endif()
+
 set(VCPKG_HASH_ADDITIONAL_FILES "${CMAKE_CURRENT_LIST_DIR}/mikoto-options.cmake")

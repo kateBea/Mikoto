@@ -22,6 +22,7 @@
 #include "base/Memory_Helpers.slang"
 
 struct DebugVertex {
+    // w is the line's width, in line widths of the view.
     float4 mPosition;
     float4 mColor;
 };
@@ -86,7 +87,7 @@ VSOutput main( uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID ) {
     bool atEnd = corner == 1 || corner == 2;
     float side = corner < 2 ? -1 : 1;
     output.mPosition = atEnd ? b : a;
-    output.mPosition.xy += normal * side * max( parameters.mLineWidth, 1 ) / parameters.mViewport * output.mPosition.w;
+    output.mPosition.xy += normal * side * max( parameters.mLineWidth * start.mPosition.w, 1 ) / parameters.mViewport * output.mPosition.w;
 
     // A small clip-space bias avoids surface fighting without a constant NDC
     // offset, which would pull distant lines through substantial scene geometry.

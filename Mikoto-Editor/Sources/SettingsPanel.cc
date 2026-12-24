@@ -35,6 +35,7 @@
 #include <Application/MaterialProperties.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/SettingsUndo.hh>
 
 namespace mikoto::editor {
@@ -163,14 +164,14 @@ namespace mikoto::editor {
             Property( MKT_LOC( "settings_pitch_x" ).c_str() );
             auto pitchEnabled{ camera.WantsXAxisRotation() };
 
-            if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "settings_allow_up_down", "Allow up / down" ).c_str(), pitchEnabled ) ) {
+            if ( DrawInlineSwitch( imgui::widget::LocalizedLabel( "settings_allow_up_down", "Allow up / down" ), pitchEnabled ) ) {
                 camera.WantRotation( pitchEnabled, camera.WantsYAxisRotation() );
             }
 
             Property( MKT_LOC( "settings_yaw_y" ).c_str() );
             auto yawEnabled{ camera.WantsYAxisRotation() };
 
-            if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "settings_allow_left_right", "Allow left / right" ).c_str(), yawEnabled ) ) {
+            if ( DrawInlineSwitch( imgui::widget::LocalizedLabel( "settings_allow_left_right", "Allow left / right" ), yawEnabled ) ) {
                 camera.WantRotation( camera.WantsXAxisRotation(), yawEnabled );
             }
 

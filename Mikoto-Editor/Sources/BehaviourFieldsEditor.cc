@@ -43,6 +43,7 @@
 
 #include <Application/BehaviourFieldsEditor.hh>
 #include <Application/ModelImport.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/ScriptClassCatalog.hh>
 
 namespace mikoto::editor {
@@ -218,7 +219,7 @@ namespace mikoto::editor {
 
         bool changed{};
         ImGui::SetNextItemWidth( ImGui::CalcItemWidth() - kClearButtonWidth );
-        ImGui::InputText( fmt::format( "##{}", label ).c_str(), text.data(), text.size() + 1, ImGuiInputTextFlags_ReadOnly );
+        ImGui::InputText( label, text.data(), text.size() + 1, ImGuiInputTextFlags_ReadOnly );
 
         if ( ImGui::BeginDragDropTarget() ) {
             if ( const auto *payload{ ImGui::AcceptDragDropPayload( kEntityDragPayload ) }; payload && payload->DataSize == sizeof( core::u64 ) ) {
@@ -236,8 +237,6 @@ namespace mikoto::editor {
             changed = true;
         }
 
-        ImGui::SameLine();
-        ImGui::TextUnformatted( label );
         return changed;
     }
 
@@ -249,7 +248,7 @@ namespace mikoto::editor {
 
         bool changed{};
         ImGui::SetNextItemWidth( ImGui::CalcItemWidth() - kClearButtonWidth );
-        ImGui::InputText( fmt::format( "##{}", label ).c_str(), text.data(), text.size() + 1, ImGuiInputTextFlags_ReadOnly );
+        ImGui::InputText( label, text.data(), text.size() + 1, ImGuiInputTextFlags_ReadOnly );
 
         if ( !path.empty() && ImGui::IsItemHovered() ) {
             ImGui::SetTooltip( "%s", path.c_str() );
@@ -279,8 +278,6 @@ namespace mikoto::editor {
             changed = true;
         }
 
-        ImGui::SameLine();
-        ImGui::TextUnformatted( label );
         return changed;
     }
 
@@ -289,7 +286,7 @@ namespace mikoto::editor {
         bool changed{};
 
         if ( field.mLines > 0 ) {
-            const ImVec2 size{ ImGui::CalcItemWidth(), ImGui::GetTextLineHeight() * static_cast<core::f32>( field.mLines ) + ImGui::GetStyle().FramePadding.y * 2.0f };
+            const ImVec2 size{ 0.0f, ImGui::GetTextLineHeight() * static_cast<core::f32>( field.mLines ) + ImGui::GetStyle().FramePadding.y * 2.0f };
             changed = ImGui::InputTextMultiline( label, &text, size );
         }
         else {
@@ -352,6 +349,7 @@ namespace mikoto::editor {
         return changed;
     }
 
+    // The label is hidden: the caller has drawn the name and set the control's width.
     static auto DrawValue( const char *label, nlohmann::json &value, const BehaviourField &field, const scene::World *world ) -> bool {
         switch ( field.mType ) {
             case BehaviourFieldType::eBool: {
@@ -411,7 +409,9 @@ namespace mikoto::editor {
 
         for ( core::usize index{}; index < value.size(); ++index ) {
             ImGui::PushID( static_cast<int>( index ) );
-            changed |= DrawValue( fmt::format( "{}", index ).c_str(), value[index], field, world );
+            // A number before each element, and room for the button after it.
+            const auto remove{ ImGui::CalcTextSize( "-" ).x + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetStyle().ItemSpacing.x };
+            changed |= DrawValue( InlineLabel( fmt::format( "{}", index ).c_str(), -remove ).c_str(), value[index], field, world );
             ImGui::SameLine();
 
             if ( ImGui::SmallButton( "-" ) ) {
@@ -458,7 +458,8 @@ namespace mikoto::editor {
             const auto label{ MakeLabel( field.mName ) };
 
             ImGui::PushID( name.c_str() );
-            const bool edited{ field.mList ? DrawList( label.c_str(), value, field, world ) : DrawValue( label.c_str(), value, field, world ) };
+            const bool edited{ field.mList ? DrawList( label.c_str(), value, field, world )
+                                           : DrawValue( PropertyLabel( label ).c_str(), value, field, world ) };
 
             if ( !field.mTooltip.empty() && ImGui::IsItemHovered( ImGuiHoveredFlags_DelayNormal ) ) {
                 ImGui::SetTooltip( "%s", field.mTooltip.c_str() );

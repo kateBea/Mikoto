@@ -89,7 +89,7 @@ namespace mikoto::editor {
     MKT_NODISCARD static auto PresetCombo( const cstr ( &keys )[Count] ) -> i32 {
         i32 result{ -1 };
 
-        if ( ImGui::BeginCombo( Label( "material_preset" ).c_str(), MKT_LOC( "material_choose_preset" ).c_str() ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( Label( "material_preset" ) ).c_str(), MKT_LOC( "material_choose_preset" ).c_str() ) ) {
             for ( usize index{}; index < Count; ++index ) {
                 if ( ImGui::Selectable( MKT_LOC( keys[index] ).c_str() ) ) {
                     result = as<i32>( index );
@@ -133,7 +133,7 @@ namespace mikoto::editor {
 
         // A measured metal: exact conductor Fresnel in the path tracer.
         auto conductor{ material.GetConductor() };
-        bool conductorChanged{ imgui::widget::ToggleSwitch( Label( "openpbr_measured_conductor" ).c_str(), conductor.mEnabled ) };
+        bool conductorChanged{ DrawSwitchProperty( Label( "openpbr_measured_conductor" ), conductor.mEnabled ) };
 
         if ( const auto preset{ PresetCombo( kConductorPresets ) }; preset >= 0 ) {
             material.SetOpenPbr( p );
@@ -309,7 +309,7 @@ namespace mikoto::editor {
 
         bool bloom{ material.IsBloomy() };
 
-        if ( imgui::widget::ToggleSwitch( Label( "openpbr_bloom" ).c_str(), bloom ) ) {
+        if ( DrawSwitchProperty( Label( "openpbr_bloom" ), bloom ) ) {
             material.EnableBloom( bloom );
             changed = true;
         }
@@ -346,11 +346,11 @@ namespace mikoto::editor {
         }
 
         ImGui::EndDisabled();
-        changed |= imgui::widget::ToggleSwitch( Label( "openpbr_thin_walled" ).c_str(), p.mGeometry.mThinWalled );
+        changed |= DrawSwitchProperty( Label( "openpbr_thin_walled" ), p.mGeometry.mThinWalled );
 
         bool doubleSided{ material.IsDoubleSided() };
 
-        if ( imgui::widget::ToggleSwitch( Label( "openpbr_double_sided" ).c_str(), doubleSided ) ) {
+        if ( DrawSwitchProperty( Label( "openpbr_double_sided" ), doubleSided ) ) {
             material.SetDoubleSided( doubleSided );
             changed = true;
         }
@@ -358,7 +358,7 @@ namespace mikoto::editor {
         bool afterDepthOfField{ material.IsDrawnAfterDepthOfField() };
         ImGui::BeginDisabled( !material.IsTransparent() );
 
-        if ( imgui::widget::ToggleSwitch( Label( "draw_after_depth_of_field" ).c_str(), afterDepthOfField ) ) {
+        if ( DrawSwitchProperty( Label( "draw_after_depth_of_field" ), afterDepthOfField ) ) {
             material.SetDrawnAfterDepthOfField( afterDepthOfField );
             changed = true;
         }
@@ -433,7 +433,7 @@ namespace mikoto::editor {
                 edited |= DrawFloatProperty( Label( "inspector_threshold_softness" ), &shading.mToonSoftness, kToonSoftnessRange, "%.3f", true );
             }
             else if ( current == SurfaceModel::eCell ) {
-                edited |= ImGui::SliderInt( Label( "inspector_lighting_bands" ).c_str(), &shading.mCellBands, kMinimumCellBands, kMaximumCellBands );
+                edited |= ImGui::SliderInt( PropertyLabel( Label( "inspector_lighting_bands" ) ).c_str(), &shading.mCellBands, kMinimumCellBands, kMaximumCellBands );
             }
             else if ( current == SurfaceModel::eFlat ) {
                 ImGui::TextWrapped( "%s", MKT_LOC( "inspector_uses_triangle_normals_normal_maps_are_ignored" ).c_str() );
@@ -479,7 +479,7 @@ namespace mikoto::editor {
             // The kernel has 2r + 1 taps per axis.
             int radius{ ( settings.mSamples - 1 ) / 2 };
 
-            if ( ImGui::SliderInt( Label( "inspector_sample_radius_px" ).c_str(), &radius, kMinimumKernelRadius, kMaximumKernelRadius ) ) {
+            if ( ImGui::SliderInt( PropertyLabel( Label( "inspector_sample_radius_px" ) ).c_str(), &radius, kMinimumKernelRadius, kMaximumKernelRadius ) ) {
                 settings.mSamples = radius * 2 + 1;
                 edited = true;
             }

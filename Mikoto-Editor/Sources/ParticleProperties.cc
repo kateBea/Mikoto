@@ -380,7 +380,7 @@ namespace mikoto::editor {
                 return DrawFloatVectorProperty( label, &value.x, 3, bounds, "%.3f", true );
 
             case Kind::eColor:
-                return ImGui::ColorEdit4( label.c_str(), &value.x, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
+                return ImGui::ColorEdit4( PropertyLabel( label ).c_str(), &value.x, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
 
             case Kind::eBool: {
                 bool enabled{ value.x != 0.0f };
@@ -394,7 +394,7 @@ namespace mikoto::editor {
                 const auto preview{ string::Format( "particle_option_{}", descriptor.mOptions[selected] ) };
                 bool changed{};
 
-                if ( ImGui::BeginCombo( label.c_str(), MKT_LOC( preview ).c_str() ) ) {
+                if ( ImGui::BeginCombo( PropertyLabel( label ).c_str(), MKT_LOC( preview ).c_str() ) ) {
                     for ( core::usize index{}; index < descriptor.mOptions.size(); ++index ) {
                         const auto option{ string::Format( "particle_option_{}", descriptor.mOptions[index] ) };
 
@@ -618,22 +618,22 @@ namespace mikoto::editor {
 
         switch ( parameter.mKind ) {
             case Kind::eFloat:
-                return parameter.mHasRange ? DrawFloatProperty( label, &value.x, range, "%.3f", true ) : ImGui::DragFloat( label.c_str(), &value.x, kDragSpeed, 0.0f, 0.0f, "%.3f" );
+                return parameter.mHasRange ? DrawFloatProperty( label, &value.x, range, "%.3f", true ) : ImGui::DragFloat( PropertyLabel( label ).c_str(), &value.x, kDragSpeed, 0.0f, 0.0f, "%.3f" );
 
             case Kind::eInteger: {
                 auto whole{ static_cast<core::i32>( value.x ) };
                 const bool changed{ parameter.mHasRange
-                                        ? ImGui::SliderInt( label.c_str(), &whole, static_cast<core::i32>( range.x ), static_cast<core::i32>( range.y ), "%d", ImGuiSliderFlags_AlwaysClamp )
-                                        : ImGui::DragInt( label.c_str(), &whole ) };
+                                        ? ImGui::SliderInt( PropertyLabel( label ).c_str(), &whole, static_cast<core::i32>( range.x ), static_cast<core::i32>( range.y ), "%d", ImGuiSliderFlags_AlwaysClamp )
+                                        : ImGui::DragInt( PropertyLabel( label ).c_str(), &whole ) };
                 value.x = static_cast<core::f32>( whole );
                 return changed;
             }
 
             case Kind::eFloat3:
-                return ImGui::DragFloat3( label.c_str(), &value.x, kDragSpeed, parameter.mHasRange ? range.x : 0.0f, parameter.mHasRange ? range.y : 0.0f, "%.3f" );
+                return ImGui::DragFloat3( PropertyLabel( label ).c_str(), &value.x, kDragSpeed, parameter.mHasRange ? range.x : 0.0f, parameter.mHasRange ? range.y : 0.0f, "%.3f" );
 
             case Kind::eColor:
-                return ImGui::ColorEdit4( label.c_str(), &value.x, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
+                return ImGui::ColorEdit4( PropertyLabel( label ).c_str(), &value.x, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
 
             case Kind::eBool: {
                 bool enabled{ value.x != 0.0f };

@@ -168,6 +168,13 @@ namespace mikoto::audio {
         auto ResetListener() -> void;
 
         /**
+         * Gets the listener that hears this source: the pinned one, or the closest enabled one.
+         *
+         * @return Device listener slot, or kInvalidListenerIndex when unallocated.
+         */
+        MKT_NODISCARD auto GetListenerIndex() const -> core::i32;
+
+        /**
          * Starts playback, or resumes from the retained cursor.
          *
          * @note Already playing or unallocated sources are unchanged. Natural end-of-file restarts

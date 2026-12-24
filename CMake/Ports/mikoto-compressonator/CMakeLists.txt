@@ -32,7 +32,10 @@ install(FILES "${COMPRESSONATOR_SOURCE_DIR}/cmp_core/source/cmp_core.h" DESTINAT
 install(EXPORT CompressonatorTargets NAMESPACE Compressonator::
     FILE mikoto-compressonator-config.cmake DESTINATION lib/cmake/mikoto-compressonator)
 
-# Upstream spells the MSVC switch /arch:AVX-512; cl expects /arch:AVX512.
+# Upstream spells the MSVC switch /arch:AVX-512; cl expects /arch:AVX512. Elsewhere it asks for
+# -march=knl, which GCC 15 removed; the file only needs the AVX-512 foundation instructions.
 if(MSVC)
     set_property(TARGET CMP_Core_AVX512 PROPERTY COMPILE_OPTIONS /arch:AVX512)
+else()
+    set_property(TARGET CMP_Core_AVX512 PROPERTY COMPILE_OPTIONS -march=haswell -mavx512f)
 endif()

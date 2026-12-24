@@ -24,6 +24,7 @@
 #include <Scripting/Behaviour/ScriptableAssetFile.hh>
 
 #include <Application/GameClassesEditor.hh>
+#include <Application/PropertyWidgets.hh>
 
 namespace mikoto::editor {
 
@@ -57,7 +58,7 @@ namespace mikoto::editor {
         eastl::optional<scene::GameClassReference> picked{};
         ImGui::BeginDisabled( !editable );
 
-        if ( ImGui::BeginCombo( label, preview.c_str() ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( label ).c_str(), preview.c_str() ) ) {
             if ( ImGui::Selectable( MKT_LOC( "game_class_none" ).c_str(), current.IsEmpty() ) && !current.IsEmpty() ) {
                 picked = scene::GameClassReference{};
             }

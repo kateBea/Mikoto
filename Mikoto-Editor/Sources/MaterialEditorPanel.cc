@@ -45,6 +45,7 @@
 
 #include <Application/DecalInspector.hh>
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 
 #include <Particles/ParticleMaterial.hh>
 #include <Material/PostProcessMaterial.hh>
@@ -759,7 +760,7 @@ namespace mikoto::editor {
             }
 
             ImGui::SameLine();
-            imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_orbit", "Orbit" ).c_str(), mAutoRotate );
+            DrawInlineSwitch( imgui::widget::LocalizedLabel( "material_editor_orbit", "Orbit" ), mAutoRotate );
             ImGui::TextDisabled( MKT_LOC( "material_editor_drag_to_orbit_scroll_to_zoom" ).c_str() );
 
             if ( mAutoRotate ) {
@@ -926,7 +927,7 @@ namespace mikoto::editor {
 
         bool use{ mMaterial->IsTextureUsed( type ) };
 
-        if ( imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "inspector_use_texture", "UseTexture" ).c_str(), use ) ) {
+        if ( DrawSwitchProperty( imgui::widget::LocalizedLabel( "inspector_use_texture", "UseTexture" ), use ) ) {
             mMaterial->UseTexture( type, use );
             mPreviewDirty = mUnsaved = true;
         }
@@ -1005,7 +1006,7 @@ namespace mikoto::editor {
         }
         const core::i32 previous{ domain };
 
-        if ( ImGui::Combo( imgui::widget::LocalizedLabel( "material_editor_material_domain", "Material domain" ).c_str(), &domain, "Surface\0Post-process\0Text\0Particle\0Skybox\0Volume\0Terrain\0Video\0" ) && domain != previous ) {
+        if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_material_domain", "Material domain" ) ).c_str(), &domain, "Surface\0Post-process\0Text\0Particle\0Skybox\0Volume\0Terrain\0Video\0" ) && domain != previous ) {
             auto variants{ eastl::move( mDomainMaterials ) };
 
             if ( previous >= 0 ) {
@@ -1063,7 +1064,7 @@ namespace mikoto::editor {
         }
 
         if ( ImGui::CollapsingHeader( imgui::widget::LocalizedLabel( "material_editor_material", "Material" ).c_str(), ImGuiTreeNodeFlags_DefaultOpen ) ) {
-            if ( ImGui::InputText( imgui::widget::LocalizedLabel( "material_editor_name", "Name" ).c_str(), mName.data(), mName.size() ) ) {
+            if ( ImGui::InputText( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_name", "Name" ) ).c_str(), mName.data(), mName.size() ) ) {
                 mMaterialResource->SetName( mName.data() );
                 mUnsaved = true;
             }
@@ -1086,7 +1087,7 @@ namespace mikoto::editor {
             DrawTexture( type, label );
             core::i32 set{ mMaterial->GetUvSet( type ) };
 
-            if ( ImGui::Combo( imgui::widget::LocalizedLabel( "inspector_uv_set" ).c_str(), &set, "UV 0\0UV 1\0" ) ) {
+            if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "inspector_uv_set" ) ).c_str(), &set, "UV 0\0UV 1\0" ) ) {
                 mMaterial->SetUvSet( type, set );
                 changed = true;
             }
@@ -1118,17 +1119,17 @@ namespace mikoto::editor {
 
         ImGui::TextWrapped( "%s", MKT_LOC( "material_editor_preview_lighting_is_independent_of_the_scene_background_blur_does" ).c_str() );
 
-        mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_exposure", "Exposure" ).c_str(), &mPreview.mExposure, 0.1f, 4.0f, "%.2f" );
-        mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_environment", "Environment" ).c_str(), &mPreview.mEnvironmentIntensity, 0.0f, 4.0f, "%.2f" );
-        mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_background_blur", "Background blur" ).c_str(), &mPreview.mBackgroundBlur, 0.0f, 6.0f, "%.2f" );
-        mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_light_intensity", "Light intensity" ).c_str(), &mPreview.mLightIntensity, 0.0f, 10.0f, "%.2f" );
-        mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_light_yaw", "Light yaw" ).c_str(), &mPreview.mLightYaw, -180.0f, 180.0f, "%.2f" );
-        mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_light_elevation", "Light elevation" ).c_str(), &mPreview.mLightElevation, 5.0f, 85.0f, "%.2f" );
-        mPreviewDirty |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_ground", "Ground" ).c_str(), mPreview.mGround );
-        mPreviewDirty |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_infinite_grid", "Infinite grid" ).c_str(), mPreview.mInfiniteGrid );
-        mPreviewDirty |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_shadows", "Shadows" ).c_str(), mPreview.mShadows );
-        mPreviewDirty |= imgui::widget::ToggleSwitch( imgui::widget::LocalizedLabel( "material_editor_bloom", "Bloom" ).c_str(), mPreview.mBloom.mEnabled );
-        mPreviewDirty |= imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_bloom_intensity", "Bloom intensity" ).c_str(), &mPreview.mBloom.mIntensity, 0.0f, 2.0f, "%.2f" );
+        mPreviewDirty |= imgui::widget::CircleSlider( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_exposure", "Exposure" ) ).c_str(), &mPreview.mExposure, 0.1f, 4.0f, "%.2f" );
+        mPreviewDirty |= imgui::widget::CircleSlider( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_environment", "Environment" ) ).c_str(), &mPreview.mEnvironmentIntensity, 0.0f, 4.0f, "%.2f" );
+        mPreviewDirty |= imgui::widget::CircleSlider( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_background_blur", "Background blur" ) ).c_str(), &mPreview.mBackgroundBlur, 0.0f, 6.0f, "%.2f" );
+        mPreviewDirty |= imgui::widget::CircleSlider( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_light_intensity", "Light intensity" ) ).c_str(), &mPreview.mLightIntensity, 0.0f, 10.0f, "%.2f" );
+        mPreviewDirty |= imgui::widget::CircleSlider( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_light_yaw", "Light yaw" ) ).c_str(), &mPreview.mLightYaw, -180.0f, 180.0f, "%.2f" );
+        mPreviewDirty |= imgui::widget::CircleSlider( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_light_elevation", "Light elevation" ) ).c_str(), &mPreview.mLightElevation, 5.0f, 85.0f, "%.2f" );
+        mPreviewDirty |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "material_editor_ground", "Ground" ), mPreview.mGround );
+        mPreviewDirty |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "material_editor_infinite_grid", "Infinite grid" ), mPreview.mInfiniteGrid );
+        mPreviewDirty |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "material_editor_shadows", "Shadows" ), mPreview.mShadows );
+        mPreviewDirty |= DrawSwitchProperty( imgui::widget::LocalizedLabel( "material_editor_bloom", "Bloom" ), mPreview.mBloom.mEnabled );
+        mPreviewDirty |= imgui::widget::CircleSlider( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_bloom_intensity", "Bloom intensity" ) ).c_str(), &mPreview.mBloom.mIntensity, 0.0f, 2.0f, "%.2f" );
 
         if ( ImGui::Button( imgui::widget::LocalizedLabel( "material_editor_choose_hdr_environment", "Choose HDR environment..." ).c_str() ) ) {
             try {
@@ -1291,12 +1292,12 @@ namespace mikoto::editor {
             auto color{ text->GetColor() };
             auto opacity{ text->GetOpacity() };
 
-            if ( ImGui::ColorEdit4( imgui::widget::LocalizedLabel( "material_editor_color", "Color" ).c_str(), &color.x ) ) {
+            if ( ImGui::ColorEdit4( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_color", "Color" ) ).c_str(), &color.x ) ) {
                 text->SetColor( color );
                 changed = true;
             }
 
-            if ( imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_opacity", "Opacity" ).c_str(), &opacity, 0.0f, 1.0f, "%.2f" ) ) {
+            if ( imgui::widget::CircleSlider( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_opacity", "Opacity" ) ).c_str(), &opacity, 0.0f, 1.0f, "%.2f" ) ) {
                 text->SetOpacity( opacity );
                 changed = true;
             }
@@ -1314,7 +1315,7 @@ namespace mikoto::editor {
             core::i32 category{ core::as<core::i32>( post->GetCategory() ) };
             const core::cstr categories[]{ MKT_LOC( "post_process_category_built_in" ).c_str(), MKT_LOC( "post_process_category_custom" ).c_str() };
 
-            if ( ImGui::Combo( imgui::widget::LocalizedLabel( "post_process_category", "Category" ).c_str(), &category, categories, 2 ) ) {
+            if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "post_process_category", "Category" ) ).c_str(), &category, categories, 2 ) ) {
                 post->SetCategory( core::as<material::PostProcessMaterialCategory>( category ) );
                 changed = true;
             }
@@ -1322,7 +1323,7 @@ namespace mikoto::editor {
             core::i32 stage{ core::as<core::i32>( post->GetStage() ) };
             const core::cstr stages[]{ MKT_LOC( "post_process_before_tone_mapping" ).c_str(), MKT_LOC( "post_process_after_tone_mapping" ).c_str() };
 
-            if ( ImGui::Combo( imgui::widget::LocalizedLabel( "post_process_stage", "Stage" ).c_str(), &stage, stages, 2 ) ) {
+            if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "post_process_stage", "Stage" ) ).c_str(), &stage, stages, 2 ) ) {
                 post->SetStage( core::as<material::PostProcessStage>( stage ) );
                 changed = true;
             }
@@ -1333,17 +1334,17 @@ namespace mikoto::editor {
             auto saturation{ post->GetSaturation() };
             auto tint{ post->GetTintColor() };
 
-            if ( imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_contrast", "Contrast" ).c_str(), &contrast, 0.0f, 3.0f, "%.2f" ) ) {
+            if ( imgui::widget::CircleSlider( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_contrast", "Contrast" ) ).c_str(), &contrast, 0.0f, 3.0f, "%.2f" ) ) {
                 post->SetContrast( contrast );
                 changed = true;
             }
 
-            if ( imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_saturation", "Saturation" ).c_str(), &saturation, 0.0f, 3.0f, "%.2f" ) ) {
+            if ( imgui::widget::CircleSlider( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_saturation", "Saturation" ) ).c_str(), &saturation, 0.0f, 3.0f, "%.2f" ) ) {
                 post->SetSaturation( saturation );
                 changed = true;
             }
 
-            if ( ImGui::ColorEdit4( imgui::widget::LocalizedLabel( "material_editor_tint_blend", "Tint / blend" ).c_str(), &tint.x ) ) {
+            if ( ImGui::ColorEdit4( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_tint_blend", "Tint / blend" ) ).c_str(), &tint.x ) ) {
                 post->SetTintColor( tint );
                 changed = true;
             }
@@ -1354,14 +1355,14 @@ namespace mikoto::editor {
         else if ( auto *sky{ dynamic_cast<material::SkyboxMaterial *>( mMaterialResource.GetPtr() ) } ) {
             core::i32 type{ static_cast<core::i32>( sky->GetType() ) };
 
-            if ( ImGui::Combo( imgui::widget::LocalizedLabel( "material_editor_source", "Source" ).c_str(), &type, MKT_LOC( "material_editor_six_faces_equirectangular" ).c_str() ) ) {
+            if ( ImGui::Combo( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_source", "Source" ) ).c_str(), &type, MKT_LOC( "material_editor_six_faces_equirectangular" ).c_str() ) ) {
                 sky->SetType( static_cast<material::SkyboxType>( type ) );
                 changed = true;
             }
 
             auto ambient{ sky->GetAmbientScale() };
 
-            if ( imgui::widget::CircleSlider( imgui::widget::LocalizedLabel( "material_editor_ambient_scale", "Ambient scale" ).c_str(), &ambient, 0.0f, 10.0f, "%.2f" ) ) {
+            if ( imgui::widget::CircleSlider( PropertyLabel( imgui::widget::LocalizedLabel( "material_editor_ambient_scale", "Ambient scale" ) ).c_str(), &ambient, 0.0f, 10.0f, "%.2f" ) ) {
                 sky->SetAmbientScale( ambient );
                 changed = true;
             }

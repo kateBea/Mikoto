@@ -41,6 +41,7 @@
 
 #include <Application/EditorPaths.hh>
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/RendererTools.hh>
 #include <Application/SceneUndo.hh>
 #include <Application/VideoMaterialProperties.hh>
@@ -274,9 +275,9 @@ namespace mikoto::editor {
             auto settings{ video->GetPlaybackSettings() };
             bool changed{};
             ImGui::SameLine();
-            changed |= imgui::widget::ToggleSwitch( MKT_LOC( "inspector_loop" ).c_str(), settings.mLooping );
+            changed |= DrawInlineSwitch( MKT_LOC( "inspector_loop" ), settings.mLooping );
             ImGui::SameLine();
-            changed |= imgui::widget::ToggleSwitch( MKT_LOC( "video_viewer_sound" ).c_str(), settings.mAudioEnabled );
+            changed |= DrawInlineSwitch( MKT_LOC( "video_viewer_sound" ), settings.mAudioEnabled );
 
             if ( settings.mAudioEnabled ) {
                 ImGui::SameLine();

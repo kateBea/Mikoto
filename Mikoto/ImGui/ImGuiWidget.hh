@@ -130,7 +130,7 @@ namespace mikoto::imgui::widget {
     auto ButtonTextIcon( eastl::string_view icon, ImVec2 size = { 0.0f, 0.0f } ) -> bool;
 
     /**
-     * Draws a text area backed by an editable string.
+     * Draws a text area backed by an editable string, as wide as the space left.
      * @param[in,out] buffer Text storage edited by the widget.
      * @returns True when edited text is written back.
      */

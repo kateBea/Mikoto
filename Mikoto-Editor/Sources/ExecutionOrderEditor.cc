@@ -23,6 +23,7 @@
 #include <Text/LocalizationService.hh>
 
 #include <Application/ExecutionOrderEditor.hh>
+#include <Application/PropertyWidgets.hh>
 
 namespace mikoto::editor {
 
@@ -65,7 +66,7 @@ namespace mikoto::editor {
             changed = true;
         }
 
-        if ( ImGui::BeginCombo( imgui::widget::LocalizedLabel( "preferences_execution_order_add" ).c_str(), "" ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( imgui::widget::LocalizedLabel( "preferences_execution_order_add" ) ).c_str(), "" ) ) {
             for ( const auto &entry: classes ) {
                 const auto &name{ entry.mSchema.mClassName };
                 const bool listed{ eastl::any_of( edited.begin(), edited.end(), [&]( const auto &row ) { return row.mClass == name; } ) };

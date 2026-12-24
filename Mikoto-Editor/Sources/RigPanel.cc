@@ -397,9 +397,9 @@ namespace mikoto::editor {
         }
 
         ImGui::SameLine();
-        imgui::widget::ToggleSwitch( Label( "rig_bones" ).c_str(), mShowsBones );
+        DrawInlineSwitch( Label( "rig_bones" ), mShowsBones );
         ImGui::SameLine();
-        imgui::widget::ToggleSwitch( Label( "rig_bodies" ).c_str(), mShowsBodies );
+        DrawInlineSwitch( Label( "rig_bodies" ), mShowsBodies );
 
         // A paused clip still lets goals pull: only its own time stands still.
         mPreview.Draw( { size.x, ImGui::GetContentRegionAvail().y }, seconds );

@@ -49,7 +49,7 @@ namespace mikoto::editor {
     }
 
     static auto DrawColor( const char *key, core::float4 &color ) -> bool {
-        return ImGui::ColorEdit4( Label( key ).c_str(), glm::value_ptr( color ), ImGuiColorEditFlags_AlphaBar );
+        return ImGui::ColorEdit4( PropertyLabel( Label( key ) ).c_str(), glm::value_ptr( color ), ImGuiColorEditFlags_AlphaBar );
     }
 
     static auto DrawLength( const char *key, core::f32 &length, core::f32 limit, const char *format ) -> bool {
@@ -136,7 +136,7 @@ namespace mikoto::editor {
 
         bool castsShadows{ text.IsCastingShadows() };
 
-        if ( ImGui::Checkbox( Label( "text_cast_shadows" ).c_str(), &castsShadows ) ) {
+        if ( DrawSwitchProperty( Label( "text_cast_shadows" ), castsShadows ) ) {
             text.SetCastShadows( castsShadows );
         }
 

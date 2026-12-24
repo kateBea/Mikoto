@@ -27,6 +27,7 @@
 #include <Text/LocalizationService.hh>
 
 #include <Application/InputActionsEditor.hh>
+#include <Application/PropertyWidgets.hh>
 
 namespace mikoto::editor {
 
@@ -129,7 +130,7 @@ namespace mikoto::editor {
                 char name[128]{};
                 action.mName.copy( name, sizeof( name ) - 1 );
 
-                if ( ImGui::InputText( imgui::widget::LocalizedLabel( "preferences_input_name" ).c_str(), name, sizeof( name ) ) ) {
+                if ( ImGui::InputText( PropertyLabel( imgui::widget::LocalizedLabel( "preferences_input_name" ) ).c_str(), name, sizeof( name ) ) ) {
                     action.mName = name;
                     changed = true;
                 }
@@ -147,9 +148,8 @@ namespace mikoto::editor {
                     }
 
                     ImGui::SameLine();
-                    ImGui::SetNextItemWidth( kScaleWidth );
 
-                    if ( ImGui::DragFloat( imgui::widget::LocalizedLabel( "preferences_input_scale" ).c_str(), &action.mBindings[binding].mScale, kScaleStep,
+                    if ( ImGui::DragFloat( InlineLabel( imgui::widget::LocalizedLabel( "preferences_input_scale" ), kScaleWidth ).c_str(), &action.mBindings[binding].mScale, kScaleStep,
                              -kScaleLimit, kScaleLimit, "%.2f" ) ) {
                         changed = true;
                     }

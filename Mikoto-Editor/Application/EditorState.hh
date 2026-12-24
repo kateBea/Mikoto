@@ -232,6 +232,9 @@ namespace mikoto::editor {
             // Overlays.
             bool mShowGrid{ true };
             bool mShowBounds{};
+            /** Every audio listener's directions and sounds; a selected one always shows them. */
+            bool mShowAudioListeners{};
+            bool mShowAudioListenerNames{ true };
             renderer::WindDebugView mWindDebugView{ renderer::WindDebugView::eDisabled };
 
             // How the selection is shown and picked.

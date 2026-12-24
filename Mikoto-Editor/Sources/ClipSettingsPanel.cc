@@ -504,10 +504,9 @@ namespace mikoto::editor {
     // ---------------------------------------------------------------- Details
 
     auto ClipSettingsPanel::DrawDetails( ClipSettings &settings, const f32 duration ) -> void {
-        ImGui::PushItemWidth( ImGui::GetContentRegionAvail().x * 0.55f );
         ImGui::SeparatorText( mClip.c_str() );
 
-        if ( ImGui::BeginCombo( Label( "clip_root_motion" ).c_str(), MKT_LOC( kRootMotionKeys[static_cast<usize>( settings.mRootMotion )] ).c_str() ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( Label( "clip_root_motion" ) ).c_str(), MKT_LOC( kRootMotionKeys[static_cast<usize>( settings.mRootMotion )] ).c_str() ) ) {
             for ( usize motion{}; motion < kRootMotionKeys.size(); ++motion ) {
                 if ( ImGui::Selectable( MKT_LOC( kRootMotionKeys[motion] ).c_str(), static_cast<RootMotion>( motion ) == settings.mRootMotion ) ) {
                     settings.mRootMotion = static_cast<RootMotion>( motion );
@@ -520,7 +519,7 @@ namespace mikoto::editor {
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "clip_root_motion_help" ).c_str() );
 
         if ( settings.mRootMotion != RootMotion::eKeep ) {
-            imgui::widget::ToggleSwitch( Label( "clip_root_turns" ).c_str(), settings.mRootTurns );
+            DrawSwitchProperty( Label( "clip_root_turns" ), settings.mRootTurns );
         }
 
         const auto index{ mSelection.mIndex };
@@ -528,9 +527,9 @@ namespace mikoto::editor {
         if ( mSelection.mKind == ItemKind::eEvent && index < settings.mEvents.size() ) {
             auto &event{ settings.mEvents[index] };
             ImGui::SeparatorText( MKT_LOC( "clip_event" ).c_str() );
-            EditText( Label( "rig_name" ).c_str(), event.mName );
+            EditText( PropertyLabel( Label( "rig_name" ) ).c_str(), event.mName );
             DrawFloatProperty( Label( "clip_time" ).c_str(), &event.mTime, { 0.0f, duration }, "%.3f s", true );
-            ImGui::DragFloat( Label( "clip_value" ).c_str(), &event.mValue, 0.02f );
+            ImGui::DragFloat( PropertyLabel( Label( "clip_value" ) ).c_str(), &event.mValue, 0.02f );
             imgui::widget::ItemTooltip( "%s", MKT_LOC( "clip_event_value_help" ).c_str() );
 
             if ( ImGui::Button( Label( "anim_remove" ).c_str() ) ) {
@@ -541,12 +540,12 @@ namespace mikoto::editor {
         else if ( mSelection.mKind == ItemKind::eKey && mSelection.mCurve < settings.mCurves.size() ) {
             auto &curve{ settings.mCurves[mSelection.mCurve] };
             ImGui::SeparatorText( MKT_LOC( "clip_curve" ).c_str() );
-            EditText( Label( "rig_name" ).c_str(), curve.mName );
+            EditText( PropertyLabel( Label( "rig_name" ) ).c_str(), curve.mName );
 
             if ( index < curve.mKeys.size() ) {
                 auto &key{ curve.mKeys[index] };
                 ImGui::Text( "%.3f s", key.mTime );
-                ImGui::DragFloat( Label( "clip_value" ).c_str(), &key.mValue, 0.02f );
+                ImGui::DragFloat( PropertyLabel( Label( "clip_value" ) ).c_str(), &key.mValue, 0.02f );
 
                 if ( ImGui::Button( Label( "clip_remove_key" ).c_str() ) ) {
                     curve.mKeys.erase( curve.mKeys.begin() + index );
@@ -562,6 +561,5 @@ namespace mikoto::editor {
             }
         }
 
-        ImGui::PopItemWidth();
     }
 }// namespace mikoto::editor

@@ -91,11 +91,66 @@ namespace mikoto::scene {
         return mSettings;
     }
 
+    auto ConvertListenerPose( const AudioListenerPose &pose, math::CoordinateSystem from, math::CoordinateSystem to ) -> AudioListenerPose {
+        return {
+            .mPosition = math::ConvertCoordinates( pose.mPosition, from, to ),
+            .mForward = math::ConvertCoordinates( pose.mForward, from, to ),
+            .mUp = math::ConvertCoordinates( pose.mUp, from, to ),
+            .mVelocity = math::ConvertCoordinates( pose.mVelocity, from, to ),
+        };
+    }
+
     auto AudioListenerComponent::SetEnabled( bool value ) -> void {
         mEnabled = value;
     }
 
+    auto AudioListenerComponent::SetFollowsTransform( bool value ) -> void {
+        mFollowsTransform = value;
+    }
+
+    auto AudioListenerComponent::SetPose( const AudioListenerPose &pose ) -> void {
+        mPose = pose;
+    }
+
+    auto AudioListenerComponent::SetCoordinateSystem( eastl::optional<math::CoordinateSystem> system ) -> void {
+        const auto previous{ GetCoordinateSystem() };
+        mCoordinateSystem = system;
+        mPose = ConvertListenerPose( mPose, previous, GetCoordinateSystem() );
+    }
+
     auto AudioListenerComponent::IsEnabled() const -> bool {
         return mEnabled;
+    }
+
+    auto AudioListenerComponent::FollowsTransform() const -> bool {
+        return mFollowsTransform;
+    }
+
+    auto AudioListenerComponent::UsesRendererCoordinates() const -> bool {
+        return !mCoordinateSystem.has_value();
+    }
+
+    auto AudioListenerComponent::GetCoordinateSystem() const -> math::CoordinateSystem {
+        return mCoordinateSystem.value_or( math::kEngineCoordinateSystem );
+    }
+
+    auto AudioListenerComponent::GetPose() const -> const AudioListenerPose & {
+        return mPose;
+    }
+
+    auto AudioListenerComponent::GetListeningPose( const core::float4x4 &transform, const core::double3 &origin ) const -> AudioListenerPose {
+        if ( mFollowsTransform ) {
+            const auto axes{ math::GetCoordinateAxes( GetCoordinateSystem() ) };
+
+            return {
+                .mPosition = core::float3{ transform[3] },
+                .mForward = core::float3{ transform * core::float4{ axes.mForward, 0.0f } },
+                .mUp = core::float3{ transform * core::float4{ axes.mUp, 0.0f } },
+            };
+        }
+
+        auto pose{ ConvertListenerPose( mPose, GetCoordinateSystem(), math::kEngineCoordinateSystem ) };
+        pose.mPosition = core::float3{ core::double3{ pose.mPosition } - origin };
+        return pose;
     }
 }// namespace mikoto::scene

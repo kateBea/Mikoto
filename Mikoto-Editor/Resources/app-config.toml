@@ -36,8 +36,8 @@ splash_font = "Resources/Fonts/Inter/static/Inter-Regular.ttf"
 api = "vulkan"                     # Rendering API (vulkan)
 general_layout = false              # Vulkan: one layout for every texture. For measuring; compare the GPU times in the renderer info overlay
 crash_diagnostics = "full"          # After a GPU crash: "off", "basic" (report with the last passes) or "full" (+ NVIDIA dump, needs the Aftermath SDK)
-vulkan_validation = "off"          # "off", "core" (API usage) or "gpu" (GPU-assisted + sync, slow). Unset: core in Debug, off otherwise
-d3d12_validation = "off"           # The same for D3D12 ("gpu" adds GPU-based validation). Needs Windows' Graphics Tools
+vulkan_validation = "core"          # "off", "core" (API usage) or "gpu" (GPU-assisted + sync, slow). Unset: core in Debug, off otherwise
+d3d12_validation = "core"           # The same for D3D12 ("gpu" adds GPU-based validation). Needs Windows' Graphics Tools
 vsync = true                       # Enable/disable VSync
 
 # How the picture gets into the window: "quad" samples it ( scales, converts the format ), "copy" copies

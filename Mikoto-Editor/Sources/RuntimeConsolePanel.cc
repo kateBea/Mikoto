@@ -21,6 +21,8 @@
 #include <EASTL/string_view.h>
 #include <EASTL/utility.h>
 
+#include <Application/PropertyWidgets.hh>
+
 #include <Text/LocalizationService.hh>
 #include <Core/Profiler.hh>
 #include <Engine/RuntimeConsole.hh>
@@ -625,7 +627,7 @@ namespace mikoto::editor {
         if ( !narrow ) {
             ImGui::SameLine();
         }
-        imgui::widget::ToggleSwitch( MKT_LOC( "runtime_console_auto_scroll" ).c_str(), mAutoScroll );
+        DrawInlineSwitch( MKT_LOC( "runtime_console_auto_scroll" ), mAutoScroll );
         ImGui::SameLine();
         if ( ConsoleIconButton( "ConsoleLatest", ICON_MD_KEYBOARD_ARROW_DOWN, "runtime_console_latest" ) ) {
             mScrollToBottom = true;

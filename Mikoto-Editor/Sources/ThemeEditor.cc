@@ -26,6 +26,7 @@
 
 #include <Text/LocalizationService.hh>
 
+#include <Application/PropertyWidgets.hh>
 #include <Application/ThemeEditor.hh>
 
 namespace mikoto::editor {
@@ -65,10 +66,10 @@ namespace mikoto::editor {
     // One colour, with a button that takes it back to the saved one while they differ.
     static auto DrawColor( const core::cstr name, const eastl::string &label, ImVec4 &color, const ImVec4 &saved ) -> bool {
         ImGui::PushID( name );
-        bool changed{ ImGui::ColorEdit4( label.c_str(), &color.x, kColorFlags ) };
+        const auto size{ ImGui::GetFrameHeight() };
+        bool changed{ ImGui::ColorEdit4( PropertyLabel( label, size + ImGui::GetStyle().ItemSpacing.x ).c_str(), &color.x, kColorFlags ) };
 
         if ( !IsSameColor( color, saved ) ) {
-            const auto size{ ImGui::GetFrameHeight() };
             ImGui::SameLine( ImGui::GetContentRegionMax().x - size );
 
             if ( imgui::widget::IconButton( "Reset", ICON_MD_UNDO, { size, size } ) ) {
@@ -107,7 +108,7 @@ namespace mikoto::editor {
         bool changed{};
         auto index{ mLibrary.Find( active ).value_or( 0 ) };
 
-        if ( ImGui::BeginCombo( imgui::widget::LocalizedLabel( "preferences_theme" ).c_str(), mLibrary.GetEntries()[index].mTheme.mName.c_str() ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( imgui::widget::LocalizedLabel( "preferences_theme" ) ).c_str(), mLibrary.GetEntries()[index].mTheme.mName.c_str() ) ) {
             for ( core::usize entry{}; entry < mLibrary.GetEntries().size(); ++entry ) {
                 ImGui::PushID( static_cast<int>( entry ) );
 
@@ -264,12 +265,10 @@ namespace mikoto::editor {
     }
 
     auto ThemeEditor::DrawName( const core::usize index, eastl::string &active ) -> bool {
-        ImGui::SetNextItemWidth( -ImGui::CalcTextSize( MKT_LOC( "theme_name" ).c_str() ).x - ImGui::GetStyle().ItemInnerSpacing.x );
+        ( void )PropertyLabel( MKT_LOC( "theme_name" ) );
         ( void )imgui::widget::InputText( mName, ImGuiInputTextFlags_None );
         const bool isTyping{ ImGui::IsItemActive() };
         const bool isDone{ ImGui::IsItemDeactivatedAfterEdit() };
-        ImGui::SameLine( 0.0f, ImGui::GetStyle().ItemInnerSpacing.x );
-        ImGui::TextUnformatted( MKT_LOC( "theme_name" ).c_str() );
 
         if ( isDone && mLibrary.Rename( index, mName ) ) {
             active = mName;
@@ -331,8 +330,8 @@ namespace mikoto::editor {
                 continue;
             }
 
-            changed |= size.mPair ? ImGui::DragFloat2( label.c_str(), &( theme.mStyle.*size.mPair ).x, kSizeDragSpeed, 0.0f, size.mMaximum, "%.1f", ImGuiSliderFlags_AlwaysClamp )
-                                  : ImGui::DragFloat( label.c_str(), &( theme.mStyle.*size.mValue ), kSizeDragSpeed, 0.0f, size.mMaximum, "%.1f", ImGuiSliderFlags_AlwaysClamp );
+            changed |= size.mPair ? ImGui::DragFloat2( PropertyLabel( label ).c_str(), &( theme.mStyle.*size.mPair ).x, kSizeDragSpeed, 0.0f, size.mMaximum, "%.1f", ImGuiSliderFlags_AlwaysClamp )
+                                  : ImGui::DragFloat( PropertyLabel( label ).c_str(), &( theme.mStyle.*size.mValue ), kSizeDragSpeed, 0.0f, size.mMaximum, "%.1f", ImGuiSliderFlags_AlwaysClamp );
         }
 
         return changed;

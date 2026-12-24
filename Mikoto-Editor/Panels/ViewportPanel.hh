@@ -279,6 +279,8 @@ namespace mikoto::editor {
         /** The landscape tool's own toolbar: tool, brush, falloff and the numbers that change most. */
         auto DrawTerrainToolbar() -> void;
         auto DrawSceneAnnotations() -> void;
+        /** Tells what each arrow and line of the audio listener view is. */
+        auto DrawAudioListenerNames() -> void;
         auto DrawActorIcon( const scene::Actor &actor, ImVec2 center ) -> void;
         auto DrawSceneButtonsOverlay() -> void;
         auto DrawPerformanceOverlay( bool showOnlyFps ) -> void;

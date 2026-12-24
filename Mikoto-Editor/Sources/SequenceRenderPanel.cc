@@ -33,6 +33,7 @@
 #include <Text/LocalizationService.hh>
 
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 #include <Application/RendererTools.hh>
 
 #include <Panels/SequenceRenderPanel.hh>
@@ -346,45 +347,33 @@ namespace mikoto::editor {
             mName = mState->mActiveScenePath.GetStem();
         }
 
-        const auto width{ ImGui::GetFontSize() * 9 };
-
-        ImGui::TextUnformatted( MKT_LOC( "sequence_render_name" ).c_str() );
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth( ImGui::GetFontSize() * 14 );
+        ( void )PropertyLabel( MKT_LOC( "sequence_render_name" ) );
         ( void )imgui::widget::InputText( mName, ImGuiInputTextFlags_None );
 
-        ImGui::SetNextItemWidth( width );
-        ImGui::Combo( MKT_LOC( "sequence_render_resolution" ).c_str(), &mResolutionIndex, kResolutionNames, static_cast<i32>( std::size( kResolutionNames ) ) );
+        ImGui::Combo( PropertyLabel( MKT_LOC( "sequence_render_resolution" ) ).c_str(), &mResolutionIndex, kResolutionNames, static_cast<i32>( std::size( kResolutionNames ) ) );
 
         const eastl::string cameraNames[]{ MKT_LOC( "sequence_render_camera_editor" ), MKT_LOC( "sequence_render_camera_game" ) };
         const cstr cameraLabels[]{ cameraNames[0].c_str(), cameraNames[1].c_str() };
-        ImGui::SetNextItemWidth( width );
-        ImGui::Combo( MKT_LOC( "sequence_render_camera" ).c_str(), &mCameraSource, cameraLabels, static_cast<i32>( std::size( cameraLabels ) ) );
+        ImGui::Combo( PropertyLabel( MKT_LOC( "sequence_render_camera" ) ).c_str(), &mCameraSource, cameraLabels, static_cast<i32>( std::size( cameraLabels ) ) );
 
         const eastl::string formatNames[]{ MKT_LOC( "sequence_render_format_frames" ), MKT_LOC( "sequence_render_format_video" ) };
         const cstr formatLabels[]{ formatNames[0].c_str(), formatNames[1].c_str() };
-        ImGui::SetNextItemWidth( width );
-        ImGui::Combo( MKT_LOC( "sequence_render_format" ).c_str(), &mOutputFormat, formatLabels, static_cast<i32>( std::size( formatLabels ) ) );
+        ImGui::Combo( PropertyLabel( MKT_LOC( "sequence_render_format" ) ).c_str(), &mOutputFormat, formatLabels, static_cast<i32>( std::size( formatLabels ) ) );
 
-        ImGui::SetNextItemWidth( width );
-        ImGui::DragInt( MKT_LOC( "sequence_render_frames" ).c_str(), &mFrameCount, 1.0f, 1, kMaxFrameCount, "%d", ImGuiSliderFlags_AlwaysClamp );
+        ImGui::DragInt( PropertyLabel( MKT_LOC( "sequence_render_frames" ) ).c_str(), &mFrameCount, 1.0f, 1, kMaxFrameCount, "%d", ImGuiSliderFlags_AlwaysClamp );
 
-        ImGui::SetNextItemWidth( width );
-        ImGui::DragInt( MKT_LOC( "sequence_render_frame_rate" ).c_str(), &mFrameRate, 1.0f, 1, kMaxFrameRate, "%d fps", ImGuiSliderFlags_AlwaysClamp );
+        ImGui::DragInt( PropertyLabel( MKT_LOC( "sequence_render_frame_rate" ) ).c_str(), &mFrameRate, 1.0f, 1, kMaxFrameRate, "%d fps", ImGuiSliderFlags_AlwaysClamp );
 
-        ImGui::SetNextItemWidth( width );
-        ImGui::DragInt( MKT_LOC( "sequence_render_samples" ).c_str(), &mTargetSamples, 16.0f, 1, kMaxTargetSamples, "%d", ImGuiSliderFlags_AlwaysClamp );
+        ImGui::DragInt( PropertyLabel( MKT_LOC( "sequence_render_samples" ) ).c_str(), &mTargetSamples, 16.0f, 1, kMaxTargetSamples, "%d", ImGuiSliderFlags_AlwaysClamp );
 
-        ImGui::SetNextItemWidth( width );
-        ImGui::SliderInt( MKT_LOC( "sequence_render_samples_per_frame" ).c_str(), &mSamplesPerFrame, 1,
+        ImGui::SliderInt( PropertyLabel( MKT_LOC( "sequence_render_samples_per_frame" ) ).c_str(), &mSamplesPerFrame, 1,
             static_cast<i32>( renderer::RayTracingConfiguration::kMaxPathSamplesPerFrame ), "%d", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic );
 
-        imgui::widget::ToggleSwitch( MKT_LOC( "sequence_render_motion_blur" ).c_str(), mMotionBlur );
+        DrawSwitchProperty( MKT_LOC( "sequence_render_motion_blur" ), mMotionBlur );
         imgui::widget::TooltipText( MKT_LOC( "sequence_render_motion_blur_tooltip" ) );
 
         ImGui::BeginDisabled( !mMotionBlur );
-        ImGui::SetNextItemWidth( width );
-        ImGui::SliderFloat( MKT_LOC( "sequence_render_shutter" ).c_str(), &mShutterAngle, 0.0f, kFullShutterAngle, "%.0f°", ImGuiSliderFlags_AlwaysClamp );
+        ImGui::SliderFloat( PropertyLabel( MKT_LOC( "sequence_render_shutter" ) ).c_str(), &mShutterAngle, 0.0f, kFullShutterAngle, "%.0f°", ImGuiSliderFlags_AlwaysClamp );
         ImGui::EndDisabled();
 
         ImGui::EndDisabled();

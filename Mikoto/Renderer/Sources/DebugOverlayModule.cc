@@ -33,6 +33,7 @@
 
 #include <Physics/PhysicsSceneBridge.hh>
 
+#include <Renderer/Core/AudioListenerView.hh>
 #include <Renderer/Core/PhysicsDebugRenderer.hh>
 #include <Renderer/Core/RenderSystem.hh>
 #include <Renderer/Core/CommandContext.hh>
@@ -52,6 +53,16 @@ namespace mikoto::renderer {
     using namespace mikoto::core;
     using namespace mikoto::scene;
     using namespace mikoto::renderer::rhi;
+
+    // The head of an arrow, as parts of its length.
+    static constexpr core::f32 kArrowHeadLength{ 0.25f };
+    static constexpr core::f32 kArrowHeadWidth{ 0.15f };
+    static constexpr core::f32 kMinArrowLength{ 0.001f };
+
+    static constexpr core::float4 kWindVelocityColor{ 1.0f, 0.8f, 0.25f, 1.0f };
+
+    // Next to the line width of the view.
+    static constexpr core::f32 kListenerLineWidth{ 2.5f };
 
     DebugOverlayModule::DebugOverlayModule( rhi::RenderResolution resolution )
         : mResolution{ resolution } {
@@ -162,6 +173,30 @@ namespace mikoto::renderer {
             } ) );
     }
 
+    auto DebugOverlayModule::AddLine( const core::float3 &from, const core::float3 &to, const core::float4 &color, const core::f32 width ) -> void {
+        if ( mVolumeLines.size() < kMaxVolumeLines ) {
+            mVolumeLines.push_back( DebugLine{ { core::float4{ from, width }, color }, { core::float4{ to, width }, color } } );
+        }
+    }
+
+    auto DebugOverlayModule::AddArrow( const core::float3 &from, const core::float3 &vector, const core::float4 &color, const core::f32 width ) -> void {
+        const float length{ glm::length( vector ) };
+
+        if ( length < kMinArrowLength ) {
+            return;
+        }
+
+        const auto direction{ vector / length };
+        const auto side{ glm::normalize( glm::cross( direction, glm::abs( direction.y ) > .9f ? core::float3{ 0, 0, 1 } : core::float3{ 0, 1, 0 } ) ) };
+        const auto tip{ from + vector };
+        const auto back{ tip - vector * kArrowHeadLength };
+        const auto spread{ side * length * kArrowHeadWidth };
+
+        AddLine( from, tip, color, width );
+        AddLine( tip, back + spread, color, width );
+        AddLine( tip, back - spread, color, width );
+    }
+
     auto DebugOverlayModule::GatherWindAreas() -> void {
         const auto view{ mSceneVolumeSettings.mWindDebugView };
 
@@ -175,12 +210,9 @@ namespace mikoto::renderer {
         const auto &field{ mScene->GetWindField() };
         constexpr core::float4 boundaryColor{ .35f, .8f, 1.0f, 1.0f };
         constexpr core::float4 falloffColor{ .2f, .45f, .55f, 1.0f };
-        constexpr core::float4 velocityColor{ 1.0f, .8f, .25f, 1.0f };
 
         const auto line = [this]( const core::float3 &a, const core::float3 &b, const core::float4 &color ) {
-            if ( mVolumeLines.size() < kMaxVolumeLines ) {
-                mVolumeLines.push_back( DebugLine{ { core::float4{ a, 1.0f }, color }, { core::float4{ b, 1.0f }, color } } );
-            }
+            AddLine( a, b, color );
         };
 
         const auto arrow = [&]( const core::float3 &origin, core::f32 length ) {
@@ -191,13 +223,8 @@ namespace mikoto::renderer {
                 return;
             }
 
-            const auto direction{ velocity / speed };
-            const auto side{ glm::normalize( glm::cross( direction, glm::abs( direction.y ) > .9f ? core::float3{ 0, 0, 1 } : core::float3{ 0, 1, 0 } ) ) };
             const float size{ length * glm::clamp( speed / 7.0f, .1f, 1.0f ) };
-            const auto tip{ origin + direction * size };
-            line( origin, tip, velocityColor );
-            line( tip, tip - direction * size * .25f + side * size * .15f, velocityColor );
-            line( tip, tip - direction * size * .25f - side * size * .15f, velocityColor );
+            AddArrow( origin, velocity / speed * size, kWindVelocityColor );
         };
 
         for ( const auto &area: field.GetAreas() ) {
@@ -276,16 +303,45 @@ namespace mikoto::renderer {
         }
     }
 
+    auto DebugOverlayModule::GatherAudioListeners() -> void {
+        if ( !ShowsAudioListeners() ) {
+            return;
+        }
+
+        const auto &settings{ mSceneVolumeSettings };
+
+        for ( const auto &listener: GetAudioListenerViews( *mScene, settings.mShowAudioListeners, settings.mSelectedEntity ) ) {
+            for ( const auto &arrow: listener.mArrows ) {
+                AddArrow( listener.mPosition, arrow.mVector, arrow.mColor, kListenerLineWidth );
+            }
+
+            for ( const auto &sound: listener.mSounds ) {
+                AddLine( listener.mPosition, sound.mPosition, sound.mColor, kListenerLineWidth );
+            }
+        }
+    }
 
     auto DebugOverlayModule::SetPostProcessVolumeDebugEnabled( bool enabled ) -> void {
         mPostProcessVolumeDebugEnabled = enabled;
+    }
+
+    auto DebugOverlayModule::ShowsAudioListeners() const -> bool {
+        const auto &settings{ mSceneVolumeSettings };
+
+        if ( !mScene || settings.mShowAudioListeners ) {
+            return mScene != nullptr;
+        }
+
+        const auto *selected{ settings.mSelectedEntity != 0 ? mScene->FindByID( settings.mSelectedEntity ) : nullptr };
+        return selected && selected->HasComponent<scene::AudioListenerComponent>();
     }
 
     auto DebugOverlayModule::ShowsSceneVolumes() const -> bool {
         const auto &settings{ mSceneVolumeSettings };
 
         return mPostProcessVolumeDebugEnabled || settings.mShowBounds || settings.mWindDebugView != WindDebugView::eDisabled ||
-               settings.mShowCameraFrustums || settings.mShowPointLightRanges || settings.mShowSpotLightRanges;
+               settings.mShowCameraFrustums || settings.mShowPointLightRanges || settings.mShowSpotLightRanges ||
+               ShowsAudioListeners();
     }
 
     auto DebugOverlayModule::HasVolumeLines() const -> bool {
@@ -314,11 +370,7 @@ namespace mikoto::renderer {
 
         constexpr core::float4 boundsAndLightColor{ 70.0f / 255, 220.0f / 255, 90.0f / 255, 1.0f };
         const auto line = [this]( core::float3 a, core::float3 b, core::float4 color ) {
-            if ( mVolumeLines.size() >= kMaxVolumeLines ) {
-                return;
-            }
-
-            mVolumeLines.push_back( DebugLine{ { core::float4{ a, 1 }, color }, { core::float4{ b, 1 }, color } } );
+            AddLine( a, b, color );
         };
         const auto circle = [&]( core::float3 center, core::float3 right, core::float3 up, float radius, core::float4 color ) {
             constexpr core::u32 segments{ 48 };
@@ -377,7 +429,9 @@ namespace mikoto::renderer {
                 }
             }
         }
-        // A post-process-only diagnostic visits the small volume view above,
+        GatherAudioListeners();
+
+        // Post-process volumes and listeners visit their own small views above,
         // without traversing every mesh instance in a large runtime scene.
         if ( !settings.mShowBounds && settings.mWindDebugView == WindDebugView::eDisabled &&
              !settings.mShowCameraFrustums && !settings.mShowPointLightRanges && !settings.mShowSpotLightRanges ) {

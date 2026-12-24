@@ -23,6 +23,7 @@
 #include <Text/LocalizationService.hh>
 
 #include <Application/CameraShakeInspector.hh>
+#include <Application/PropertyWidgets.hh>
 
 namespace mikoto::editor {
 
@@ -47,8 +48,8 @@ namespace mikoto::editor {
     static auto DrawChannels( core::cstr amplitudeKey, core::cstr frequencyKey, eastl::array<scene::CameraShakeChannel, scene::kCameraShakeAxes> &channels ) -> bool {
         core::float3 amplitude{ channels[0].mAmplitude, channels[1].mAmplitude, channels[2].mAmplitude };
         core::float3 frequency{ channels[0].mFrequency, channels[1].mFrequency, channels[2].mFrequency };
-        bool changed{ ImGui::DragFloat3( MKT_LOC( amplitudeKey ).c_str(), &amplitude.x, kAmplitudeSpeed ) };
-        changed |= ImGui::DragFloat3( MKT_LOC( frequencyKey ).c_str(), &frequency.x, kFrequencySpeed, 0.0f, kMaxFrequency );
+        bool changed{ ImGui::DragFloat3( PropertyLabel( MKT_LOC( amplitudeKey ) ).c_str(), &amplitude.x, kAmplitudeSpeed ) };
+        changed |= ImGui::DragFloat3( PropertyLabel( MKT_LOC( frequencyKey ) ).c_str(), &frequency.x, kFrequencySpeed, 0.0f, kMaxFrequency );
 
         for ( core::u32 axis{}; axis < scene::kCameraShakeAxes; ++axis ) {
             channels[axis] = { .mAmplitude = amplitude[axis], .mFrequency = frequency[axis] };
@@ -122,7 +123,7 @@ namespace mikoto::editor {
 
         ImGui::PushID( static_cast<int>( index ) );
 
-        if ( ImGui::BeginCombo( MKT_LOC( "camera_shake_pattern" ).c_str(), MKT_LOC( kPatternKeys[pattern] ).c_str() ) ) {
+        if ( ImGui::BeginCombo( PropertyLabel( MKT_LOC( "camera_shake_pattern" ) ).c_str(), MKT_LOC( kPatternKeys[pattern] ).c_str() ) ) {
             for ( core::usize option{}; option < kPatternKeys.size(); ++option ) {
                 if ( ImGui::Selectable( MKT_LOC( kPatternKeys[option] ).c_str(), option == pattern ) ) {
                     layer.mPattern = static_cast<scene::CameraShakePattern>( option );
@@ -139,8 +140,8 @@ namespace mikoto::editor {
         else {
             changed |= DrawChannels( "camera_shake_location_amplitude", "camera_shake_location_frequency", layer.mLocation );
             changed |= DrawChannels( "camera_shake_rotation_amplitude", "camera_shake_rotation_frequency", layer.mRotation );
-            changed |= ImGui::DragFloat( MKT_LOC( "camera_shake_fov_amplitude" ).c_str(), &layer.mFieldOfView.mAmplitude, kAmplitudeSpeed * 10.0f );
-            changed |= ImGui::DragFloat( MKT_LOC( "camera_shake_fov_frequency" ).c_str(), &layer.mFieldOfView.mFrequency, kFrequencySpeed, 0.0f, kMaxFrequency );
+            changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "camera_shake_fov_amplitude" ) ).c_str(), &layer.mFieldOfView.mAmplitude, kAmplitudeSpeed * 10.0f );
+            changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "camera_shake_fov_frequency" ) ).c_str(), &layer.mFieldOfView.mFrequency, kFrequencySpeed, 0.0f, kMaxFrequency );
         }
 
         ImGui::TextDisabled( "%s", MKT_LOC( "camera_shake_axes_help" ).c_str() );
@@ -171,19 +172,19 @@ namespace mikoto::editor {
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "camera_shake_preview_help" ).c_str() );
 
         ImGui::SeparatorText( MKT_LOC( "camera_shake_reach" ).c_str() );
-        changed |= imgui::widget::ToggleSwitch( MKT_LOC( "camera_shake_play_on_start" ).c_str(), source.mPlayOnStart );
-        changed |= ImGui::SliderFloat( MKT_LOC( "camera_shake_scale" ).c_str(), &source.mScale, 0.0f, kMaxScale );
-        changed |= ImGui::DragFloat( MKT_LOC( "camera_shake_inner_radius" ).c_str(), &source.mInnerRadius, kRadiusSpeed, 0.0f, kMaxRadius, "%.1f m" );
-        changed |= ImGui::DragFloat( MKT_LOC( "camera_shake_outer_radius" ).c_str(), &source.mOuterRadius, kRadiusSpeed, 0.0f, kMaxRadius, "%.1f m" );
+        changed |= DrawSwitchProperty( MKT_LOC( "camera_shake_play_on_start" ), source.mPlayOnStart );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "camera_shake_scale" ) ).c_str(), &source.mScale, 0.0f, kMaxScale );
+        changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "camera_shake_inner_radius" ) ).c_str(), &source.mInnerRadius, kRadiusSpeed, 0.0f, kMaxRadius, "%.1f m" );
+        changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "camera_shake_outer_radius" ) ).c_str(), &source.mOuterRadius, kRadiusSpeed, 0.0f, kMaxRadius, "%.1f m" );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "camera_shake_outer_radius_help" ).c_str() );
-        changed |= ImGui::SliderFloat( MKT_LOC( "camera_shake_falloff" ).c_str(), &source.mFalloff, 0.0f, kMaxFalloff );
+        changed |= ImGui::SliderFloat( PropertyLabel( MKT_LOC( "camera_shake_falloff" ) ).c_str(), &source.mFalloff, 0.0f, kMaxFalloff );
 
         auto &shake{ source.mShake };
         ImGui::SeparatorText( MKT_LOC( "camera_shake_timing" ).c_str() );
-        changed |= ImGui::DragFloat( MKT_LOC( "camera_shake_duration" ).c_str(), &shake.mDuration, kTimeSpeed, 0.0f, kMaxTime, "%.2f s" );
+        changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "camera_shake_duration" ) ).c_str(), &shake.mDuration, kTimeSpeed, 0.0f, kMaxTime, "%.2f s" );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "camera_shake_duration_help" ).c_str() );
-        changed |= ImGui::DragFloat( MKT_LOC( "camera_shake_blend_in" ).c_str(), &shake.mBlendIn, kTimeSpeed, 0.0f, kMaxTime, "%.2f s" );
-        changed |= ImGui::DragFloat( MKT_LOC( "camera_shake_blend_out" ).c_str(), &shake.mBlendOut, kTimeSpeed, 0.0f, kMaxTime, "%.2f s" );
+        changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "camera_shake_blend_in" ) ).c_str(), &shake.mBlendIn, kTimeSpeed, 0.0f, kMaxTime, "%.2f s" );
+        changed |= ImGui::DragFloat( PropertyLabel( MKT_LOC( "camera_shake_blend_out" ) ).c_str(), &shake.mBlendOut, kTimeSpeed, 0.0f, kMaxTime, "%.2f s" );
 
         ImGui::SeparatorText( MKT_LOC( "camera_shake_layers" ).c_str() );
         eastl::optional<core::usize> removed{};

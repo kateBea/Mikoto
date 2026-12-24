@@ -29,6 +29,8 @@
 
 #include <Filesystem/Path.hh>
 
+#include <Math/CoordinateSystem.hh>
+
 #include <Renderer/Clouds/Clouds.hh>
 
 #include <Ui/UiTypes.hh>
@@ -140,6 +142,12 @@ namespace mikoto::renderer {
         TransparencySettings mTransparency{};
         CloudsSettings mClouds{};
         InfiniteGridSettings mInfiniteGrid{};
+
+        /**
+         * How the world's axes are read. Only the engine's own works so far: nothing reads this yet,
+         * the Renderer panel shows it without letting it change, and it isn't saved.
+         */
+        math::CoordinateSystem mCoordinateSystem{ math::kEngineCoordinateSystem };
 
         // Quality.
         rhi::RenderResolution mResolution{ rhi::RenderResolution::e1080P };

@@ -331,7 +331,7 @@ namespace mikoto::editor {
         }
         if ( ImGui::CollapsingHeader( MKT_LOC( "fx_grain" ).c_str() ) ) {
             bool enabled{ material.IsFilmGrainEnabled() };
-            if ( imgui::widget::ToggleSwitch( MKT_LOC( "fx_enabled" ).c_str(), enabled ) ) {
+            if ( DrawSwitchProperty( MKT_LOC( "fx_enabled" ), enabled ) ) {
                 material.SetFilmGrainEnabled( enabled );
                 changed = true;
             }
@@ -443,8 +443,7 @@ namespace mikoto::editor {
         ImGui::SeparatorText( MKT_LOC( "renderer_bloom" ).c_str() );
 
         auto settings{ material.GetBloomSettings() };
-        bool changed{ imgui::widget::ToggleSwitch(
-            imgui::widget::LocalizedLabel( "post_process_bloom_enabled", "PostProcessBloom" ).c_str(), settings.mEnabled ) };
+        bool changed{ DrawSwitchProperty( imgui::widget::LocalizedLabel( "post_process_bloom_enabled", "PostProcessBloom" ), settings.mEnabled ) };
 
         ImGui::BeginDisabled( !settings.mEnabled );
         if ( ImGui::BeginTable( "##PostProcessBloomParameters", 2, ImGuiTableFlags_SizingStretchSame ) ) {
@@ -483,8 +482,7 @@ namespace mikoto::editor {
         ImGui::PushID( "PostProcessChromaticAberration" );
 
         auto settings{ material.GetChromaticAberrationSettings() };
-        bool changed{ imgui::widget::ToggleSwitch(
-            imgui::widget::LocalizedLabel( "renderer_enabled", "ChromaticAberrationEnabled" ).c_str(), settings.mEnabled ) };
+        bool changed{ DrawSwitchProperty( imgui::widget::LocalizedLabel( "renderer_enabled", "ChromaticAberrationEnabled" ), settings.mEnabled ) };
 
         ImGui::SameLine();
         if ( ImGui::SmallButton( imgui::widget::LocalizedLabel( "renderer_defaults", "ChromaticAberrationDefaults" ).c_str() ) ) {
@@ -605,14 +603,14 @@ namespace mikoto::editor {
         }
         if ( slices ) {
             i32 layout{ as<i32>( settings.mSliceLayout ) };
-            if ( ImGui::Combo( "Slice channels", &layout, "Profile / type / density (RGB)\0Distance / profile / type / density (RGBA)\0" ) ) {
+            if ( ImGui::Combo( PropertyLabel( "Slice channels" ).c_str(), &layout, "Profile / type / density (RGB)\0Distance / profile / type / density (RGBA)\0" ) ) {
                 settings.mSliceLayout = as<renderer::CloudSliceLayout>( layout );
                 changed = true;
             }
         }
         else {
             const auto channel{ [&]( const char *label, eastl::string &selection ) {
-                if ( ImGui::BeginCombo( label, selection.empty() ? "Automatic" : selection.c_str() ) ) {
+                if ( ImGui::BeginCombo( PropertyLabel( label ).c_str(), selection.empty() ? "Automatic" : selection.c_str() ) ) {
                     if ( ImGui::Selectable( "Automatic", selection.empty() ) ) {
                         selection.clear();
                         changed = true;
@@ -643,7 +641,7 @@ namespace mikoto::editor {
         }
         auto settings{ material.GetSettings() };
         i32 model{ as<i32>( settings.mDensityModel ) };
-        bool changed{ ImGui::Combo( MKT_LOC( "volume_density_model" ).c_str(), &model, MKT_LOC( "volume_density_models" ).c_str() ) };
+        bool changed{ ImGui::Combo( PropertyLabel( MKT_LOC( "volume_density_model" ) ).c_str(), &model, MKT_LOC( "volume_density_models" ).c_str() ) };
         changed |= gradientChanged;
         settings.mDensityModel = as<VolumeDensityModel>( model );
         changed |= DrawFloatProperty( MKT_LOC( "volume_density" ).c_str(), &settings.mDensity, { 0, 10000 }, "%.3f", true );
@@ -696,7 +694,7 @@ namespace mikoto::editor {
             changed |= DrawFloatProperty( MKT_LOC( "volume_erosion_scale" ).c_str(), &settings.mErosionScale, { 0.000001f, 10000 }, "%.5f", true );
             changed |= DrawFloatProperty( MKT_LOC( "volume_erosion" ), &settings.mErosion, { 0, 1 }, "%.3f", true );
             i32 octaves{ as<i32>( settings.mOctaves ) };
-            if ( ImGui::SliderInt( MKT_LOC( "volume_octaves" ).c_str(), &octaves, 1, 8 ) ) {
+            if ( ImGui::SliderInt( PropertyLabel( MKT_LOC( "volume_octaves" ) ).c_str(), &octaves, 1, 8 ) ) {
                 settings.mOctaves = as<u32>( octaves );
                 changed = true;
             }
@@ -894,13 +892,13 @@ namespace mikoto::editor {
             }
             if ( !recipe.mLayers.empty() ) {
                 auto &layer{ recipe.mLayers[selection] };
-                recipeChanged |= imgui::widget::ToggleSwitch( "Layer enabled", layer.mEnabled );
+                recipeChanged |= DrawSwitchProperty( "Layer enabled", layer.mEnabled );
                 i32 source{ as<i32>( layer.mSource ) }, operation{ as<i32>( layer.mOperation ) };
-                if ( ImGui::Combo( "Source", &source, "Fluid simulation\0Ellipsoid\0Box\0Imported grid\0Closed mesh\0Point cloud\0" ) ) {
+                if ( ImGui::Combo( PropertyLabel( "Source" ).c_str(), &source, "Fluid simulation\0Ellipsoid\0Box\0Imported grid\0Closed mesh\0Point cloud\0" ) ) {
                     layer.mSource = as<renderer::CloudLayerSource>( source );
                     recipeChanged = true;
                 }
-                if ( ImGui::Combo( "Operation", &operation, "Union\0Subtract\0Intersect\0Replace\0" ) ) {
+                if ( ImGui::Combo( PropertyLabel( "Operation" ).c_str(), &operation, "Union\0Subtract\0Intersect\0Replace\0" ) ) {
                     layer.mOperation = as<renderer::CloudLayerOperation>( operation );
                     recipeChanged = true;
                 }
@@ -956,7 +954,7 @@ namespace mikoto::editor {
                 }
                 if ( layer.mSource == renderer::CloudLayerSource::eFluid ) {
                     i32 form{ as<i32>( fluid.mCloudForm ) };
-                    if ( ImGui::Combo( "Cloud form", &form, MKT_LOC( "cloud_form_options" ).c_str() ) ) {
+                    if ( ImGui::Combo( PropertyLabel( "Cloud form" ).c_str(), &form, MKT_LOC( "cloud_form_options" ).c_str() ) ) {
                         fluid.mCloudForm = as<renderer::CloudForm>( form );
                         recipeChanged = true;
                     }
@@ -973,7 +971,7 @@ namespace mikoto::editor {
                         fluid.mPressureIterations = as<u32>( pressure );
                         recipeChanged = true;
                     }
-                    recipeChanged |= ImGui::InputScalar( "Bake seed", ImGuiDataType_U32, &fluid.mSeed );
+                    recipeChanged |= ImGui::InputScalar( PropertyLabel( "Bake seed" ).c_str(), ImGuiDataType_U32, &fluid.mSeed );
                     recipeChanged |= DrawFloatProperty( "Buoyancy", &fluid.mBuoyancy, { 0, 4 }, "%.2f", true );
                     recipeChanged |= DrawFloatProperty( "Vorticity", &fluid.mVorticity, { 0, 4 }, "%.2f", true );
                     recipeChanged |= DrawFloatProperty( "Humidity", &fluid.mHumidity, { 0, 1 }, "%.2f", true );
@@ -1082,7 +1080,7 @@ namespace mikoto::editor {
             auto wind{ material.GetFoliageWind() };
             bool edited{};
             ImGui::PushID( "FoliageWind" );
-            edited |= imgui::widget::ToggleSwitch( "Enabled", wind.mEnabled );
+            edited |= DrawSwitchProperty( "Enabled", wind.mEnabled );
             ImGui::BeginDisabled( !wind.mEnabled );
             edited |= DrawFloatProperty( "Tree height (m)", &wind.mHeight, { .01f, 100.0f }, "%.2f", true );
             edited |= DrawFloatProperty( "Root height (m)", &wind.mRootHeight, { -100, 100 }, "%.3f", false );
@@ -1103,7 +1101,7 @@ namespace mikoto::editor {
             ImGui::PushID( "Height mapping" );
             auto height{ material.GetHeightMapping() };
             int mode{ static_cast<int>( height.mMode ) };
-            bool edited{ ImGui::Combo( "Method", &mode, "None\0Bump\0Parallax occlusion\0Displacement\0" ) };
+            bool edited{ ImGui::Combo( PropertyLabel( "Method" ).c_str(), &mode, "None\0Bump\0Parallax occlusion\0Displacement\0" ) };
             height.mMode = static_cast<HeightMappingMode>( mode );
             const auto path{ material.GetTexturePath( MapType::eHeight ) };
             ImGui::Button( path.IsEmpty() ? "Drop height texture here" : path.GetC_Str(), { ImGui::GetContentRegionAvail().x, 0 } );
@@ -1123,13 +1121,13 @@ namespace mikoto::editor {
             edited |= DrawFloatProperty( "Height scale", &height.mScale, { -1000, 1000 }, "%.4f", false );
             edited |= DrawFloatProperty( "Midlevel", &height.mMidlevel, { 0, 1 }, "%.3f", false );
             int uv{ material.GetUvSet( MapType::eHeight ) };
-            if ( ImGui::Combo( "Height UV set", &uv, "UV0\0UV1\0" ) ) {
+            if ( ImGui::Combo( PropertyLabel( "Height UV set" ).c_str(), &uv, "UV0\0UV1\0" ) ) {
                 material.SetUvSet( MapType::eHeight, uv );
                 changed = true;
             }
             if ( height.mMode == HeightMappingMode::eParallax ) {
                 int steps{ static_cast<int>( height.mSteps ) };
-                edited |= ImGui::SliderInt( "Maximum steps", &steps, 8, 128 );
+                edited |= ImGui::SliderInt( PropertyLabel( "Maximum steps" ).c_str(), &steps, 8, 128 );
                 height.mSteps = static_cast<u32>( steps );
             }
             ImGui::TextWrapped( "Height is linear grayscale. Displacement moves existing vertices and needs a sufficiently subdivided mesh; it does not alter physics colliders." );

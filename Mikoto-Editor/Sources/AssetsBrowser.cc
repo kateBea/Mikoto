@@ -44,6 +44,7 @@
 
 #include <Application/EditorPaths.hh>
 #include <Application/EditorState.hh>
+#include <Application/PropertyWidgets.hh>
 
 namespace mikoto::editor {
 
@@ -434,7 +435,7 @@ namespace mikoto::editor {
         // The row's right edge in window coordinates, which SameLine's offset counts from.
         const f32 rowRight{ ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x };
 
-        imgui::widget::ToggleSwitch( sceneLabel.c_str(), mSceneOnly );
+        DrawInlineSwitch( sceneLabel, mSceneOnly );
         imgui::widget::ItemTooltip( "%s", MKT_LOC( "materials_browser_scene_only_help" ).c_str() );
 
         ImGui::SameLine( eastl::max( rowRight - buttonWidth, ImGui::GetCursorPosX() ) );
